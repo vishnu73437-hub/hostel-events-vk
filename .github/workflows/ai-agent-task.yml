@@ -1,0 +1,73 @@
+name: AI Agent Task
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Describe the task for the AI coding agent"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ai-agent-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  agent:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Aider
+        run: python -m pip install --upgrade aider-chat
+
+      - name: Create isolated task branch
+        id: branch
+        shell: bash
+        run: |
+          BRANCH="agent/task-${GITHUB_RUN_ID}"
+          git switch -c "$BRANCH"
+          echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Run AI coding agent
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TASK: ${{ inputs.task }}
+        shell: bash
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Missing OPENROUTER_API_KEY repository secret. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          aider --model openrouter/openrouter/free --yes --no-auto-commits --read AGENTS.md --message "$TASK"
+
+      - name: Verify repository changes
+        run: |
+          git diff --check
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Agent produced no changes; no pull request will be opened."
+            exit 0
+          fi
+
+      - name: Run project checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd cloudflare
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run check
+          npm test
