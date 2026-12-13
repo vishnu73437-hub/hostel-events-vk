@@ -55,6 +55,15 @@ jobs:
           fi
           aider --model openrouter/openrouter/free --yes --no-auto-commits --read AGENTS.md --message "$TASK"
 
+      - name: Block protected infrastructure and data changes
+        shell: bash
+        run: |
+          CHANGED="$(git diff --name-only)"
+          if echo "$CHANGED" | grep -E '(^\.github/workflows/|(^|/)(migrations?|.*\.sql$)|(^|/)wrangler[^/]*$|(^|/)\.env($|\.)|(^|/)(secrets?|production-config)(/|$))'; then
+            echo "::error::Agent touched protected workflow, migration, infrastructure, or secret configuration files. Human review is required."
+            exit 1
+          fi
+
       - name: Verify repository changes
         id: changed
         shell: bash
