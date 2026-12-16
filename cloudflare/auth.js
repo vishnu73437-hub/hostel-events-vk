@@ -104,7 +104,7 @@ export async function handleAccountAuth(request,env){
       await recordAttempt(env,subject,"login",ok?1:0);if(!ok)return fail("Invalid email or password.",401);
       const s=await createSession(env,account.id,request,!!data.remember);
       await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),account.id).run();
-      return json({ok:true,account:{email:account.email}},{headers:{}}).then(r=>new Response(r.body,{status:200,headers:{"content-type":"application/json","cache-control":"no-store","set-cookie":cookie(s.token,s.ttl)}}));
+      return json({ok:true,account:{email:account.email}},200,{"set-cookie":cookie(s.token,s.ttl)});
     }
     if(path==="/auth/otp/request"){
       const email=String(data.email||"").trim().toLowerCase();if(!validEmail(email))return fail("Enter a valid email.");
