@@ -24,7 +24,8 @@ function clearCookie(){return `${cookieName}=; Path=/; HttpOnly; Secure; SameSit
 function originAllowed(request,env){
   const origin=request.headers.get("Origin");
   if(!origin)return false;
-  const allowed=new Set([env.APP_ORIGIN||"https://eventhub-vk.ksmu.workers.dev"]);
+  const configured=[env.APP_ORIGIN,env.APP_ORIGINS].filter(Boolean).join(",");
+  const allowed=new Set(["https://eventhub-vk.ksmu.workers.dev",...configured.split(",").map(value=>value.trim()).filter(Boolean)]);
   return allowed.has(origin);
 }
 async function sendMail(env,to,subject,textBody){
