@@ -146,6 +146,84 @@ button:disabled{opacity:.5;cursor:not-allowed}
  .form-grid{grid-template-columns:1fr}.process-list{grid-template-columns:1fr}.process-step:last-child{grid-column:auto}.tab{padding:12px 10px}.tab svg{display:none}.guest-top{display:block}.guest-top .pill{margin-top:7px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Page 2 — EventHub glass dashboard */
+:root{
+ --ink:#edf5ff;--muted:#aab8d0;--muted2:#8294b2;
+ --brand:#68e4f2;--brand-dark:#8da9ff;--brand-soft:rgba(104,228,242,.12);
+ --accent:#b69cff;--line:rgba(190,211,255,.16);
+ --surface:rgba(18,29,55,.68);--canvas:#080f20;
+ --success:#6ce4b5;--success-bg:rgba(37,190,139,.13);
+ --danger:#ff9aaa;--danger-bg:rgba(230,77,111,.15);
+ --shadow:0 18px 48px rgba(0,0,0,.24);--radius:22px;
+}
+body{
+ background:radial-gradient(ellipse at 12% 0%,rgba(36,178,201,.22),transparent 34%),
+ radial-gradient(ellipse at 88% 5%,rgba(124,92,220,.25),transparent 38%),
+ linear-gradient(155deg,#081426 0%,#101a35 52%,#0a1429 100%);
+ color:var(--ink);min-height:100vh;background-attachment:fixed;
+}
+.site-header{background:rgba(8,16,34,.72);border-bottom:1px solid var(--line);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.logo-frame{background:rgba(255,255,255,.08);border-color:var(--line);box-shadow:0 8px 26px rgba(0,0,0,.18)}
+.logo-fallback{background:rgba(104,228,242,.14);color:var(--brand)}
+.brand-kicker,.eyebrow{color:var(--brand)}
+.brand-name{color:#f3f7ff}
+.brand-subtitle,.lead,.muted,.small{color:var(--muted)}
+.language-chip{background:rgba(255,255,255,.07);border-color:var(--line);color:#dce8ff}
+.hero-wrap{padding-bottom:18px}
+.event-hero{
+ background:linear-gradient(112deg,rgba(23,160,184,.82),rgba(70,74,164,.82) 62%,rgba(111,73,176,.8));
+ border:1px solid rgba(208,231,255,.24);box-shadow:0 20px 46px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.2);
+ backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)
+}
+.tabs-wrap{background:rgba(9,17,36,.72);border-bottom:1px solid var(--line);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.tab{color:#aab8d0}
+.tab:hover{color:#fff;background:rgba(255,255,255,.055)}
+.tab.active{color:#8ceaf5}
+.tab.active:after{background:linear-gradient(90deg,#56e0ee,#a58cff);box-shadow:0 0 14px rgba(104,228,242,.45)}
+.card{
+ background:linear-gradient(145deg,rgba(30,45,77,.78),rgba(15,26,51,.76));
+ border:1px solid rgba(190,211,255,.17);box-shadow:0 18px 42px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.055);
+ backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)
+}
+.welcome-card{background:linear-gradient(125deg,rgba(30,68,91,.82),rgba(37,45,87,.78))}
+.welcome-card:after{border-color:rgba(114,226,242,.2);box-shadow:0 0 0 22px rgba(114,226,242,.045),0 0 0 44px rgba(114,226,242,.025)}
+h2,h3{color:#f0f5ff}
+.status-panel,.process-step{background:rgba(255,255,255,.055);border-color:var(--line);color:#dce8ff}
+.status-panel span:last-child,.process-step b{color:#eaf2ff}
+.detail-row{border-color:rgba(190,211,255,.12)}
+.detail-row span:first-child{color:#9eafca}
+.detail-row strong{color:#edf4ff}
+.step-number{background:rgba(104,228,242,.14);color:#82e8f2}
+input,select{
+ background:rgba(5,13,30,.56);border-color:rgba(190,211,255,.2);color:#eff5ff;
+}
+input::placeholder{color:#7f91ae}
+input:focus,select:focus{border-color:#69dfee;box-shadow:0 0 0 3px rgba(105,223,238,.13)}
+label{color:#c6d4eb}
+.btn-primary{background:linear-gradient(105deg,#51dce9,#9e8cff);color:#071327;border:0;box-shadow:0 10px 24px rgba(82,206,226,.18)}
+.btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.btn-secondary{background:rgba(255,255,255,.075);border:1px solid rgba(190,211,255,.22);color:#e6efff}
+.btn-danger{background:rgba(230,77,111,.16);border:1px solid rgba(255,130,155,.32);color:#ffb2bf}
+.notice{background:rgba(255,255,255,.055);border-color:var(--line);color:#d5e2f6}
+.notice.success{background:rgba(37,190,139,.13);border-color:rgba(108,228,181,.25);color:#9cf0ce}
+.notice.error{background:rgba(230,77,111,.15);border-color:rgba(255,130,155,.28);color:#ffb5c1}
+.stat-card,.guest,.volunteer-item,.empty-state{
+ background:rgba(255,255,255,.055);border:1px solid var(--line);color:#eaf2ff
+}
+.stat-value,.guest-name{color:#f3f7ff}
+.stat-label,.guest-meta{color:#aab8d0}
+.pill{background:rgba(104,228,242,.12);border:1px solid rgba(104,228,242,.22);color:#9cecf4}
+.pass-shell{background:linear-gradient(145deg,rgba(27,43,75,.86),rgba(12,23,47,.86))}
+.scanner-video{background:#050b18;border:1px solid var(--line);border-radius:16px}
+a{color:#8deaf3}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #78e7f2;outline-offset:3px}
+@media(max-width:760px){
+ .tabs-wrap{top:0}
+ .tab{padding:13px 12px}
+ .card{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+}
+
 </style>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.14.2/dist/browser.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
