@@ -1,4 +1,4 @@
-name = "eventhub-vk"
+name = "eventhub-vk-staging"
 main = "worker.js"
 compatibility_date = "2026-11-17"
 workers_dev = true
@@ -8,17 +8,14 @@ binding = "AI"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "eventhub-db"
-database_id = "87928d1e-9bf6-49ee-9082-0631f9933333"
+database_name = "eventhub-db-staging"
+database_id = "b06fed90-c3f4-4c55-84fb-6bfbb928f372"
 
 [vars]
 DEV_MODE = "false"
-EVENT_NAME = "EventHub"
-EVENT_DATE = "Set event date"
-EVENT_VENUE = "Set event venue"
+APP_ORIGIN = "https://eventhub-russia-preview.vercel.app"
+EVENT_NAME = "EventHub Staging"
+EVENT_DATE = "Staging test"
+EVENT_VENUE = "Staging environment"
 FOOD_COLLECTION_ENABLED = "true"
-VK_ADMIN_IDS = "716722419"
 VK_APP_ID = "54902627"
-
-[triggers]
-crons = ["* * * * *"]
