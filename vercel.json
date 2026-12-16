@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/auth/:path*",
-      "destination": "https://eventhub-vk-staging.ksmu.workers.dev/auth/:path*"
+      "destination": "https://eventhub-vk.ksmu.workers.dev/auth/:path*"
     }
   ]
 }
