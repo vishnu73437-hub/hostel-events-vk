@@ -29,19 +29,24 @@ function originAllowed(request,env){
 }
 async function sendMail(env,to,subject,textBody){
   if(!env.MAILEROO_API_KEY||!env.AUTH_EMAIL_FROM)throw new Error("Email delivery is not configured.");
-  const form=new FormData();
-  form.set("from",String(env.AUTH_EMAIL_FROM));
-  form.set("to",to);
-  form.set("subject",subject);
-  form.set("plain",textBody);
-  const res=await fetch("https://smtp.maileroo.com/send",{
+  const sender=String(env.AUTH_EMAIL_FROM);
+  const match=sender.match(/^\\s*(?:"?([^"<]*)"?\\s*)<([^<>\\s]+)>\\s*$/);
+  const fromAddress=match?match[2]:sender;
+  const displayName=match?match[1].trim():"EventHub";
+  const res=await fetch("https://smtp.maileroo.com/api/v2/emails",{
     method:"POST",
-    headers:{"X-API-Key":env.MAILEROO_API_KEY},
-    body:form
+    headers:{"X-API-Key":env.MAILEROO_API_KEY,"content-type":"application/json"},
+    body:JSON.stringify({
+      from:{address:fromAddress,display_name:displayName},
+      to:[{address:to}],
+      subject,
+      plain:textBody,
+      tracking:false
+    })
   });
   let result=null;
   try{result=await res.json();}catch{}
-  if(!res.ok||result?.success===false)throw new Error("Email delivery failed.");
+  if(!res.ok||result?.success!==true)throw new Error("Email delivery failed.");
 }
 async function attemptAllowed(env,subject,action){
   const cutoff=Math.floor(Date.now()/1000)-900;
