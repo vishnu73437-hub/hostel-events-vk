@@ -31,7 +31,7 @@ function originAllowed(request,env){
 async function sendMail(env,to,subject,textBody){
   if(!env.MAILEROO_API_KEY||!env.AUTH_EMAIL_FROM)throw new Error("Email delivery is not configured.");
   const sender=String(env.AUTH_EMAIL_FROM);
-  const match=sender.match(/^\\s*(?:"?([^"<]*)"?\\s*)<([^<>\\s]+)>\\s*$/);
+  const match=sender.match(/^\s*(?:"?([^"<]*)"?\s*)<([^<>\s]+)>\s*$/);
   const fromAddress=match?match[2]:sender;
   const displayName=match?match[1].trim():"EventHub";
   const res=await fetch("https://smtp.maileroo.com/api/v2/emails",{
@@ -178,6 +178,7 @@ export async function handleAccountAuth(request,env){
     }
     return fail("Unknown authentication endpoint.",404);
   }catch(error){
+    console.error("EventHub auth failure:", error?.message || "unknown error");
     return fail(error?.message==="Email delivery is not configured."?"Email services are not configured yet.":"Authentication service temporarily unavailable.",503);
   }
 }
