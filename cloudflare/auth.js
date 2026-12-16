@@ -102,7 +102,7 @@ async function readBody(request){try{return await request.json();}catch{return n
 function validEmail(value){return typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);}
 function normalizePhone(value){const raw=String(value||"").trim();if(!/^\+[0-9\s().-]+$/.test(raw))return null;const digits=raw.replace(/\D/g,"");if(digits.length<8||digits.length>15)return null;return "+"+digits;}
 
-const OAUTH_REDIRECT_BASE="https://eventhub-vk.ksmu.workers.dev/auth/oauth";
+const OAUTH_REDIRECT_BASE="https://eventhub-russia-preview.vercel.app/auth/oauth";
 const OAUTH_PROVIDERS={
   google:{client:"GOOGLE_CLIENT_ID",secret:"GOOGLE_CLIENT_SECRET",authorize:"https://accounts.google.com/o/oauth2/v2/auth",token:"https://oauth2.googleapis.com/token"},
   yandex:{client:"YANDEX_CLIENT_ID",secret:"YANDEX_CLIENT_SECRET",authorize:"https://oauth.yandex.com/authorize",token:"https://oauth.yandex.com/token"},
