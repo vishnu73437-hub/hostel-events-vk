@@ -131,6 +131,29 @@ async function oauthStart(provider,env){
   }
   return Response.redirect(url.toString(),302);
 }
+async function verifyGoogleIdToken(idToken,clientId,expectedNonce){
+  const parts=String(idToken||"").split(".");
+  if(parts.length!==3)throw new Error("Invalid Google ID token.");
+  const decodePart=value=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((value.length+3)%4)),ch=>ch.charCodeAt(0))));
+  const header=decodePart(parts[0]),claims=decodePart(parts[1]);
+  if(header.alg!=="RS256"||!header.kid)throw new Error("Unsupported Google ID token.");
+  const jwks=await oauthFetchJson("https://www.googleapis.com/oauth2/v3/certs",{});
+  const jwk=jwks?.keys?.find(key=>key.kid===header.kid&&key.use==="sig"&&key.alg==="RS256");
+  if(!jwk)throw new Error("Google signing key not found.");
+  const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+  const signature=Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"===".slice((parts[2].length+3)%4)),ch=>ch.charCodeAt(0));
+  const valid=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,signature,encoder.encode(parts[0]+"."+parts[1]));
+  const current=Math.floor(Date.now()/1000),audience=claims.aud;
+  if(!valid||!["https://accounts.google.com","accounts.google.com"].includes(claims.iss)||
+    !(audience===clientId||(Array.isArray(audience)&&audience.includes(clientId)))||
+    (Array.isArray(audience)&&claims.azp!==clientId)||
+    !Number.isFinite(claims.exp)||claims.exp<=current||
+    !Number.isFinite(claims.iat)||claims.iat>current+300||
+    claims.nonce!==expectedNonce||claims.email_verified!==true||!claims.sub||!claims.email){
+    throw new Error("Google ID token validation failed.");
+  }
+  return {sub:String(claims.sub),email:String(claims.email),email_verified:true,name:String(claims.name||"")};
+}
 async function oauthFetchJson(url,init){
   const response=await fetch(url,init);let data={};try{data=await response.json();}catch{}
   if(!response.ok||data.error)return null;return data;
@@ -157,8 +180,8 @@ async function oauthCallback(provider,url,request,env){
   if(!token?.access_token)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
   let profile={};
   if(provider==="google"){
-    profile=await oauthFetchJson("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+token.access_token}});
-    if(!profile?.sub||profile.email_verified!==true)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
+    if(!token.id_token)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
+    profile=await verifyGoogleIdToken(token.id_token,String(env[cfg.client]),saved.nonce);
   }else if(provider==="yandex"){
     profile=await oauthFetchJson("https://login.yandex.ru/info?format=json",{headers:{authorization:"OAuth "+token.access_token}});
     if(!profile?.id||!profile.default_email)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
