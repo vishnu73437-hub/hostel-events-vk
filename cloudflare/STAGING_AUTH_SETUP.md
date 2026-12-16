@@ -1,46 +1,32 @@
-# EventHub authentication staging
+# EventHub staging frontend
 
-This configuration is for the isolated Vercel staging project only.
+The staging environment is a separate Vercel frontend that deliberately uses
+the existing production Cloudflare backend.
 
-## Resources
-- Worker: `eventhub-vk-staging`
-- D1: `eventhub-db-staging`
-- D1 ID: `b06fed90-c3f4-4c55-84fb-6bfbb928f372`
-- Allowed browser origin: `https://eventhub-russia-preview.vercel.app`
+## Architecture
 - Vercel project: `eventhub-staging`
+- Stable staging frontend: `https://eventhub-russia-preview.vercel.app`
+- Authentication API rewrite: `/auth/*` → `https://eventhub-vk.ksmu.workers.dev/auth/*`
+- Cloudflare Worker: production `eventhub-vk`
+- D1 database: production `eventhub-db`
 
-The staging D1 database contains only the additive account-auth schema from
-`migrations/0002_account_auth.sql`. It is not a copy of production data.
-The staging Worker is bound only to this staging database. Production Worker
-`eventhub-vk` and production D1 `eventhub-db` are not modified by this setup.
+The production Worker allows the exact staging origin
+`https://eventhub-russia-preview.vercel.app` in addition to its previously
+configured origins. No wildcard origin was added.
 
-## Email setup required before registration testing
+## Important data behavior
+Registration, email verification, login attempts, sessions and recovery
+records created through this staging frontend are stored in the production
+D1 database. Use only clearly labelled test accounts and coordinate cleanup
+of test records through the normal application/admin process. Do not run
+destructive SQL or reset existing accounts.
 
-The staging Worker has the non-secret sender variable
-`AUTH_EMAIL_FROM=Ksmuhostel5 <noreply@ksmuhostel5.cc.cd>`.
-It intentionally does not reuse production credentials.
-
-In Cloudflare, open Workers & Pages → `eventhub-vk-staging` → Settings →
-Variables and Secrets. Add `MAILEROO_API_KEY` as a Secret using a Maileroo
-API key authorized for the verified sending domain. Do not copy the production
-secret through source control or chat. Registration and password recovery
-cannot send email until this staging-only secret is configured.
-
-## Test entry point
-
-Use the stable Vercel project domain:
-`https://eventhub-russia-preview.vercel.app/login`
-
-The Vercel `/auth/*` rewrite in this branch points to
-`https://eventhub-vk-staging.ksmu.workers.dev/auth/*`. The Worker accepts only
-the exact origin above (plus its own Worker origin). Do not add broad wildcard
-origins.
-
-## Safety
-- Do not apply this migration to production as part of staging work.
-- Do not bind staging to the production D1 ID.
-- Do not add production VK admin IDs, VK secrets, Sheets secrets, or production
-  email credentials to staging.
+## Production safety
+- Do not deploy a staging-specific Worker.
+- Do not apply a separate staging migration.
+- Do not alter production account, VK, volunteer, scanner, or event records
+  while testing.
+- Do not expose production API credentials.
 - This account-auth feature remains an incomplete release candidate. Complete
   Turnstile Siteverify, OAuth callbacks and identity linking, full rate-limit
   hardening, session/challenge cleanup, and end-to-end/security review before
