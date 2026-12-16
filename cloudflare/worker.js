@@ -1184,10 +1184,6 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/login" || url.pathname === "/login/") {
-      if (request.method !== "GET") return new Response("Method not allowed.", {status:405,headers:{"allow":"GET","cache-control":"no-store"}});
-      return new Response(LOGIN_HTML, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
-    }
     if(url.pathname==="/qr-decoder.js"){
       if(request.method!=="GET")return new Response("Method not allowed.",{status:405,headers:{"allow":"GET","cache-control":"no-store"}});
       try{return await serveQrDecoder(request,ctx);}catch(error){console.error("QR decoder asset failed:",error);return new Response("QR decoder is temporarily unavailable.",{status:503,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});}
@@ -1202,4 +1198,20 @@ export default {
       try { return await servePassDownload(request, env, passDownloadMatch[1]); }
       catch (error) { console.error("Pass download failed:", error); return new Response("Could not prepare this QR pass download. Please try again.", {status:500,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}}); }
     }
+    if (url.pathname === "/login" || url.pathname === "/login/") {
+      if (request.method !== "GET") return new Response("Method not allowed.", {status:405,headers:{"allow":"GET","cache-control":"no-store"}});
+      return new Response(LOGIN_HTML, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
+    }
     if (url.pathname.startsWith("/api/")) {
+      try {
+        const response = await api(request, env);
+        if (response.ok && request.method === "POST" && ["/api/admin", "/api/register", "/api/action", "/api/checkpoint_scan"].includes(url.pathname)) {
+          ctx.waitUntil(syncSheetsBatch(env, 5).catch(error => console.error("Live Google Sheets sync failed:", error)));
+        }
+        return response;
+      } catch (e) { return fail(e.message || "Internal server error.", e.status || 500); }
+    }
+    const offlineBootstrap = `<script>(function(){function show(){if(!document.body)return;var el=document.getElementById('eventhubOfflineBanner');if(!el){el=document.createElement('div');el.id='eventhubOfflineBanner';el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.style.cssText='position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);z-index:2147483000;padding:9px 12px;text-align:center;font:600 12px system-ui,sans-serif;color:#fff;background:#9b5b12;box-shadow:0 3px 14px #0004';document.body.appendChild(el);}el.textContent='OFFLINE / ОФЛАЙН — scans remain pending until the server verifies them';el.style.display='block';}function hide(){var el=document.getElementById('eventhubOfflineBanner');if(el)el.style.display='none';}window.addEventListener('offline',show);window.addEventListener('online',hide);window.addEventListener('eventhub-offline-mode',show);window.addEventListener('eventhub-online-mode',hide);window.addEventListener('load',function(){if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){});}if(!navigator.onLine)show();});})();</script>`;
+  return new Response(INDEX_HTML.replace("</head>", offlineBootstrap + "</head>"), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } });
+  }
+};
