@@ -216,12 +216,14 @@ async function oauthCallback(provider,url,request,env){
 export async function handleAccountAuth(request,env){
   const url=new URL(request.url), path=url.pathname;
   if(!path.startsWith("/auth/"))return null;
-  const oauthMatch=path.match(/^\/auth\/oauth\/(google|yandex|vk)\/(start|callback)$/);
+  const oauthMatch=path.match(/^\/auth\/oauth\/(google|telegram)\/(start|callback)$/);
   if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=temporary",303);}}
   if(!originAllowed(request,env))return fail("Request origin not allowed.",403);
   if(request.method!=="POST")return fail("Method not allowed.",405);
   const data=await readBody(request);if(!data)return fail("Invalid request.");
   try{
+    if(path==="/auth/oauth/telegram/email")return await telegramEmailRequest(data,request,env);
+    if(path==="/auth/oauth/telegram/verify")return await telegramEmailVerify(data,request,env);
     if(path==="/auth/register"){
       const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||""),confirmPassword=String(data.confirmPassword||"");
       const fullName=String(data.fullName||"").trim().replace(/\s+/g," "),phone=normalizePhone(data.phone);
