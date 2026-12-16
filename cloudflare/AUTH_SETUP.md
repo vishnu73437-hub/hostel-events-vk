@@ -30,3 +30,14 @@ No OAuth client IDs/secrets, email provider credentials, production URLs or call
 - Complete browser tests on desktop, mobile Safari/Chrome and VK in-app browser.
 - Review D1 migrations and backup/restore strategy.
 - Deploy only after explicit production approval. This branch is not deployed.
+
+
+## Initial deployment origin (selected)
+Use the existing Cloudflare Worker origin for the first integration and provider setup:
+
+- Application origin: `https://eventhub-vk.ksmu.workers.dev`
+- Proposed Google callback: `https://eventhub-vk.ksmu.workers.dev/auth/google/callback`
+- Proposed Yandex callback: `https://eventhub-vk.ksmu.workers.dev/auth/yandex/callback`
+- Proposed VK callback: `https://eventhub-vk.ksmu.workers.dev/auth/vk/callback`
+
+Register the exact callback URLs in each provider console when OAuth clients are created. These are proposed application routes, not active endpoints yet. Keep the origin configurable (for example, an `APP_ORIGIN` Worker environment variable) so a future custom EventHub domain can be introduced without changing account identities or stored sessions. Do not treat the current Worker hostname as proof that any provider or email sender is configured.
