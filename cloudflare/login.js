@@ -46,7 +46,7 @@ let lang="ru",mode="password",flow="login",codeSent=false;const $=id=>document.g
 function t(k){return copy[lang][k]||k}function message(s,good=false){const box=$("message");if(!box){console.error("EventHub login: message element missing",s);return}box.textContent=String(s??"");box.classList.add("show");box.style.background=good?"#123c37":"#4a2534";box.style.borderColor=good?"#55d6a066":"#ff819155"}
 function clearMessage(){const box=$("message");if(box)box.classList.remove("show")}
 function setText(id,value){const el=$(id);if(el)el.textContent=value;else console.warn("EventHub login: missing element",id)}
-function setLang(l){lang=l;document.documentElement.lang=l;document.querySelectorAll("[data-i18n]").forEach(el=>{el.textContent=t(el.dataset.i18n)});document.querySelectorAll("[data-i18n-html]").forEach(el=>{el.innerHTML=t(el.dataset.i18nHtml)});render()}
+function setLang(l){lang=l;document.documentElement.lang=l;document.querySelectorAll("[data-i18n]").forEach(el=>{el.textContent=t(el.dataset.i18n)});document.querySelectorAll("[data-i18n-html]").forEach(el=>{el.innerHTML=t(el.dataset.i18nHtml)});document.querySelectorAll("[data-toggle-password]").forEach(button=>button.setAttribute("aria-label",t(button.getAttribute("aria-pressed")==="true"?"hidePassword":"showPassword")));render()}
 function render(){
  const isCode=flow==="otp"||flow==="verify"||flow==="recovery";
  const show=(id,value)=>{const el=$(id);if(el)el.style.display=value};
