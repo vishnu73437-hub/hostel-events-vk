@@ -134,14 +134,14 @@ async function oauthStart(provider,env){
 async function verifyGoogleIdToken(idToken,clientId,expectedNonce){
   const parts=String(idToken||"").split(".");
   if(parts.length!==3)throw new Error("Invalid Google ID token.");
-  const decodePart=value=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((value.length+3)%4)),ch=>ch.charCodeAt(0))));
+  const decodePart=value=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4)),ch=>ch.charCodeAt(0))));
   const header=decodePart(parts[0]),claims=decodePart(parts[1]);
   if(header.alg!=="RS256"||!header.kid)throw new Error("Unsupported Google ID token.");
   const jwks=await oauthFetchJson("https://www.googleapis.com/oauth2/v3/certs",{});
   const jwk=jwks?.keys?.find(key=>key.kid===header.kid&&key.use==="sig"&&key.alg==="RS256");
   if(!jwk)throw new Error("Google signing key not found.");
   const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
-  const signature=Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"===".slice((parts[2].length+3)%4)),ch=>ch.charCodeAt(0));
+  const signature=Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-parts[2].length%4)%4)),ch=>ch.charCodeAt(0));
   const valid=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,signature,encoder.encode(parts[0]+"."+parts[1]));
   const current=Math.floor(Date.now()/1000),audience=claims.aud;
   if(!valid||!["https://accounts.google.com","accounts.google.com"].includes(claims.iss)||
