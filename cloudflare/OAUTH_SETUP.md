@@ -20,7 +20,7 @@ Set these as Worker secrets on `eventhub-vk`; never commit them or paste secret 
 | --- | --- |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Yandex | `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET` |
-| VK ID | `VK_OAUTH_CLIENT_ID`, `VK_OAUTH_CLIENT_SECRET` |
+| VK ID | `VK_OAUTH_CLIENT_ID` (PKCE code exchange; no client secret required by the VK ID Web SDK flow) |
 
 The VK ID OAuth client ID is separate from the existing `VK_APP_ID` used by the VK Mini App.
 
