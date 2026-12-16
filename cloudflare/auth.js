@@ -125,7 +125,7 @@ async function oauthStart(provider,env){
   if(provider==="google"){
     url.searchParams.set("scope","openid email profile");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("nonce",nonce);url.searchParams.set("prompt","select_account");
   }else if(provider==="yandex"){
-    url.searchParams.set("scope","login:info login:email");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");
+    url.searchParams.set("scope","login:info,login:email");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");
   }else{
     url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("response_mode","query");url.searchParams.set("scope","email");
   }
@@ -191,8 +191,8 @@ async function oauthCallback(provider,url,request,env){
     const infoUrl=new URL("https://id.vk.com/oauth2/user_info");infoUrl.searchParams.set("client_id",String(env[cfg.client]));
     profile=await oauthFetchJson(infoUrl.toString(),{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({access_token:token.access_token})});
     const user=profile?.user||profile;
-    if(!user?.user_id||!token.email)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
-    profile={sub:String(user.user_id),email:String(token.email),name:[user.first_name,user.last_name].filter(Boolean).join(" ")};
+    if(!user?.user_id||!user.email)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
+    profile={sub:String(user.user_id),email:String(user.email),name:[user.first_name,user.last_name].filter(Boolean).join(" ")};
   }
   const subject=String(profile.sub||"");const email=String(profile.email||"").trim().toLowerCase();
   if(!subject||!validEmail(email))return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=profile",303);
