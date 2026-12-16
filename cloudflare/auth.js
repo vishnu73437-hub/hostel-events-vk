@@ -135,6 +135,10 @@ async function createProviderSession(accountId,request,env){
  const s=await createSession(env,accountId,request,true);await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),accountId).run();
  return new Response(null,{status:303,headers:{location:"https://eventhub-russia-preview.vercel.app/","set-cookie":cookie(s.token,s.ttl),"cache-control":"no-store"}});
 }
+async function createProviderSessionJson(accountId,email,request,env){
+ const s=await createSession(env,accountId,request,true);await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),accountId).run();
+ return json({ok:true,account:{email}},200,{"set-cookie":cookie(s.token,s.ttl)});
+}
 async function oauthCallback(provider,url,request,env){
  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return oauthError("not_configured");
  const state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";if(url.searchParams.has("error")||!state||!code)return oauthError("cancelled");
@@ -192,8 +196,8 @@ async function telegramEmailVerify(data,request,env){
   env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name,phone,phone_verified_at) VALUES(?,?,NULL,?,'active','ru',?,?,?,?,?)").bind(id,email,created,created,created,pending.full_name,pending.phone,pending.phone_verified?created:null),
   env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'telegram',?,?,?)").bind(crypto.randomUUID(),id,pending.provider_subject,email,created),
   env.DB.prepare("UPDATE account_oauth_pending SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL").bind(created,hash)
- ]);}catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(pending.provider_subject).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return json({ok:false,code:"EMAIL_EXISTS",message:"This email already belongs to an EventHub account. Sign in with email; accounts are not merged automatically."},409);throw e;}
- return createProviderSession(id,request,env);
+ ]);}catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(pending.provider_subject).first();if(raced?.status==="active")return createProviderSessionJson(raced.id,email,request,env);if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return json({ok:false,code:"EMAIL_EXISTS",message:"This email already belongs to an EventHub account. Sign in with email; accounts are not merged automatically."},409);throw e;}
+ return createProviderSessionJson(id,email,request,env);
 }
 
 export async function handleAccountAuth(request,env){
