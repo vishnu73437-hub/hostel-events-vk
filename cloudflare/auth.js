@@ -112,7 +112,7 @@ export async function handleAccountAuth(request,env){
       if(!validEmail(email)||password.length<8||password.length>128)return fail("Enter a valid email and a password of at least 8 characters.");
       const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"register",ipHash)))return fail("Please wait before trying again.",429);
       const exists=await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first();
-      if(exists){await recordAttempt(env,subject,"register",0,ipHash);return json({ok:true,message:"If registration can proceed, a verification email will be sent."});}
+      if(exists){await recordAttempt(env,subject,"register",0,ipHash);return json({ok:false,code:"ACCOUNT_EXISTS",message:"An account with this email already exists. Please sign in or reset your password."},409);}
       const id=crypto.randomUUID(),stamp=now(),hash=await passwordHash(password);
       await env.DB.prepare("INSERT INTO accounts(id,email,password_hash,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(id,email,hash,stamp,stamp).run();
       await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'email',?,?,?)").bind(crypto.randomUUID(),id,email,email,stamp).run();
