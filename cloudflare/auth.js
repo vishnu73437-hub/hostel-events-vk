@@ -28,8 +28,21 @@ function originAllowed(request,env){
   return allowed.has(origin);
 }
 async function sendMail(env,to,subject,textBody){
-  if(!env.RESEND_API_KEY||!env.AUTH_EMAIL_FROM)throw new Error("Email delivery is not configured.");
-  const res=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:`Bearer ${env.RESEND_API_KEY}`,"content-type":"application/json"},body:JSON.stringify({from:env.AUTH_EMAIL_FROM,to:[to],subject,text:textBody})});
+  if(!env.MAILEROO_API_KEY||!env.AUTH_EMAIL_FROM)throw new Error("Email delivery is not configured.");
+  const match=String(env.AUTH_EMAIL_FROM).match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
+  const fromAddress=(match?match[2]:String(env.AUTH_EMAIL_FROM)).trim();
+  const fromName=(match?match[1]:"Ksmuhostel5").trim()||"Ksmuhostel5";
+  const res=await fetch("https://smtp.maileroo.com/api/v2/emails",{
+    method:"POST",
+    headers:{"X-API-Key":env.MAILEROO_API_KEY,"content-type":"application/json"},
+    body:JSON.stringify({
+      from:{address:fromAddress,display_name:fromName},
+      to:[{address:to}],
+      subject,
+      plain:textBody,
+      tracking:false
+    })
+  });
   if(!res.ok)throw new Error("Email delivery failed.");
 }
 async function attemptAllowed(env,subject,action){
