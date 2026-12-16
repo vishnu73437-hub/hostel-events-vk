@@ -13,7 +13,7 @@ The branch now contains an **initial account-auth backend scaffold** and the log
 
 - Additive D1 schema for accounts, linked identities, verification challenges, sessions, recovery codes, TOTP storage and auth-attempt counters.
 - Worker endpoints for email/password registration and login, email verification, email-code login, logout, session lookup and password recovery.
-- PBKDF2-SHA-256 password hashing, hashed one-time codes/session tokens, short-lived challenges, HttpOnly/Secure/SameSite cookies, origin checks and basic per-email attempt limits.
+- PBKDF2-SHA-256 password hashing, hashed one-time codes/session tokens, short-lived challenges, HttpOnly/Secure/SameSite cookies, strict same-origin checks, atomic one-time challenge consumption and per-email/per-IP attempt counters.
 - UI forms call the corresponding endpoints and display API errors.
 
 This is **not production-ready authentication** and must not be presented as a fully working sign-in service yet. The migration has not been applied to D1, email delivery credentials are not configured, and the following protections and providers remain incomplete: Turnstile Siteverify, robust IP/device-based throttling and suspicious-login detection, optional TOTP enrollment/verification and recovery-code lifecycle, Google/Yandex/VK OAuth authorization-code callbacks and explicit identity linking, session management UI, and end-to-end browser/security testing. Existing VK Mini App authentication remains separate and unchanged.
@@ -28,7 +28,7 @@ Required Cloudflare Worker bindings:
 - `MAILEROO_API_KEY` — the Maileroo sending key (Secret).
 - `AUTH_EMAIL_FROM` — `Ksmuhostel5 <noreply@ksmuhostel5.cc.cd>` (text variable).
 
-The adapter sends multipart form data to `https://smtp.maileroo.com/send` with the `X-API-Key` header. It does not expose the sending key to the browser.
+The adapter sends JSON to `https://smtp.maileroo.com/api/v2/emails` with the `X-API-Key` header, using Maileroo's structured `from` and `to` email objects. It requires a successful API response before treating delivery submission as accepted. It does not expose the sending key to the browser.
 
 ### Configure the Worker secret
 
@@ -41,7 +41,7 @@ The Maileroo domain must remain verified for SPF, DKIM and DMARC. Keep DNSExit M
 
 ### Current release limitations
 
-The Maileroo adapter is implemented on the development branch only. The D1 account-auth migration has not been applied and this branch has not been deployed. Do not enable public registration until the migration, rate limiting, bot protection, provider callbacks, security review, and end-to-end email tests are complete. Maileroo may also impose account test-mode or recipient restrictions until its account verification is approved.
+The Maileroo adapter is implemented on the development branch only. The additive D1 account-auth migration has been applied to the production D1 database, but the updated Worker branch has not been deployed. Do not enable public registration until the migration, rate limiting, bot protection, provider callbacks, security review, and end-to-end email tests are complete. Maileroo may also impose account test-mode or recipient restrictions until its account verification is approved.
 
 ## Provider configuration
 No OAuth client IDs/secrets, email provider credentials, production URLs or callback URLs are included in this repository. Configure them in Cloudflare only after choosing the provider accounts and final domain.
@@ -62,3 +62,14 @@ Use the existing Cloudflare Worker origin for the first integration and provider
 - Proposed VK callback: `https://eventhub-vk.ksmu.workers.dev/auth/vk/callback`
 
 Register the exact callback URLs in each provider console when OAuth clients are created. These are proposed application routes, not active endpoints yet. Keep the origin configurable (for example, an `APP_ORIGIN` Worker environment variable) so a future custom EventHub domain can be introduced without changing account identities or stored sessions. Do not treat the current Worker hostname as proof that any provider or email sender is configured.
+
+
+## December 2026 hardening pass
+- Corrected the Maileroo Email API endpoint and JSON payload to match the current API reference.
+- Enforced an explicit allowed Origin for auth POST requests (requests without an Origin are rejected).
+- Added per-email and per-client-IP attempt counters for registration, password login, OTP requests and recovery requests.
+- Made challenge consumption conditional so the same valid code cannot be consumed successfully by concurrent requests.
+- Replaced the non-WebCrypto random-number fallback with rejection-sampled Web Crypto code generation.
+- GitHub Actions Worker syntax and contract tests passed for commit `3c32f441f4e7f344a4272394b727b4edf8bef596`.
+
+Still required before public launch: Turnstile widget + server-side Siteverify, end-to-end Maileroo delivery verification, review of all auth flows, OAuth provider callback implementations, optional TOTP, and a production security review. A passing syntax/contract workflow is not an end-to-end security certification.
