@@ -122,7 +122,7 @@ export async function handleAccountAuth(request,env){
     if(path==="/auth/verify-email"){
       const email=String(data.email||"").trim().toLowerCase(),code=String(data.code||"");
       if(!validEmail(email)||!/^\d{6}$/.test(code))return fail("Invalid or expired code.");
-      const ch=await verifyChallenge(env,email,"verify_email",code);if(!ch)return fail("Invalid or expired code.",401);
+      const ch=await verifyChallenge(env,email,"verify_email",code);if(!ch)return fail("This email verification code is incorrect, expired, or already used. Request a new verification email.",401);
       await env.DB.prepare("UPDATE accounts SET status='active',email_verified_at=?,updated_at=? WHERE id=? AND status='pending'").bind(now(),now(),ch.account_id).run();
       return json({ok:true,message:"Email verified. You can now sign in."});
     }
@@ -147,7 +147,7 @@ export async function handleAccountAuth(request,env){
     if(path==="/auth/otp/verify"){
       const email=String(data.email||"").trim().toLowerCase(),code=String(data.code||"");
       if(!validEmail(email)||!/^\d{6}$/.test(code))return fail("Invalid or expired code.",401);
-      const ch=await verifyChallenge(env,email,"email_otp",code);if(!ch)return fail("Invalid or expired code.",401);
+      const ch=await verifyChallenge(env,email,"email_otp",code);if(!ch)return fail("This sign-in code is incorrect, expired, or already used. Request a new sign-in code.",401);
       const account=await env.DB.prepare("SELECT id,email FROM accounts WHERE id=? AND status='active'").bind(ch.account_id).first();if(!account)return fail("Invalid or expired code.",401);
       const s=await createSession(env,account.id,request,!!data.remember);
       return new Response(JSON.stringify({ok:true,account:{email:account.email}}),{headers:{"content-type":"application/json","cache-control":"no-store","set-cookie":cookie(s.token,s.ttl)}});
