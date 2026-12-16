@@ -127,7 +127,7 @@ async function oauthStart(provider,env){
   }else if(provider==="yandex"){
     url.searchParams.set("scope","login:info login:email");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");
   }else{
-    url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("response_mode","query");
+    url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("response_mode","query");url.searchParams.set("scope","email");
   }
   return Response.redirect(url.toString(),302);
 }
