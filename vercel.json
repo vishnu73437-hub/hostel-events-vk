@@ -3,6 +3,14 @@
     {
       "source": "/auth/:path*",
       "destination": "https://eventhub-vk.ksmu.workers.dev/auth/:path*"
+    },
+    {
+      "source": "/login",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/login"
+    },
+    {
+      "source": "/login/",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/login/"
     }
   ]
 }
