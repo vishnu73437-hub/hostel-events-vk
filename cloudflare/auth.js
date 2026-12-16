@@ -109,7 +109,7 @@ export async function handleAccountAuth(request,env){
   try{
     if(path==="/auth/register"){
       const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");
-      if(!validEmail(email)||password.length<12||password.length>128)return fail("Enter a valid email and a password of at least 12 characters.");
+      if(!validEmail(email)||password.length<8||password.length>128)return fail("Enter a valid email and a password of at least 8 characters.");
       const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"register",ipHash)))return fail("Please wait before trying again.",429);
       const exists=await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first();
       if(exists){await recordAttempt(env,subject,"register",0,ipHash);return json({ok:true,message:"If registration can proceed, a verification email will be sent."});}
@@ -169,7 +169,7 @@ export async function handleAccountAuth(request,env){
     }
     if(path==="/auth/recovery/complete"){
       const email=String(data.email||"").trim().toLowerCase(),code=String(data.code||""),password=String(data.password||"");
-      if(!validEmail(email)||!/^\d{6}$/.test(code)||password.length<12||password.length>128)return fail("Invalid or expired recovery request.");
+      if(!validEmail(email)||!/^\d{6}$/.test(code)||password.length<8||password.length>128)return fail("Invalid or expired recovery request.");
       const ch=await verifyChallenge(env,email,"password_reset",code);if(!ch)return fail("Invalid or expired recovery request.",401);
       const hash=await passwordHash(password);
       await env.DB.prepare("UPDATE accounts SET password_hash=?,updated_at=? WHERE id=?").bind(hash,now(),ch.account_id).run();
