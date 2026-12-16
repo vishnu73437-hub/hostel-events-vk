@@ -163,7 +163,7 @@ async function oauthCallback(provider,url,request,env){
  if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env):oauthError("inactive");
  const pendingToken=b64url(random(32)),pendingHash=await digest(pendingToken),created=Math.floor(Date.now()/1000);
  const phone=claims.phone_number_verified===true&&claims.phone_number?normalizePhone("+"+String(claims.phone_number).replace(/^\+/,"")):null;
- await env.DB.prepare("DELETE FROM account_oauth_pending WHERE expires_at<? OR consumed_at IS NOT NULL").bind(created).run();
+ await env.DB.prepare("DELETE FROM account_oauth_pending WHERE expires_at<? OR consumed_at IS NOT NULL OR provider_subject=?").bind(created,claims.sub).run();
  try{await env.DB.prepare("INSERT INTO account_oauth_pending(token_hash,provider_subject,full_name,phone,phone_verified,created_at,expires_at) VALUES(?,?,?,?,?,?,?)").bind(pendingHash,claims.sub,String(claims.name||[claims.given_name,claims.family_name].filter(Boolean).join(" ")||"").trim().slice(0,100)||null,phone,phone?1:0,created,created+900).run();}
  catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);throw e;}
  return Response.redirect(LOGIN_URL+"?telegram_pending="+encodeURIComponent(pendingToken),303);
