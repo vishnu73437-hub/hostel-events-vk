@@ -41,7 +41,7 @@ The Maileroo domain must remain verified for SPF, DKIM and DMARC. Keep DNSExit M
 
 ### Current release limitations
 
-The Maileroo adapter is implemented on the development branch only. The additive D1 account-auth migration has been applied to the production D1 database, but the updated Worker branch has not been deployed. Do not enable public registration until the migration, rate limiting, bot protection, provider callbacks, security review, and end-to-end email tests are complete. Maileroo may also impose account test-mode or recipient restrictions until its account verification is approved.
+The Maileroo adapter is implemented on the development branch only. The additive D1 account-auth migration has **not** been applied to D1, and the updated Worker branch has not been deployed. Do not enable public registration until the migration, rate limiting, bot protection, provider callbacks, security review, and end-to-end email tests are complete. Maileroo may also impose account test-mode or recipient restrictions until its account verification is approved.
 
 ## Provider configuration
 No OAuth client IDs/secrets, email provider credentials, production URLs or callback URLs are included in this repository. Configure them in Cloudflare only after choosing the provider accounts and final domain.
