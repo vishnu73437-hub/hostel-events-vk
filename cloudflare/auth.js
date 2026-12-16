@@ -100,6 +100,7 @@ async function accountFromSession(request,env){
 }
 async function readBody(request){try{return await request.json();}catch{return null;}}
 function validEmail(value){return typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);}
+function normalizePhone(value){const raw=String(value||"").trim();if(!/^\+?[0-9\s().-]+$/.test(raw))return null;const digits=raw.replace(/\D/g,"");if(digits.length<8||digits.length>15)return null;return "+"+digits;}
 export async function handleAccountAuth(request,env){
   const url=new URL(request.url), path=url.pathname;
   if(!path.startsWith("/auth/"))return null;
@@ -108,13 +109,17 @@ export async function handleAccountAuth(request,env){
   const data=await readBody(request);if(!data)return fail("Invalid request.");
   try{
     if(path==="/auth/register"){
-      const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");
+      const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||""),confirmPassword=String(data.confirmPassword||"");
+      const fullName=String(data.fullName||"").trim().replace(/\s+/g," "),phone=normalizePhone(data.phone);
       if(!validEmail(email)||password.length<8||password.length>128)return fail("Enter a valid email and a password of at least 8 characters.");
+      if(fullName.length<2||fullName.length>100)return fail("Enter your full name.");
+      if(!phone)return fail("Enter a valid phone number with country code.");
+      if(password!==confirmPassword)return fail("Passwords do not match.");
       const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"register",ipHash)))return fail("Please wait before trying again.",429);
       const exists=await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first();
       if(exists){await recordAttempt(env,subject,"register",0,ipHash);return json({ok:false,code:"ACCOUNT_EXISTS",message:"An account with this email already exists. Please sign in or reset your password."},409);}
       const id=crypto.randomUUID(),stamp=now(),hash=await passwordHash(password);
-      await env.DB.prepare("INSERT INTO accounts(id,email,password_hash,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(id,email,hash,stamp,stamp).run();
+      await env.DB.prepare("INSERT INTO accounts(id,email,password_hash,full_name,phone,status,created_at,updated_at) VALUES(?,?,?,?,?, 'pending',?,?)").bind(id,email,hash,fullName,phone,stamp,stamp).run();
       await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'email',?,?,?)").bind(crypto.randomUUID(),id,email,email,stamp).run();
       try{await issueChallenge(env,email,"verify_email",id);}catch{await env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(id).run();throw new Error("Email verification is temporarily unavailable.");}
       await recordAttempt(env,subject,"register",1,ipHash);return json({ok:true,message:"Check your email for a verification code."});
