@@ -30,8 +30,8 @@ Do not apply this migration to a new database. Back up the existing database bef
 
 ## Account behavior
 
-- Google ID tokens are signature-checked against Google's JWKS and validated for issuer, audience, expiry, issued-at time, nonce, subject, and verified email.
-- Telegram ID tokens are signature-checked against Telegram's JWKS and validated for issuer, audience, expiry, issued-at time, nonce, and subject.
+- Google uses a form-post client secret during code exchange. Google ID tokens are signature-checked against Google's JWKS and validated for issuer, audience, expiry, issued-at time, nonce, subject, and verified email.
+- Telegram uses HTTP Basic client authentication during code exchange. Telegram ID tokens are signature-checked against Telegram's JWKS and validated for issuer, audience, expiry, issued-at time, nonce, and subject.
 - Telegram does not provide an email claim. New Telegram users must supply an email address and verify it with an EventHub email code before an account and session are created. A consented, verified Telegram phone number is saved as verified; otherwise phone remains blank.
 - Returning provider subjects sign in to their existing EventHub account.
 - A matching email never causes automatic account merging. If the email already belongs to an EventHub account, the user must sign in with that existing method.
