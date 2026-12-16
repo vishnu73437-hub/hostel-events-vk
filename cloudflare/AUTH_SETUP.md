@@ -28,6 +28,19 @@ The Worker already contains a Resend REST API adapter. It expects two Worker bin
 
 These values are intentionally not committed to this repository.
 
+### No custom domain yet: test-only mode
+
+You do **not** need to buy a domain to continue development. Resend provides the shared test sender `onboarding@resend.dev`, but it is restricted to sending only to the email address that owns your Resend account. It cannot deliver verification codes to other EventHub users, so it is suitable only for testing your own mailbox—not public registration or production.
+
+For a temporary private test:
+1. Create a Resend account at https://resend.com/.
+2. Create an API key in Resend.
+3. Set the Worker secret `RESEND_API_KEY` to that key.
+4. Set `AUTH_EMAIL_FROM` to `EventHub <onboarding@resend.dev>`.
+5. Only test with the exact email address associated with the Resend account.
+
+Do not open registration to the public while using this sender. When EventHub needs to email other users, add a domain you control and verify it with Resend. No domain purchase is required today; it is a later launch requirement.
+
 ### One-time account setup
 
 1. Create/sign in to a Resend account at https://resend.com/.
