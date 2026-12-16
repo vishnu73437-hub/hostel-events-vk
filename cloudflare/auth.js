@@ -55,7 +55,7 @@ async function requestIpHash(request){
 async function attemptAllowed(env,subject,action,ipHash){
   const cutoff=Math.floor(Date.now()/1000)-900;
   const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM account_auth_attempts WHERE subject_hash IN (?,?) AND action=? AND created_at>?").bind(subject,ipHash,action,cutoff).first();
-  return Number(row?.n||0)<8;
+  return Number(row?.n||0)<16;
 }
 async function recordAttempt(env,subject,action,success=0,ipHash){
   const stamp=Math.floor(Date.now()/1000);
@@ -131,7 +131,7 @@ export async function handleAccountAuth(request,env){
       const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"login",ipHash)))return fail("Too many attempts. Try again later.",429);
       const account=await env.DB.prepare("SELECT id,email,password_hash,status FROM accounts WHERE email=?").bind(email).first();
       const ok=!!account&&account.status==="active"&&await passwordVerify(password,account.password_hash);
-      await recordAttempt(env,subject,"login",ok?1:0);if(!ok)return fail("Invalid email or password.",401);
+      await recordAttempt(env,subject,"login",ok?1:0,ipHash);if(!ok)return fail("Invalid email or password.",401);
       const s=await createSession(env,account.id,request,!!data.remember);
       await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),account.id).run();
       return json({ok:true,account:{email:account.email}},200,{"set-cookie":cookie(s.token,s.ttl)});
