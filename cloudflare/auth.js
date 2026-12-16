@@ -8,14 +8,14 @@ const random = (n=32) => crypto.getRandomValues(new Uint8Array(n));
 async function digest(value){ return hex(await crypto.subtle.digest("SHA-256", encoder.encode(value))); }
 async function passwordHash(password,salt=random(16)){
   const material=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);
-  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},material,256);
-  return "pbkdf2-sha256$310000$"+b64url(salt)+"$"+b64url(bits);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:100000},material,256);
+  return "pbkdf2-sha256$100000$"+b64url(salt)+"$"+b64url(bits);
 }
 async function passwordVerify(password,stored){
   const [scheme,rounds,salt,expected]=String(stored||"").split("$");
-  if(scheme!=="pbkdf2-sha256"||Number(rounds)!==310000||!salt||!expected)return false;
+  if(scheme!=="pbkdf2-sha256"||Number(rounds)!==100000||!salt||!expected)return false;
   const material=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);
-  const actual=b64url(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(salt.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((salt.length+3)%4)),c=>c.charCodeAt(0)),iterations:310000},material,256));
+  const actual=b64url(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(salt.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((salt.length+3)%4)),c=>c.charCodeAt(0)),iterations:100000},material,256));
   return actual.length===expected.length && [...actual].reduce((n,c,i)=>n|(c.charCodeAt(0)^expected.charCodeAt(i)),0)===0;
 }
 const cookieName="eh_session";
