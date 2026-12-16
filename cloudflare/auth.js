@@ -106,12 +106,12 @@ const OAUTH_REDIRECT_BASE="https://eventhub-russia-preview.vercel.app/auth/oauth
 const OAUTH_PROVIDERS={
   google:{client:"GOOGLE_CLIENT_ID",secret:"GOOGLE_CLIENT_SECRET",authorize:"https://accounts.google.com/o/oauth2/v2/auth",token:"https://oauth2.googleapis.com/token"},
   yandex:{client:"YANDEX_CLIENT_ID",secret:"YANDEX_CLIENT_SECRET",authorize:"https://oauth.yandex.com/authorize",token:"https://oauth.yandex.com/token"},
-  vk:{client:"VK_OAUTH_CLIENT_ID",secret:"VK_OAUTH_CLIENT_SECRET",authorize:"https://id.vk.com/authorize",token:"https://id.vk.com/oauth2/auth"}
+  vk:{client:"VK_OAUTH_CLIENT_ID",secret:null,authorize:"https://id.vk.com/authorize",token:"https://id.vk.com/oauth2/auth"}
 };
 function oauthRedirect(provider){return OAUTH_REDIRECT_BASE+"/"+provider+"/callback";}
 function randomVerifier(){return b64url(random(48));}
 async function oauthStart(provider,env){
-  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return new Response("This sign-in provider is not configured.",{status:503});
+  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||(cfg.secret&&!env[cfg.secret]))return new Response("This sign-in provider is not configured.",{status:503});
   const state=b64url(random(32)),verifier=randomVerifier(),challenge=b64url(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))),nonce=b64url(random(24));
   const created=Math.floor(Date.now()/1000),expires=created+600;
   await env.DB.prepare("DELETE FROM account_oauth_states WHERE expires_at<? OR (consumed_at IS NOT NULL AND created_at<?)").bind(created-86400,created-86400).run();
@@ -159,7 +159,7 @@ async function oauthFetchJson(url,init){
   if(!response.ok||data.error)return null;return data;
 }
 async function oauthCallback(provider,url,request,env){
-  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=not_configured",303);
+  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||(cfg.secret&&!env[cfg.secret]))return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=not_configured",303);
   const state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";
   if(url.searchParams.has("error")||!state||!code)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=cancelled",303);
   const stateHash=await digest(state),stamp=Math.floor(Date.now()/1000);
@@ -178,6 +178,7 @@ async function oauthCallback(provider,url,request,env){
     token=await oauthFetchJson(cfg.token,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:form});
   }
   if(!token?.access_token)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
+  if(provider==="vk"&&String(token.state||"")!==state)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=state",303);
   let profile={};
   if(provider==="google"){
     if(!token.id_token)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
