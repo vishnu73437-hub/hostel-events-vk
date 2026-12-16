@@ -20,6 +20,35 @@ This is **not production-ready authentication** and must not be presented as a f
 
 The email challenge/session backend is a first implementation pass, not a completed security review. Do not enable it for real users until the remaining work and a security review are complete.
 
+## Resend email delivery setup
+
+The Worker already contains a Resend REST API adapter. It expects two Worker bindings:
+- `RESEND_API_KEY` — Resend API key (secret).
+- `AUTH_EMAIL_FROM` — verified sender, for example `EventHub <no-reply@auth.example.com>` (non-secret variable).
+
+These values are intentionally not committed to this repository.
+
+### One-time account setup
+
+1. Create/sign in to a Resend account at https://resend.com/.
+2. In Resend, open **Domains** and add a domain or subdomain that you control. Recommended: a dedicated sending subdomain such as `auth.yourdomain.com`.
+3. Copy the DNS records Resend provides (DKIM, SPF, and any requested verification records) into the authoritative DNS zone for that domain. Do not guess or substitute records.
+4. Complete Resend domain verification. Use a sender address on that verified domain, e.g. `EventHub <no-reply@auth.yourdomain.com>`.
+5. Create an API key restricted to sending email for the verified domain where Resend offers that scope. Copy it once and keep it private.
+6. In Cloudflare, open **Workers & Pages → eventhub-vk → Settings → Variables and Secrets**. Add `RESEND_API_KEY` as a **Secret** and `AUTH_EMAIL_FROM` as a regular text variable. Save/deploy only after the code release is approved.
+7. For local development only, put these values in `cloudflare/.dev.vars` (never commit that file); remove it from any shared environment and rotate the key if it is exposed.
+
+### Current application sender usage
+
+The account backend sends:
+- email verification codes,
+- email sign-in OTP codes,
+- password recovery codes.
+
+Messages are sent through the Resend API from the Worker; no SMTP password or client-side API key is needed. The current Worker code does not yet include branded HTML templates, delivery-event webhooks, bounce handling, or end-to-end mail tests.
+
+**Important:** `ksmu.workers.dev` is the app hosting origin, not a verified sender domain. You need a domain you control for a reliable branded sender. Do not use a university domain or imply university affiliation unless you are authorized to send from it.
+
 ## Provider configuration
 No OAuth client IDs/secrets, email provider credentials, production URLs or callback URLs are included in this repository. Configure them in Cloudflare only after choosing the provider accounts and final domain.
 
