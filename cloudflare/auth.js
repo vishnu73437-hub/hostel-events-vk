@@ -103,114 +103,98 @@ function validEmail(value){return typeof value==="string"&&value.length<=254&&/^
 function normalizePhone(value){const raw=String(value||"").trim();if(!/^\+[0-9\s().-]+$/.test(raw))return null;const digits=raw.replace(/\D/g,"");if(digits.length<8||digits.length>15)return null;return "+"+digits;}
 
 const OAUTH_REDIRECT_BASE="https://eventhub-russia-preview.vercel.app/auth/oauth";
+const LOGIN_URL="https://eventhub-russia-preview.vercel.app/login";
 const OAUTH_PROVIDERS={
-  google:{client:"GOOGLE_CLIENT_ID",secret:"GOOGLE_CLIENT_SECRET",authorize:"https://accounts.google.com/o/oauth2/v2/auth",token:"https://oauth2.googleapis.com/token"},
-  yandex:{client:"YANDEX_CLIENT_ID",secret:"YANDEX_CLIENT_SECRET",authorize:"https://oauth.yandex.com/authorize",token:"https://oauth.yandex.com/token"},
-  vk:{client:"VK_OAUTH_CLIENT_ID",secret:null,authorize:"https://id.vk.com/authorize",token:"https://id.vk.com/oauth2/auth"}
+ google:{client:"GOOGLE_CLIENT_ID",secret:"GOOGLE_CLIENT_SECRET",authorize:"https://accounts.google.com/o/oauth2/v2/auth",token:"https://oauth2.googleapis.com/token",jwks:"https://www.googleapis.com/oauth2/v3/certs",issuer:["https://accounts.google.com","accounts.google.com"]},
+ telegram:{client:"TELEGRAM_CLIENT_ID",secret:"TELEGRAM_CLIENT_SECRET",authorize:"https://oauth.telegram.org/auth",token:"https://oauth.telegram.org/token",jwks:"https://oauth.telegram.org/.well-known/jwks.json",issuer:["https://oauth.telegram.org"]}
 };
 function oauthRedirect(provider){return OAUTH_REDIRECT_BASE+"/"+provider+"/callback";}
-function randomVerifier(){return b64url(random(48));}
+function oauthError(code){return Response.redirect(LOGIN_URL+"?oauth_error="+encodeURIComponent(code),303);}
+async function oauthJson(url,init){const r=await fetch(url,init);let d={};try{d=await r.json();}catch{}return r.ok&&!d.error?d:null;}
+function decodeJwtPart(v){const p=v.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-v.length%4)%4);return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(p),c=>c.charCodeAt(0))));}
+async function verifyOidc(token,cfg,clientId,nonce){
+ const p=String(token||"").split(".");if(p.length!==3)throw new Error("Invalid ID token.");
+ const h=decodeJwtPart(p[0]),c=decodeJwtPart(p[1]);if(h.alg!=="RS256"||!h.kid)throw new Error("Unsupported ID token algorithm.");
+ const jwks=await oauthJson(cfg.jwks,{}),jwk=jwks?.keys?.find(k=>k.kid===h.kid&&(!k.use||k.use==="sig")&&(!k.alg||k.alg==="RS256"));if(!jwk)throw new Error("OIDC signing key unavailable.");
+ const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+ const sig=Uint8Array.from(atob(p[2].replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-p[2].length%4)%4)),x=>x.charCodeAt(0));
+ const valid=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,sig,encoder.encode(p[0]+"."+p[1]));
+ const t=Math.floor(Date.now()/1000),aud=c.aud,okAud=aud===clientId||(Array.isArray(aud)&&aud.includes(clientId));
+ if(!valid||!cfg.issuer.includes(c.iss)||!okAud||(Array.isArray(aud)&&c.azp!==clientId)||!Number.isFinite(c.exp)||c.exp<=t||!Number.isFinite(c.iat)||c.iat>t+300||c.iat<t-86400||c.nonce!==nonce||typeof c.sub!=="string"||!c.sub)throw new Error("OIDC ID token validation failed.");
+ return c;
+}
 async function oauthStart(provider,env){
-  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||(cfg.secret&&!env[cfg.secret]))return new Response("This sign-in provider is not configured.",{status:503});
-  const state=b64url(random(32)),verifier=randomVerifier(),challenge=b64url(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))),nonce=b64url(random(24));
-  const created=Math.floor(Date.now()/1000),expires=created+600;
-  await env.DB.prepare("DELETE FROM account_oauth_states WHERE expires_at<? OR (consumed_at IS NOT NULL AND created_at<?)").bind(created-86400,created-86400).run();
-  await env.DB.prepare("INSERT INTO account_oauth_states(state_hash,provider,verifier,nonce,created_at,expires_at) VALUES(?,?,?,?,?,?)")
-    .bind(await digest(state),provider,verifier,nonce,created,expires).run();
-  const url=new URL(cfg.authorize);
-  url.searchParams.set("client_id",String(env[cfg.client]));
-  url.searchParams.set("redirect_uri",oauthRedirect(provider));
-  url.searchParams.set("response_type","code");
-  url.searchParams.set("state",state);
-  if(provider==="google"){
-    url.searchParams.set("scope","openid email profile");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("nonce",nonce);url.searchParams.set("prompt","select_account");
-  }else if(provider==="yandex"){
-    url.searchParams.set("scope","login:info,login:email");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");
-  }else{
-    url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("response_mode","query");url.searchParams.set("scope","email");
-  }
-  return Response.redirect(url.toString(),302);
+ const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return new Response("Provider not configured.",{status:503});
+ const state=b64url(random(32)),verifier=b64url(random(48)),challenge=b64url(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))),nonce=b64url(random(24)),created=Math.floor(Date.now()/1000);
+ await env.DB.prepare("DELETE FROM account_oauth_states WHERE expires_at<?").bind(created).run();
+ await env.DB.prepare("INSERT INTO account_oauth_states(state_hash,provider,verifier,nonce,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(await digest(state),provider,verifier,nonce,created,created+600).run();
+ const u=new URL(cfg.authorize);u.searchParams.set("client_id",String(env[cfg.client]));u.searchParams.set("redirect_uri",oauthRedirect(provider));u.searchParams.set("response_type","code");u.searchParams.set("response_mode","query");u.searchParams.set("scope",provider==="google"?"openid email profile":"openid profile phone");u.searchParams.set("state",state);u.searchParams.set("nonce",nonce);u.searchParams.set("code_challenge",challenge);u.searchParams.set("code_challenge_method","S256");if(provider==="google")u.searchParams.set("prompt","select_account");
+ return Response.redirect(u.toString(),302);
 }
-async function verifyGoogleIdToken(idToken,clientId,expectedNonce){
-  const parts=String(idToken||"").split(".");
-  if(parts.length!==3)throw new Error("Invalid Google ID token.");
-  const decodePart=value=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4)),ch=>ch.charCodeAt(0))));
-  const header=decodePart(parts[0]),claims=decodePart(parts[1]);
-  if(header.alg!=="RS256"||!header.kid)throw new Error("Unsupported Google ID token.");
-  const jwks=await oauthFetchJson("https://www.googleapis.com/oauth2/v3/certs",{});
-  const jwk=jwks?.keys?.find(key=>key.kid===header.kid&&key.use==="sig"&&key.alg==="RS256");
-  if(!jwk)throw new Error("Google signing key not found.");
-  const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
-  const signature=Uint8Array.from(atob(parts[2].replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-parts[2].length%4)%4)),ch=>ch.charCodeAt(0));
-  const valid=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,signature,encoder.encode(parts[0]+"."+parts[1]));
-  const current=Math.floor(Date.now()/1000),audience=claims.aud;
-  if(!valid||!["https://accounts.google.com","accounts.google.com"].includes(claims.iss)||
-    !(audience===clientId||(Array.isArray(audience)&&audience.includes(clientId)))||
-    (Array.isArray(audience)&&claims.azp!==clientId)||
-    !Number.isFinite(claims.exp)||claims.exp<=current||
-    !Number.isFinite(claims.iat)||claims.iat>current+300||
-    claims.nonce!==expectedNonce||claims.email_verified!==true||!claims.sub||!claims.email){
-    throw new Error("Google ID token validation failed.");
-  }
-  return {sub:String(claims.sub),email:String(claims.email),email_verified:true,name:String(claims.name||"")};
-}
-async function oauthFetchJson(url,init){
-  const response=await fetch(url,init);let data={};try{data=await response.json();}catch{}
-  if(!response.ok||data.error)return null;return data;
+async function createProviderSession(accountId,request,env){
+ const s=await createSession(env,accountId,request,true);await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),accountId).run();
+ return new Response(null,{status:303,headers:{location:"https://eventhub-russia-preview.vercel.app/","set-cookie":cookie(s.token,s.ttl),"cache-control":"no-store"}});
 }
 async function oauthCallback(provider,url,request,env){
-  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||(cfg.secret&&!env[cfg.secret]))return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=not_configured",303);
-  const state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";
-  if(url.searchParams.has("error")||!state||!code)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=cancelled",303);
-  const stateHash=await digest(state),stamp=Math.floor(Date.now()/1000);
-  const saved=await env.DB.prepare("UPDATE account_oauth_states SET consumed_at=? WHERE state_hash=? AND provider=? AND consumed_at IS NULL AND expires_at>? RETURNING verifier,nonce")
-    .bind(stamp,stateHash,provider,stamp).first();
-  if(!saved)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=state",303);
-  const form=new URLSearchParams({grant_type:"authorization_code",code,client_id:String(env[cfg.client]),redirect_uri:oauthRedirect(provider)});
-  let token;
-  if(provider==="vk"){
-    const tokenUrl=new URL(cfg.token);tokenUrl.searchParams.set("grant_type","authorization_code");tokenUrl.searchParams.set("client_id",String(env[cfg.client]));tokenUrl.searchParams.set("redirect_uri",oauthRedirect(provider));tokenUrl.searchParams.set("code_verifier",saved.verifier);tokenUrl.searchParams.set("state",state);
-    const deviceId=url.searchParams.get("device_id");if(!deviceId)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
-    tokenUrl.searchParams.set("device_id",deviceId);
-    token=await oauthFetchJson(tokenUrl.toString(),{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code})});
-  }else{
-    form.set("code_verifier",saved.verifier);form.set("client_secret",String(env[cfg.secret]));
-    token=await oauthFetchJson(cfg.token,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:form});
-  }
-  if(!token?.access_token)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
-  if(provider==="vk"&&String(token.state||"")!==state)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=state",303);
-  let profile={};
-  if(provider==="google"){
-    if(!token.id_token)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
-    profile=await verifyGoogleIdToken(token.id_token,String(env[cfg.client]),saved.nonce);
-  }else if(provider==="yandex"){
-    profile=await oauthFetchJson("https://login.yandex.ru/info?format=json",{headers:{authorization:"OAuth "+token.access_token}});
-    if(!profile?.id||!profile.default_email)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
-    profile.sub=String(profile.id);profile.email=profile.default_email;profile.name=profile.real_name||profile.display_name||profile.login||"";
-  }else{
-    const infoUrl=new URL("https://id.vk.com/oauth2/user_info");infoUrl.searchParams.set("client_id",String(env[cfg.client]));
-    profile=await oauthFetchJson(infoUrl.toString(),{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({access_token:token.access_token})});
-    const user=profile?.user||profile;
-    if(!user?.user_id||!user.email)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
-    profile={sub:String(user.user_id),email:String(user.email),name:[user.first_name,user.last_name].filter(Boolean).join(" ")};
-  }
-  const subject=String(profile.sub||"");const email=String(profile.email||"").trim().toLowerCase();
-  if(!subject||!validEmail(email))return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=profile",303);
-  const identity=await env.DB.prepare("SELECT a.id,a.email,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider=? AND i.provider_subject=?").bind(provider,subject).first();
-  let accountId=identity?.id||null;
-  if(identity&&identity.status!=="active")return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=inactive",303);
-  if(!identity){
-    const emailOwner=await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first();
-    if(emailOwner)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=link_required",303);
-    accountId=crypto.randomUUID();const created=now(),fullName=String(profile.name||"").trim().slice(0,100)||null;
-    await env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name) VALUES(?,?,NULL,?,'active','ru',?,?,?)")
-      .bind(accountId,email,created,created,created,fullName).run();
-    await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,?,?,?,?)")
-      .bind(crypto.randomUUID(),accountId,provider,subject,email,created).run();
-  }
-  const session=await createSession(env,accountId,request,true);
-  await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),accountId).run();
-  return new Response(null,{status:303,headers:{location:"https://eventhub-russia-preview.vercel.app/", "set-cookie":cookie(session.token,session.ttl),"cache-control":"no-store"}});
+ const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return oauthError("not_configured");
+ const state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";if(url.searchParams.has("error")||!state||!code)return oauthError("cancelled");
+ const stamp=Math.floor(Date.now()/1000),saved=await env.DB.prepare("UPDATE account_oauth_states SET consumed_at=? WHERE state_hash=? AND provider=? AND consumed_at IS NULL AND expires_at>? RETURNING verifier,nonce").bind(stamp,await digest(state),provider,stamp).first();
+ if(!saved)return oauthError("state");
+ const form=new URLSearchParams({grant_type:"authorization_code",code,client_id:String(env[cfg.client]),redirect_uri:oauthRedirect(provider),code_verifier:saved.verifier});
+ const basic=btoa(String(env[cfg.client])+":"+String(env[cfg.secret]));
+ const tokens=await oauthJson(cfg.token,{method:"POST",headers:{authorization:"Basic "+basic,"content-type":"application/x-www-form-urlencoded"},body:form});
+ if(!tokens?.id_token)return oauthError("provider");
+ const claims=await verifyOidc(tokens.id_token,cfg,String(env[cfg.client]),saved.nonce);
+ if(provider==="google"){
+  const email=String(claims.email||"").trim().toLowerCase();if(claims.email_verified!==true||!validEmail(email))return oauthError("email");
+  const existing=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='google' AND i.provider_subject=?").bind(claims.sub).first();
+  if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env):oauthError("inactive");
+  if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return oauthError("link_required");
+  const id=crypto.randomUUID(),created=now(),name=String(claims.name||"").trim().slice(0,100)||null;
+  try{await env.DB.batch([
+   env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name) VALUES(?,?,NULL,?,'active','ru',?,?,?)").bind(id,email,created,created,created,name),
+   env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'google',?,?,?)").bind(crypto.randomUUID(),id,claims.sub,email,created)
+  ]);}catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='google' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return oauthError("link_required");throw e;}
+  return createProviderSession(id,request,env);
+ }
+ const existing=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(claims.sub).first();
+ if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env):oauthError("inactive");
+ const pendingToken=b64url(random(32)),pendingHash=await digest(pendingToken),created=Math.floor(Date.now()/1000);
+ const phone=claims.phone_number_verified===true&&claims.phone_number?normalizePhone("+"+String(claims.phone_number).replace(/^\+/,"")):null;
+ await env.DB.prepare("DELETE FROM account_oauth_pending WHERE expires_at<? OR consumed_at IS NOT NULL").bind(created).run();
+ try{await env.DB.prepare("INSERT INTO account_oauth_pending(token_hash,provider_subject,full_name,phone,phone_verified,created_at,expires_at) VALUES(?,?,?,?,?,?,?)").bind(pendingHash,claims.sub,String(claims.name||[claims.given_name,claims.family_name].filter(Boolean).join(" ")||"").trim().slice(0,100)||null,phone,phone?1:0,created,created+900).run();}
+ catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);throw e;}
+ return Response.redirect(LOGIN_URL+"?telegram_pending="+encodeURIComponent(pendingToken),303);
+}
+async function telegramEmailRequest(data,request,env){
+ const token=String(data.pendingToken||""),email=String(data.email||"").trim().toLowerCase();if(!/^[A-Za-z0-9_-]{40,60}$/.test(token)||!validEmail(email))return fail("Enter a valid email address.");
+ const hash=await digest(token),stamp=Math.floor(Date.now()/1000),ip=await requestIpHash(request);if(!(await attemptAllowed(env,hash,"telegram_email",ip)))return fail("Please wait before trying again.",429);
+ const pending=await env.DB.prepare("SELECT token_hash FROM account_oauth_pending WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(hash,stamp).first();if(!pending)return fail("Telegram sign-in expired. Start again.",401);
+ if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return json({ok:false,code:"EMAIL_EXISTS",message:"This email already belongs to an EventHub account. Sign in with email; accounts are not merged automatically."},409);
+ const id=crypto.randomUUID(),created=now();await env.DB.prepare("UPDATE telegram_email_challenges SET consumed_at=? WHERE pending_hash=? AND consumed_at IS NULL").bind(created,hash).run();
+ await env.DB.prepare("INSERT INTO telegram_email_challenges(id,pending_hash,email,code_hash,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(id,hash,email,await digest(id+":"+randomSixDigitCode()),stamp+600,created).run();
+ const codeRow=await env.DB.prepare("SELECT code_hash FROM telegram_email_challenges WHERE id=?").bind(id).first();
+ // Store a fresh code hash and deliver the same code only; raw codes are never persisted.
+ const code=randomSixDigitCode(),codeHash=await digest(id+":"+code);
+ await env.DB.prepare("UPDATE telegram_email_challenges SET code_hash=? WHERE id=?").bind(codeHash,id).run();
+ try{await sendMail(env,email,"Verify your EventHub email","Your verification code is "+code+". It expires in 10 minutes. If you did not request this, ignore this email.");}
+ catch{await env.DB.prepare("UPDATE telegram_email_challenges SET consumed_at=? WHERE id=?").bind(now(),id).run();throw new Error("Email delivery is temporarily unavailable.");}
+ await recordAttempt(env,hash,"telegram_email",1,ip);return json({ok:true,message:"Check your email for a verification code."});
+}
+async function telegramEmailVerify(data,request,env){
+ const token=String(data.pendingToken||""),email=String(data.email||"").trim().toLowerCase(),code=String(data.code||"");if(!/^[A-Za-z0-9_-]{40,60}$/.test(token)||!validEmail(email)||!/^\d{6}$/.test(code))return fail("Invalid or expired verification code.");
+ const hash=await digest(token),stamp=Math.floor(Date.now()/1000),pending=await env.DB.prepare("SELECT * FROM account_oauth_pending WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(hash,stamp).first();if(!pending)return fail("Telegram sign-in expired. Start again.",401);
+ const ch=await env.DB.prepare("SELECT * FROM telegram_email_challenges WHERE pending_hash=? AND email=? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(hash,email).first();if(!ch||ch.expires_at<stamp||ch.attempts>=5)return fail("Incorrect or expired verification code.",401);
+ const bump=await env.DB.prepare("UPDATE telegram_email_challenges SET attempts=attempts+1 WHERE id=? AND consumed_at IS NULL AND expires_at>? AND attempts<5").bind(ch.id,stamp).run();if(!(bump.meta?.changes>0)||await digest(ch.id+":"+code)!==ch.code_hash)return fail("Incorrect or expired verification code.",401);
+ if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return json({ok:false,code:"EMAIL_EXISTS",message:"This email already belongs to an EventHub account. Sign in with email; accounts are not merged automatically."},409);
+ const consumed=await env.DB.prepare("UPDATE telegram_email_challenges SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now(),ch.id).run();if(!(consumed.meta?.changes>0))return fail("Verification code already used.",401);
+ const id=crypto.randomUUID(),created=now();
+ try{await env.DB.batch([
+  env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name,phone,phone_verified_at) VALUES(?,?,NULL,?,'active','ru',?,?,?,?,?)").bind(id,email,created,created,created,pending.full_name,pending.phone,pending.phone_verified?created:null),
+  env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'telegram',?,?,?)").bind(crypto.randomUUID(),id,pending.provider_subject,email,created),
+  env.DB.prepare("UPDATE account_oauth_pending SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL").bind(created,hash)
+ ]);}catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(pending.provider_subject).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return json({ok:false,code:"EMAIL_EXISTS",message:"This email already belongs to an EventHub account. Sign in with email; accounts are not merged automatically."},409);throw e;}
+ return createProviderSession(id,request,env);
 }
 
 export async function handleAccountAuth(request,env){
