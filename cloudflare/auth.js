@@ -23,7 +23,7 @@ function cookie(token, maxAge){return `${cookieName}=${token}; Path=/; HttpOnly;
 function clearCookie(){return `${cookieName}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;}
 function originAllowed(request,env){
   const origin=request.headers.get("Origin");
-  if(!origin)return request.method==="GET"||request.method==="HEAD";
+  if(!origin)return false;
   const allowed=new Set([env.APP_ORIGIN||"https://eventhub-vk.ksmu.workers.dev"]);
   return allowed.has(origin);
 }
@@ -48,16 +48,28 @@ async function sendMail(env,to,subject,textBody){
   try{result=await res.json();}catch{}
   if(!res.ok||result?.success!==true)throw new Error("Email delivery failed.");
 }
-async function attemptAllowed(env,subject,action){
+async function requestIpHash(request){
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  return digest("eventhub-auth-ip:"+ip);
+}
+async function attemptAllowed(env,subject,action,ipHash){
   const cutoff=Math.floor(Date.now()/1000)-900;
-  const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM account_auth_attempts WHERE subject_hash=? AND action=? AND created_at>?").bind(subject,action,cutoff).first();
+  const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM account_auth_attempts WHERE subject_hash IN (?,?) AND action=? AND created_at>?").bind(subject,ipHash,action,cutoff).first();
   return Number(row?.n||0)<8;
 }
-async function recordAttempt(env,subject,action,success=0){
-  await env.DB.prepare("INSERT INTO account_auth_attempts(id,subject_hash,action,created_at,success) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),subject,action,Math.floor(Date.now()/1000),success).run();
+async function recordAttempt(env,subject,action,success=0,ipHash){
+  const stamp=Math.floor(Date.now()/1000);
+  await env.DB.prepare("INSERT INTO account_auth_attempts(id,subject_hash,action,created_at,success) VALUES(?,?,?,?,?),(?,?,?,?,?)")
+    .bind(crypto.randomUUID(),subject,action,stamp,success,crypto.randomUUID(),ipHash,action,stamp,success).run();
+}
+function randomSixDigitCode(){
+  const limit=Math.floor(0x100000000/900000)*900000;
+  const value=new Uint32Array(1);
+  do{crypto.getRandomValues(value);}while(value[0]>=limit);
+  return String(100000+(value[0]%900000));
 }
 async function issueChallenge(env,email,purpose,accountId=null){
-  const code=String(crypto.randomInt?crypto.randomInt(100000,1000000):100000+new DataView(random(4).buffer).getUint32(0)%900000);
+  const code=randomSixDigitCode();
   const id=crypto.randomUUID(), created=now(), expires=Math.floor(Date.now()/1000)+600;
   await env.DB.prepare("UPDATE account_challenges SET consumed_at=? WHERE email=? AND purpose=? AND consumed_at IS NULL").bind(created,email,purpose).run();
   await env.DB.prepare("INSERT INTO account_challenges(id,account_id,email,purpose,code_hash,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(id,accountId,email,purpose,await digest(id+":"+code),expires,created).run();
@@ -65,11 +77,13 @@ async function issueChallenge(env,email,purpose,accountId=null){
 }
 async function verifyChallenge(env,email,purpose,code){
   const row=await env.DB.prepare("SELECT * FROM account_challenges WHERE email=? AND purpose=? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(email,purpose).first();
-  if(!row||row.expires_at<Math.floor(Date.now()/1000)||row.attempts>=5)return null;
-  await env.DB.prepare("UPDATE account_challenges SET attempts=attempts+1 WHERE id=?").bind(row.id).run();
+  const current=Math.floor(Date.now()/1000);
+  if(!row||row.expires_at<current||row.attempts>=5)return null;
+  const counted=await env.DB.prepare("UPDATE account_challenges SET attempts=attempts+1 WHERE id=? AND consumed_at IS NULL AND expires_at>? AND attempts<5").bind(row.id,current).run();
+  if(!(counted.meta?.changes>0))return null;
   if(await digest(row.id+":"+code)!==row.code_hash)return null;
-  await env.DB.prepare("UPDATE account_challenges SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now(),row.id).run();
-  return row;
+  const consumed=await env.DB.prepare("UPDATE account_challenges SET consumed_at=? WHERE id=? AND consumed_at IS NULL AND expires_at>?").bind(now(),row.id,current).run();
+  return consumed.meta?.changes>0?row:null;
 }
 async function createSession(env,accountId,request,remember){
   const token=b64url(random(32)), created=now(), ttl=remember?2592000:86400, expires=Math.floor(Date.now()/1000)+ttl;
@@ -95,14 +109,14 @@ export async function handleAccountAuth(request,env){
     if(path==="/auth/register"){
       const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");
       if(!validEmail(email)||password.length<12||password.length>128)return fail("Enter a valid email and a password of at least 12 characters.");
-      const subject=await digest(email);if(!(await attemptAllowed(env,subject,"register")))return fail("Please wait before trying again.",429);
+      const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"register",ipHash)))return fail("Please wait before trying again.",429);
       const exists=await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first();
-      if(exists){await recordAttempt(env,subject,"register");return json({ok:true,message:"If registration can proceed, a verification email will be sent."});}
+      if(exists){await recordAttempt(env,subject,"register",0,ipHash);return json({ok:true,message:"If registration can proceed, a verification email will be sent."});}
       const id=crypto.randomUUID(),stamp=now(),hash=await passwordHash(password);
       await env.DB.prepare("INSERT INTO accounts(id,email,password_hash,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(id,email,hash,stamp,stamp).run();
       await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'email',?,?,?)").bind(crypto.randomUUID(),id,email,email,stamp).run();
       try{await issueChallenge(env,email,"verify_email",id);}catch{await env.DB.prepare("DELETE FROM accounts WHERE id=?").bind(id).run();throw new Error("Email verification is temporarily unavailable.");}
-      await recordAttempt(env,subject,"register",1);return json({ok:true,message:"Check your email for a verification code."});
+      await recordAttempt(env,subject,"register",1,ipHash);return json({ok:true,message:"Check your email for a verification code."});
     }
     if(path==="/auth/verify-email"){
       const email=String(data.email||"").trim().toLowerCase(),code=String(data.code||"");
@@ -114,7 +128,7 @@ export async function handleAccountAuth(request,env){
     if(path==="/auth/login"){
       const email=String(data.email||"").trim().toLowerCase(),password=String(data.password||"");
       if(!validEmail(email)||!password)return fail("Invalid email or password.",401);
-      const subject=await digest(email);if(!(await attemptAllowed(env,subject,"login")))return fail("Too many attempts. Try again later.",429);
+      const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"login",ipHash)))return fail("Too many attempts. Try again later.",429);
       const account=await env.DB.prepare("SELECT id,email,password_hash,status FROM accounts WHERE email=?").bind(email).first();
       const ok=!!account&&account.status==="active"&&await passwordVerify(password,account.password_hash);
       await recordAttempt(env,subject,"login",ok?1:0);if(!ok)return fail("Invalid email or password.",401);
@@ -124,10 +138,10 @@ export async function handleAccountAuth(request,env){
     }
     if(path==="/auth/otp/request"){
       const email=String(data.email||"").trim().toLowerCase();if(!validEmail(email))return fail("Enter a valid email.");
-      const subject=await digest(email);if(!(await attemptAllowed(env,subject,"otp")))return fail("Please wait before trying again.",429);
+      const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"otp",ipHash)))return fail("Please wait before trying again.",429);
       const account=await env.DB.prepare("SELECT id FROM accounts WHERE email=? AND status='active' AND email_verified_at IS NOT NULL").bind(email).first();
       if(account)await issueChallenge(env,email,"email_otp",account.id);
-      await recordAttempt(env,subject,"otp");return json({ok:true,message:"If the address belongs to an active account, a code will be sent."});
+      await recordAttempt(env,subject,"otp",0,ipHash);return json({ok:true,message:"If the address belongs to an active account, a code will be sent."});
     }
     if(path==="/auth/otp/verify"){
       const email=String(data.email||"").trim().toLowerCase(),code=String(data.code||"");
@@ -147,10 +161,10 @@ export async function handleAccountAuth(request,env){
     }
     if(path==="/auth/recovery/request"){
       const email=String(data.email||"").trim().toLowerCase();if(!validEmail(email))return fail("Enter a valid email.");
-      const subject=await digest(email);if(!(await attemptAllowed(env,subject,"recovery")))return fail("Please wait before trying again.",429);
+      const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"recovery",ipHash)))return fail("Please wait before trying again.",429);
       const account=await env.DB.prepare("SELECT id FROM accounts WHERE email=? AND status='active'").bind(email).first();
       if(account)await issueChallenge(env,email,"password_reset",account.id);
-      await recordAttempt(env,subject,"recovery");return json({ok:true,message:"If the address belongs to an account, recovery instructions will be sent."});
+      await recordAttempt(env,subject,"recovery",0,ipHash);return json({ok:true,message:"If the address belongs to an account, recovery instructions will be sent."});
     }
     if(path==="/auth/recovery/complete"){
       const email=String(data.email||"").trim().toLowerCase(),code=String(data.code||""),password=String(data.password||"");
