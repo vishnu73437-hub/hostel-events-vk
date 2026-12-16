@@ -101,9 +101,98 @@ async function accountFromSession(request,env){
 async function readBody(request){try{return await request.json();}catch{return null;}}
 function validEmail(value){return typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);}
 function normalizePhone(value){const raw=String(value||"").trim();if(!/^\+[0-9\s().-]+$/.test(raw))return null;const digits=raw.replace(/\D/g,"");if(digits.length<8||digits.length>15)return null;return "+"+digits;}
+
+const OAUTH_REDIRECT_BASE="https://eventhub-vk.ksmu.workers.dev/auth/oauth";
+const OAUTH_PROVIDERS={
+  google:{client:"GOOGLE_CLIENT_ID",secret:"GOOGLE_CLIENT_SECRET",authorize:"https://accounts.google.com/o/oauth2/v2/auth",token:"https://oauth2.googleapis.com/token"},
+  yandex:{client:"YANDEX_CLIENT_ID",secret:"YANDEX_CLIENT_SECRET",authorize:"https://oauth.yandex.com/authorize",token:"https://oauth.yandex.com/token"},
+  vk:{client:"VK_ID_CLIENT_ID",secret:"VK_ID_CLIENT_SECRET",authorize:"https://id.vk.com/authorize",token:"https://id.vk.com/oauth2/auth"}
+};
+function oauthRedirect(provider){return OAUTH_REDIRECT_BASE+"/"+provider+"/callback";}
+function randomVerifier(){return b64url(random(48));}
+async function oauthStart(provider,env){
+  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return new Response("This sign-in provider is not configured.",{status:503});
+  const state=b64url(random(32)),verifier=randomVerifier(),challenge=b64url(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))),nonce=b64url(random(24));
+  const created=Math.floor(Date.now()/1000),expires=created+600;
+  await env.DB.prepare("INSERT INTO account_oauth_states(state_hash,provider,verifier,nonce,created_at,expires_at) VALUES(?,?,?,?,?,?)")
+    .bind(await digest(state),provider,verifier,nonce,created,expires).run();
+  const url=new URL(cfg.authorize);
+  url.searchParams.set("client_id",String(env[cfg.client]));
+  url.searchParams.set("redirect_uri",oauthRedirect(provider));
+  url.searchParams.set("response_type","code");
+  url.searchParams.set("state",state);
+  if(provider==="google"){
+    url.searchParams.set("scope","openid email profile");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("nonce",nonce);url.searchParams.set("prompt","select_account");
+  }else if(provider==="yandex"){
+    url.searchParams.set("scope","login:info login:email");url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");
+  }else{
+    url.searchParams.set("code_challenge",challenge);url.searchParams.set("code_challenge_method","S256");url.searchParams.set("response_mode","query");
+  }
+  return Response.redirect(url.toString(),302);
+}
+async function oauthFetchJson(url,init){
+  const response=await fetch(url,init);let data={};try{data=await response.json();}catch{}
+  if(!response.ok||data.error)return null;return data;
+}
+async function oauthCallback(provider,url,request,env){
+  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=not_configured",303);
+  const state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";
+  if(url.searchParams.has("error")||!state||!code)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=cancelled",303);
+  const stateHash=await digest(state),stamp=Math.floor(Date.now()/1000);
+  const saved=await env.DB.prepare("UPDATE account_oauth_states SET consumed_at=? WHERE state_hash=? AND provider=? AND consumed_at IS NULL AND expires_at>? RETURNING verifier,nonce")
+    .bind(stamp,stateHash,provider,stamp).first();
+  if(!saved)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=state",303);
+  const form=new URLSearchParams({grant_type:"authorization_code",code,client_id:String(env[cfg.client]),redirect_uri:oauthRedirect(provider)});
+  let token;
+  if(provider==="vk"){
+    const tokenUrl=new URL(cfg.token);tokenUrl.searchParams.set("grant_type","authorization_code");tokenUrl.searchParams.set("client_id",String(env[cfg.client]));tokenUrl.searchParams.set("redirect_uri",oauthRedirect(provider));tokenUrl.searchParams.set("code_verifier",saved.verifier);tokenUrl.searchParams.set("state",state);
+    const deviceId=url.searchParams.get("device_id");if(!deviceId)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
+    tokenUrl.searchParams.set("device_id",deviceId);
+    token=await oauthFetchJson(tokenUrl.toString(),{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code})});
+  }else{
+    form.set("code_verifier",saved.verifier);form.set("client_secret",String(env[cfg.secret]));
+    token=await oauthFetchJson(cfg.token,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:form});
+  }
+  if(!token?.access_token)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=provider",303);
+  let profile={};
+  if(provider==="google"){
+    profile=await oauthFetchJson("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+token.access_token}});
+    if(!profile?.sub||profile.email_verified!==true)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
+  }else if(provider==="yandex"){
+    profile=await oauthFetchJson("https://login.yandex.ru/info?format=json",{headers:{authorization:"OAuth "+token.access_token}});
+    if(!profile?.id||!profile.default_email)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
+    profile.sub=String(profile.id);profile.email=profile.default_email;profile.name=profile.real_name||profile.display_name||profile.login||"";
+  }else{
+    const infoUrl=new URL("https://id.vk.com/oauth2/user_info");infoUrl.searchParams.set("client_id",String(env[cfg.client]));
+    profile=await oauthFetchJson(infoUrl.toString(),{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({access_token:token.access_token})});
+    const user=profile?.user||profile;
+    if(!user?.user_id||!token.email)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=email",303);
+    profile={sub:String(user.user_id),email:String(token.email),name:[user.first_name,user.last_name].filter(Boolean).join(" ")};
+  }
+  const subject=String(profile.sub||"");const email=String(profile.email||"").trim().toLowerCase();
+  if(!subject||!validEmail(email))return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=profile",303);
+  const identity=await env.DB.prepare("SELECT a.id,a.email,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider=? AND i.provider_subject=?").bind(provider,subject).first();
+  let accountId=identity?.id||null;
+  if(identity&&identity.status!=="active")return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=inactive",303);
+  if(!identity){
+    const emailOwner=await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first();
+    if(emailOwner)return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=link_required",303);
+    accountId=crypto.randomUUID();const created=now(),fullName=String(profile.name||"").trim().slice(0,100)||null;
+    await env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name) VALUES(?,?,NULL,?,'active','ru',?,?,?)")
+      .bind(accountId,email,created,created,created,fullName).run();
+    await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(),accountId,provider,subject,email,created).run();
+  }
+  const session=await createSession(env,accountId,request,true);
+  await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),accountId).run();
+  return new Response(null,{status:303,headers:{location:"https://eventhub-russia-preview.vercel.app/", "set-cookie":cookie(session.token,session.ttl),"cache-control":"no-store"}});
+}
+
 export async function handleAccountAuth(request,env){
   const url=new URL(request.url), path=url.pathname;
   if(!path.startsWith("/auth/"))return null;
+  const oauthMatch=path.match(/^\/auth\/oauth\/(google|yandex|vk)\/(start|callback)$/);
+  if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");return Response.redirect("https://eventhub-russia-preview.vercel.app/login?oauth_error=temporary",303);}}
   if(!originAllowed(request,env))return fail("Request origin not allowed.",403);
   if(request.method!=="POST")return fail("Method not allowed.",405);
   const data=await readBody(request);if(!data)return fail("Invalid request.");
