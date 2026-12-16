@@ -141,8 +141,10 @@ async function oauthCallback(provider,url,request,env){
  const stamp=Math.floor(Date.now()/1000),saved=await env.DB.prepare("UPDATE account_oauth_states SET consumed_at=? WHERE state_hash=? AND provider=? AND consumed_at IS NULL AND expires_at>? RETURNING verifier,nonce").bind(stamp,await digest(state),provider,stamp).first();
  if(!saved)return oauthError("state");
  const form=new URLSearchParams({grant_type:"authorization_code",code,client_id:String(env[cfg.client]),redirect_uri:oauthRedirect(provider),code_verifier:saved.verifier});
- const basic=btoa(String(env[cfg.client])+":"+String(env[cfg.secret]));
- const tokens=await oauthJson(cfg.token,{method:"POST",headers:{authorization:"Basic "+basic,"content-type":"application/x-www-form-urlencoded"},body:form});
+ const headers={"content-type":"application/x-www-form-urlencoded"};
+ if(provider==="telegram")headers.authorization="Basic "+btoa(String(env[cfg.client])+":"+String(env[cfg.secret]));
+ else form.set("client_secret",String(env[cfg.secret]));
+ const tokens=await oauthJson(cfg.token,{method:"POST",headers,body:form});
  if(!tokens?.id_token)return oauthError("provider");
  const claims=await verifyOidc(tokens.id_token,cfg,String(env[cfg.client]),saved.nonce);
  if(provider==="google"){
@@ -171,12 +173,9 @@ async function telegramEmailRequest(data,request,env){
  const hash=await digest(token),stamp=Math.floor(Date.now()/1000),ip=await requestIpHash(request);if(!(await attemptAllowed(env,hash,"telegram_email",ip)))return fail("Please wait before trying again.",429);
  const pending=await env.DB.prepare("SELECT token_hash FROM account_oauth_pending WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(hash,stamp).first();if(!pending)return fail("Telegram sign-in expired. Start again.",401);
  if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return json({ok:false,code:"EMAIL_EXISTS",message:"This email already belongs to an EventHub account. Sign in with email; accounts are not merged automatically."},409);
- const id=crypto.randomUUID(),created=now();await env.DB.prepare("UPDATE telegram_email_challenges SET consumed_at=? WHERE pending_hash=? AND consumed_at IS NULL").bind(created,hash).run();
- await env.DB.prepare("INSERT INTO telegram_email_challenges(id,pending_hash,email,code_hash,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(id,hash,email,await digest(id+":"+randomSixDigitCode()),stamp+600,created).run();
- const codeRow=await env.DB.prepare("SELECT code_hash FROM telegram_email_challenges WHERE id=?").bind(id).first();
- // Store a fresh code hash and deliver the same code only; raw codes are never persisted.
- const code=randomSixDigitCode(),codeHash=await digest(id+":"+code);
- await env.DB.prepare("UPDATE telegram_email_challenges SET code_hash=? WHERE id=?").bind(codeHash,id).run();
+ const id=crypto.randomUUID(),created=now(),code=randomSixDigitCode(),codeHash=await digest(id+":"+code);
+ await env.DB.prepare("UPDATE telegram_email_challenges SET consumed_at=? WHERE pending_hash=? AND consumed_at IS NULL").bind(created,hash).run();
+ await env.DB.prepare("INSERT INTO telegram_email_challenges(id,pending_hash,email,code_hash,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(id,hash,email,codeHash,stamp+600,created).run();
  try{await sendMail(env,email,"Verify your EventHub email","Your verification code is "+code+". It expires in 10 minutes. If you did not request this, ignore this email.");}
  catch{await env.DB.prepare("UPDATE telegram_email_challenges SET consumed_at=? WHERE id=?").bind(now(),id).run();throw new Error("Email delivery is temporarily unavailable.");}
  await recordAttempt(env,hash,"telegram_email",1,ip);return json({ok:true,message:"Check your email for a verification code."});
