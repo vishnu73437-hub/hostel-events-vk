@@ -20,47 +20,28 @@ This is **not production-ready authentication** and must not be presented as a f
 
 The email challenge/session backend is a first implementation pass, not a completed security review. Do not enable it for real users until the remaining work and a security review are complete.
 
-## Resend email delivery setup
+## Maileroo email delivery setup
 
-The Worker already contains a Resend REST API adapter. It expects two Worker bindings:
-- `RESEND_API_KEY` — Resend API key (secret).
-- `AUTH_EMAIL_FROM` — verified sender, for example `EventHub <no-reply@auth.example.com>` (non-secret variable).
+The Worker uses Maileroo's Email API for account verification, sign-in OTP, and password recovery.
 
-These values are intentionally not committed to this repository.
+Required Cloudflare Worker bindings:
+- `MAILEROO_API_KEY` — the Maileroo sending key (Secret).
+- `AUTH_EMAIL_FROM` — `Ksmuhostel5 <noreply@ksmuhostel5.cc.cd>` (text variable).
 
-### No custom domain yet: test-only mode
+The adapter sends multipart form data to `https://smtp.maileroo.com/send` with the `X-API-Key` header. It does not expose the sending key to the browser.
 
-You do **not** need to buy a domain to continue development. Resend provides the shared test sender `onboarding@resend.dev`, but it is restricted to sending only to the email address that owns your Resend account. It cannot deliver verification codes to other EventHub users, so it is suitable only for testing your own mailbox—not public registration or production.
+### Configure the Worker secret
 
-For a temporary private test:
-1. Create a Resend account at https://resend.com/.
-2. Create an API key in Resend.
-3. Set the Worker secret `RESEND_API_KEY` to that key.
-4. Set `AUTH_EMAIL_FROM` to `EventHub <onboarding@resend.dev>`.
-5. Only test with the exact email address associated with the Resend account.
+1. Open Cloudflare → Workers & Pages → `eventhub-vk` → Settings → Variables and Secrets.
+2. Add `MAILEROO_API_KEY` as a Secret and paste the sending key directly into Cloudflare's secret field. Never put it in GitHub, source code, chat, or screenshots.
+3. Set `AUTH_EMAIL_FROM` as a text variable to `Ksmuhostel5 <noreply@ksmuhostel5.cc.cd>`.
+4. Save the settings. A secret/variable change creates a Worker version; do not treat this alone as approval to release the account-auth feature to public users.
 
-Do not open registration to the public while using this sender. When EventHub needs to email other users, add a domain you control and verify it with Resend. No domain purchase is required today; it is a later launch requirement.
+The Maileroo domain must remain verified for SPF, DKIM and DMARC. Keep DNSExit MX records if the DNSExit mailbox is still used; Maileroo outbound sending does not require replacing those MX records.
 
-### One-time account setup
+### Current release limitations
 
-1. Create/sign in to a Resend account at https://resend.com/.
-2. In Resend, open **Domains** and add a domain or subdomain that you control. Recommended: a dedicated sending subdomain such as `auth.yourdomain.com`.
-3. Copy the DNS records Resend provides (DKIM, SPF, and any requested verification records) into the authoritative DNS zone for that domain. Do not guess or substitute records.
-4. Complete Resend domain verification. Use a sender address on that verified domain, e.g. `EventHub <no-reply@auth.yourdomain.com>`.
-5. Create an API key restricted to sending email for the verified domain where Resend offers that scope. Copy it once and keep it private.
-6. In Cloudflare, open **Workers & Pages → eventhub-vk → Settings → Variables and Secrets**. Add `RESEND_API_KEY` as a **Secret** and `AUTH_EMAIL_FROM` as a regular text variable. Save/deploy only after the code release is approved.
-7. For local development only, put these values in `cloudflare/.dev.vars` (never commit that file); remove it from any shared environment and rotate the key if it is exposed.
-
-### Current application sender usage
-
-The account backend sends:
-- email verification codes,
-- email sign-in OTP codes,
-- password recovery codes.
-
-Messages are sent through the Resend API from the Worker; no SMTP password or client-side API key is needed. The current Worker code does not yet include branded HTML templates, delivery-event webhooks, bounce handling, or end-to-end mail tests.
-
-**Important:** `ksmu.workers.dev` is the app hosting origin, not a verified sender domain. You need a domain you control for a reliable branded sender. Do not use a university domain or imply university affiliation unless you are authorized to send from it.
+The Maileroo adapter is implemented on the development branch only. The D1 account-auth migration has not been applied and this branch has not been deployed. Do not enable public registration until the migration, rate limiting, bot protection, provider callbacks, security review, and end-to-end email tests are complete. Maileroo may also impose account test-mode or recipient restrictions until its account verification is approved.
 
 ## Provider configuration
 No OAuth client IDs/secrets, email provider credentials, production URLs or callback URLs are included in this repository. Configure them in Cloudflare only after choosing the provider accounts and final domain.
