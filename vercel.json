@@ -7,6 +7,26 @@
     {
       "source": "/auth/:path*",
       "destination": "https://eventhub-vk.ksmu.workers.dev/auth/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/api/:path*"
+    },
+    {
+      "source": "/qr-decoder.js",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/qr-decoder.js"
+    },
+    {
+      "source": "/sw.js",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/sw.js"
+    },
+    {
+      "source": "/pass-download/:path*",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/pass-download/:path*"
+    },
+    {
+      "source": "/",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/"
     }
   ]
 }
