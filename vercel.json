@@ -25,6 +25,14 @@
       "destination": "https://eventhub-vk.ksmu.workers.dev/pass-download/:path*"
     },
     {
+      "source": "/events",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/"
+    },
+    {
+      "source": "/events/:path*",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/:path*"
+    },
+    {
       "source": "/",
       "destination": "https://eventhub-vk.ksmu.workers.dev/"
     }
