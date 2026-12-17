@@ -146,11 +146,65 @@ button:disabled{opacity:.5;cursor:not-allowed}
  .form-grid{grid-template-columns:1fr}.process-list{grid-template-columns:1fr}.process-step:last-child{grid-column:auto}.tab{padding:12px 10px}.tab svg{display:none}.guest-top{display:block}.guest-top .pill{margin-top:7px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* KSMU Hostel 5 — clear liquid-glass atmosphere */
+:root{color-scheme:light;--ink:#f7fafb;--muted:rgba(255,255,255,.82);--muted2:rgba(255,255,255,.65);--line:rgba(255,255,255,.42);--surface:rgba(255,255,255,.16);--canvas:transparent;--brand:#fff;--brand-dark:#fff;--brand-soft:rgba(255,255,255,.18);--shadow:0 18px 55px rgba(0,0,0,.18);--radius:22px}
+html{background:#17242b}
+body{position:relative;isolation:isolate;min-height:100vh;background:transparent;color:#fff}
+body:before{content:"";position:fixed;inset:0;z-index:-3;background-image:linear-gradient(180deg,rgba(8,16,24,.25),rgba(8,16,24,.42)),url('/hostel5-background.webp');background-size:cover;background-position:center 46%;background-repeat:no-repeat;transform:translateZ(0)}
+body:after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(180deg,rgba(10,18,26,.12),rgba(10,18,26,.24) 48%,rgba(10,18,26,.42))}
+.site-header,.tabs-wrap{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.35);backdrop-filter:blur(22px) saturate(115%);-webkit-backdrop-filter:blur(22px) saturate(115%)}
+.header-inner{padding-top:18px;padding-bottom:16px}
+.logo-frame{background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.72);box-shadow:0 8px 26px rgba(0,0,0,.12)}
+.brand-kicker,.eyebrow{color:rgba(255,255,255,.86)}
+.brand-name,.brand-subtitle{color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.3)}
+.language-chip{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.52);color:#fff;backdrop-filter:blur(14px)}
+.event-hero{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.55);backdrop-filter:blur(24px) saturate(120%);-webkit-backdrop-filter:blur(24px) saturate(120%);box-shadow:0 18px 50px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.65)}
+.event-hero:after{border-color:rgba(255,255,255,.25);box-shadow:0 0 0 28px rgba(255,255,255,.055),0 0 0 58px rgba(255,255,255,.035)}
+.hero-label,.event-title,.event-meta{color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.25)}
+.tab{color:rgba(255,255,255,.85)}
+.tab:hover{color:#fff;background:rgba(255,255,255,.13)}
+.tab.active{color:#fff}
+.tab.active:after{background:rgba(255,255,255,.95);box-shadow:0 0 14px rgba(255,255,255,.7)}
+main{position:relative;z-index:1}
+.notice,.card,.stat-card,.process-step,.status-panel,.empty-state{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.48);color:#fff;backdrop-filter:blur(22px) saturate(115%);-webkit-backdrop-filter:blur(22px) saturate(115%);box-shadow:0 16px 42px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.48)}
+.notice.success,.notice.error{background:rgba(255,255,255,.22);color:#fff;border-color:rgba(255,255,255,.55)}
+.notice:before{background:#fff}
+.welcome-card{background:rgba(255,255,255,.17)}
+.welcome-card:after{border-color:rgba(255,255,255,.25);box-shadow:0 0 0 22px rgba(255,255,255,.05),0 0 0 44px rgba(255,255,255,.03)}
+.lead,.muted,.small,.detail-row span:first-child,.detail-row strong,.detail-row,.process-step span,.stat-label,.guest-meta,.volunteer-item,.footer{color:rgba(255,255,255,.86)}
+h2,h3,.guest-name,.process-step b{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.18)}
+.detail-row{border-color:rgba(255,255,255,.22)}
+.status-panel{background:rgba(255,255,255,.13)}
+.process-step{padding:14px}
+.step-number{background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.38)}
+input,select{background:rgba(255,255,255,.78);color:#18333a;border-color:rgba(255,255,255,.78)}
+input:focus,select:focus{background:rgba(255,255,255,.94)}
+label{color:#fff}
+.btn-primary{background:rgba(255,255,255,.86);color:#18333a;box-shadow:0 8px 22px rgba(0,0,0,.16);border:1px solid rgba(255,255,255,.9)}
+.btn-primary:hover{background:#fff}
+.btn-secondary{background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.55)}
+.btn-secondary:hover{background:rgba(255,255,255,.32)}
+.btn-danger{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.48)}
+.pass-card{background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.6);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.pass-brand,.pass-title,.pass-subtitle,.pass-name,.pass-code,.pass-detail small,.pass-detail b,.checkpoint-row{color:#fff}
+.pass-detail{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.32)}
+.guest{border-color:rgba(255,255,255,.22)}
+.volunteer-item{border-color:rgba(255,255,255,.2)}
+#atmosphere{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.atmo-particle{position:absolute;top:-12vh;left:var(--x);width:var(--s);height:var(--s);opacity:var(--o);border-radius:50%;background:rgba(255,255,255,.92);filter:drop-shadow(0 0 5px rgba(255,255,255,.75));animation:atmo-fall var(--d) linear var(--delay) infinite}
+.atmo-particle.snow{border-radius:40%;filter:blur(.2px) drop-shadow(0 0 5px rgba(255,255,255,.75))}
+.atmo-particle.rain{width:1px;height:var(--s);border-radius:4px;background:linear-gradient(transparent,rgba(235,247,255,.8));filter:blur(.35px)}
+.atmo-particle.glow{top:var(--y);width:var(--s);height:var(--s);background:rgba(255,238,190,.65);filter:blur(10px);animation:glow-drift var(--d) ease-in-out var(--delay) infinite}
+@keyframes atmo-fall{to{transform:translate3d(var(--drift),120vh,0) rotate(180deg)}}
+@keyframes glow-drift{0%,100%{transform:translate3d(0,0,0) scale(.8);opacity:.25}50%{transform:translate3d(20px,-28px,0) scale(1.35);opacity:.75}}
+@media(max-width:760px){body:before{background-position:52% center}.site-header,.tabs-wrap{backdrop-filter:blur(18px) saturate(112%);-webkit-backdrop-filter:blur(18px) saturate(112%)}}
+@media(prefers-reduced-motion:reduce){.atmo-particle{animation:none!important;display:none!important}}
 </style>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.14.2/dist/browser.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 </head>
-<body>
+<body>\n<div id="atmosphere" aria-hidden="true"></div>
 <header class="site-header">
  <div class="header-inner">
   <div class="brand">
@@ -160,8 +214,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
    </div>
    <div class="brand-copy">
     <div class="brand-kicker" data-i18n="brandKicker">University accommodation</div>
-    <h1 class="brand-name" id="brandName">Kazan State Medical University</h1>
-    <p class="brand-subtitle" id="brandSubtitle">Student hostels</p>
+    <h1 class="brand-name" id="brandName">KSMU Hostel 5</h1>
+    <p class="brand-subtitle" id="brandSubtitle">Student life · Kazan</p>
    </div>
   </div>
   <span class="language-chip" id="languageChip">EN</span>
@@ -286,7 +340,7 @@ const isRussian=(navigator.languages&&navigator.languages.length?navigator.langu
 const lang=isRussian?"ru":"en";
 const copy={
  en:{
-  brandKicker:"University accommodation",brandName:"Kazan State Medical University",brandSubtitle:"Student hostels",currentEvent:"Current event",loadingDetails:"Loading details…",
+  brandKicker:"University accommodation",brandName:"KSMU Hostel 5",brandSubtitle:"Student life · Kazan",currentEvent:"Current event",loadingDetails:"Loading details…",
   navHome:"Overview",navRegister:"Register",navPass:"My pass",navAdmin:"Administration",navScanner:"QR scanner",
   studentPortal:"Student portal",welcomeTitle:"Welcome",welcomeText:"Your university event access, registration and attendance in one place.",eventAccess:"Event access",welcomeCardTitle:"Your campus event pass",welcomeCardText:"Register with your details. Once approved, your personal QR pass will be available here.",checkingRegistration:"Checking registration…",
   eventDetails:"Event details",loading:"Loading…",howItWorks:"How it works",stepRegister:"Register",stepRegisterText:"Submit your name and contact details.",stepApproval:"Approval",stepApprovalText:"The event administrator reviews your registration.",stepPass:"Show your pass",stepPassText:"Use your personal QR pass at the checkpoints.",
@@ -297,7 +351,7 @@ const copy={
   registrations:"Registrations",approved:"Approved",pending:"Pending",sheetsQueue:"Sheets queue",noPending:"There are no pending registrations.",approve:"Approve",reject:"Reject",active:"Active",inactive:"Inactive",registered:"Registered",status:"Status",date:"Date",venue:"Venue",residenceLabel:"Residence",hostelLabel:"Hostel",roomLabel:"Room",foodLabel:"Food preference",checkpointHistory:"Checkpoint history",notRecorded:"Not recorded",recorded:"Recorded",registrationPending:"Your registration is awaiting administrator approval.",registrationApproved:"Your registration is approved. Your QR pass is ready.",registrationRejected:"Your registration was not approved. Please contact the event administrator.",registrationRevoked:"Your pass is not active. Please contact the event administrator.",notRegistered:"You have not registered for this event yet.",connected:"Connected securely",registrationSubmitted:"Registration submitted for administrator approval.",alreadyRegistered:"You are already registered.",saved:"Saved successfully.",passSaved:"Pass design saved. Existing QR identities and scan history are unchanged.",volunteerSaved:"Volunteer access saved.",approvedMessage:"Registration approved.",rejectedMessage:"Registration rejected.",loadingCamera:"Starting camera…",cameraUnsupported:"QR camera scanning is not supported in this VK browser. Use manual token entry or a supported device.",scanRecorded:"Checkpoint recorded successfully.",scanError:"Unable to record this checkpoint.",invalidToken:"Enter a QR token first.",passCode:"Pass code",scanBy:"Scanned by",emptyVolunteers:"No volunteers have been added yet.",exportFailed:"Export failed.",footer:"Student services",
  },
  ru:{
-  brandKicker:"Университетское размещение",brandName:"Казанский государственный медицинский университет",brandSubtitle:"Студенческие общежития",currentEvent:"Текущее мероприятие",loadingDetails:"Загрузка информации…",
+  brandKicker:"Университетское размещение",brandName:"Общежитие №5 КГМУ",brandSubtitle:"Студенческая жизнь · Казань",currentEvent:"Текущее мероприятие",loadingDetails:"Загрузка информации…",
   navHome:"Обзор",navRegister:"Регистрация",navPass:"Мой пропуск",navAdmin:"Администрирование",navScanner:"QR-сканер",
   studentPortal:"Студенческий портал",welcomeTitle:"Добро пожаловать",welcomeText:"Регистрация, доступ на мероприятия и учёт посещаемости университета в одном месте.",eventAccess:"Доступ на мероприятие",welcomeCardTitle:"Ваш пропуск на мероприятие",welcomeCardText:"Заполните регистрационные данные. После подтверждения здесь появится ваш персональный QR-пропуск.",checkingRegistration:"Проверка регистрации…",
   eventDetails:"Информация о мероприятии",loading:"Загрузка…",howItWorks:"Как это работает",stepRegister:"Регистрация",stepRegisterText:"Укажите имя и контактные данные.",stepApproval:"Подтверждение",stepApprovalText:"Администратор проверит вашу заявку.",stepPass:"Предъявите пропуск",stepPassText:"Используйте личный QR-пропуск на контрольных пунктах.",
@@ -463,7 +517,45 @@ function stopCamera(){
 }
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopCamera()});
 window.addEventListener("pagehide",stopCamera);
-init();
+
+/* Atmospheric effects: live Kazan weather with a calm fallback; festival cues use event metadata. */
+(function(){
+ const root=document.getElementById("atmosphere"); if(!root)return;
+ const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ if(reduced)return;
+ let mode="glow";
+ function draw(){
+  root.innerHTML="";
+  const count=mode==="rain"?62:mode==="snow"?34:24;
+  for(let i=0;i<count;i++){
+   const p=document.createElement("i");
+   p.className="atmo-particle "+(mode==="rain"?"rain":mode==="snow"?"snow":"glow");
+   p.style.setProperty("--x",Math.random()*100+"vw");
+   p.style.setProperty("--y",Math.random()*100+"vh");
+   p.style.setProperty("--s",(mode==="rain"?8+Math.random()*15:mode==="snow"?2+Math.random()*5:8+Math.random()*20)+"px");
+   p.style.setProperty("--o",(.18+Math.random()*.55).toFixed(2));
+   p.style.setProperty("--d",(mode==="rain"?1.2+Math.random()*1.8:mode==="snow"?7+Math.random()*10:5+Math.random()*9)+"s");
+   p.style.setProperty("--delay",(-Math.random()*12)+"s");
+   p.style.setProperty("--drift",(-35+Math.random()*70)+"px");
+   root.appendChild(p);
+  }
+ }
+ function chooseFromEvent(){
+  const title=(document.getElementById("eventTitle")?.textContent||"").toLowerCase();
+  if(/new year|christmas|нов(ый|ого) год|рождеств/.test(title))mode="snow";
+  else if(/festival|fest|celebration|праздник|фестиваль/.test(title))mode="glow";
+ }
+ chooseFromEvent();draw();
+ fetch("https://api.open-meteo.com/v1/forecast?latitude=55.7961&longitude=49.1064&current=precipitation,rain,snowfall,weather_code&timezone=Europe%2FMoscow",{cache:"no-store"})
+  .then(r=>r.ok?r.json():Promise.reject()).then(data=>{
+   const w=data.current||{},code=Number(w.weather_code);
+   if(Number(w.snowfall)>0||[71,73,75,77,85,86].includes(code))mode="snow";
+   else if(Number(w.rain)>0||Number(w.precipitation)>0||[51,53,55,61,63,65,66,67,80,81,82,95,96,99].includes(code))mode="rain";
+   else mode="glow";
+   chooseFromEvent();draw();
+  }).catch(()=>{});
+})();
+\ninit();
 </script>
 </body>
 </html>
