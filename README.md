@@ -18,6 +18,10 @@ The live production runtime is **Cloudflare Workers + D1**, not the older Render
 
 The current Worker source has been mirrored from the live Cloudflare deployment into [`cloudflare/`](cloudflare/). Treat the Worker deployed in Cloudflare as the production source of truth until a reviewed deployment process is agreed.
 
+## VK Event website staging requirements
+
+The event website is distinct from the existing VK Mini App. Its current staging source of truth, UI requirements, authentication boundaries, historical Google/Telegram OAuth implementation, callback contract, known regression and acceptance checklist are documented in [`docs/VK_EVENT_STAGING_IMPLEMENTATION.md`](docs/VK_EVENT_STAGING_IMPLEMENTATION.md). Read this before changing login pages, OAuth routes, redirects or staging deployment. The canonical staging URL is `https://eventhub-russia-preview.vercel.app`; production must remain untouched.
+
 ## Repository layout
 
 - `cloudflare/worker.js` – deployed Worker backend and embedded Mini App frontend.
