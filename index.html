@@ -376,7 +376,7 @@ function msg(text,type=""){const el=$("#status");el.textContent=text;el.classNam
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function statusLabel(s){return ({pending:t("pending"),approved:t("approved"),rejected:lang==="ru"?"Отклонено":"Rejected",revoked:lang==="ru"?"Аннулирован":"Revoked"})[s]||s||"—"}
 async function rawApi(path,opts={}){const headers={"Content-Type":"application/json","X-VK-Launch-Params":launchParams,...(opts.headers||{})};const r=await fetch(path,{...opts,headers});let data={};try{data=await r.json()}catch{}if(!r.ok)throw Error(data.detail||data.message||"Request failed");return data}
-async function adminApi(action,extra={}){return rawApi("/api/admin",{method:"POST",body:JSON.stringify({action,event_id:state.eventId,...extra})})}
+async function adminApi(action,extra={}){return rawApi("/api/admin",{method:"POST",body:JSON.stringify({action,event_id:state.event_id,...extra})})}
 async function api(path,opts={}){
  const method=opts.method||"GET", payload=opts.body?JSON.parse(opts.body):{};
  if(path==="/api/bootstrap"){
@@ -515,14 +515,7 @@ async function loadAdmin(){
  }catch(e){msg(e.message,"error")}
 }
 $("#refreshAdmin").onclick=loadAdmin;
-$("#exportCsv").onclick=async()=>{msg("CSV export is not exposed by the current EventHub API.","error");return; /*
- try{
-  const r=await fetch("/api/admin/export.csv",{headers:{"X-VK-Launch-Params":launchParams}});
-  if(!r.ok)throw Error(t("exportFailed"));
-  const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="ksmu-guest-list.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
- }catch(e){msg(e.message,"error")}
-};
+$("#exportCsv").onclick=()=>msg("CSV export is not exposed by the current EventHub API.","error");
 $("#volForm").onsubmit=async ev=>{
  ev.preventDefault();
  try{await api("/api/admin/volunteers",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(ev.target)))});ev.target.reset();await loadAdmin();msg(t("volunteerSaved"),"success")}
