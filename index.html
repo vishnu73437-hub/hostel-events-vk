@@ -53,15 +53,36 @@ h1{font-size:clamp(32px,5vw,43px);line-height:1.06;letter-spacing:-.055em;font-w
   </header>
   <main>
     <section class="login-card" aria-labelledby="pageTitle">
-      <div class="eyebrow">Event registration</div>
+      <div class="eyebrow">KSMU HOSTEL 5 · EVENT ACCESS</div>
       <h1 id="pageTitle">Welcome back.</h1>
-      <p class="intro">Sign in to continue to event registration.</p>
-      <a class="vk-btn" href="https://vk.com/app54902627" rel="noopener"><span class="vk-mark">ᴠκ</span> Continue with VK</a>
+      <p class="intro">Sign in to continue to event registration. Добро пожаловать! Войдите, чтобы продолжить.</p>
+      <form id="loginForm" novalidate>
+        <div class="field"><label for="email">Email address / Электронная почта</label><input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required maxlength="254"></div>
+        <div class="field"><label for="password">Password / Пароль</label><div class="input-wrap"><input class="password-input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required maxlength="128"><button class="reveal" id="togglePassword" type="button" aria-label="Show password" aria-pressed="false">SHOW</button></div></div>
+        <div class="form-row"><label class="remember"><input id="remember" type="checkbox"> Remember me</label><button class="text-link" id="forgotPassword" type="button">Forgot password?</button></div>
+        <button class="primary-btn" id="signIn" type="submit">Sign in / Войти</button>
+      </form>
+      <div class="separator">or continue with / или войдите через</div>
+      <div class="providers" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px">
+        <a class="vk-btn" style="margin:0" href="https://vk.com/app54902627" rel="noopener"><span class="vk-mark">ᴠκ</span> VK</a>
+        <a class="vk-btn" style="margin:0" href="/auth/oauth/google/start"><span aria-hidden="true">G</span> Google</a>
+        <a class="vk-btn" style="margin:0" href="/auth/oauth/telegram/start"><span aria-hidden="true">➤</span> Telegram</a>
+      </div>
+      <div class="status" id="authStatus" role="status" aria-live="polite"></div>
+      <p class="auth-note">Google and Telegram sign-in use the existing KSMU authentication service. / Вход выполняется через защищённый сервис авторизации.</p>
+      <p class="register-line">New here? <a class="text-link" href="/auth/register-info">Create an account</a></p>
     </section>
   </main>
 </div>
 <script>
-(()=>{const root=document.getElementById("atmosphere");if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;for(let i=0;i<22;i++){const p=document.createElement("i");p.className="particle glow";p.style.setProperty("--x",Math.random()*100+"vw");p.style.setProperty("--y",Math.random()*100+"vh");p.style.setProperty("--s",8+Math.random()*16+"px");p.style.setProperty("--o",(.15+Math.random()*.3).toFixed(2));p.style.setProperty("--dur",8+Math.random()*8+"s");p.style.setProperty("--delay",-Math.random()*12+"s");p.style.setProperty("--drift",(-35+Math.random()*70)+"px");root.appendChild(p)}})();
+(()=>{const root=document.getElementById("atmosphere");if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches){for(let i=0;i<22;i++){const p=document.createElement("i");p.className="particle glow";p.style.setProperty("--x",Math.random()*100+"vw");p.style.setProperty("--y",Math.random()*100+"vh");p.style.setProperty("--s",8+Math.random()*16+"px");p.style.setProperty("--o",(.15+Math.random()*.3).toFixed(2));p.style.setProperty("--dur",8+Math.random()*8+"s");p.style.setProperty("--delay",-Math.random()*12+"s");p.style.setProperty("--drift",(-35+Math.random()*70)+"px");root.appendChild(p)}}
+const form=document.getElementById("loginForm"),status=document.getElementById("authStatus"),submit=document.getElementById("signIn"),password=document.getElementById("password");
+function message(text,ok=false){status.textContent=text;status.classList.add("visible");status.style.borderColor=ok?"rgba(150,255,205,.55)":"rgba(255,255,255,.32)";}
+document.getElementById("togglePassword").addEventListener("click",()=>{const show=password.type==="password";password.type=show?"text":"password";const b=document.getElementById("togglePassword");b.textContent=show?"HIDE":"SHOW";b.setAttribute("aria-pressed",String(show));b.setAttribute("aria-label",show?"Hide password":"Show password");});
+form.addEventListener("submit",async e=>{e.preventDefault();status.classList.remove("visible");const email=document.getElementById("email").value.trim(),pass=password.value;if(!email||!pass){message("Enter your email and password. / Введите почту и пароль.");return;}submit.disabled=true;submit.textContent="Signing in…";try{const r=await fetch("/auth/login",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({email,password:pass,remember:document.getElementById("remember").checked})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.message||"Sign-in failed.");message("Signed in successfully. Opening events…",true);location.assign("/");}catch(err){message(err.message||"Authentication service is unavailable.");}finally{submit.disabled=false;submit.textContent="Sign in / Войти";}});
+document.getElementById("forgotPassword").addEventListener("click",async()=>{const email=document.getElementById("email").value.trim();if(!email){message("Enter your email address first. / Сначала введите адрес почты.");return;}try{const r=await fetch("/auth/recovery/request",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({email})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.message||"Could not request recovery.");message(d.message||"If the address belongs to an account, recovery instructions will be sent.",true);}catch(err){message(err.message||"Recovery is temporarily unavailable.");}});
+const params=new URLSearchParams(location.search);const error=params.get("oauth_error");if(error){const messages={temporary:"Sign-in could not be completed. Please try again.",access_denied:"Sign-in was cancelled.",invalid_state:"The sign-in session expired. Please try again."};message(messages[error]||"Sign-in failed. Please try again.");history.replaceState(null,"",location.pathname);}
+})();
 </script>
 </body>
 </html>
