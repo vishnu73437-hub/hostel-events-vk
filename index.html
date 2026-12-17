@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4f8f9">
-<meta name="description" content="Kazan State Medical University student hostel services">
-<title>Kazan State Medical University · Hostels</title>
+<meta name="description" content="VK Event — event information, guest registration, digital passes and event check-in.">
+<title>VK Event · Event Registration</title>
 <style>
 :root{
   color-scheme:light;
@@ -248,9 +248,9 @@ input:focus,select:focus,textarea:focus{
     <div class="logo-fallback" hidden>1814</div>
    </div>
    <div class="brand-copy">
-    <div class="brand-kicker" data-i18n="brandKicker">University accommodation</div>
-    <h1 class="brand-name" id="brandName">KSMU Hostel 5</h1>
-    <p class="brand-subtitle" id="brandSubtitle">Student life · Kazan</p>
+    <div class="brand-kicker" data-i18n="brandKicker">Event registration</div>
+    <h1 class="brand-name" id="brandName">VK Event</h1>
+    <p class="brand-subtitle" id="brandSubtitle">Events · Registration · Access</p>
    </div>
   </div>
   <span class="language-chip" id="languageChip">EN</span>
@@ -276,13 +276,13 @@ input:focus,select:focus,textarea:focus{
  <div id="status" class="notice" role="status" aria-live="polite">Connecting securely…</div>
  <section id="home" class="view">
   <div class="page-heading">
-   <div><div class="eyebrow" data-i18n="studentPortal">Student portal</div><h2 data-i18n="welcomeTitle">Welcome</h2><p class="lead" data-i18n="welcomeText">Your university event access, registration and attendance in one place.</p></div>
+   <div><div class="eyebrow" data-i18n="eventRegistration">Event registration</div><h2 data-i18n="welcomeTitle">Welcome</h2><p class="lead" data-i18n="welcomeText">Everything you need to register for this event and access your guest pass.</p></div>
   </div>
   <div class="home-grid">
    <article class="card welcome-card">
-    <div class="eyebrow" data-i18n="eventAccess">Event access</div>
-    <h2 data-i18n="welcomeCardTitle">Your campus event pass</h2>
-    <p class="lead" data-i18n="welcomeCardText">Register with your details. Once approved, your personal QR pass will be available here.</p>
+    <div class="eyebrow" data-i18n="yourRegistration">Your registration</div>
+    <h2 data-i18n="welcomeCardTitle">Your event registration</h2>
+    <p class="lead" data-i18n="welcomeCardText">Submit your details for this event. Once approved, your personal QR pass will be available here.</p>
     <div id="homeState" class="status-panel"><span class="status-dot"></span><span data-i18n="checkingRegistration">Checking registration…</span></div>
    </article>
    <article class="card">
@@ -301,7 +301,7 @@ input:focus,select:focus,textarea:focus{
  </section>
 
  <section id="register" class="view hidden">
-  <div class="page-heading"><div><div class="eyebrow" data-i18n="guestServices">Guest services</div><h2 data-i18n="registerTitle">Event registration</h2><p class="lead" data-i18n="registerIntro">Complete the form below. Your registration will be reviewed by an administrator.</p></div></div>
+  <div class="page-heading"><div><div class="eyebrow" data-i18n="eventRegistration">Event registration</div><h2 data-i18n="registerTitle">Event registration</h2><p class="lead" data-i18n="registerIntro">Complete the form below. Your registration will be reviewed by an administrator.</p></div></div>
   <div class="card">
    <form id="regForm">
     <div class="form-grid">
@@ -368,29 +368,29 @@ input:focus,select:focus,textarea:focus{
   </div>
  </section>
 </main>
-<footer class="footer">© 1814 · <span id="footerUniversity">Kazan State Medical University</span></footer>
+<footer class="footer"><span id="footerUniversity">VK Event · KSMU Hostel 5</span></footer>
 <script>
 const $=s=>document.querySelector(s);
 const isRussian=(navigator.languages&&navigator.languages.length?navigator.languages[0]:navigator.language||"en").toLowerCase().startsWith("ru");
 const lang=isRussian?"ru":"en";
 const copy={
  en:{
-  brandKicker:"University accommodation",brandName:"KSMU Hostel 5",brandSubtitle:"Student life · Kazan",currentEvent:"Current event",loadingDetails:"Loading details…",
+  brandKicker:"Event registration",brandName:"VK Event",brandSubtitle:"Events · Registration · Access",currentEvent:"Current event",loadingDetails:"Loading details…",
   navHome:"Overview",navRegister:"Register",navPass:"My pass",navAdmin:"Administration",navScanner:"QR scanner",
-  studentPortal:"Student portal",welcomeTitle:"Welcome",welcomeText:"Your university event access, registration and attendance in one place.",eventAccess:"Event access",welcomeCardTitle:"Your campus event pass",welcomeCardText:"Register with your details. Once approved, your personal QR pass will be available here.",checkingRegistration:"Checking registration…",
+  eventRegistration:"Event registration",yourRegistration:"Your registration",welcomeTitle:"Welcome",welcomeText:"Everything you need to register for this event and access your guest pass.",eventAccess:"Your registration",welcomeCardTitle:"Your event registration",welcomeCardText:"Submit your details for this event. Once approved, your personal QR pass will be available here.",checkingRegistration:"Checking registration…",
   eventDetails:"Event details",loading:"Loading…",howItWorks:"How it works",stepRegister:"Register",stepRegisterText:"Submit your name and contact details.",stepApproval:"Approval",stepApprovalText:"The event administrator reviews your registration.",stepPass:"Show your pass",stepPassText:"Use your personal QR pass at the checkpoints.",
-  guestServices:"Guest services",registerTitle:"Event registration",registerIntro:"Complete the form below. Your registration will be reviewed by an administrator.",fullName:"Full name *",phone:"Phone number *",residence:"Residence / address *",hostelBuilding:"Hostel / building *",roomNumber:"Room number *",foodPreference:"Food preference *",choosePreference:"Choose preference",vegetarian:"Vegetarian",nonVegetarian:"Non-vegetarian",requiredNote:"Fields marked with * are required.",submitRegistration:"Submit registration",
+  guestServices:"Event registration",registerTitle:"Guest registration",registerIntro:"Complete the form below. Your registration will be reviewed by an administrator.",fullName:"Full name *",phone:"Phone number *",residence:"Residence / address *",hostelBuilding:"Hostel / building *",roomNumber:"Room number *",foodPreference:"Food preference *",choosePreference:"Choose preference",vegetarian:"Vegetarian",nonVegetarian:"Non-vegetarian",requiredNote:"Fields marked with * are required.",submitRegistration:"Submit registration",
   digitalIdentity:"Digital identity",myPassTitle:"My event pass",myPassIntro:"Keep your QR pass ready when entering an event checkpoint.",passNotReady:"Your approved pass will appear here.",
   management:"Management",adminTitle:"Administration",adminIntro:"Registration overview and staff controls.",pendingRegistrations:"Pending registrations",pendingIntro:"Review and process new guest applications.",refresh:"Refresh",volunteerAccess:"Volunteer access",volunteerIntro:"Grant checkpoint scanner access to approved volunteers.",vkUserId:"VK user ID",displayName:"Display name",saveVolunteer:"Save volunteer access",passDesign:"Pass design",passDesignIntro:"Adjust the visual style of guest passes. Existing QR identities and scan history will remain unchanged.",passTitle:"Pass title",passSubtitle:"Subtitle",backgroundColor:"Background color",accentColor:"Accent color",saveDesign:"Save pass design",exportCsv:"Export guest list (CSV)",
   checkpointControl:"Checkpoint control",scannerTitle:"QR scanner",scannerIntro:"Scan an approved guest pass and record the selected checkpoint.",checkpoint:"Checkpoint",entry:"Entry",proofStorage:"Proof storage",foodCollection:"Food collection",exit:"Exit",proofReturn:"Proof return",startCamera:"Start camera scanner",manualToken:"Or enter QR token manually",verifyPass:"Verify pass",
   registrations:"Registrations",approved:"Approved",pending:"Pending",sheetsQueue:"Sheets queue",noPending:"There are no pending registrations.",approve:"Approve",reject:"Reject",active:"Active",inactive:"Inactive",registered:"Registered",status:"Status",date:"Date",venue:"Venue",residenceLabel:"Residence",hostelLabel:"Hostel",roomLabel:"Room",foodLabel:"Food preference",checkpointHistory:"Checkpoint history",notRecorded:"Not recorded",recorded:"Recorded",registrationPending:"Your registration is awaiting administrator approval.",registrationApproved:"Your registration is approved. Your QR pass is ready.",registrationRejected:"Your registration was not approved. Please contact the event administrator.",registrationRevoked:"Your pass is not active. Please contact the event administrator.",notRegistered:"You have not registered for this event yet.",connected:"Connected securely",registrationSubmitted:"Registration submitted for administrator approval.",alreadyRegistered:"You are already registered.",saved:"Saved successfully.",passSaved:"Pass design saved. Existing QR identities and scan history are unchanged.",volunteerSaved:"Volunteer access saved.",approvedMessage:"Registration approved.",rejectedMessage:"Registration rejected.",loadingCamera:"Starting camera…",cameraUnsupported:"QR camera scanning is not supported in this VK browser. Use manual token entry or a supported device.",scanRecorded:"Checkpoint recorded successfully.",scanError:"Unable to record this checkpoint.",invalidToken:"Enter a QR token first.",passCode:"Pass code",scanBy:"Scanned by",emptyVolunteers:"No volunteers have been added yet.",exportFailed:"Export failed.",footer:"Student services",
  },
  ru:{
-  brandKicker:"Университетское размещение",brandName:"Общежитие №5 КГМУ",brandSubtitle:"Студенческая жизнь · Казань",currentEvent:"Текущее мероприятие",loadingDetails:"Загрузка информации…",
+  brandKicker:"Регистрация на мероприятие",brandName:"VK Event",brandSubtitle:"Мероприятия · Регистрация · Доступ",currentEvent:"Текущее мероприятие",loadingDetails:"Загрузка информации…",
   navHome:"Обзор",navRegister:"Регистрация",navPass:"Мой пропуск",navAdmin:"Администрирование",navScanner:"QR-сканер",
-  studentPortal:"Студенческий портал",welcomeTitle:"Добро пожаловать",welcomeText:"Регистрация, доступ на мероприятия и учёт посещаемости университета в одном месте.",eventAccess:"Доступ на мероприятие",welcomeCardTitle:"Ваш пропуск на мероприятие",welcomeCardText:"Заполните регистрационные данные. После подтверждения здесь появится ваш персональный QR-пропуск.",checkingRegistration:"Проверка регистрации…",
+  eventRegistration:"Регистрация на мероприятие",yourRegistration:"Ваша регистрация",welcomeTitle:"Добро пожаловать",welcomeText:"Всё необходимое для регистрации на мероприятие и получения гостевого пропуска.",eventAccess:"Ваша регистрация",welcomeCardTitle:"Регистрация на мероприятие",welcomeCardText:"Отправьте данные для участия в мероприятии. После подтверждения здесь появится ваш персональный QR-пропуск.",checkingRegistration:"Проверка регистрации…",
   eventDetails:"Информация о мероприятии",loading:"Загрузка…",howItWorks:"Как это работает",stepRegister:"Регистрация",stepRegisterText:"Укажите имя и контактные данные.",stepApproval:"Подтверждение",stepApprovalText:"Администратор проверит вашу заявку.",stepPass:"Предъявите пропуск",stepPassText:"Используйте личный QR-пропуск на контрольных пунктах.",
-  guestServices:"Сервис для гостей",registerTitle:"Регистрация на мероприятие",registerIntro:"Заполните форму. Администратор проверит вашу заявку.",fullName:"ФИО *",phone:"Номер телефона *",residence:"Место проживания / адрес *",hostelBuilding:"Общежитие / корпус *",roomNumber:"Номер комнаты *",foodPreference:"Питание *",choosePreference:"Выберите вариант",vegetarian:"Вегетарианское",nonVegetarian:"Не вегетарианское",requiredNote:"Поля, отмеченные *, обязательны для заполнения.",submitRegistration:"Отправить заявку",
+  guestServices:"Регистрация на мероприятие",registerTitle:"Регистрация гостя",registerIntro:"Заполните форму. Администратор проверит вашу заявку.",fullName:"ФИО *",phone:"Номер телефона *",residence:"Место проживания / адрес *",hostelBuilding:"Общежитие / корпус *",roomNumber:"Номер комнаты *",foodPreference:"Питание *",choosePreference:"Выберите вариант",vegetarian:"Вегетарианское",nonVegetarian:"Не вегетарианское",requiredNote:"Поля, отмеченные *, обязательны для заполнения.",submitRegistration:"Отправить заявку",
   digitalIdentity:"Цифровой пропуск",myPassTitle:"Мой пропуск",myPassIntro:"Предъявляйте QR-пропуск при прохождении контрольных пунктов.",passNotReady:"Подтверждённый пропуск появится здесь.",
   management:"Управление",adminTitle:"Администрирование",adminIntro:"Обзор заявок и управление персоналом.",pendingRegistrations:"Ожидают подтверждения",pendingIntro:"Проверьте новые заявки и примите решение.",refresh:"Обновить",volunteerAccess:"Доступ волонтёров",volunteerIntro:"Предоставьте подтверждённым волонтёрам доступ к QR-сканеру.",vkUserId:"ID пользователя VK",displayName:"Отображаемое имя",saveVolunteer:"Сохранить доступ",passDesign:"Дизайн пропуска",passDesignIntro:"Настройте внешний вид пропусков. QR-коды и история сканирований останутся без изменений.",passTitle:"Заголовок пропуска",passSubtitle:"Подзаголовок",backgroundColor:"Цвет фона",accentColor:"Цвет акцента",saveDesign:"Сохранить дизайн",exportCsv:"Экспорт списка гостей (CSV)",
   checkpointControl:"Контрольные пункты",scannerTitle:"QR-сканер",scannerIntro:"Отсканируйте подтверждённый пропуск и зафиксируйте посещение выбранного пункта.",checkpoint:"Контрольный пункт",entry:"Вход",proofStorage:"Приём номерков",foodCollection:"Получение питания",exit:"Выход",proofReturn:"Возврат номерков",startCamera:"Запустить камеру",manualToken:"Или введите QR-токен вручную",verifyPass:"Проверить пропуск",
