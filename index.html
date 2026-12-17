@@ -434,7 +434,11 @@ function setHomeStatus(registration){
  const message=s==="approved"?t("registrationApproved"):s==="rejected"?t("registrationRejected"):s==="revoked"?t("registrationRevoked"):t("registrationPending");
  el.innerHTML='<span class="status-dot"></span><span><b>'+esc(statusLabel(s))+':</b> '+esc(message)+'</span>';
 }
-function renderRegistrationFields(schema){\n const host=$("#regForm .form-grid");if(!host||!Array.isArray(schema))return;\n host.innerHTML=schema.map(f=>{const key=String(f.key||"");if(!/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key))return "";const label=esc(f.label||key)+(f.required?" *":"");const type=f.type||"text";let control="";if(type==="select"){control=`<select id="field_${key}" name="${key}" ${f.required?"required":""}><option value="">${esc(lang==="ru"?"Выберите":"Choose")}</option>${(f.options||[]).map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`;}else if(type==="textarea"){control=`<textarea id="field_${key}" name="${key}" ${f.required?"required":""}></textarea>`;}else if(type==="checkbox"){control=`<input id="field_${key}" name="${key}" type="checkbox" value="true" ${f.required?"required":""}>`;}else{const inputType=["text","tel","email","number","date"].includes(type)?type:"text";control=`<input id="field_${key}" name="${key}" type="${inputType}" ${f.required?"required":""} ${f.max_length?`maxlength="${Number(f.max_length)}"`:""}>`;}return `<div class="field"><label for="field_${key}">${label}</label>${control}</div>`;}).join("");\n}\nasync function init(){
+function renderRegistrationFields(schema){
+ const host=$("#regForm .form-grid");if(!host||!Array.isArray(schema))return;
+ host.innerHTML=schema.map(f=>{const key=String(f.key||"");if(!/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key))return "";const label=esc(f.label||key)+(f.required?" *":"");const type=f.type||"text";let control="";if(type==="select"){control=`<select id="field_${key}" name="${key}" ${f.required?"required":""}><option value="">${esc(lang==="ru"?"Выберите":"Choose")}</option>${(f.options||[]).map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`;}else if(type==="textarea"){control=`<textarea id="field_${key}" name="${key}" ${f.required?"required":""}></textarea>`;}else if(type==="checkbox"){control=`<input id="field_${key}" name="${key}" type="checkbox" value="true" ${f.required?"required":""}>`;}else{const inputType=["text","tel","email","number","date"].includes(type)?type:"text";control=`<input id="field_${key}" name="${key}" type="${inputType}" ${f.required?"required":""} ${f.max_length?`maxlength="${Number(f.max_length)}"`:""}>`;}return `<div class="field"><label for="field_${key}">${label}</label>${control}</div>`;}).join("");
+}
+async function init(){
  try{
   if(window.vkBridge&&window.vkBridge.send){try{await window.vkBridge.send("VKWebAppInit")}catch(e){}}
   state=await api("/api/bootstrap");
@@ -442,7 +446,9 @@ function renderRegistrationFields(schema){\n const host=$("#regForm .form-grid")
   $("#eventTitle").textContent=e.name||t("eventDetails");
   $("#eventMeta").innerHTML='<span>◷ '+esc(e.event_date||"—")+'</span><span>⌖ '+esc(e.venue||"—")+'</span>';
   $("#eventInfo").innerHTML='<div class="detail-row"><span>'+esc(t("date"))+'</span><strong>'+esc(e.event_date||"—")+'</strong></div><div class="detail-row"><span>'+esc(t("venue"))+'</span><strong>'+esc(e.venue||"—")+'</strong></div>';
-  $("#foodField").classList.toggle("hidden",!e.food_enabled);\n  renderRegistrationFields(state.registrationSchema);\n  $("#designTitle").closest(".card").classList.add("hidden");
+  $("#foodField").classList.toggle("hidden",!e.food_enabled);
+  renderRegistrationFields(state.registrationSchema);
+  $("#designTitle").closest(".card").classList.add("hidden");
   setHomeStatus(state.registration);
   if(state.user&&state.user.is_admin){$("#adminTab").classList.remove("hidden");$("#scanTab").classList.remove("hidden")}
   else if(state.user&&state.user.is_volunteer){$("#scanTab").classList.remove("hidden")}
