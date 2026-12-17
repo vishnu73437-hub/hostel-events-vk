@@ -375,7 +375,56 @@ let state=null,design={},cameraStream=null,scanFrame=null,scanBusy=false;
 function msg(text,type=""){const el=$("#status");el.textContent=text;el.className="notice"+(type?" "+type:"")}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function statusLabel(s){return ({pending:t("pending"),approved:t("approved"),rejected:lang==="ru"?"Отклонено":"Rejected",revoked:lang==="ru"?"Аннулирован":"Revoked"})[s]||s||"—"}
-async function api(path,opts={}){const headers={"Content-Type":"application/json","X-VK-Launch-Params":launchParams,...(opts.headers||{})};const r=await fetch(path,{...opts,headers});let data={};try{data=await r.json()}catch{}if(!r.ok)throw Error(data.detail||data.message||"Request failed");return data}
+async function rawApi(path,opts={}){const headers={"Content-Type":"application/json","X-VK-Launch-Params":launchParams,...(opts.headers||{})};const r=await fetch(path,{...opts,headers});let data={};try{data=await r.json()}catch{}if(!r.ok)throw Error(data.detail||data.message||"Request failed");return data}
+async function adminApi(action,extra={}){return rawApi("/api/admin",{method:"POST",body:JSON.stringify({action,event_id:state.eventId,...extra})})}
+async function api(path,opts={}){
+ const method=opts.method||"GET", payload=opts.body?JSON.parse(opts.body):{};
+ if(path==="/api/bootstrap"){
+  const role=await rawApi("/api/role",{method:"POST",body:JSON.stringify({event_id:Number(new URLSearchParams(location.search).get("event_id")||0)})});
+  const chosen=Number(new URLSearchParams(location.search).get("event_id")||role.events?.[0]?.id||0);
+  if(!chosen)throw Error("No active event is available for this account.");
+  state={...role,event_id:chosen,event:null,registration:null};
+  const details=await rawApi("/api/event_details",{method:"POST",body:JSON.stringify({event_id:chosen})});
+  state.event=details.event;state.workflow=details.workflow;state.registrationSchema=details.event.registration_schema?JSON.parse(details.event.registration_schema):[];
+  state.user={...role.user,is_admin:role.role==="admin",is_volunteer:role.role==="volunteer"};
+  return state;
+ }
+ if(path==="/api/register"){
+  const fields={full_name:payload.full_name,phone:payload.phone,residence_type:payload.residence==="Hostel"?"Hostel":"Apartment",hostel_number:payload.hostel||"",room_number:payload.room||"",food_preference:payload.food_preference||""};
+  const result=await rawApi("/api/register",{method:"POST",body:JSON.stringify({event_id:state.event_id,fields})});
+  return {message:result.message||"Registration submitted for approval.",registration:{status:"pending"}};
+ }
+ if(path==="/api/my-pass"){
+  const result=await rawApi("/api/my_pass",{method:"POST",body:JSON.stringify({event_id:state.event_id})});
+  const p=result.pass||{};
+  return {guest:{full_name:p.name,pass_code:p.passCode,qr_token:p.qrToken,hostel:p.residence,room:p.roomNumber,residence:p.residence,food_preference:p.food},event:result.event,design:result.design||{},scans:result.scans||{}};
+ }
+ if(path==="/api/admin/stats"){
+  const [s,g,v]=await Promise.all([adminApi("stats"),adminApi("pending_registrations"),adminApi("event_volunteers")]);
+  return {total:Number(s.stats?.approvedGuests||0)+Number((g.registrations||[]).length),approved:s.stats?.approvedGuests||0,pending:(g.registrations||[]).length,sheets_pending:0};
+ }
+ if(path==="/api/admin/guests?status=pending"){
+  const result=await adminApi("pending_registrations");
+  return {guests:(result.registrations||[]).map(x=>({...x,hostel:x.hostel_number,room:x.room_number}))};
+ }
+ if(path==="/api/admin/volunteers")return adminApi("event_volunteers").then(x=>({volunteers:x.volunteers||[]}));
+ if(path==="/api/admin/design")return {design:{}};
+ if(path.startsWith("/api/admin/guests/")&&method==="POST"){
+  const m=path.match(/guests\/([^/]+)\/(approve|reject)$/);if(!m)throw Error("Unsupported guest action.");
+  return adminApi("registration_decision",{request_id:Number(m[1]),decision:m[2]});
+ }
+ if(path==="/api/admin/volunteers"&&method==="POST")return adminApi("assign_event_volunteer",{vk_user_id:payload.vk_user_id,role:"scanner"});
+ if(path==="/api/admin/design"&&method==="PUT")throw Error("Pass design editing is not available in the current EventHub API.");
+ if(path==="/api/scan"&&method==="POST"){
+  const checkpoints=await rawApi("/api/checkpoints",{method:"POST",body:JSON.stringify({event_id:state.event_id})});
+  const wanted=payload.stage==="food"?"food":payload.stage==="entry"?"entry":payload.stage;
+  const cp=(checkpoints.checkpoints||[]).find(x=>x.checkpoint_type===wanted||String(x.name).toLowerCase().includes(wanted.replace("_"," ")))||(checkpoints.checkpoints||[])[0];
+  if(!cp)throw Error("No checkpoint is assigned to this account for the selected event.");
+  const result=await rawApi("/api/checkpoint_scan",{method:"POST",body:JSON.stringify({event_id:state.event_id,checkpoint_id:cp.id,qr:payload.qr_token})});
+  return {guest:{full_name:result.guest?.name||"Guest",hostel:"",room:""}};
+ }
+ return rawApi(path,opts);
+}
 function setActiveTab(name){document.querySelectorAll(".view").forEach(x=>x.classList.add("hidden"));$("#"+name).classList.remove("hidden");document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));if(name==="admin")loadAdmin();if(name==="pass")loadPass();if(name!=="scan")stopCamera()}
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>setActiveTab(b.dataset.tab));
 function setHomeStatus(registration){
@@ -393,7 +442,7 @@ async function init(){
   $("#eventTitle").textContent=e.name||t("eventDetails");
   $("#eventMeta").innerHTML='<span>◷ '+esc(e.event_date||"—")+'</span><span>⌖ '+esc(e.venue||"—")+'</span>';
   $("#eventInfo").innerHTML='<div class="detail-row"><span>'+esc(t("date"))+'</span><strong>'+esc(e.event_date||"—")+'</strong></div><div class="detail-row"><span>'+esc(t("venue"))+'</span><strong>'+esc(e.venue||"—")+'</strong></div>';
-  $("#foodField").classList.toggle("hidden",!e.food_enabled);
+  $("#foodField").classList.toggle("hidden",!e.food_enabled);\n  const residence=$("#residence");if(residence){residence.outerHTML='<select id="residence" name="residence" required><option value="Hostel">Hostel</option><option value="Apartment">Apartment</option></select>';}\n  if(state.user&&state.user.is_admin){$("#adminTab").classList.remove("hidden");$("#scanTab").classList.remove("hidden")}else if(state.user&&state.user.is_volunteer){$("#scanTab").classList.remove("hidden")}\n  $("#designTitle").closest(".card").classList.add("hidden");
   setHomeStatus(state.registration);
   if(state.user&&state.user.is_admin){$("#adminTab").classList.remove("hidden");$("#scanTab").classList.remove("hidden")}
   else if(state.user&&state.user.is_volunteer){$("#scanTab").classList.remove("hidden")}
@@ -460,7 +509,7 @@ async function loadAdmin(){
  }catch(e){msg(e.message,"error")}
 }
 $("#refreshAdmin").onclick=loadAdmin;
-$("#exportCsv").onclick=async()=>{
+$("#exportCsv").onclick=async()=>{msg("CSV export is not exposed by the current EventHub API.","error");return; /*
  try{
   const r=await fetch("/api/admin/export.csv",{headers:{"X-VK-Launch-Params":launchParams}});
   if(!r.ok)throw Error(t("exportFailed"));
