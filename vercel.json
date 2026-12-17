@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://eventhub-vk.ksmu.workers.dev/api/:path*"
+    },
+    {
       "source": "/auth/:path*",
       "destination": "https://eventhub-vk.ksmu.workers.dev/auth/:path*"
     },
