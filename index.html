@@ -385,12 +385,12 @@ async function api(path,opts={}){
   if(!chosen)throw Error("No active event is available for this account.");
   state={...role,event_id:chosen,event:null,registration:null};
   const details=await rawApi("/api/event_details",{method:"POST",body:JSON.stringify({event_id:chosen})});
-  state.event=details.event;state.workflow=details.workflow;state.registrationSchema=details.event.registration_schema?JSON.parse(details.event.registration_schema):[];
+  state.event=details.event;state.workflow=details.workflow;state.registrationSchema=Array.isArray(details.event.registration_schema)?details.event.registration_schema:(details.event.registration_schema?JSON.parse(details.event.registration_schema):[]);
   state.user={...role.user,is_admin:role.role==="admin",is_volunteer:role.role==="volunteer"};
   return state;
  }
  if(path==="/api/register"){
-  const fields={full_name:payload.full_name,phone:payload.phone,residence_type:payload.residence==="Hostel"?"Hostel":"Apartment",hostel_number:payload.hostel||"",room_number:payload.room||"",food_preference:payload.food_preference||""};
+  const fields={...payload};for(const f of (state.registrationSchema||[])){if(f.type==="checkbox")fields[f.key]=!!fields[f.key];}
   const result=await rawApi("/api/register",{method:"POST",body:JSON.stringify({event_id:state.event_id,fields})});
   return {message:result.message||"Registration submitted for approval.",registration:{status:"pending"}};
  }
@@ -407,7 +407,7 @@ async function api(path,opts={}){
   const result=await adminApi("pending_registrations");
   return {guests:(result.registrations||[]).map(x=>({...x,hostel:x.hostel_number,room:x.room_number}))};
  }
- if(path==="/api/admin/volunteers")return adminApi("event_volunteers").then(x=>({volunteers:x.volunteers||[]}));
+ if(path==="/api/admin/volunteers"&&method==="GET")return adminApi("event_volunteers").then(x=>({volunteers:x.volunteers||[]}));
  if(path==="/api/admin/design")return {design:{}};
  if(path.startsWith("/api/admin/guests/")&&method==="POST"){
   const m=path.match(/guests\/([^/]+)\/(approve|reject)$/);if(!m)throw Error("Unsupported guest action.");
@@ -434,7 +434,7 @@ function setHomeStatus(registration){
  const message=s==="approved"?t("registrationApproved"):s==="rejected"?t("registrationRejected"):s==="revoked"?t("registrationRevoked"):t("registrationPending");
  el.innerHTML='<span class="status-dot"></span><span><b>'+esc(statusLabel(s))+':</b> '+esc(message)+'</span>';
 }
-async function init(){
+function renderRegistrationFields(schema){\n const host=$("#regForm .form-grid");if(!host||!Array.isArray(schema))return;\n host.innerHTML=schema.map(f=>{const key=String(f.key||"");if(!/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(key))return "";const label=esc(f.label||key)+(f.required?" *":"");const type=f.type||"text";let control="";if(type==="select"){control=`<select id="field_${key}" name="${key}" ${f.required?"required":""}><option value="">${esc(lang==="ru"?"Выберите":"Choose")}</option>${(f.options||[]).map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`;}else if(type==="textarea"){control=`<textarea id="field_${key}" name="${key}" ${f.required?"required":""}></textarea>`;}else if(type==="checkbox"){control=`<input id="field_${key}" name="${key}" type="checkbox" value="true" ${f.required?"required":""}>`;}else{const inputType=["text","tel","email","number","date"].includes(type)?type:"text";control=`<input id="field_${key}" name="${key}" type="${inputType}" ${f.required?"required":""} ${f.max_length?`maxlength="${Number(f.max_length)}"`:""}>`;}return `<div class="field"><label for="field_${key}">${label}</label>${control}</div>`;}).join("");\n}\nasync function init(){
  try{
   if(window.vkBridge&&window.vkBridge.send){try{await window.vkBridge.send("VKWebAppInit")}catch(e){}}
   state=await api("/api/bootstrap");
@@ -442,7 +442,7 @@ async function init(){
   $("#eventTitle").textContent=e.name||t("eventDetails");
   $("#eventMeta").innerHTML='<span>◷ '+esc(e.event_date||"—")+'</span><span>⌖ '+esc(e.venue||"—")+'</span>';
   $("#eventInfo").innerHTML='<div class="detail-row"><span>'+esc(t("date"))+'</span><strong>'+esc(e.event_date||"—")+'</strong></div><div class="detail-row"><span>'+esc(t("venue"))+'</span><strong>'+esc(e.venue||"—")+'</strong></div>';
-  $("#foodField").classList.toggle("hidden",!e.food_enabled);\n  const residence=$("#residence");if(residence){residence.outerHTML='<select id="residence" name="residence" required><option value="Hostel">Hostel</option><option value="Apartment">Apartment</option></select>';}\n  if(state.user&&state.user.is_admin){$("#adminTab").classList.remove("hidden");$("#scanTab").classList.remove("hidden")}else if(state.user&&state.user.is_volunteer){$("#scanTab").classList.remove("hidden")}\n  $("#designTitle").closest(".card").classList.add("hidden");
+  $("#foodField").classList.toggle("hidden",!e.food_enabled);\n  renderRegistrationFields(state.registrationSchema);\n  $("#designTitle").closest(".card").classList.add("hidden");
   setHomeStatus(state.registration);
   if(state.user&&state.user.is_admin){$("#adminTab").classList.remove("hidden");$("#scanTab").classList.remove("hidden")}
   else if(state.user&&state.user.is_volunteer){$("#scanTab").classList.remove("hidden")}
@@ -452,7 +452,7 @@ async function init(){
 $("#regForm").onsubmit=async ev=>{
  ev.preventDefault();
  const d=Object.fromEntries(new FormData(ev.target));
- if(!state?.event?.food_enabled)delete d.food_preference;
+ 
  try{
   const r=await api("/api/register",{method:"POST",body:JSON.stringify(d)});
   state.registration=r.registration;setHomeStatus(r.registration);
