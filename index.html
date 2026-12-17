@@ -151,7 +151,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 :root{color-scheme:light;--ink:#f7fafb;--muted:rgba(255,255,255,.82);--muted2:rgba(255,255,255,.65);--line:rgba(255,255,255,.42);--surface:rgba(255,255,255,.16);--canvas:transparent;--brand:#fff;--brand-dark:#fff;--brand-soft:rgba(255,255,255,.18);--shadow:0 18px 55px rgba(0,0,0,.18);--radius:22px}
 html{background:#17242b}
 body{position:relative;isolation:isolate;min-height:100vh;background:transparent;color:#fff}
-body:before{content:"";position:fixed;inset:0;z-index:-3;background-image:linear-gradient(180deg,rgba(8,16,24,.25),rgba(8,16,24,.42)),url('/hostel5-background.jpg');background-size:cover;background-position:center 46%;background-repeat:no-repeat;transform:translateZ(0)}
+body:before{content:"";position:fixed;inset:0;z-index:-3;background-image:linear-gradient(180deg,rgba(8,16,24,.25),rgba(8,16,24,.42)),url('/hostel5-background.webp');background-size:cover;background-position:center 46%;background-repeat:no-repeat;transform:translateZ(0)}
 body:after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(180deg,rgba(10,18,26,.12),rgba(10,18,26,.24) 48%,rgba(10,18,26,.42))}
 .site-header,.tabs-wrap{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.35);backdrop-filter:blur(22px) saturate(115%);-webkit-backdrop-filter:blur(22px) saturate(115%)}
 .header-inner{padding-top:18px;padding-bottom:16px}
@@ -567,42 +567,63 @@ function stopCamera(){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopCamera()});
 window.addEventListener("pagehide",stopCamera);
 
-/* Atmospheric effects: live Kazan weather with a calm fallback; festival cues use event metadata. */
+/* Atmospheric effects: live Kazan weather + event-aware festival accents. */
 (function(){
  const root=document.getElementById("atmosphere"); if(!root)return;
  const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
  if(reduced)return;
- let mode="glow";
+ let weatherMode="clear",festivalMode=false;
+ const festivalPattern=/festival|fest|celebration|party|concert|гастро|праздник|фестиваль|концерт|вечеринк|нов(ый|ого) год|christmas|рождеств/i;
+ const winterPattern=/new year|christmas|нов(ый|ого) год|рождеств/i;
+ function readEvent(){
+  const title=document.getElementById("eventTitle")?.textContent||"";
+  const meta=document.getElementById("eventMeta")?.textContent||"";
+  const text=(title+" "+meta).toLowerCase();
+  festivalMode=festivalPattern.test(text);
+  return winterPattern.test(text);
+ }
+ function particle(kind){
+  const p=document.createElement("i");
+  p.className="atmo-particle "+kind;
+  p.style.setProperty("--x",Math.random()*100+"vw");
+  p.style.setProperty("--y",Math.random()*100+"vh");
+  p.style.setProperty("--s",(kind==="rain"?8+Math.random()*15:kind==="snow"?2+Math.random()*5:7+Math.random()*17)+"px");
+  p.style.setProperty("--o",(.16+Math.random()*.42).toFixed(2));
+  p.style.setProperty("--d",(kind==="rain"?1.2+Math.random()*1.8:kind==="snow"?7+Math.random()*10:6+Math.random()*10)+"s");
+  p.style.setProperty("--delay",(-Math.random()*12)+"s");
+  p.style.setProperty("--drift",(-35+Math.random()*70)+"px");
+  root.appendChild(p);
+ }
  function draw(){
-  root.innerHTML="";
-  const count=mode==="rain"?62:mode==="snow"?34:24;
-  for(let i=0;i<count;i++){
-   const p=document.createElement("i");
-   p.className="atmo-particle "+(mode==="rain"?"rain":mode==="snow"?"snow":"glow");
-   p.style.setProperty("--x",Math.random()*100+"vw");
-   p.style.setProperty("--y",Math.random()*100+"vh");
-   p.style.setProperty("--s",(mode==="rain"?8+Math.random()*15:mode==="snow"?2+Math.random()*5:8+Math.random()*20)+"px");
-   p.style.setProperty("--o",(.18+Math.random()*.55).toFixed(2));
-   p.style.setProperty("--d",(mode==="rain"?1.2+Math.random()*1.8:mode==="snow"?7+Math.random()*10:5+Math.random()*9)+"s");
-   p.style.setProperty("--delay",(-Math.random()*12)+"s");
-   p.style.setProperty("--drift",(-35+Math.random()*70)+"px");
-   root.appendChild(p);
-  }
+  root.replaceChildren();
+  const kind=weatherMode==="rain"?"rain":weatherMode==="snow"?"snow":"";
+  const count=kind==="rain"?48:kind==="snow"?30:0;
+  for(let i=0;i<count;i++)particle(kind);
+  const glowCount=festivalMode?30:weatherMode==="clear"?18:8;
+  for(let i=0;i<glowCount;i++)particle("glow");
  }
- function chooseFromEvent(){
-  const title=(document.getElementById("eventTitle")?.textContent||"").toLowerCase();
-  if(/new year|christmas|нов(ый|ого) год|рождеств/.test(title))mode="snow";
-  else if(/festival|fest|celebration|праздник|фестиваль/.test(title))mode="glow";
+ function chooseWeather(w){
+  const code=Number(w.weather_code);
+  if(Number(w.snowfall)>0||[71,73,75,77,85,86].includes(code))weatherMode="snow";
+  else if(Number(w.rain)>0||Number(w.precipitation)>0||[51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(code))weatherMode="rain";
+  else weatherMode="clear";
  }
- chooseFromEvent();draw();
+ const winterEvent=readEvent();
+ if(winterEvent&&weatherMode==="clear")weatherMode="snow";
+ draw();
  fetch("https://api.open-meteo.com/v1/forecast?latitude=55.7961&longitude=49.1064&current=precipitation,rain,snowfall,weather_code&timezone=Europe%2FMoscow",{cache:"no-store"})
-  .then(r=>r.ok?r.json():Promise.reject()).then(data=>{
-   const w=data.current||{},code=Number(w.weather_code);
-   if(Number(w.snowfall)>0||[71,73,75,77,85,86].includes(code))mode="snow";
-   else if(Number(w.rain)>0||Number(w.precipitation)>0||[51,53,55,61,63,65,66,67,80,81,82,95,96,99].includes(code))mode="rain";
-   else mode="glow";
-   chooseFromEvent();draw();
+  .then(r=>r.ok?r.json():Promise.reject(new Error("Weather unavailable")))
+  .then(data=>{
+   chooseWeather(data.current||{});
+   const isWinterEvent=readEvent();
+   if(isWinterEvent&&weatherMode==="clear")weatherMode="snow";
+   draw();
   }).catch(()=>{});
+ const eventNode=document.getElementById("eventTitle");
+ if(eventNode&&window.MutationObserver){
+  new MutationObserver(()=>{const winter=readEvent();if(winter&&weatherMode==="clear")weatherMode="snow";draw()})
+   .observe(eventNode,{childList:true,subtree:true,characterData:true});
+ }
 })();
 
 init();
