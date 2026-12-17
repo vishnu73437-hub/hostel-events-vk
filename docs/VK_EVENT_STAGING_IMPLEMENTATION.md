@@ -1,157 +1,147 @@
 # VK Event — implementation source of truth
 
 Last reviewed: 2026-12-17  
-Scope: the event website and its isolated staging deployment. This document supersedes assumptions in older hostel-portal, student-services, and generic EventHub sign-in notes when they conflict with the requirements below.
+Scope: the event website staging frontend connected to the existing production authentication/event backend by explicit user direction.
 
-## 1. Product definition — do not change this
+## 1. Product definition
 
-VK Event is an **event website for KSMU Hostel 5**. It is not a student portal, hostel accommodation/services portal, student-services dashboard, or replacement for the existing VK Mini App.
+VK Event is an event website for KSMU Hostel 5. It is not a student portal, hostel accommodation/services portal, student-services dashboard, or replacement for the existing VK Mini App.
 
 The public first page is a branded event-website login/entry experience. After successful authentication, users continue into the existing event-website functionality. Do not invent a student dashboard or add unrelated services.
 
-## 2. Canonical environments and deployment safety
+## 2. Canonical environments
 
 | Purpose | Canonical value |
 |---|---|
-| Staging website URL | https://eventhub-russia-preview.vercel.app |
-| Staging login route | https://eventhub-russia-preview.vercel.app/login |
+| Staging website | https://eventhub-russia-preview.vercel.app |
+| Staging login | https://eventhub-russia-preview.vercel.app/login |
+| Staging event page | https://eventhub-russia-preview.vercel.app/events |
 | GitHub repository | vishnu73437-hub/hostel-events-vk |
 | Staging branch | glass-login-first-page |
 | Vercel staging project | eventhub-staging |
 | Production domain | https://ksmuhost5.cc.cd |
 
 Rules:
-1. Deploy and verify staging only.
+1. Deploy and verify the frontend on staging only.
 2. Never assign, change, or deploy the production domain while working on this task.
-3. Do not expose per-deployment Vercel preview URLs. The one user-facing staging URL is the canonical URL above.
-4. Keep production data, Cloudflare Worker, D1 database, VK Mini App and existing event operations untouched unless a separate, explicit production change is approved.
-5. A frontend deployment is not proof that an authentication provider works.
+3. Never expose per-deployment Vercel preview URLs. The one user-facing staging URL is the canonical URL above.
+4. The user explicitly approved reusing the existing production Cloudflare Worker and D1 authentication/event backend for staging. Do not create a separate staging auth backend.
+5. Preserve production account data, VK Mini App verification and event operations. Do not change production Worker code, secrets or production D1 schema without explicit approval.
+6. A frontend route check is not proof of end-to-end authentication.
 
 ## 3. Visual and interaction requirements
 
 - Clear transparent liquid-glass surfaces; do not tint the glass panels with a coloured wash.
 - Fixed background layer using the supplied KSMU Hostel 5 photograph. Do not substitute a generated, stock, placeholder or unrelated photo.
 - Subtle rain, snow and glowing-particle animation, with reduced-motion support.
-- Live Kazan weather detection; weather effects must degrade gracefully if the weather service is unavailable.
-- Festival-aware atmosphere. Do not imply a live festival calendar integration unless one is actually implemented and configured.
+- Live Kazan weather detection; effects must degrade gracefully if weather data is unavailable.
+- Festival-aware atmosphere. Do not imply a live festival calendar integration unless one is actually implemented.
 - KSMU Hostel 5 / VK Event branding.
 - Fixed, non-draggable login card.
-- Mobile and desktop responsive layouts.
+- Responsive desktop and mobile layouts.
 
 ## 4. Login requirements
 
-The first page must provide:
-- email or username field;
-- password field and show/hide control;
-- Sign in action;
-- forgot-password / account-recovery path;
-- Google sign-in;
-- Telegram sign-in;
-- registration path;
-- clear, accessible error and success messages.
+The first page should provide:
+- email and password sign-in, show/hide password, remember-me;
+- forgot-password / recovery;
+- Google and Telegram sign-in;
+- VK Mini App entry as a separate existing path;
+- accessible error and success messages;
+- registration path when its complete verification UI is available.
 
-Do not show a provider as available unless its complete flow is implemented and tested. Do not replace existing provider controls with a note that says they are unavailable without first checking the auth implementation and provider configuration.
+Do not show a provider as available unless its flow is implemented and tested. Do not treat VK Mini App sign-in as a substitute for Google or Telegram OAuth.
 
-VK Mini App sign-in is a separate existing authentication path. Do not treat it as a substitute for Google or Telegram OAuth on the event website.
+## 5. Authentication architecture — shared production backend explicitly approved
 
-## 5. Authentication architecture — critical separation
+There are two application contexts:
+1. Existing VK Mini App / event operations, handled by the existing Cloudflare Worker.
+2. VK Event website authentication, handled by the account-auth module in that same Worker.
 
-There are two distinct application contexts in this repository:
+The live production Worker eventhub-vk was inspected on 2026-12-17. It already imports and dispatches handleAccountAuth. Its production D1 database eventhub-db already contains accounts, account_identities, account_sessions, account_oauth_states, account_oauth_pending, telegram_email_challenges and related auth tables. The required Google/Telegram secret names are present on the Worker; secret values were not read.
 
-1. **Existing VK Mini App / EventHub operations** — its current Cloudflare Worker verifies VK Mini App launch parameters and uses the existing VK user model. Preserve this system and its data.
-2. **VK Event website sign-in** — Google and Telegram OAuth require a website callback handler, state/nonce/PKCE validation, account identity handling and a browser session. A static HTML page or a Vercel rewrite to index.html does not perform those steps.
+The user explicitly instructed that staging reuse this existing production backend. Do not create or deploy an isolated auth Worker or D1 database. Do not merge the historical branch wholesale; it contains an older login UI and unrelated interface.
 
-The OAuth implementation was found on historical branches `feature/oauth-google-yandex-vk` and `staging/hostel5-liquid-glass`, including:
-- `cloudflare/auth.js` — Google and Telegram OIDC authorization-code flow, state/nonce/PKCE, ID-token/JWKS validation, account identity and session handling, and Telegram email-verification onboarding;
-- `cloudflare/login.js` — a separate EventHub account login UI;
-- `cloudflare/migrations/0002_account_auth.sql` and `0002_account_oauth_states.sql` — account/session and OAuth-state schema;
-- `cloudflare/OAUTH_SETUP.md` — provider setup instructions.
+### Provider callback contract
 
-These are historical implementation assets, **not proof that OAuth is active on the current staging deployment**. The historical branch is diverged from `glass-login-first-page`; do not merge it wholesale. It contains an older product interface and a different first-page experience. Port only reviewed auth functionality, preserving the current VK Event event-site design and requirements.
+- Google start: /auth/oauth/google/start
+- Google callback: /auth/oauth/google/callback
+- Telegram start: /auth/oauth/telegram/start
+- Telegram callback: /auth/oauth/telegram/callback
 
-### Provider callback contract in the historical auth implementation
+Telegram first-time users go through email-verification onboarding because this implementation does not receive an email claim from Telegram OIDC. Existing email accounts must not be silently merged with social identities.
 
-The historical `cloudflare/auth.js` expects these callback routes:
-- Google: `/auth/oauth/google/callback`
-- Telegram: `/auth/oauth/telegram/callback`
+### Staging routing
 
-Its provider start routes are:
-- `/auth/oauth/google/start`
-- `/auth/oauth/telegram/start`
+The staging Vercel configuration proxies /auth/* and event API/assets to https://eventhub-vk.ksmu.workers.dev. The /login route serves the VK Event glass login page. The /events route proxies to the existing event website at the Worker root. The login page checks /auth/me after returning from OAuth and sends an authenticated browser to /events.
 
-Telegram first-time users are redirected through an email-verification onboarding step because Telegram OIDC does not supply an email claim in this implementation. Existing email accounts must not be silently merged with social identities.
+The live Worker origin allowlist already includes https://eventhub-russia-preview.vercel.app. Preserve that allowlist entry. Never read or expose secret values.
 
-**Important mismatch to resolve:** the current staging `vercel.json` only rewrites `/login` to `/index.html`. It does not proxy `/auth/*` to the Worker. The current staging `index.html` does not process OAuth `code`, `state`, `error` or provider callback parameters. Therefore the historical OAuth callback routes are not reachable through the current static deployment as configured.
+### Provider route verification on 2026-12-17
 
-The user previously indicated that provider consoles had been configured with the staging `/login` URL. That configuration has not been independently inspected. Do not assume it matches the historical callback contract. Before changing provider consoles, inspect their current registered redirect URIs with the user or ask them to verify the exact values. Redirect URI matching is exact, including path and trailing slash.
+- Google start returned HTTP 302 to accounts.google.com with callback https://eventhub-russia-preview.vercel.app/auth/oauth/google/callback.
+- Telegram start returned HTTP 302 to oauth.telegram.org with callback https://eventhub-russia-preview.vercel.app/auth/oauth/telegram/callback.
+- /login returned HTTP 200.
+- /events returned HTTP 200 and served the existing KSMU event website.
+- A callback request without a valid code/state returns to the login page; this is only a route check, not a successful provider login.
 
-### Required OAuth integration work before claiming completion
+These checks confirm the provider start routes and callback routing are present. They do not prove a real provider account completed OAuth and received a valid application session.
 
-1. Select and document one callback architecture. Prefer dedicated callback paths under the canonical staging origin, not a generic static `/login` page.
-2. Make Vercel route `/auth/*` to a **staging-isolated auth backend**. Do not route website auth requests to the production EventHub Worker/D1 unless the user explicitly approves shared production data.
-3. Provision a separate staging auth data store and apply reviewed, additive migrations there. Do not apply historical migrations to production D1 as a shortcut.
-4. Configure Google and Telegram client credentials as secrets in the staging backend. Never place secrets in frontend code, GitHub, documentation, chat, logs or screenshots.
-5. Register exact provider redirect URIs that match the backend callback routes. Configure Telegram's trusted origin as the canonical staging origin.
-6. Verify state, nonce, PKCE verifier, token exchange, issuer, audience, signature, expiry, issued-at and subject. Validate Google verified email. Do not automatically link accounts solely because email addresses match.
-7. Test first-time and returning-user flows, cancellation, denied consent, invalid/expired/replayed state, provider errors, duplicate-email behavior, cookie issuance, logout and session lookup.
-8. Keep email/password registration and recovery disabled or clearly marked until email delivery, rate limits, bot protection and recovery flows pass end-to-end testing.
-9. Only describe a provider as integrated after a real browser round-trip succeeds on the canonical staging URL.
+### Security requirements
 
-## 6. Current staging state observed on 2026-12-17
+1. Preserve state, nonce, PKCE, token exchange, issuer/audience/signature/expiry validation and verified Google email.
+2. Preserve Telegram email-verification onboarding for first-time accounts.
+3. Do not automatically link accounts solely because email addresses match.
+4. Keep secrets in Cloudflare Worker secrets only.
+5. Keep the existing VK Mini App verification and event operations unchanged.
+6. Email/password login and recovery are connected to the existing Worker endpoints. Self-registration UI remains organizer-assisted until a complete registration and email-verification UI is shipped.
+7. Only describe a provider as end-to-end verified after a real browser round-trip completes and a session is confirmed.
 
-The `glass-login-first-page` branch currently contains a standalone event login page. Its visible copy says email/password, Google and Telegram are not connected; it offers a VK link. Its JavaScript does not implement Google or Telegram callback processing.
+## 6. Known regression and prevention
 
-The current `vercel.json` on this branch contains a rewrite for `/login` to `/index.html`. This was added to resolve a 404 and the route was verified to return HTTP 200. This confirms only that the login HTML loads. It does **not** confirm OAuth callback handling.
+A simplified login page previously replaced provider controls and callback handling after the user had configured Google and Telegram. This was a regression caused by replacing the page without reconciling the existing auth implementation.
 
-The current login file also embeds a small JPEG data URI as the background. It has not been verified as the user's supplied Hostel 5 photograph. Replace it only after identifying and verifying the original supplied image asset.
-
-## 7. Known implementation regression and prevention
-
-A simplified login page was deployed to staging after the user had previously configured Google and Telegram sign-in. That page removed the provider controls and callback handling, and displayed copy saying those providers were unavailable. This was a regression caused by replacing the page without first reconciling the existing auth branch and provider configuration.
-
-Prevention rules:
-- Before replacing any page or backend module, inspect the current branch, relevant feature branches, prior implementation commits and project documentation.
-- Never overwrite a working feature with a placeholder page merely to fix a routing issue.
-- Make the smallest change that solves the reported problem.
+Prevention:
+- Inspect the current branch, feature branches, deployment and provider routes before replacing authentication code.
+- Never overwrite a working feature with a placeholder page merely to fix routing.
 - Preserve existing routes, query parameters, provider buttons, callback handlers and backend contracts.
-- Add a regression test for every provider flow and route before replacing login code.
-- Update this document and the relevant setup guide in the same change as implementation.
-- Report separately what is implemented in source, configured in provider consoles, deployed to staging, and verified end-to-end.
+- Add regression tests for provider start and callback routes.
+- Update this document with architecture changes.
+- Report separately what is implemented, configured, deployed, route-verified and end-to-end verified.
 
-## 8. Acceptance checklist
+## 7. Acceptance checklist
 
 ### Product and UI
 - [ ] Clearly an event website, not a student/hostel-services portal.
-- [ ] Hostel 5 supplied photograph is confirmed as the fixed background.
-- [ ] Clear transparent glass card, fixed and non-draggable.
-- [ ] Weather and atmospheric effects work and respect reduced motion.
-- [ ] Responsive on desktop and mobile.
+- [ ] Supplied Hostel 5 photograph is confirmed as the fixed background.
+- [x] Clear glass card, fixed and non-draggable.
+- [ ] Weather and atmospheric effects verified in browser and respect reduced motion.
+- [x] Responsive login UI is deployed.
 
 ### Authentication
-- [ ] Google button starts Google OAuth on canonical staging.
-- [ ] Google callback completes code exchange and creates/loads the expected account session.
-- [ ] Telegram button starts Telegram OIDC on canonical staging.
-- [ ] Telegram callback completes OIDC validation.
-- [ ] Telegram first-time email verification and returning-user sign-in work.
-- [ ] No silent account merging.
-- [ ] Session, logout and error handling work.
-- [ ] Provider redirect URIs exactly match the deployed callback routes.
-- [ ] No production Worker or production D1 is unintentionally used by staging.
+- [x] Google start route returns provider redirect on canonical staging.
+- [x] Telegram start route returns provider redirect on canonical staging.
+- [x] Login page calls the existing account-auth endpoints.
+- [x] Session lookup is used after OAuth return.
+- [ ] Real Google browser round-trip and session verified.
+- [ ] Real Telegram browser round-trip, email verification and session verified.
+- [ ] Logout and recovery completed in a real browser test.
+- [x] Staging explicitly reuses production Worker/D1 as instructed; no separate backend remains.
+- [x] No production Worker code, secrets or production D1 schema/data changed by the staging frontend deployment.
 
 ### Deployment
-- [ ] Only `eventhub-staging` is deployed.
-- [ ] Canonical staging URL loads `/` and `/login`.
-- [ ] OAuth start and callback routes are reachable.
-- [ ] Browser end-to-end tests pass for Google and Telegram.
-- [ ] Production domain and production data remain untouched.
+- [x] Only the eventhub-staging Vercel target was deployed.
+- [x] Canonical staging /login and /events routes return HTTP 200.
+- [x] OAuth start routes return provider redirects.
+- [x] Canonical staging alias remains eventhub-russia-preview.vercel.app.
+- [x] Production domain was not changed.
 
-## 9. Truthful status vocabulary
+## 8. Truthful status vocabulary
 
-Use these terms precisely:
-- **Present in source** — code exists in the checked branch.
-- **Configured** — provider credentials and redirect URI are set in the provider/backend settings.
-- **Deployed** — the relevant code is running in the target staging environment.
-- **Route verified** — the URL returns the expected handler/page.
-- **End-to-end verified** — a real test account completed the full provider flow and received a valid application session.
+- Present in source: code exists in the checked branch.
+- Configured: provider credentials and redirect URI are set in provider/backend settings.
+- Deployed: code is running in the target environment.
+- Route verified: the URL returns the expected handler/page.
+- End-to-end verified: a real test account completed the provider flow and received a valid application session.
 
 Never collapse these into the single claim “OAuth is integrated.”
