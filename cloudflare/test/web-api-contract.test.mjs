@@ -410,3 +410,14 @@ test("participant inbox and session controls call authenticated server routes", 
   assert.ok(frontend.includes('"/api/me/sessions/revoke-others"'));
   assert.ok(frontend.includes('key="participant:"+path'));
 });
+
+test("offline volunteer scans remain pending locally until server verification", () => {
+  const start = frontend.indexOf('const OFFLINE_SCAN_DB="eventhub-offline-scans-v1"');
+  const end = frontend.indexOf("function renderCertificate()", start);
+  const block = frontend.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(block.includes("indexedDB.open"));
+  assert.ok(block.includes("/api/volunteer/scan/sync"));
+  assert.ok(block.includes("filter(x=>x.ok)"));
+  assert.ok(block.includes("Saved offline on this device. This is not recorded attendance"));
+});
