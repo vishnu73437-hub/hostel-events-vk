@@ -1081,6 +1081,10 @@ function workspaceAdmin(path){
   const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.checkpoint),displayDateTime(a.scanned_at)]);
   return pageHead(t("attendance").toUpperCase(),t("attendance"),"All server-verified attendance records.",'<button class="btn btn-ghost btn-small" data-action="export-attendance">Export CSV</button>')+'<div class="glass panel">'+(rows.length?table([t("tableName"),t("event"),"Checkpoint","Scanned at"],rows):emptyPanel("No check-ins have been recorded."))+'</div>';
  }
+ if(path==="/admin/audit"){
+  const rows=(state.adminAudit||[]).map(a=>[safeText(a.full_name||a.email||"Administrator"),safeText(a.action),safeText((a.target_type||"")+" #"+(a.target_id||"")),safeText(JSON.stringify(a.details||{})),displayDateTime(a.created_at)]);
+  return pageHead("ADMINISTRATION","Audit log","Recent administrator and system actions recorded by the production API.")+'<div class="glass panel">'+(rows.length?table(["Actor","Action","Target","Details","Date"],rows):emptyPanel("No audit entries have been recorded yet."))+'</div>';
+ }
  if(path==="/admin/payments"){
   return pageHead(t("adminPayments").toUpperCase(),t("adminPayments"),"Payment processing is not currently configured.")+'<div class="notice warning">No payment provider credentials or webhook configuration are installed. Online payments, refunds and transaction records are disabled; the website will not claim a payment succeeded.</div>';
  }
