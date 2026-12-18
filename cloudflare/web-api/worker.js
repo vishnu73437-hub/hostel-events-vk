@@ -114,13 +114,13 @@ async function handle(request,env){
  if(path==="/api/me/profile"&&method==="PATCH"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const body=await request.json().catch(()=>null);if(!body)return fail("Invalid profile details.");
-  const fullName=String(body.fullName||"").trim().replace(/\\s+/g," ");
+  const fullName=String(body.fullName||"").trim().replace(/\s+/g," ");
   const rawPhone=String(body.phone||"").trim();
   if(fullName.length<2||fullName.length>100)return fail("Enter a name between 2 and 100 characters.");
   let phone=null;
   if(rawPhone){
-   if(!/^\\+[0-9\\s().-]+$/.test(rawPhone))return fail("Enter a phone number with country code.");
-   const digits=rawPhone.replace(/\\D/g,"");if(digits.length<8||digits.length>15)return fail("Enter a valid phone number.");
+   if(!/^\+[0-9\s().-]+$/.test(rawPhone))return fail("Enter a phone number with country code.");
+   const digits=rawPhone.replace(/\D/g,"");if(digits.length<8||digits.length>15)return fail("Enter a valid phone number.");
    phone="+"+digits;
   }
   await env.DB.prepare("UPDATE accounts SET full_name=?,phone=?,phone_verified_at=CASE WHEN COALESCE(phone,'')<>COALESCE(?,'') THEN NULL ELSE phone_verified_at END,updated_at=? WHERE id=?").bind(fullName,phone,phone,now(),u.id).run();
