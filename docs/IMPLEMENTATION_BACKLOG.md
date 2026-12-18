@@ -8,14 +8,14 @@
 - **P3:** community, advanced analytics and optimization.
 - Estimates are not assigned until repository implementation scope and test coverage are measured.
 - Each item must be delivered behind a feature flag or in an independently reversible slice where practical.
-- Status starts as **Planned**; update only with implementation evidence.
+- Status is updated only when evidence exists. This repo-wide E00–E11 backlog is broader than a separate 23-item owner checklist; do not treat it as that missing numbered list. Verified items are checked below; unchecked items remain open or only partially implemented.
 
 ## 2. Epics and work packages
 
 ### E00 — Baseline and integration strategy (P0)
 - [ ] E00.1 Inventory production D1 schema, indexes, triggers and migration history.
 - [ ] E00.2 Inventory live Worker routes, bindings, secrets by name, cron and deployed version.
-- [ ] E00.3 Configure and verify GitHub Pages publishing, `_site` artifact, custom domain/DNS and canonical frontend URL; confirm Cloudflare Worker API origin and CORS.
+- [x] E00.3 Configure and verify GitHub Pages publishing, `_site` artifact, custom domain/DNS and canonical frontend URL; confirm Cloudflare Worker API origin and CORS. (Production Pages deploy and custom-domain/API verification pass.)
 - [ ] E00.4 Reconcile PR #5 visual redesign and PR #6 auth branch against the selected integration base.
 - [ ] E00.5 Resolve OAuth provider matrix and verified VK account-linking flow.
 - [ ] E00.6 Consolidate duplicate migration numbering and define migration runner/order.
@@ -23,17 +23,17 @@
 - **Exit:** baseline is reproducible and no production assumption remains unverified.
 
 ### E01 — Frontend foundation and design system (P0)
-- [ ] E01.1 Establish canonical GitHub Pages frontend entry point and preserve VK Mini App routing; keep all server-side API/auth logic on Cloudflare Workers.
-- [ ] E01.2 Create shared app shell, route guards and error/loading/empty states.
+- [x] E01.1 Establish canonical GitHub Pages frontend entry point and preserve VK Mini App routing; keep all server-side API/auth logic on Cloudflare Workers.
+- [x] E01.2 Create shared app shell, route guards and error/loading/empty states.
 - [ ] E01.3 Implement Premium Adaptive Liquid Glass tokens and component library.
-- [ ] E01.4 Implement EN/RU localization, browser detection and manual switch.
+- [x] E01.4 Implement EN/RU localization, browser detection and manual switch.
 - [ ] E01.5 Implement light/dark/system, high contrast and reduced motion.
 - [ ] E01.6 Add responsive layout and accessibility baseline.
 - [ ] E01.7 Add visual regression and browser smoke coverage.
 - **Exit:** all shells share one design language; no legacy VK flow regresses.
 
 ### E02 — Public event discovery (P1)
-- [ ] E02.1 Homepage and featured event components.
+- [x] E02.1 Homepage and featured event components. (Live catalogue data; honest empty/error states when no published event exists.)
 - [ ] E02.2 Event catalogue, filters and search.
 - [ ] E02.3 Calendar and category discovery.
 - [ ] E02.4 Event detail with sessions, tickets and media.
@@ -41,7 +41,7 @@
 - **Exit:** anonymous visitor can discover and understand public events in EN/RU.
 
 ### E03 — Identity and permissions (P0/P1)
-- [ ] E03.1 Define canonical account and provider identity mapping.
+- [x] E03.1 Define canonical account and provider identity mapping. (Internal accounts plus provider-namespaced identity rows.)
 - [ ] E03.2 Complete email registration, verification, login, logout and recovery.
 - [ ] E03.3 Implement approved Google/VK provider callbacks and account linking.
 - [ ] E03.4 Add session inventory/revocation and MFA lifecycle.
@@ -52,7 +52,7 @@
 
 ### E04 — Event management and localization (P1)
 - [ ] E04.1 Event/category CRUD and publication lifecycle.
-- [ ] E04.2 Bilingual event content and custom category labels.
+- [ ] E04.2 Bilingual event content and custom category labels. (Bilingual title/description fields are implemented; admin-managed custom category labels remain open.)
 - [ ] E04.3 Visibility/eligibility and archived event policy.
 - [ ] E04.4 Event media upload, optimization and gallery management.
 - [ ] E04.5 Organizer assignments and task management.
@@ -61,8 +61,8 @@
 ### E05 — Sessions, registration and ticketing (P1)
 - [ ] E05.1 Multi-session event model and session selection policy.
 - [ ] E05.2 Form builder and response validation.
-- [ ] E05.3 Registration state machine and approval workflow.
-- [ ] E05.4 Capacity and waitlist concurrency protection.
+- [x] E05.3 Registration state machine and approval workflow. (Pending, approved, rejected, waitlisted and cancellation/revocation paths are implemented.)
+- [x] E05.4 Capacity and waitlist concurrency protection. (Production API has capacity checks and waitlist promotion logic with contract coverage.)
 - [ ] E05.5 Ticket types, entitlements and inventory.
 - [ ] E05.6 Transfer rules, approval and credential replacement.
 - [ ] E05.7 Participant dashboard and registration detail.
@@ -78,11 +78,11 @@
 - **Exit:** sandbox charge/refund/reconciliation tests pass; no card data stored by EventHub.
 
 ### E07 — QR, stations and volunteer operations (P1)
-- [ ] E07.1 Preserve existing pass/QR contract and define migration compatibility.
-- [ ] E07.2 Implement secure QR credential lifecycle and revocation.
+- [x] E07.1 Preserve existing pass/QR contract and define migration compatibility.
+- [x] E07.2 Implement secure QR credential lifecycle and revocation.
 - [ ] E07.3 Multi-entrance station model and station assignments.
 - [ ] E07.4 Volunteer dashboard and invitation workflow.
-- [ ] E07.5 Camera scanner, manual token fallback and clear result states.
+- [ ] E07.5 Camera scanner, manual token fallback and clear result states. (UI/API code is implemented; real-device camera acceptance across iOS Safari and VK in-app browser remains open.)
 - [ ] E07.6 Offline queue and idempotent batch sync.
 - [ ] E07.7 Station-wise attendance reports and audited correction.
 - **Exit:** multiple scanners share one authoritative attendance state and cannot double check in.
