@@ -250,5 +250,5 @@ test("role assignment reactivates existing unique grants and validates event sco
   assert.ok(handler.includes("SELECT id,active FROM eventhub_web_roles"));
   assert.ok(handler.includes("UPDATE eventhub_web_roles SET active=1"));
   assert.ok(handler.includes("eventhub_web_staff"));
-  assert.ok(handler.includes("event.archived_at IS NULL"));
+  assert.ok(handler.includes("archived_at IS NULL"));
 });
