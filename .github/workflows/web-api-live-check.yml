@@ -44,8 +44,8 @@ jobs:
           set -euo pipefail
           worker='https://eventhub-web-api.ksmu.workers.dev'
           echo 'Checking OAuth redirects via the production Cloudflare API service binding'
-          echo 'Account auth fetch entrypoint deployed as eventhub-vk v136'
-          relay='https://eventhub-russia-preview.vercel.app'
+          echo 'Account auth fetch entrypoint deployed as eventhub-vk v138'
+          relay='https://eventhub-web-api.ksmu.workers.dev'
           oauth_failures=0
           for provider in google telegram; do
             code=$(curl --silent --show-error -D "${provider}.headers" -o "${provider}.body" -w '%{http_code}' "${worker}/auth/oauth/${provider}/start")
@@ -59,7 +59,7 @@ jobs:
           if(!line) throw new Error(provider+' OAuth start did not return Location');
           const u=new URL(line.slice(line.indexOf(':')+1).trim());
           const expectedHost=provider==='google'?'accounts.google.com':'oauth.telegram.org';
-          const expectedRedirect='https://eventhub-russia-preview.vercel.app/auth/oauth/'+provider+'/callback';
+          const expectedRedirect='https://eventhub-web-api.ksmu.workers.dev/auth/oauth/'+provider+'/callback';
           if(u.hostname!==expectedHost) throw new Error(provider+' wrong authorization host: '+u.hostname);
           if(u.searchParams.get('response_type')!=='code') throw new Error(provider+' missing authorization-code flow');
           if(u.searchParams.get('state')?.length<32) throw new Error(provider+' missing strong state');
@@ -76,21 +76,6 @@ jobs:
               marker=$(grep -Eio 'redirect_uri_mismatch|invalid_client|unauthorized_client' "${provider}-provider.html" | head -n 1)
               echo "$provider provider error marker: $marker"
               oauth_failures=1
-            fi
-            if [ "$provider" = "google" ]; then
-              node - <<'NODE'
-          const fs=require('node:fs');
-          const u=new URL(fs.readFileSync('google.url','utf8'));
-          u.searchParams.set('redirect_uri','https://eventhub-russia-preview.vercel.app/api/account-auth?path=oauth/google/callback');
-          fs.writeFileSync('google-candidate.url',u.toString());
-          NODE
-              candidate_code=$(curl --location --silent --show-error -o google-candidate.html -w '%{http_code}' "$(cat google-candidate.url)")
-              echo "Google API-function callback candidate HTTP status: $candidate_code"
-              if grep -Eqi 'redirect_uri_mismatch|invalid_client|unauthorized_client' google-candidate.html; then
-                echo "Google API-function callback candidate is not registered"
-              else
-                echo "Google API-function callback candidate is accepted by the provider authorization endpoint"
-              fi
             fi
             callback_code=$(curl --silent --show-error -D "${provider}-callback.headers" -o /dev/null -w '%{http_code}' "${relay}/auth/oauth/${provider}/callback")
             test "$callback_code" = "303"
