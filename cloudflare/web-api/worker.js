@@ -1089,7 +1089,7 @@ async function handle(request,env){
    for(const definition of tableDefinitions){
     const tableName=String(definition.name||"");
     if(!/^[A-Za-z0-9_]+$/.test(tableName))continue;
-    const columns=await env.DB.prepare('PRAGMA table_info("'+tableName+'")').all();
+    const columns=await env.DB.prepare("SELECT name,type FROM pragma_table_info(?)").bind(tableName).all();
     const blobColumns=(columns.results||[]).filter(column=>/BLOB/i.test(column.type||"")).map(column=>column.name);
     const rows=await env.DB.prepare('SELECT * FROM "'+tableName+'"').all();
     const records=(rows.results||[]).map(record=>{
