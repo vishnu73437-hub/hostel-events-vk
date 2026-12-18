@@ -249,7 +249,7 @@ async function handle(request,env){
  }
  if(path==="/api/register"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const body=await request.json().catch(()=>null);const eventId=Number(body?.eventId);const formData=body?.formData;
+  const body=await request.json().catch(()=>null),eventId=Number(body?.eventId),formData=body?.formData;
   if(!Number.isInteger(eventId)||!formData||typeof formData!=="object"||Array.isArray(formData))return fail("Complete the registration form.");
   const e=await eventById(env,eventId,true);if(!e||!e.registration_open)return fail("Registration is closed for this event.",409);
   const schema=parseJson(e.registration_schema,[]);
@@ -260,12 +260,52 @@ async function handle(request,env){
    if(field.required&&!String(value??"").trim())return fail("Required field: "+(field.label||field.key));
    if(field.maxLength&&String(value??"").length>field.maxLength)return fail("A field is too long.");
    if(field.options&&!field.options.includes(value))return fail("Invalid selection for "+field.key);
-   if(value!=null&&field.type==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
+   if(value!=null&&field.type==="email"&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
    if(value!=null&&field.type==="number"&&!Number.isFinite(Number(value)))return fail("Enter a valid number for "+(field.label||field.key)+".");
   }
+  const rawSelections=Array.isArray(body?.ticketSelections)?body.ticketSelections:(body?.ticketTypeId?[{sessionId:body.sessionId||null,ticketTypeId:body.ticketTypeId}]:[]);
+  if(rawSelections.length>20)return fail("Select no more than 20 sessions per registration.");
+  const selections=[],seenSessions=new Set();
+  for(const raw of rawSelections){
+   const ticketTypeId=String(raw?.ticketTypeId||"").trim(),requestedSession=raw?.sessionId?String(raw.sessionId):null;
+   if(!ticketTypeId)return fail("Choose a ticket for every selected session.");
+   const type=await env.DB.prepare("SELECT id,event_id,session_id,name,price_minor,currency,quantity,sales_start,sales_end FROM eventhub_web_ticket_types WHERE id=? AND event_id=? AND active=1").bind(ticketTypeId,eventId).first();
+   if(!type)return fail("A selected ticket is no longer available.",409);
+   const sessionId=requestedSession||type.session_id||null;
+   if(type.session_id&&sessionId!==type.session_id)return fail("The selected ticket belongs to a different session.");
+   let session=null;
+   if(sessionId){
+    session=await env.DB.prepare("SELECT id,event_id,title,starts_at,ends_at,capacity FROM eventhub_web_sessions WHERE id=? AND event_id=? AND status='active'").bind(sessionId,eventId).first();
+    if(!session)return fail("A selected session is no longer available.",409);
+    if(seenSessions.has(sessionId))return fail("A session can only be selected once.");
+    seenSessions.add(sessionId);
+   }else if(seenSessions.has("__general__"))return fail("A general ticket can only be selected once.");
+   else seenSessions.add("__general__");
+   const time=Date.now();
+   if(type.sales_start&&Date.parse(type.sales_start)>time)return fail("Ticket sales have not opened yet.",409);
+   if(type.sales_end&&Date.parse(type.sales_end)<time)return fail("Ticket sales have closed.",409);
+   const sold=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=? AND r.status IN ('pending','approved')").bind(type.id).first();
+   if(type.quantity!==null&&Number(sold?.total||0)>=Number(type.quantity))return fail("That ticket type has sold out.",409);
+   if(session?.capacity!==null&&session?.capacity!==undefined){
+    const reserved=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.session_id=? AND r.status IN ('pending','approved')").bind(sessionId).first();
+    if(Number(reserved?.total||0)>=Number(session.capacity))return fail("That session is full.",409);
+   }
+   selections.push({type,sessionId,session});
+  }
   const regId=id(),stamp=now(),capacity=e.capacity==null?null:Number(e.capacity);
+  const statements=[env.DB.prepare("INSERT INTO eventhub_web_registrations(id,event_id,account_id,status,form_data_json,created_at,updated_at) SELECT ?,?,?,CASE WHEN ? IS NOT NULL AND (SELECT COUNT(*) FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved'))>=? THEN 'waitlisted' ELSE 'pending' END,?,?,?").bind(regId,eventId,u.id,capacity,eventId,capacity,JSON.stringify(formData),stamp,stamp)];
+  const issued=[];
+  for(const selection of selections){
+   const ticketId=id(),type=selection.type,sessionId=selection.sessionId,sessionCapacity=selection.session?.capacity??null;
+   statements.push(env.DB.prepare("INSERT INTO eventhub_web_registration_tickets(id,registration_id,ticket_type_id,session_id,quantity,unit_price_minor,currency,holder_account_id,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE (? IS NULL OR (SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=? AND r.status IN ('pending','approved')) < ?) AND (? IS NULL OR (SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.session_id=? AND r.status IN ('pending','approved')) < ?)").bind(ticketId,regId,type.id,sessionId,1,type.price_minor,type.currency,u.id,stamp,type.quantity,type.id,type.quantity,sessionCapacity,sessionId,sessionCapacity));
+   issued.push(ticketId);
+  }
   try{
-   await env.DB.prepare("INSERT INTO eventhub_web_registrations(id,event_id,account_id,status,form_data_json,created_at,updated_at) SELECT ?,?,?,CASE WHEN ? IS NOT NULL AND (SELECT COUNT(*) FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved'))>=? THEN 'waitlisted' ELSE 'pending' END,?,?,?").bind(regId,eventId,u.id,capacity,eventId,capacity,JSON.stringify(formData),stamp,stamp).run();
+   const results=await env.DB.batch(statements);
+   if(selections.some((_,index)=>Number(results?.[index+1]?.meta?.changes||0)!==1)){
+    await env.DB.prepare("DELETE FROM eventhub_web_registrations WHERE id=? AND account_id=?").bind(regId,u.id).run();
+    return fail("Ticket or session capacity was reached while completing your registration. Please review your selections.",409);
+   }
   }catch(error){
    const duplicate=await env.DB.prepare("SELECT id FROM eventhub_web_registrations WHERE event_id=? AND account_id=?").bind(eventId,u.id).first();
    if(duplicate)return fail("You already have a registration for this event.",409);
@@ -274,9 +314,9 @@ async function handle(request,env){
   const saved=await env.DB.prepare("SELECT status FROM eventhub_web_registrations WHERE id=? AND account_id=?").bind(regId,u.id).first();
   if(!saved)return fail("Your registration could not be saved. Please try again.",500);
   const status=saved.status;
-  await audit(env,u.id,"registration_created","registration",regId,{eventId,status});
+  await audit(env,u.id,"registration_created","registration",regId,{eventId,status,ticketCount:issued.length});
   await sendRegistrationEmails(env,regId,u,e,status);
-  return json({ok:true,registration:{id:regId,status,eventId},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
+  return json({ok:true,registration:{id:regId,status,eventId,ticketIds:issued},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
  }
  if(path==="/api/admin/events"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
@@ -562,7 +602,7 @@ async function handle(request,env){
    const rows=await env.DB.prepare("SELECT id,title,starts_at,ends_at,capacity FROM eventhub_web_sessions WHERE event_id=? AND status='active' ORDER BY starts_at").bind(eventId).all();
    return json({ok:true,sessions:rows.results||[]});
   }
-  const rows=await env.DB.prepare("SELECT id,session_id,name,description,price_minor,currency,quantity,sales_start,sales_end FROM eventhub_web_ticket_types WHERE event_id=? AND active=1 ORDER BY price_minor,name").bind(eventId).all();
+  const rows=await env.DB.prepare("SELECT t.id,t.session_id,t.name,t.description,t.price_minor,t.currency,t.quantity,t.sales_start,t.sales_end,(SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=t.id AND r.status IN ('pending','approved')) AS sold,CASE WHEN t.quantity IS NULL THEN NULL ELSE MAX(0,t.quantity-(SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=t.id AND r.status IN ('pending','approved'))) END AS quantity_remaining FROM eventhub_web_ticket_types t WHERE t.event_id=? AND t.active=1 ORDER BY t.price_minor,t.name").bind(eventId).all();
   return json({ok:true,tickets:rows.results||[]});
  }
  if(path==="/api/admin/sessions"&&method==="POST"){
@@ -597,6 +637,11 @@ async function handle(request,env){
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
   const rows=await env.DB.prepare("SELECT * FROM eventhub_web_ticket_types WHERE event_id=? ORDER BY name").bind(eventId).all();
   return json({ok:true,ticketTypes:rows.results||[]});
+ }
+ if(path==="/api/me/tickets"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT t.id,t.registration_id,t.session_id,t.quantity,t.unit_price_minor,t.currency,COALESCE(t.holder_account_id,r.account_id) AS holder_account_id,r.account_id AS registration_owner_id,r.status AS registration_status,e.id AS event_id,e.name AS event_name,e.event_date,e.event_time,e.venue,tt.name AS ticket_type_name,s.title AS session_title,s.starts_at,s.ends_at,(SELECT tr.status FROM eventhub_web_ticket_transfers tr WHERE tr.registration_ticket_id=t.id AND tr.status='pending' ORDER BY tr.created_at DESC LIMIT 1) AS transfer_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id JOIN eventhub_web_ticket_types tt ON tt.id=t.ticket_type_id LEFT JOIN eventhub_web_sessions s ON s.id=t.session_id WHERE COALESCE(t.holder_account_id,r.account_id)=? AND r.status NOT IN ('cancelled','rejected') ORDER BY e.event_date,s.starts_at,tt.name").bind(u.id).all();
+  return json({ok:true,tickets:(rows.results||[]).map(t=>({...t,is_holder:t.holder_account_id===u.id}))});
  }
  if(path==="/api/me/tickets/transfer"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
