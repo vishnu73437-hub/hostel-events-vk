@@ -28,26 +28,32 @@ Implemented API families include:
 - Admin aggregate analytics
 - Account session listing and revocation
 
-## Frontend status
+## Frontend status (feature branch under validation)
 
+- Frontend remains GitHub Pages; backend remains Cloudflare Workers + D1. No Vercel deployment is part of this release.
 - PWA manifest and static-shell service worker are present. API/auth responses are deliberately never cached.
 - Volunteer scanner uses IndexedDB to queue scans offline and only removes accepted scans after the server verifies them.
-- Participant notification inbox and delivery-preference UI are connected to the Cloudflare API.
-- Admin targeted-announcement composer is connected to the targeted in-app inbox endpoint.
-- Existing GitHub Pages build and responsive browser smoke tests have passed for the preceding frontend revision; the latest frontend build is running/being verified.
+- Participant registration now loads session and ticket catalogues, submits multi-session ticket selections and links participants to ticket inventory.
+- Participant ticket inventory and transfer initiation/acceptance screens are connected to the API. Ticket transfer backend ownership checks were corrected to validate the registration status.
+- Staff invitation creation/acceptance, volunteer shift scheduling/responding, participant certificate inventory and admin aggregate analytics/export screens are connected on the feature branch.
+- The latest GitHub Actions runs for the feature branch are validating the GitHub Pages build, preview contract and responsive browser behavior; do not merge until all latest-head checks pass.
 
 ## Not yet complete / external dependencies
 
 These are not to be represented as finished production features until the complete UI, workflow and end-to-end tests exist:
-- Multi-session/ticket selection in the public registration and checkout flow, ticket transfer UI and complete transfer lifecycle
-- Staff invitation delivery/acceptance screens, shift calendar/assignment UI and operational shift workflows
+- Complete ticket lifecycle testing with real recipient accounts, concurrent capacity contention, cancellation/reissue, and payment/refund policy. The UI/API work is committed on a feature branch but not yet released.
+- Automatic staff invitation email delivery. The current workflow generates a one-time token for the admin to deliver through a trusted channel; email dispatch is not connected.
 - Media upload and event galleries: Cloudflare R2 is not enabled for this account yet. Enable R2 and configure a bucket/binding before implementing object uploads.
 - Discussion comments, complete community moderation, poll/survey management and results UI
-- Certificate PDF/template generation and participant certificate download UI
-- Analytics dashboards and Excel/PDF exports beyond the existing CSV exports and aggregate API
+- Branded certificate PDF template generation and direct participant download. Current participant screen can print/save the verification record as PDF, but there is no generated branded certificate document yet.
+- Full Excel workbook export. Current analytics export is CSV (Excel-compatible) and PDF is browser print-to-PDF.
 - Backup object creation, encryption, off-account retention and tested restore procedure. The current backup table stores job metadata only.
 - MFA enrollment/recovery UI and stronger authentication controls beyond existing provider/password auth and session revocation
 - Real Google/Telegram user-consent sign-in and real inbox email-delivery round-trip testing. Automated checks currently validate OAuth redirects/callback relay and email-service wiring, not a human consent-and-inbox receipt.
+
+## Release gate
+
+The current feature branch and pull request are not production release. Merge only after all latest-head GitHub Actions checks pass, then deploy the Cloudflare API from the reviewed Worker source and publish the frontend through the GitHub Pages workflow. Confirm the production API routes, domain, OAuth callbacks and registration flow after each deployment. Do not claim a feature is production-ready solely because a route or UI exists.
 
 ## Data safety
 
