@@ -320,3 +320,14 @@ test("volunteer event switching refreshes checkpoint options and blocks empty/in
   assert.ok(scan.includes("This event has no enabled checkpoint available for scanning."));
   assert.ok(change.includes("syncVolunteerCheckpointOptions(ev.target.value)"));
 });
+
+test("participant cancellation click handler uses the actual clicked control", () => {
+  const start = frontend.indexOf('if(action==="cancel-registration"){');
+  const end = frontend.indexOf('if(action==="request-recovery")', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = frontend.slice(start, end);
+  assert.ok(handler.includes('actionEl.dataset.id'));
+  assert.ok(handler.includes('actionEl.disabled=true'));
+  assert.ok(!handler.includes('b.dataset.id'));
+  assert.ok(!handler.includes('b.disabled'));
+});
