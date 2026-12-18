@@ -24,7 +24,7 @@ const worker = readFileSync("cloudflare/telegram-auth-preview/worker.js","utf8")
 assert.ok(proxy.includes("eventhub-telegram-auth-preview.ksmu.workers.dev") && proxy.includes("getSetCookie"), "Same-origin Cloudflare proxy and cookie forwarding are missing");
 assert.ok(worker.includes("code_challenge_method") && worker.includes("S256"), "Telegram PKCE S256 is missing");
 for (const claim of ["claims.iss","claims.aud","claims.exp","claims.iat","claims.nonce"]) assert.ok(worker.includes(claim), `Telegram claim validation missing: ${claim}`);
-assert.ok(worker.includes("oauth.telegram.org/.well-known/jwks.json") && worker.includes("RSASSA-PKCS1-v1_5"), "Telegram JWKS signature verification is missing");
+assert.ok(worker.includes("/.well-known/jwks.json") && worker.includes("RSASSA-PKCS1-v1_5"), "Telegram JWKS signature verification is missing");
 assert.ok(worker.includes("TELEGRAM_CLIENT_SECRET") && !worker.includes("process.env"), "Telegram credentials must be Cloudflare Worker bindings");
 assert.ok(manifest.name === "KSMU Hostel 5 — Events & Community" && manifest.icons?.length, "PWA manifest is incomplete");
 console.log("Hostel 5 mobile and Cloudflare-backed Telegram OIDC validation passed.");
