@@ -1209,6 +1209,37 @@ async function handle(request,env){
    return json({ok:true,restoreTest:true,verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true});
   }
 
+
+  if(path==="/api/admin/storage/provider-check"&&method==="POST"){
+   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   const objectKey=safeObjectKey("eventhub-healthcheck/"+id()+".txt");
+   const payload="EventHub B2 provider check "+now(),bytes=encoder.encode(payload),contentType="text/plain";
+   let uploaded=false,headVerified=false,downloadVerified=false,deleted=false;
+   try{
+    const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:objectKey,contentType,expiresIn:120});
+    const put=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body:bytes});
+    if(!put.ok)throw new Error("B2 PUT failed with status "+put.status);
+    uploaded=true;
+    const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:objectKey,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+    if(!head.ok||Number(head.headers.get("Content-Length"))!==bytes.byteLength||String(head.headers.get("Content-Type")||"").split(";")[0].toLowerCase()!==contentType)throw new Error("B2 HEAD verification failed");
+    headVerified=true;
+    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:objectKey,expiresIn:120}),get=await fetch(getUrl);
+    if(!get.ok||await get.text()!==payload)throw new Error("B2 GET verification failed");
+    downloadVerified=true;
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120}),remove=await fetch(deleteUrl,{method:"DELETE"});
+    if(!remove.ok&&remove.status!==404)throw new Error("B2 DELETE failed with status "+remove.status);
+    deleted=true;
+    await audit(env,u.id,"b2_provider_check_passed","storage_provider",objectKey,{uploaded,headVerified,downloadVerified,deleted});
+    return json({ok:true,provider:"Backblaze B2",checks:{uploaded,headVerified,downloadVerified,deleted},cleanedUp:true});
+   }catch(error){
+    if(uploaded&&!deleted){
+     try{const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120});const remove=await fetch(deleteUrl,{method:"DELETE"});deleted=remove.ok||remove.status===404;}catch{}
+    }
+    await audit(env,u.id,"b2_provider_check_failed","storage_provider",objectKey,{uploaded,headVerified,downloadVerified,deleted,error:String(error?.message||"unknown").slice(0,160)});
+    return fail("B2 provider check failed; temporary object cleanup was attempted.",502);
+   }
+  }
+
  return fail("Route not found.",404);
 }
 export default {async fetch(request,env){
