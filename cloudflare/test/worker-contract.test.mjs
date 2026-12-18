@@ -25,7 +25,7 @@ test("production API routes are registered", () => {
 });
 
 test("public event catalogue is read-only and exposes active events only", () => {
-  assert.match(source, /path === ["']\\/api\\/public\\/events["'] && method === ["']GET["']/);
+  assert.ok(source.includes('path === "/api/public/events" && method === "GET"'), "public GET route must be registered");
   const start = source.indexOf("async function publicEventsApi");
   const end = source.indexOf("async function api(request, env)", start);
   assert.ok(start >= 0 && end > start, "public event catalogue handler not found");
