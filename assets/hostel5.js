@@ -33,10 +33,10 @@ let eventsLoadError = "";
 let announcements = [];
 
 const menu = {
- participant:[{label:"workspace",items:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/payments","◈","payments"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"],["/me/feedback","✳","feedback"]]}],
+ participant:[{label:"workspace",items:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]]}],
  volunteer:[{label:"workspace",items:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▦","scanner"],["/volunteer/attendance","▤","attendance"]]}],
- organizer:[{label:"workspace",items:[["/organizer","⌂","organizerHome"],["/organizer/events","◫","myEvents"],["/organizer/tasks","☷","tasks"],["/organizer/reports","▥","reports"]]}],
- admin:[{label:"workspace",items:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/stations","▦","stations"],["/admin/payments","◈","adminPayments"],["/admin/communications","✉","communications"],["/admin/media","▧","media"],["/admin/certificates","✧","certificates"],["/admin/feedback","✳","adminFeedback"],["/admin/analytics","▥","analytics"],["/admin/settings","⚙","settings"]]}]
+ organizer:[{label:"workspace",items:[["/organizer","⌂","organizerHome"],["/organizer/events","◫","myEvents"]]}],
+ admin:[{label:"workspace",items:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/communications","✉","communications"]]}]
 };
 const roleHome = {participant:"/me",volunteer:"/volunteer",organizer:"/organizer",admin:"/admin"};
 const roleName = (role) => t(role === "admin" ? "admin" : role);
