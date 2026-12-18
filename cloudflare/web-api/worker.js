@@ -1201,11 +1201,38 @@ async function handle(request,env){
    // Rehearsals are repeatable: clear only user-owned objects in the isolated
    // DB_RESTORE_TEST binding before applying this archive. Never touch env.DB.
    const existingObjects=await db.prepare("SELECT type,name FROM sqlite_master WHERE type IN ('view','trigger','table') AND name NOT LIKE 'sqlite_%' AND name<>'_cf_KV' ORDER BY CASE type WHEN 'view' THEN 0 WHEN 'trigger' THEN 1 ELSE 2 END,name").all();
-   for(const object of existingObjects.results||[]){
-    const kind=String(object.type||"").toUpperCase(),name=String(object.name||"");
-    if(!["VIEW","TRIGGER","TABLE"].includes(kind)||! /^[A-Za-z0-9_]+$/.test(name)||name.startsWith("sqlite_")||name==="_cf_KV")continue;
+   const existingViews=(existingObjects.results||[]).filter(object=>object.type==="view");
+   const existingTriggers=(existingObjects.results||[]).filter(object=>object.type==="trigger");
+   const existingTables=(existingObjects.results||[]).filter(object=>object.type==="table"&&/^[A-Za-z0-9_]+$/.test(String(object.name||""))&&!String(object.name).startsWith("sqlite_")&&object.name!=="_cf_KV");
+   for(const object of [...existingViews,...existingTriggers]){
+    const kind=object.type.toUpperCase(),name=String(object.name);
     await db.prepare("DROP "+kind+" IF EXISTS \""+name+"\"").run();
    }
+   // D1 enforces foreign keys during DROP TABLE. Drop referencing (child)
+   // tables before their parents, otherwise dropping accounts first can fail
+   // with SQLITE_ERROR: no such table: main.accounts.
+   const existingTableNames=new Set(existingTables.map(object=>String(object.name)));
+   const childrenByParent=new Map();
+   for(const object of existingTables){
+    const child=String(object.name);
+    const refs=await db.prepare("SELECT \"table\" AS parent FROM pragma_foreign_key_list(?)").bind(child).all();
+    for(const relation of refs.results||[]){
+     const parent=String(relation.parent||"");
+     if(!existingTableNames.has(parent))continue;
+     if(!childrenByParent.has(parent))childrenByParent.set(parent,[]);
+     childrenByParent.get(parent).push(child);
+    }
+   }
+   const dropOrder=[],dropVisiting=new Set(),dropVisited=new Set();
+   const visitDrop=table=>{
+    if(dropVisited.has(table))return;
+    if(dropVisiting.has(table))return;
+    dropVisiting.add(table);
+    for(const child of childrenByParent.get(table)||[])visitDrop(child);
+    dropVisiting.delete(table);dropVisited.add(table);dropOrder.push(table);
+   };
+   for(const table of existingTableNames)visitDrop(table);
+   for(const name of dropOrder)await db.prepare("DROP TABLE IF EXISTS \""+name+"\"").run();
    restoreStage="create table schema";
    for(const table of archive.tables){
     if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
