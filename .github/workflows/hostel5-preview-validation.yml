@@ -1,0 +1,30 @@
+name: Hostel 5 preview validation
+on:
+  push:
+    branches:
+      - redesign/hostel5-public-platform-preview
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  validate-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
+        with:
+          node-version: 22
+      - name: Check preview JavaScript syntax
+        run: node --check assets/hostel5.js
+      - name: Validate page catalogue and required assets
+        run: node scripts/validate-hostel5-preview.mjs
+      - name: Confirm production Worker configuration is untouched
+        run: |
+          git fetch --no-tags origin main
+          git diff --exit-code origin/main...HEAD -- cloudflare/worker.js cloudflare/wrangler.toml
