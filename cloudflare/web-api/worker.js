@@ -807,6 +807,22 @@ async function handle(request,env){
   await env.DB.prepare("INSERT INTO eventhub_web_discussions(id,event_id,account_id,title,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(postId,eventId,u.id,title,body,stamp,stamp).run();
   return json({ok:true,discussion:{id:postId,eventId,title,body,createdAt:stamp}},201);
  }
+ if(path==="/api/events/discussion-comments"&&method==="GET"){
+  const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
+  const rows=await env.DB.prepare("SELECT c.id,c.discussion_id,c.body,c.created_at,a.full_name FROM eventhub_web_discussion_comments c JOIN eventhub_web_discussions d ON d.id=c.discussion_id JOIN accounts a ON a.id=c.account_id WHERE d.event_id=? AND d.status='published' AND c.status='published' ORDER BY c.created_at ASC LIMIT 500").bind(eventId).all();
+  return json({ok:true,comments:rows.results||[]});
+ }
+ if(path==="/api/events/discussion-comments"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),discussionId=String(b?.discussionId||""),body=String(b?.body||"").trim();
+  if(!discussionId||body.length<2||body.length>2000)return fail("Enter a comment between 2 and 2,000 characters.");
+  const discussion=await env.DB.prepare("SELECT d.id,d.event_id FROM eventhub_web_discussions d JOIN events e ON e.id=d.event_id WHERE d.id=? AND d.status='published' AND e.status='active' AND e.active=1").bind(discussionId).first();
+  if(!discussion)return fail("Discussion is no longer available.",404);
+  const commentId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_discussion_comments(id,discussion_id,account_id,body,created_at) VALUES(?,?,?,?,?)").bind(commentId,discussionId,u.id,body,stamp).run();
+  await audit(env,u.id,"community_comment_created","discussion_comment",commentId,{eventId:discussion.event_id,discussionId});
+  return json({ok:true,comment:{id:commentId,discussionId,body,createdAt:stamp}},201);
+ }
  if(path==="/api/events/polls"&&method==="GET"){
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
   const rows=await env.DB.prepare("SELECT id,question,options_json,closes_at FROM eventhub_web_polls WHERE event_id=? AND active=1 ORDER BY created_at DESC LIMIT 50").bind(eventId).all();
@@ -848,6 +864,41 @@ async function handle(request,env){
   if(!Number.isInteger(eventId)||title.length<3||title.length>160||!Array.isArray(questions)||questions.length<1||questions.length>30||questions.some(q=>!q||typeof q.label!=="string"||q.label.length>300))return fail("Survey requires a title and valid questions.");
   const surveyId=id();await env.DB.prepare("INSERT INTO eventhub_web_surveys(id,event_id,created_by,title,description,questions_json,opens_at,closes_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(surveyId,eventId,u.id,title,String(b.description||"").slice(0,2000),JSON.stringify(questions),b.opensAt||null,b.closesAt||null,now()).run();
   return json({ok:true,surveyId},201);
+ }
+ if(path==="/api/admin/community"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  const discussionSql="SELECT d.id,d.event_id,d.title,d.body,d.status,d.created_at,a.full_name,a.email,(SELECT COUNT(*) FROM eventhub_web_discussion_comments c WHERE c.discussion_id=d.id AND c.status='published') AS comment_count FROM eventhub_web_discussions d JOIN accounts a ON a.id=d.account_id"+(eventId?" WHERE d.event_id=?":"")+" ORDER BY d.created_at DESC LIMIT 300";
+  const commentSql="SELECT c.id,c.discussion_id,d.event_id,c.body,c.status,c.created_at,a.full_name,a.email FROM eventhub_web_discussion_comments c JOIN eventhub_web_discussions d ON d.id=c.discussion_id JOIN accounts a ON a.id=c.account_id"+(eventId?" WHERE d.event_id=?":"")+" ORDER BY c.created_at DESC LIMIT 500";
+  const [discussions,comments]=await Promise.all([eventId?env.DB.prepare(discussionSql).bind(eventId).all():env.DB.prepare(discussionSql).all(),eventId?env.DB.prepare(commentSql).bind(eventId).all():env.DB.prepare(commentSql).all()]);
+  return json({ok:true,discussions:discussions.results||[],comments:comments.results||[]});
+ }
+ if(path==="/api/admin/community/moderate"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),type=String(b?.itemType||""),itemId=String(b?.itemId||""),status=String(b?.status||"");
+  if(!itemId||!["discussion","comment"].includes(type)||!["published","hidden","deleted"].includes(status))return fail("Invalid moderation action.");
+  const table=type==="discussion"?"eventhub_web_discussions":"eventhub_web_discussion_comments";
+  const result=await env.DB.prepare("UPDATE "+table+" SET status=? WHERE id=? AND status<>?").bind(status,itemId,status).run();
+  if(!(result.meta?.changes>0))return fail("Community item was not found or already has that status.",404);
+  await audit(env,u.id,"community_item_moderated",type,itemId,{status});
+  return json({ok:true,itemType:type,itemId,status});
+ }
+ if(path==="/api/admin/community/results"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  const pollSql="SELECT id,event_id,question,options_json,closes_at,active,created_at FROM eventhub_web_polls"+(eventId?" WHERE event_id=?":"")+" ORDER BY created_at DESC LIMIT 200";
+  const voteSql="SELECT v.poll_id,v.option_index,COUNT(*) AS votes FROM eventhub_web_poll_votes v JOIN eventhub_web_polls p ON p.id=v.poll_id"+(eventId?" WHERE p.event_id=?":"")+" GROUP BY v.poll_id,v.option_index";
+  const surveySql="SELECT s.id,s.event_id,s.title,s.description,s.questions_json,s.opens_at,s.closes_at,s.active,s.created_at,COUNT(r.id) AS responses FROM eventhub_web_surveys s LEFT JOIN eventhub_web_survey_responses r ON r.survey_id=s.id"+(eventId?" WHERE s.event_id=?":"")+" GROUP BY s.id ORDER BY s.created_at DESC LIMIT 200";
+  const [polls,votes,surveys]=await Promise.all([
+   eventId?env.DB.prepare(pollSql).bind(eventId).all():env.DB.prepare(pollSql).all(),
+   eventId?env.DB.prepare(voteSql).bind(eventId).all():env.DB.prepare(voteSql).all(),
+   eventId?env.DB.prepare(surveySql).bind(eventId).all():env.DB.prepare(surveySql).all()
+  ]);
+  const voteMap=new Map();
+  for(const row of votes.results||[])voteMap.set(row.poll_id+":"+row.option_index,Number(row.votes||0));
+  return json({ok:true,polls:(polls.results||[]).map(p=>{const options=parseJson(p.options_json,[]).map((label,index)=>({label,votes:voteMap.get(p.id+":"+index)||0}));return {...p,options,totalVotes:options.reduce((n,x)=>n+x.votes,0)};}),surveys:(surveys.results||[]).map(x=>({...x,questions:parseJson(x.questions_json,[])}))});
  }
  // --- Certificates: issue to approved registrations; public verification is privacy-minimal ---
  if(path==="/api/me/certificates"&&method==="GET"){
