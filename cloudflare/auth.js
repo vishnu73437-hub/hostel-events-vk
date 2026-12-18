@@ -207,7 +207,19 @@ async function oauthCallback(provider,url,request,env){
   const email=String(claims.email||"").trim().toLowerCase();if(claims.email_verified!==true||!validEmail(email))return oauthError("email");
   const existing=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='google' AND i.provider_subject=?").bind(claims.sub).first();
   if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env):oauthError("inactive");
-  if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return oauthError("link_required");
+  const emailAccount=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE email=?").bind(email).first();
+  if(emailAccount){
+   if(emailAccount.status!=="active")return oauthError("inactive");
+   if(!emailAccount.email_verified_at)return oauthError("link_required");
+   try{
+    await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'google',?,?,?)").bind(crypto.randomUUID(),emailAccount.id,claims.sub,email,now()).run();
+   }catch(error){
+    const raced=await env.DB.prepare("SELECT account_id FROM account_identities WHERE provider='google' AND provider_subject=?").bind(claims.sub).first();
+    if(raced?.account_id===emailAccount.id)return createProviderSession(emailAccount.id,request,env);
+    return oauthError("link_required");
+   }
+   return createProviderSession(emailAccount.id,request,env);
+  }
   const id=crypto.randomUUID(),created=now(),name=String(claims.name||"").trim().slice(0,100)||null;
   try{await env.DB.batch([
    env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name) VALUES(?,?,NULL,?,'active','ru',?,?,?)").bind(id,email,created,created,created,name),
