@@ -728,11 +728,29 @@ async function startCamera(){
   const tick=async()=>{if(!state.cameraLoop||!state.cameraStream)return;try{const hits=await detector.detect(video);if(hits?.[0]?.rawValue){const input=$("#manual-scan input[name='token']");if(input){input.value=hits[0].rawValue;submitScannedPass(hits[0].rawValue);}stopCamera();return;}}catch{}if(state.cameraLoop)window.setTimeout(tick,250);};tick();
  }catch(e){if(note)note.textContent=e.message||t("cameraDenied");}
 }
+function syncVolunteerCheckpointOptions(eventId){
+ const select=$("#scan-checkpoint");
+ if(!select)return;
+ const event=(state.volunteerEvents||[]).find(item=>String(item.id)===String(eventId));
+ if(!event)return;
+ const enabled=value=>value!==false&&value!==0&&value!=="0"&&value!=="false";
+ const choices=[["entry","Entry",event.entry_enabled],["proof","Proof",event.proof_storage_enabled],["exit","Exit",event.exit_enabled]].filter(([, ,value])=>enabled(value));
+ const previous=select.value;
+ select.innerHTML=choices.length?choices.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join(""):'<option value="">No enabled checkpoints</option>';
+ select.disabled=choices.length===0;
+ if(choices.some(([value])=>value===previous))select.value=previous;
+ else if(choices.length)select.value=choices[0][0];
+}
 async function submitScannedPass(raw){
  const eventId=Number($("#scan-event")?.value||$("#manual-scan input[name='eventId']")?.value);
- const checkpoint=$("#scan-checkpoint")?.value||"entry";
- try{const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token:raw,checkpoint}});const n=$("#scan-result");if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode)+'</div>';toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");}
- catch(error){const n=$("#scan-result");if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}
+ const checkpoint=$("#scan-checkpoint")?.value||"";
+ const token=String(raw||"").trim();
+ const n=$("#scan-result");
+ if(!Number.isInteger(eventId)||eventId<=0){if(n)n.innerHTML='<div class="notice error">Select an assigned event before scanning.</div>';return;}
+ if(!token){if(n)n.innerHTML='<div class="notice error">Enter or scan a QR pass token.</div>';return;}
+ if(!["entry","proof","exit"].includes(checkpoint)){if(n)n.innerHTML='<div class="notice error">This event has no enabled checkpoint available for scanning.</div>';return;}
+ try{const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token,checkpoint}});if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode)+'</div>';toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");}
+ catch(error){if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}
 }
 function renderCertificate(){return pageShell('<div class="glass panel"><h2>'+t("certificates")+'</h2><p class="muted">'+(state.lang==="en"?"Certificate verification is not enabled yet.":"Проверка сертификатов пока не подключена.")+'</p></div>');}
 function renderWorkspace(path,role){return workspaceLayout(role,path,role==="participant"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):role==="organizer"?workspaceOrganizer(path):workspaceAdmin(path));}
@@ -839,7 +857,11 @@ document.addEventListener("submit",async ev=>{
  }catch(error){authNotice(error.message||"Request failed.","error");}
 },true);
 window.addEventListener("change",ev=>{
- if(ev.target.id==="scan-event"){const hidden=$("#manual-scan input[name='eventId']");if(hidden)hidden.value=ev.target.value;}
+ if(ev.target.id==="scan-event"){
+  const hidden=$("#manual-scan input[name='eventId']");
+  if(hidden)hidden.value=ev.target.value;
+  syncVolunteerCheckpointOptions(ev.target.value);
+ }
  if(ev.target.id==="attendance-event"){const id=ev.target.value;location.hash="/volunteer/attendance?eventId="+id;refreshWorkspaceCache();}
 });
 window.addEventListener("hashchange",()=>{render();});
