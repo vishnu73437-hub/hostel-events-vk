@@ -471,43 +471,6 @@ document.addEventListener("change",ev=>{
  if(ev.target.id==="settings-language"){state.lang=ev.target.value;savePref("hostel5-lang",state.lang);render();}
  if(ev.target.id==="settings-theme"){state.theme=ev.target.value;savePref("hostel5-theme",state.theme);render();}
 });
-document.addEventListener("submit",async ev=>{
- const form=ev.target;
- if(form.id==="registration-form"){
-  ev.preventDefault();if(!form.reportValidity())return;
-  toast(state.lang==="en"?"Preview only: no registration was sent or created.":"Демо-режим: регистрация не отправлена и не создана.");
-  const note=document.createElement("div");note.className="notice warning";note.style.marginTop="14px";note.textContent=t("demoOnly");form.appendChild(note);return;
- }
- if(form.id==="manual-scan"){
-  ev.preventDefault();const token=new FormData(form).get("token");
-  const result=$("#scan-result");if(result)result.innerHTML='<div class="notice warning"><strong>'+t("demoScan")+'</strong><br>'+safeText(token)+'<br>'+t("scanDecoded")+'</div>';
-  toast(t("scanDecoded"));return;
- }
- const kind=form.dataset.form;
- if(!kind)return;ev.preventDefault();
- const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
- try{
-  if(kind==="login"){await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});authNotice(state.lang==="en"?"Signed in securely. Your account is active; event workspaces will unlock as their role services are connected.":"Вход выполнен. Аккаунт активен; кабинеты событий будут доступны после подключения сервисов ролей.");return;}
-  if(kind==="signup"){
-   if(fd.get("password")!==fd.get("confirm"))throw new Error(state.lang==="en"?"Passwords do not match.":"Пароли не совпадают.");
-   await accountRequest("register",{email,password:String(fd.get("password")),confirmPassword:String(fd.get("confirm")),fullName:String(fd.get("name")||""),phone:String(fd.get("phone")||"")});
-   state.authEmail=email;go("/verify-email");setTimeout(()=>authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту."),0);return;
-  }
-  if(kind==="verify"){await accountRequest("verify-email",{email,code:String(fd.get("code")||"")});state.authEmail=email;go("/login");setTimeout(()=>authNotice(state.lang==="en"?"Email verified. You can now sign in.":"Почта подтверждена. Теперь вы можете войти."),0);return;}
-  if(kind==="telegram-email"){await accountRequest("oauth/telegram/email",{pendingToken:telegramPendingToken,email});state.authEmail=email;state.telegramEmailRequested=true;render();authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту.");return;}
-  if(kind==="telegram-verify"){await accountRequest("oauth/telegram/verify",{pendingToken:telegramPendingToken,email,code:String(fd.get("code")||"")});state.authEmail=email;state.telegramEmailRequested=false;authNotice(state.lang==="en"?"Telegram account created and email verified. Your session is active.":"Аккаунт Telegram создан, почта подтверждена. Вы вошли в систему.");history.replaceState(null,"",location.pathname);return;}
-  if(kind==="forgot"){await accountRequest("recovery/complete",{email,code:String(fd.get("code")||""),password:String(fd.get("password")||"")});go("/login");setTimeout(()=>authNotice(state.lang==="en"?"Password updated. Sign in with your new password.":"Пароль обновлён. Войдите с новым паролем."),0);return;}
- }catch(error){authNotice(error.message||"Request failed.","error");return;}
- if(kind==="profile"){try{localStorage.setItem("hostel5-profile-demo",JSON.stringify(Object.fromEntries(new FormData(form).entries())));}catch{}toast(t("savedLocally"));return;}
- if(kind==="event-editor"){try{localStorage.setItem("hostel5-event-draft-demo",JSON.stringify(Object.fromEntries(new FormData(form).entries())));}catch{}toast(t("demoSaved"));return;}
- if(kind==="announcement"){toast(t("demoOnly"));return;}
- if(kind==="invite"||kind==="station"){closeModal();toast(t("demoOnly"));return;}
-});
-window.addEventListener("hashchange",render);
-window.addEventListener("beforeunload",stopCamera);
-window.addEventListener("keydown",ev=>{if(ev.key==="Escape")closeModal();});
-
-
 // Live EventHub integration. All protected decisions are made by the Cloudflare API.
 const EVENTHUB_WEB_API = "https://eventhub-web-api.ksmu.workers.dev";
 Object.assign(state, {
@@ -625,14 +588,27 @@ function render(){
 }
 function renderAuth(kind){
  const isSignup=kind==="signup",isVerify=kind==="verify",isForgot=kind==="forgot";
- const heading=isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
- const desc=isSignup?t("signUpText"):isForgot?t("forgotText"):isVerify?t("verifyText"):t("loginText");
+ const telegramPendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
+ const isTelegramPending=!!telegramPendingToken;
+ const heading=isTelegramPending?"Finish Telegram sign-in":isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
+ const desc=isTelegramPending?"Verify your email address to finish creating your EventHub account.":isSignup?t("signUpText"):isForgot?t("forgotText"):isVerify?t("verifyText"):t("loginText");
  let form="";
- if(isSignup)form='<form data-form="signup"><div class="field"><label>'+t("name")+'</label><input class="input" name="name" required minlength="2" autocomplete="name"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("phone")+' (+country code)</label><input class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label>'+t("confirmPassword")+'</label><input class="input" type="password" name="confirm" minlength="8" required></div><div class="field"><label><input type="checkbox" required> '+t("acceptTerms")+'</label></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("createAccount")+'</button></form>';
- else if(isVerify)form='<form data-form="verify"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required value="'+safeText(state.authEmail)+'"></div><div class="field"><label>6-digit verification code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("verifyTitle")+'</button></form>';
- else if(isForgot)form='<form data-form="forgot"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required></div><div class="field"><label>6-digit recovery code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><div class="field"><label>'+t("password")+' (new)</label><input class="input" type="password" name="password" minlength="8" required></div><button class="btn btn-ghost" type="button" data-action="request-recovery">'+(state.lang==="en"?"Send recovery code":"Отправить код восстановления")+'</button><button class="btn btn-primary" style="width:100%;margin-top:10px" type="submit">'+(state.lang==="en"?"Reset password":"Сбросить пароль")+'</button></form>';
- else form='<form data-form="login"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="username"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" required autocomplete="current-password"></div><div style="display:flex;justify-content:flex-end;margin:-3px 0 14px"><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("signIn")+' ↗</button></form>';
- return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+(state.lang==="en"?"Your account is protected by verified email and secure sessions.":"Ваша учётная запись защищена подтверждением почты и безопасной сессией.")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+'<p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p></section></div>');
+ if(isTelegramPending){
+  form=state.telegramEmailRequested
+   ? '<form data-form="telegram-verify"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail)+'"></div><div class="field"><label>6-digit email code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" style="width:100%" type="submit">Verify email and finish Telegram sign-in</button></form>'
+   : '<form data-form="telegram-email"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><button class="btn btn-primary" style="width:100%" type="submit">Continue with verified email</button></form>';
+ }else if(isSignup){
+  form='<form data-form="signup"><div class="field"><label>'+t("name")+'</label><input class="input" name="name" required minlength="2" autocomplete="name"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("phone")+' (+country code)</label><input class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label>'+t("confirmPassword")+'</label><input class="input" type="password" name="confirm" minlength="8" required></div><div class="field"><label><input type="checkbox" required> '+t("acceptTerms")+'</label></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("createAccount")+'</button></form>';
+  form+='<div class="provider-row" style="margin-top:16px"><button class="provider-btn" data-action="google-login">G&nbsp; '+t("continueGoogle")+'</button><button class="provider-btn telegram-provider" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button></div>';
+ }else if(isVerify){
+  form='<form data-form="verify"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required value="'+safeText(state.authEmail)+'"></div><div class="field"><label>6-digit verification code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("verifyTitle")+'</button></form>';
+ }else if(isForgot){
+  form='<form data-form="forgot"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required></div><div class="field"><label>6-digit recovery code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><div class="field"><label>'+t("password")+' (new)</label><input class="input" type="password" name="password" minlength="8" required></div><button class="btn btn-ghost" type="button" data-action="request-recovery">'+(state.lang==="en"?"Send recovery code":"Отправить код восстановления")+'</button><button class="btn btn-primary" style="width:100%;margin-top:10px" type="submit">'+(state.lang==="en"?"Reset password":"Сбросить пароль")+'</button></form>';
+ }else{
+  form='<form data-form="login"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="username"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" required autocomplete="current-password"></div><div style="display:flex;justify-content:flex-end;margin:-3px 0 14px"><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("signIn")+' ↗</button></form>';
+  form+='<div class="provider-row" style="margin-top:16px"><button class="provider-btn" data-action="google-login">G&nbsp; '+t("continueGoogle")+'</button><button class="provider-btn telegram-provider" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button></div>';
+ }
+ return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+(state.lang==="en"?"Your account is protected by verified email and secure sessions.":"Ваша учётная запись защищена подтверждением почты и безопасной сессией.")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+(isTelegramPending?"":'<p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p>')+'</section></div>');
 }
 function renderEventDetail(id){
  const e=eventById(id);if(!e)return pageShell('<div class="glass panel" style="max-width:620px;margin:35px auto;text-align:center"><h2>'+t("notFound")+'</h2><p class="muted">'+(state.lang==="en"?"This event is not in the published catalogue.":"Этого события нет в опубликованной афише.")+'</p><a class="btn btn-primary" href="#/events" data-route="/events">'+t("backEvents")+'</a></div>');
@@ -787,6 +763,21 @@ document.addEventListener("submit",async ev=>{
   }
   if(kind==="verify"){
    await accountRequest("verify-email",{email,code:String(fd.get("code")||"")});state.authEmail=email;go("/login");render();authNotice(state.lang==="en"?"Email verified. You can now sign in.":"Почта подтверждена. Теперь вы можете войти.");return;
+  }
+  if(kind==="telegram-email"){
+   const pendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
+   if(!pendingToken)throw new Error("Telegram sign-in expired. Start again.");
+   await accountRequest("oauth/telegram/email",{pendingToken,email});
+   state.authEmail=email;state.telegramEmailRequested=true;render();
+   authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту.");return;
+  }
+  if(kind==="telegram-verify"){
+   const pendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
+   if(!pendingToken)throw new Error("Telegram sign-in expired. Start again.");
+   await accountRequest("oauth/telegram/verify",{pendingToken,email,code:String(fd.get("code")||"")});
+   const ok=await refreshSession();if(!ok)throw new Error("The Telegram session could not be verified.");
+   state.telegramEmailRequested=false;history.replaceState(null,"",location.pathname);
+   refreshWorkspaceCache();go("/me");render();toast(state.lang==="en"?"Telegram sign-in complete.":"Вход через Telegram выполнен.");return;
   }
   if(kind==="forgot"){
    await accountRequest("recovery/complete",{email,code:String(fd.get("code")||""),password:String(fd.get("password")||"")});go("/login");render();authNotice(state.lang==="en"?"Password updated. Sign in with your new password.":"Пароль обновлён. Войдите с новым паролем.");return;
