@@ -25,7 +25,14 @@ function parseCookies(request) {
 }
 async function signingKey(env) {
   if (!env.TELEGRAM_CLIENT_SECRET) throw new Error("Telegram client secret is not configured.");
-  return crypto.subtle.importKey("raw", encoder.encode(env.TELEGRAM_CLIENT_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+  const material = await crypto.subtle.importKey("raw", encoder.encode(env.TELEGRAM_CLIENT_SECRET), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: encoder.encode("KSMU Hostel 5 Telegram OIDC"), info: encoder.encode("session-cookie-signing-v1") },
+    material,
+    { name: "HMAC", hash: "SHA-256", length: 256 },
+    false,
+    ["sign", "verify"]
+  );
 }
 async function sign(value, env) {
   const payload = b64url(encoder.encode(JSON.stringify(value)));
