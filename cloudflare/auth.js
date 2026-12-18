@@ -60,6 +60,40 @@ async function sendMail(env,to,subject,textBody,htmlBody){
   try{result=await res.json();}catch{}
   if(!res.ok||result?.success!==true)throw new Error("Email delivery failed.");
 }
+function eventNotificationEmail(type,payload){
+ const name=String(payload.name||"EventHub participant"),eventTitle=String(payload.eventTitle||"Event"),eventDate=String(payload.eventDate||""),eventTime=String(payload.eventTime||""),venue=String(payload.venue||""),status=String(payload.status||"");
+ let title="EventHub update",intro="There is an update about your event registration.",subject="EventHub event update";
+ if(type==="registration_confirmation"){title="Registration received";intro="Your registration has been saved. The event organiser will review your request.";subject="EventHub · Registration received";}
+ else if(type==="registration_update"){title=status==="approved"?"Registration approved":status==="rejected"?"Registration not approved":"Registration updated";intro=status==="approved"?"Your registration has been approved. Your secure QR pass is available in My Hub.":status==="rejected"?"Your registration was not approved. Contact the event team if you need more information.":"Your registration status has changed to "+status+".";subject="EventHub · "+title;}
+ else if(type==="registration_cancelled"){title="Registration cancelled";intro="Your registration has been cancelled. Any issued pass is no longer valid.";subject="EventHub · Registration cancelled";}
+ else if(type==="event_reminder"){title="Your event is tomorrow";intro="A friendly reminder about your upcoming Hostel 5 event.";subject="EventHub · Event reminder";}
+ else if(type==="admin_new_registration"){title="New event registration";intro="A participant has submitted a registration that needs organiser review.";subject="EventHub · New registration";}
+ const details=[["Event",eventTitle],["Date",eventDate],["Time",eventTime],["Venue",venue],...(status?[["Status",status]]:[])];
+ const rows=details.map(([label,value])=>'<tr><td style="padding:9px 0;color:#6b7b90;font-size:12px;border-bottom:1px solid #e8eef5">'+escapeEmailHtml(label)+'</td><td style="padding:9px 0;color:#14243a;font-size:13px;font-weight:600;text-align:right;border-bottom:1px solid #e8eef5">'+escapeEmailHtml(value)+'</td></tr>').join("");
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#14243a"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden"><tr><td style="padding:28px 32px;background:#10243e;color:#fff"><div style="font-size:12px;letter-spacing:2px;font-weight:bold;color:#8ee8ee">KSMU HOSTEL 5</div><div style="font-size:26px;font-weight:bold;margin-top:8px">EventHub</div></td></tr><tr><td style="padding:32px"><h1 style="font-size:22px;margin:0 0 12px;color:#10243e">'+escapeEmailHtml(title)+'</h1><p style="font-size:15px;line-height:1.65;color:#53657b;margin:0 0 12px">Hello '+escapeEmailHtml(name)+',</p><p style="font-size:14px;line-height:1.65;color:#53657b;margin:0 0 20px">'+escapeEmailHtml(intro)+'</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">'+rows+'</table><p style="font-size:12px;line-height:1.6;color:#718096;margin:22px 0 0">Sign in to EventHub to view your registration status and any available QR pass.</p></td></tr><tr><td style="padding:18px 32px;background:#f8fafc;color:#8190a3;font-size:11px;line-height:1.5">KSMU Hostel 5 EventHub · Automated message. Please do not reply.</td></tr></table></body></html>';
+ const plain='Hello '+name+',\n\n'+intro+'\n\n'+details.map(([k,v])=>k+": "+v).join("\n")+'\n\nSign in to EventHub to view your registration status.';
+ return {subject,plain,html};
+}
+async function verifyInternalSignature(env,raw,signature){
+ if(!env.EVENTHUB_INTERNAL_SECRET||!signature)return false;
+ try{
+  const key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  const value=signature.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-signature.length%4)%4);
+  const bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+  return await crypto.subtle.verify("HMAC",key,bytes,encoder.encode(raw));
+ }catch{return false;}
+}
+async function handleInternalNotification(request,env){
+ const raw=await request.text();
+ if(!await verifyInternalSignature(env,raw,request.headers.get("x-eventhub-signature")||""))return fail("Unauthorized internal notification.",401);
+ let payload;try{payload=JSON.parse(raw);}catch{return fail("Invalid notification payload.");}
+ const type=String(payload.type||"");
+ if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","admin_new_registration"].includes(type))return fail("Unsupported notification type.");
+ const to=String(payload.to||"").trim().toLowerCase();if(!validEmail(to))return fail("Invalid notification recipient.");
+ const mail=eventNotificationEmail(type,payload);
+ await sendMail(env,to,mail.subject,mail.plain,mail.html);
+ return json({ok:true});
+}
 async function requestIpHash(request){
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
   return digest("eventhub-auth-ip:"+ip);
@@ -221,6 +255,7 @@ async function telegramEmailVerify(data,request,env){
 export async function handleAccountAuth(request,env){
   const url=new URL(request.url), path=url.pathname;
   if(!path.startsWith("/auth/"))return null;
+  if(path==="/auth/internal/notify"){if(request.method!=="POST")return fail("Method not allowed.",405);return handleInternalNotification(request,env);}
   const oauthMatch=path.match(/^\/auth\/oauth\/(google|telegram)\/(start|callback)$/);
   if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");return oauthError("temporary");}}
   if(!originAllowed(request,env))return fail("Request origin not allowed.",403);
