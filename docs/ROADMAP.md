@@ -6,7 +6,7 @@ This roadmap organizes the approved target scope into deliverable phases. It is 
 **Deliverables**
 - Requirements and architecture documents approved.
 - Current production Worker and D1 schema inventoried.
-- Vercel/Cloudflare routing and canonical domains confirmed.
+- GitHub Pages publishing/custom domain and Cloudflare Worker API routing confirmed.
 - Existing branches and open draft PRs reconciled.
 - Provider matrix and migration sequence decisions resolved.
 
@@ -14,7 +14,7 @@ This roadmap organizes the approved target scope into deliverable phases. It is 
 
 ## Phase 1 — Foundation and design system
 **Deliverables**
-- Canonical public frontend entry point.
+- Canonical GitHub Pages frontend entry point and automated Pages publishing workflow.
 - Shared Premium Adaptive Liquid Glass design tokens/components.
 - EN/RU localization framework and language switcher.
 - Responsive layout, accessibility foundations and theme controls.
