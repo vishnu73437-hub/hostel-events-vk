@@ -1093,6 +1093,33 @@ async function handle(request,env){
    return json({ok:true,verified:true,backup:{id:row.id,algorithm:envelope.algorithm,keyVersion:envelope.keyVersion,tableCount:archive.tables.length,rowCount,createdAt:archive.createdAt}});
   }
 
+
+  if(path==="/api/internal/storage/probe"&&method==="GET"){
+   const supplied=url.searchParams.get("token")||"",configured=env.B2_HEALTHCHECK_SECRET||"";
+   if(!configured||!supplied||await digest(supplied)!==await digest(configured))return fail("Not found.",404);
+   const objectKey=safeObjectKey("healthcheck/"+id()+".txt"),body="EventHub private B2 connectivity probe",contentType="text/plain";
+   let uploaded=false,downloaded=false,deleted=false;
+   try{
+    const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:objectKey,contentType,expiresIn:120});
+    const put=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body});
+    if(!put.ok)throw new Error("B2 PUT failed");
+    uploaded=true;
+    const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:objectKey,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+    if(!head.ok||Number(head.headers.get("Content-Length"))!==encoder.encode(body).byteLength)throw new Error("B2 HEAD verification failed");
+    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:objectKey,expiresIn:120}),get=await fetch(getUrl);
+    if(!get.ok||await get.text()!==body)throw new Error("B2 GET verification failed");
+    downloaded=true;
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120}),remove=await fetch(deleteUrl,{method:"DELETE"});
+    if(!remove.ok)throw new Error("B2 DELETE failed");
+    deleted=true;
+    return json({ok:true,checks:{put:uploaded,head:true,get:downloaded,delete:deleted}});
+   }catch(error){
+    if(uploaded&&!deleted){const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120}).catch(()=>null);if(deleteUrl)await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});}
+    console.error("B2 connectivity probe failed:",error?.message||"unknown");
+    return fail("B2 connectivity probe failed.",502);
+   }
+  }
+
  return fail("Route not found.",404);
 }
 export default {async fetch(request,env){
