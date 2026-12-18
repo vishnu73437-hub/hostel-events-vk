@@ -192,3 +192,12 @@ This addendum supersedes earlier baseline statements in this document that descr
 - The public frontend remains GitHub Pages. Cloudflare Workers remain the backend/API. Vercel is not a production frontend dependency.
 - The production `eventhub-web-api` Worker has B2 storage and encrypted backup/restore-test handlers deployed. Production D1 migration 0006 is applied; the restore rehearsal uses a separate isolated D1 binding. Backblaze B2 is the object store; Cloudflare R2 remains disabled.
 - A passing anonymous smoke test proves protected routes reject unauthenticated calls; it does not prove a real B2 object round trip or an authenticated backup/restore. Those administrator-session acceptance checks remain outstanding.
+
+
+## Storage restore hardening — 18 December 2026
+
+- The production `eventhub-web-api` Worker now runs version `9eee4f6a-bfa3-4e0a-8fcd-35ca58e4b822` at 100% traffic.
+- The restore rehearsal is repeatable: before importing an archive it removes only user-created tables, views and triggers from the dedicated `DB_RESTORE_TEST` binding. It excludes SQLite internal objects and Cloudflare's `_cf_KV` table. It never drops or rewinds production `DB`.
+- After restoring, the Worker runs `PRAGMA foreign_key_check` and verifies every restored table's row count against the encrypted backup manifest.
+- GitHub Worker syntax and contract tests passed for commit `6512dec9b2605f922ca8b576cadbab44d8f1dd54`.
+- These checks validate implementation and deployment, not a real authenticated B2 acceptance run. The remaining release gate is to run **Run all storage and backup checks** from the administrator's Storage & encrypted backups page using a real platform-admin session, then retain the returned provider, upload/download/delete, encrypted-backup, verification and isolated-restore results as evidence.
