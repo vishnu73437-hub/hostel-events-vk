@@ -42,7 +42,13 @@ module.exports = async function handler(req, res) {
   const clientSecret = process.env.TELEGRAM_CLIENT_SECRET;
   const sessionSecret = process.env.TELEGRAM_SESSION_SECRET;
   let appOrigin = process.env.TELEGRAM_APP_ORIGIN || "";
-  try { if (!appOrigin && redirectUri) appOrigin = new URL(redirectUri).origin; } catch {}
+  try {
+    const callbackOrigin = redirectUri ? new URL(redirectUri).origin : "";
+    appOrigin = appOrigin ? new URL(appOrigin).origin : callbackOrigin;
+    if (callbackOrigin && appOrigin !== callbackOrigin) return fail(res, callbackOrigin, "origin-mismatch");
+  } catch {
+    return fail(res, "https://example.invalid", "not-configured");
+  }
   if (!redirectUri || !clientId || !clientSecret || !sessionSecret || sessionSecret.length < 32 || !appOrigin) {
     return fail(res, appOrigin || "https://example.invalid", "not-configured");
   }
