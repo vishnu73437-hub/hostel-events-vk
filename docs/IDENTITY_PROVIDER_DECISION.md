@@ -27,7 +27,7 @@ Both providers authenticate users through the production backend. The frontend m
 - Telegram: validate the supported Telegram OIDC flow, signature/JWKS, issuer, audience, expiry, issued-at, nonce and PKCE/state where applicable.
 - Both: short-lived one-time state, replay protection, secure HttpOnly/Secure/SameSite cookies, session rotation/revocation, CSRF protections for state-changing requests, rate limits and audit events.
 - Use distinct redirect URIs registered with each provider and configured for the canonical production origin.
-- Never put provider client secrets in Vercel environment variables or client-side bundles when the Cloudflare backend owns the provider flow.
+- Never put provider client secrets in GitHub Pages assets, GitHub Actions logs, or any client-side bundle. Keep provider credentials in Cloudflare Worker secret bindings.
 
 ## Existing production compatibility
 
