@@ -65,52 +65,42 @@ R2 remains disabled. EventHub uses a private Backblaze B2 bucket through the Clo
 - The same B2 secret names remain on `eventhub-vk` from the earlier setup. They are not used by the web API storage routes.
 - Never commit secret values to GitHub, frontend code, Wrangler config, logs or chat.
 
-### Implemented on the feature branch
+### Production implementation — 18 December 2026
 
-- `b2-storage.js` signs short-lived S3 Signature V4 URLs for GET, PUT, HEAD and DELETE.
-- `web-api/worker.js` has authenticated upload, download and delete routes under `/api/storage`.
-- Uploads are restricted by purpose, MIME type and size; event media requires an event-scoped organizer/admin role.
-- Objects remain private. Reads require the owning account or an authorized event/platform administrator.
-- Uploads are verified against B2 HEAD metadata before the D1 object status becomes active.
-- D1 migration `0006_eventhub_storage_metadata.sql` stores object metadata and lifecycle state only.
-- `backup-crypto.js` encrypts backup archives with AES-256-GCM and verifies their ciphertext SHA-256 before decryption.
-- Admin-only `POST /api/admin/storage/backups` exports application tables, encrypts the archive and stores it in B2; `GET /api/admin/storage/backups/:id/verify` decrypts and validates the manifest without exposing its contents.
-- The migration was executed successfully against a temporary isolated D1 database and that test database was deleted.
-- Unit and API contract tests cover signing and storage authorization contracts.
+The B2 storage and backup implementation is deployed on the production `eventhub-web-api` Worker (100% traffic). The deployed Worker source and supporting modules are mirrored on `main`.
 
-### Deployment and release gates
+- `b2-storage.js` signs short-lived S3 Signature V4 requests for GET, PUT, HEAD and DELETE.
+- `web-api/worker.js` provides authenticated upload, download, delete, administrator provider-check, encrypted-backup, verification and isolated restore-test handlers.
+- Upload purpose, MIME type and size are allowlisted. Event media is event-role scoped; private objects require owner or administrator authorization.
+- Uploads are verified against B2 HEAD metadata before their D1 state becomes active.
+- `migrations/0006_eventhub_storage_metadata.sql` creates the D1 object-metadata table. Production migration 0006 has been applied additively.
+- `backup-crypto.js` encrypts archives with AES-256-GCM and verifies a ciphertext SHA-256 checksum before decryption. BLOB values are serialized safely.
+- `POST /api/admin/storage/backups` exports production D1 application tables, encrypts the archive and stores it in B2.
+- `GET /api/admin/storage/backups/:id/verify` downloads, decrypts and validates the archive manifest/checksum/row counts without returning backup contents.
+- `POST /api/admin/storage/backups/:id/restore-test` restores only to the separate `DB_RESTORE_TEST` D1 binding. Never point a rehearsal at production D1.
+- The production Worker has both the production `DB` and isolated `DB_RESTORE_TEST` bindings, plus the `AUTH` service binding. B2 keys and the AES backup key are Cloudflare secrets and are not present in GitHub.
+- The reproducible API Worker configuration is `web-api/wrangler.toml`; it lists the two D1 bindings, `AUTH` and non-secret B2 variables. Set secret values through Cloudflare only.
 
-The storage routes are committed on `feature/production-event-workflows`; they are not yet deployed to the live API Worker. The three public B2 variables and both secret bindings have been verified on `eventhub-web-api`. Production D1 migration 0006 has not yet been applied.
+### Verified deployment and outstanding acceptance
 
-Before production activation:
-1. Complete all CI and browser checks on the latest feature-branch commit.
-2. Review and deploy the API Worker source while preserving its existing `AUTH` service binding, D1 binding and all secret bindings.
-3. Apply migration 0006 as an additive migration to the production D1 database.
-4. Test a harmless upload, authenticated download, unauthorized cross-account access and delete using a dedicated test object, then remove the test object.
-5. Run the admin-only encrypted backup and verification endpoints against production, then confirm the recovery-key file is stored separately from Cloudflare.
-6. Complete a restore rehearsal against an isolated D1 database. Do not test restoration by overwriting production D1.
+- Production B2 variables point to the private `eventhub-private` bucket in `eu-central-003`. B2 credential and backup-encryption secret bindings are present. R2 remains disabled.
+- Production D1 contains `eventhub_web_storage_objects`; its current row count is zero, so no object has been uploaded through this API yet.
+- GitHub Actions passed the Worker syntax/contract suite and live smoke checks for the public API, auth bridge, OAuth redirects, anonymous protection and storage/backup route denial. These tests do not prove authenticated B2 access.
+- **Not yet accepted end-to-end:** an administrator-authenticated B2 PUT/HEAD/GET/DELETE round trip; creation of a real encrypted production-D1 backup; integrity verification of that backup; and restoration into `DB_RESTORE_TEST` with row/schema checks.
+- The provider-check route removes its temporary B2 test object. A backup should not be considered recoverable until the restore rehearsal succeeds.
+- Keep the recovery key offline and separate from Cloudflare and the B2 bucket. Never commit or paste the key.
 
-Encrypted backup creation and integrity verification are implemented on the feature branch. An isolated restore rehearsal is still outstanding; do not describe restore as production-ready until the archive has been restored into a separate D1 database and the restored schema/data have been checked.
+Do not deploy the API Worker with an incomplete binding set. Preserve production `AUTH`, `DB`, `DB_RESTORE_TEST`, all required secret bindings and any existing scheduled triggers when making future Worker updates.
 
-### Local checks
+### API routes
 
-Use Node.js 22 or newer:
+- `POST /api/storage/uploads` — authenticated upload intent.
+- `PUT /api/storage/objects/:id` — streams the file through the Worker to B2.
+- `GET /api/storage/objects/:id` — authenticated private download.
+- `DELETE /api/storage/objects/:id` — owner/admin-authorized delete.
+- `POST /api/admin/storage/provider-check` — administrator-only B2 PUT/HEAD/GET/DELETE round-trip test; removes its temporary object.
+- `POST /api/admin/storage/backups` — administrator-only encrypted D1 export to B2 (15 MB plaintext safety cap).
+- `GET /api/admin/storage/backups/:id/verify` — decrypts and verifies checksum, envelope, manifest and row counts.
+- `POST /api/admin/storage/backups/:id/restore-test` — administrator-only restore rehearsal into the isolated `DB_RESTORE_TEST` database.
 
-```sh
-npm run check
-npm test
-```
-
-
-## Production deployment addendum — 18 December 2026
-
-This addendum supersedes the earlier feature-branch deployment-gate wording above where it conflicts with the live deployment record.
-
-- The production `eventhub-web-api` Worker is deployed with the B2 storage, encrypted backup, backup verification and isolated restore-test handlers. Its deployed version is at 100% traffic.
-- Production D1 migration `0006_eventhub_storage_metadata.sql` has been applied additively. The production database is the `DB` binding; the separate `DB_RESTORE_TEST` binding points to an isolated restore-rehearsal database. Never restore into production as a test.
-- The private Backblaze B2 bucket and Cloudflare Worker configuration are in place. R2 remains disabled. B2 credentials and the backup encryption key remain Cloudflare secrets and must never be copied into source control.
-- The GitHub Actions live smoke test has passed for public health/catalogue, account-auth bridge, Google/Telegram OAuth start and callback relay, protected API rejection for anonymous requests, and anonymous storage/backup rejection. Worker syntax and contract tests have passed.
-- **Acceptance still outstanding:** a real administrator-authenticated B2 PUT/HEAD/GET/DELETE provider check, followed by a production-D1 encrypted backup, integrity verification and isolated restore rehearsal. Anonymous smoke tests do not prove B2 credentials or object permissions work. Do not mark storage/backup fully accepted until these authenticated operations pass.
-- The offline recovery-key file must be stored separately from Cloudflare and the B2 backup bucket. The recovery key is not recorded in this repository.
-
-The GitHub Pages workflow `.github/workflows/deploy-github-pages.yml` builds and publishes the static frontend on pushes to `main`, then verifies the custom domain and production API. Cloudflare Worker deployment remains a separate release operation.
+The upload API streams through the Worker rather than returning a direct B2 URL to the browser. Objects are private; D1 stores metadata and lifecycle state, not file contents.
