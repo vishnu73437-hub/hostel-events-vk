@@ -401,3 +401,12 @@ test("participant workspace registrations, passes, inbox and sessions render rea
   assert.ok(!block.includes("23 Jan 2027"));
   assert.ok(!block.includes("fake-action"));
 });
+
+test("participant inbox and session controls call authenticated server routes", () => {
+  assert.ok(frontend.includes('data-action="mark-notification-read"'));
+  assert.ok(frontend.includes('data-action="revoke-session"'));
+  assert.ok(frontend.includes('data-action="revoke-other-sessions"'));
+  assert.ok(frontend.includes('"/api/me/inbox/read"'));
+  assert.ok(frontend.includes('"/api/me/sessions/revoke-others"'));
+  assert.ok(frontend.includes('key="participant:"+path'));
+});
