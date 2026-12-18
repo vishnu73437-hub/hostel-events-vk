@@ -1050,12 +1050,27 @@ async function handle(request,env){
    const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":row.content_type},body:fileBytes});
    if(!uploaded.ok){await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=? AND status='pending'").bind(now(),row.id).run();return fail("Storage provider rejected the upload.",502);}
    const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:row.object_key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
-   const actualSize=Number(head.headers.get("Content-Length")),actualType=String(head.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
-   if(!head.ok||actualSize!==Number(row.size_bytes)||actualType!==row.content_type){
+   const headLength=head.headers.get("Content-Length"),headType=String(head.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
+   // Some S3-compatible gateways omit or normalize HEAD metadata. Require the
+   // object to exist, validate any metadata they do return, then verify the
+   // actual downloaded bytes and digest before marking the object active.
+   let verifiedBytes=null,verifiedType="";
+   if(head.ok&&(!headLength||Number(headLength)===Number(row.size_bytes))&&(!headType||headType===row.content_type)){
+    const verifyUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120});
+    const verifyResponse=await fetch(verifyUrl);
+    if(verifyResponse.ok){
+     verifiedType=String(verifyResponse.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
+     verifiedBytes=new Uint8Array(await verifyResponse.arrayBuffer());
+    }
+   }
+   const actualSize=verifiedBytes?.byteLength??0;
+   const verifiedChecksum=verifiedBytes?([...new Uint8Array(await crypto.subtle.digest("SHA-256",verifiedBytes))].map(x=>x.toString(16).padStart(2,"0")).join("")):"";
+   if(!head.ok||actualSize!==Number(row.size_bytes)||verifiedChecksum!==checksum||(verifiedType&&verifiedType!==row.content_type)){
     const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});
     await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=?").bind(now(),row.id).run();
     return fail("Uploaded file did not pass storage verification.",422);
    }
+   const actualType=verifiedType||headType||row.content_type;
    const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='active',checksum_sha256=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(checksum,stamp,row.id,u.id).run();
    await audit(env,u.id,"storage_upload_completed","storage_object",row.id,{sizeBytes:actualSize,contentType:actualType});
    return json({ok:true,object:{id:row.id,status:"active",sizeBytes:actualSize,contentType:actualType}});
