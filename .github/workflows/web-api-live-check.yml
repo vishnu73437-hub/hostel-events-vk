@@ -41,6 +41,9 @@ jobs:
           cat auth.json
           test "$code" = "400"
           node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth service binding reachable; validation rejected empty registration as expected')"
+          login_code=$(curl --silent --show-error -o login.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/login)
+          test "$login_code" = "401"
+          node -e "const x=require('./login.json'); if(x.ok!==false) process.exit(1); console.log('login route reaches existing account service; empty credentials are rejected')"
       - name: Confirm protected endpoints reject anonymous requests
         run: |
           set -euo pipefail
