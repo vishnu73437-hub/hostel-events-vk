@@ -10,6 +10,23 @@ const featureMigration = readFileSync(join(root, "migrations", "0005_eventhub_pl
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
+const authWrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
+const webApiWrangler = readFileSync(join(root, "wrangler-web-api.toml"), "utf8");
+const deployedWebApiWrangler = readFileSync(join(root, "web-api", "wrangler.toml"), "utf8");
+
+test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
+  assert.match(authWrangler, /^main = "auth\\.js"$/m);
+  assert.ok(authWrangler.includes('APP_ORIGINS = "https://ksmuhostel5.cc.cd"'));
+  for (const config of [webApiWrangler, deployedWebApiWrangler]) {
+    assert.match(config, /^main = "web-api\\/worker\\.js"$/m);
+    assert.ok(config.includes('binding = "DB_RESTORE_TEST"'));
+    assert.ok(config.includes('database_id = "5edd6b2e-158b-4758-97df-b4ea06b76a44"'));
+    assert.ok(config.includes('service = "eventhub-vk"'));
+  }
+  assert.ok(webApiWrangler.includes('binding = "DB"'));
+  assert.ok(deployedWebApiWrangler.includes('binding = "DB"'));
+});
+
 test("email verification is required once at signup; normal login uses password without sign-in OTP", () => {
   const signupStart = auth.indexOf('if(path==="/auth/register")');
   const verifyStart = auth.indexOf('if(path==="/auth/verify-email")');
