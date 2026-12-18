@@ -60,7 +60,7 @@ async function eventById(env,eventId,activeOnly=false){
 }
 async function authProxy(request,env,url){
  const path=url.pathname.slice("/auth/".length);
- const allowed=new Set(["register","verify-email","login","otp/request","otp/verify","recovery/request","recovery/complete","oauth/telegram/email","oauth/telegram/verify"]);
+ const allowed=new Set(["register","verify-email","login","otp/request","otp/verify","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify"]);
  if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
  if(request.method!=="POST")return fail("Method not allowed.",405);
  const body=await request.text();
