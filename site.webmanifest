@@ -1,12 +1,12 @@
 {
-  "name": "KSMU Hostel 5 — Events & Community",
-  "short_name": "Hostel 5 Events",
-  "description": "Discover events and connect with the KSMU Hostel 5 community.",
+  "name": "Hostel Five — Events & Community",
+  "short_name": "Hostel Five",
+  "description": "A place for your next great moment. Discover gatherings, people and ideas at KSMU Hostel 5.",
   "lang": "en",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#08111f",
-  "theme_color": "#08111f",
+  "background_color": "#f5f4ef",
+  "theme_color": "#f5f4ef",
   "icons": [
     {
       "src": "/assets/hostel5-mark.svg",
