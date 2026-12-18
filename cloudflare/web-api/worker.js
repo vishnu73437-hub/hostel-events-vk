@@ -823,6 +823,15 @@ async function handle(request,env){
   await audit(env,u.id,"community_comment_created","discussion_comment",commentId,{eventId:discussion.event_id,discussionId});
   return json({ok:true,comment:{id:commentId,discussionId,body,createdAt:stamp}},201);
  }
+ if(path==="/api/events/poll-results"&&method==="GET"){
+  const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
+  const [polls,votes]=await Promise.all([
+   env.DB.prepare("SELECT id,event_id,question,options_json,closes_at FROM eventhub_web_polls WHERE event_id=? AND active=1 ORDER BY created_at DESC LIMIT 50").bind(eventId).all(),
+   env.DB.prepare("SELECT v.poll_id,v.option_index,COUNT(*) AS votes FROM eventhub_web_poll_votes v JOIN eventhub_web_polls p ON p.id=v.poll_id WHERE p.event_id=? AND p.active=1 GROUP BY v.poll_id,v.option_index").bind(eventId).all()
+  ]);
+  const totals=new Map((votes.results||[]).map(v=>[v.poll_id+":"+v.option_index,Number(v.votes||0)]));
+  return json({ok:true,polls:(polls.results||[]).map(p=>{const options=parseJson(p.options_json,[]).map((label,index)=>({label,votes:totals.get(p.id+":"+index)||0}));return {...p,options,totalVotes:options.reduce((n,x)=>n+x.votes,0)};})});
+ }
  if(path==="/api/events/polls"&&method==="GET"){
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
   const rows=await env.DB.prepare("SELECT id,question,options_json,closes_at FROM eventhub_web_polls WHERE event_id=? AND active=1 ORDER BY created_at DESC LIMIT 50").bind(eventId).all();
@@ -847,6 +856,9 @@ async function handle(request,env){
   const b=await request.json().catch(()=>null),surveyId=String(b?.surveyId||""),answers=b?.answers;
   const survey=await env.DB.prepare("SELECT * FROM eventhub_web_surveys WHERE id=? AND active=1").bind(surveyId).first();
   if(!survey||!answers||typeof answers!=="object"||Array.isArray(answers)||(survey.opens_at&&survey.opens_at>now())||(survey.closes_at&&survey.closes_at<now()))return fail("Survey is not open or answers are invalid.",409);
+  const questions=parseJson(survey.questions_json,[]),keys=new Set(questions.map(q=>String(q.key||"")));
+  if(Object.keys(answers).length>questions.length||Object.keys(answers).some(key=>!keys.has(key)))return fail("Survey answers do not match the published questions.");
+  for(const question of questions){const value=answers[question.key];if(question.required&&!String(value??"").trim())return fail("Required survey question: "+(question.label||question.key));if(value!=null&&String(value).length>2000)return fail("A survey answer is too long.");if(question.options&&value!=null&&!question.options.includes(value))return fail("Invalid selection for "+question.key);}
   if(JSON.stringify(answers).length>10000)return fail("Survey answers are too large.");
   try{await env.DB.prepare("INSERT INTO eventhub_web_survey_responses(id,survey_id,account_id,answers_json,created_at) VALUES(?,?,?,?,?)").bind(id(),surveyId,u.id,JSON.stringify(answers),now()).run();}catch{return fail("You have already submitted this survey.",409);}
   return json({ok:true});
