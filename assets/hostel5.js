@@ -445,6 +445,13 @@ document.addEventListener("click",async ev=>{
  if(action==="fake-action"){toast(t("demoOnly"));return;}
  if(action==="telegram-login"){beginTelegramLogin();return;}
  if(action==="google-login"){beginGoogleLogin();return;}
+ if(action==="cancel-registration"){
+  ev.preventDefault();ev.stopImmediatePropagation();
+  if(!window.confirm(state.lang==="en"?"Cancel this event registration?":"Отменить эту регистрацию?"))return;
+  b.disabled=true;
+  try{await apiRequest("/api/me/registrations/"+encodeURIComponent(b.dataset.id)+"/cancel",{method:"POST",body:{}});refreshWorkspaceCache();await refreshSession();render();toast(state.lang==="en"?"Registration cancelled.":"Регистрация отменена.");}
+  catch(error){toast(error.message);b.disabled=false;}return;
+ }
  if(action==="request-recovery"){const form=actionEl.closest("form");const email=form?.elements.email?.value?.trim();if(!email){toast(state.lang==="en"?"Enter your email first.":"Сначала укажите электронную почту.");return;}try{await accountRequest("recovery/request",{email});authNotice(state.lang==="en"?"If the address belongs to an account, recovery instructions will be sent. Check your inbox.":"Если аккаунт существует, инструкция отправлена на почту. Проверьте входящие.");}catch(error){authNotice(error.message,"error");}return;}
  if(action==="camera-start"){startCamera();return;}
  if(action==="camera-stop"){stopCamera();return;}
@@ -637,7 +644,7 @@ function publicStatus(status){return '<span class="badge '+(status==="approved"?
 function workspaceParticipant(path){
  const rows=state.registrations||[];
  if(path==="/me"||path==="/me/registrations"){
-  const list=rows.length?rows.map(r=>'<div class="list-item"><div class="row"><b>'+safeText(r.title_en||r.event_name||("Event #"+r.event_id))+'</b>'+publicStatus(r.status)+'</div><div class="sub">'+safeText(r.event_date||"")+' · '+safeText(r.event_time||"")+' · '+safeText(r.venue||"")+'</div>'+(r.status==="approved"?'<a class="text-link" href="#/me/pass" data-route="/me/pass">'+t("myPass")+' →</a>':"")+'</div>').join(""):'<div class="empty">'+(state.lang==="en"?"You have no registrations yet. Browse published events to get started.":"У вас пока нет регистраций. Откройте афишу, чтобы выбрать событие.")+'</div>';
+  const list=rows.length?rows.map(r=>'<div class="list-item"><div class="row"><b>'+safeText(r.title_en||r.event_name||("Event #"+r.event_id))+'</b>'+publicStatus(r.status)+'</div><div class="sub">'+safeText(r.event_date||"")+' · '+safeText(r.event_time||"")+' · '+safeText(r.venue||"")+'</div>'+(r.status==="approved"?'<a class="text-link" href="#/me/pass" data-route="/me/pass">'+t("myPass")+' →</a>':"")+(["pending","waitlisted","approved"].includes(r.status)?'<button class="action-link" data-action="cancel-registration" data-id="'+safeText(r.id)+'">'+(state.lang==="en"?"Cancel registration":"Отменить заявку")+'</button>':"")+'</div>').join(""):'<div class="empty">'+(state.lang==="en"?"You have no registrations yet. Browse published events to get started.":"У вас пока нет регистраций. Откройте афишу, чтобы выбрать событие.")+'</div>';
   if(path==="/me/registrations")return pageHead(t("registrations").toUpperCase(),t("registrations"),t("upcomingRegistrations"))+'<div class="glass panel stack">'+list+'</div>';
   return '<div class="stats">'+statCard(t("registrations"),String(rows.length),t("myHub"),"▤")+statCard(t("pending"),String(rows.filter(r=>r.status==="pending").length),"Awaiting organiser review","◷")+statCard(t("myPass"),String(rows.filter(r=>r.status==="approved").length),"Approved registrations","▦")+statCard(t("notifications"),String(announcements.length),"Public updates","♧")+'</div><div class="split"><div class="glass panel"><div class="panel-head"><h3>'+t("upcomingRegistrations")+'</h3><a class="text-link" href="#/me/registrations" data-route="/me/registrations">'+t("seeAll")+' →</a></div>'+list+'</div><div class="glass panel"><h3>'+t("quickActions")+'</h3><div class="stack"><a class="side-link" href="#/events" data-route="/events">＋ '+t("explore")+'</a><a class="side-link" href="#/me/pass" data-route="/me/pass">▦ '+t("myPass")+'</a><a class="side-link" href="#/me/profile" data-route="/me/profile">◎ '+t("profile")+'</a></div></div></div>';
  }
