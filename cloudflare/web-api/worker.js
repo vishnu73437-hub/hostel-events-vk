@@ -84,7 +84,29 @@ async function handle(request,env){
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
  if(path.startsWith("/auth/"))return authProxy(request,env,url);
  if(path==="/api/public/events"&&method==="GET")return json({ok:true,events:await publicEvents(env)});
- if(path==="/api/public/announcements"&&method==="GET")return json({ok:true,announcements:await publicAnnouncements(env)});
+ if(path==="/api/public/announcements"&&method==="GET")return json({ok:true,announcements:await publicAnnouncements(env)}); 
+ if(path==="/api/admin/summary"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const [ev,reg,att,vol]=await Promise.all([
+   env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE archived_at IS NULL").first(),
+   env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_registrations").first(),
+   env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_attendance").first(),
+   env.DB.prepare("SELECT COUNT(DISTINCT account_id) AS n FROM eventhub_web_staff WHERE role='volunteer'").first()
+  ]);
+  return json({ok:true,summary:{events:Number(ev?.n||0),registrations:Number(reg?.n||0),checkedIn:Number(att?.n||0),volunteers:Number(vol?.n||0)}});
+ }
+ if(path==="/api/admin/roles"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rows=await env.DB.prepare("SELECT r.id,r.account_id,r.role,r.event_id,r.active,a.email,a.full_name,e.name AS event_name FROM eventhub_web_roles r JOIN accounts a ON a.id=r.account_id LEFT JOIN events e ON e.id=r.event_id WHERE r.active=1 ORDER BY r.role,a.email").all();
+  return json({ok:true,roles:rows.results||[]});
+ }
+ if(path==="/api/volunteer/attendance"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const eventId=Number(url.searchParams.get("eventId"));
+  if(!Number.isInteger(eventId)||!hasRole(u,["volunteer","admin","super_admin"],eventId))return fail("Volunteer permission required for this event.",403);
+  const rows=await env.DB.prepare("SELECT a.id,a.checkpoint,a.scanned_at,r.pass_code,ac.email,ac.full_name FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id WHERE a.event_id=? ORDER BY a.scanned_at DESC LIMIT 300").bind(eventId).all();
+  return json({ok:true,attendance:rows.results||[]});
+ }
  if(path==="/api/me"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   return json({ok:true,account:{id:u.id,email:u.email,fullName:u.full_name||"",language:u.preferred_language},roles:u.roles});
