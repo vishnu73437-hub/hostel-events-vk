@@ -23,6 +23,9 @@ const state = {
   certificates: [],
   volunteerShifts: [],
   adminAnalytics: null,
+  storageBackupId: "",
+  storageOutput: "",
+  storageBusy: false,
   ticketTransferOpen: "",
   ticketTransferResult: null,
   staffInvitation: null,
@@ -47,7 +50,7 @@ const menu = {
  participant:[{label:"workspace",items:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]]}],
  volunteer:[{label:"workspace",items:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▦","scanner"],["/volunteer/attendance","▤","attendance"]]}],
  organizer:[{label:"workspace",items:[["/organizer","⌂","organizerHome"],["/organizer/events","◫","myEvents"]]}],
- admin:[{label:"workspace",items:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/communications","✉","communications"]]}]
+ admin:[{label:"workspace",items:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"]]}]
 };
 const roleHome = {participant:"/me",volunteer:"/volunteer",organizer:"/organizer",admin:"/admin"};
 const roleName = (role) => t(role === "admin" ? "admin" : role);
@@ -206,7 +209,7 @@ function roleSidebar(role,path){
  return '<aside class="sidebar glass">'+groups.map(g=>'<div class="side-label">'+t(g.label)+'</div>'+g.items.map(x=>'<a class="side-link '+(path===x[0]?"active":"")+'" href="#'+x[0]+'" data-route="'+x[0]+'"><span class="side-ico">'+x[1]+'</span>'+t(x[2])+'</a>').join("")).join("")+'</aside>';
 }
 function roleTitle(role,path){
- const all={participant:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},organizer:{"/organizer":"organizerHome","/organizer/events":"myEvents","/organizer/shifts":"shifts","/organizer/tasks":"tasks","/organizer/reports":"reports"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/community":"community","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings"}};
+ const all={participant:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},organizer:{"/organizer":"organizerHome","/organizer/events":"myEvents","/organizer/shifts":"shifts","/organizer/tasks":"tasks","/organizer/reports":"reports"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/community":"community","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
 }
 function roleDemoBar(role){
@@ -281,6 +284,14 @@ function workspaceOrganizer(path){
 }
 
 function workspaceAdmin(path){
+ if(path==="/admin/storage"){
+  const backupId=state.storageBackupId||"";
+  const output=state.storageOutput?'<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;padding:14px;border-radius:12px;background:var(--panel);font-size:11px">'+safeText(state.storageOutput)+'</pre>':"";
+  return pageHead("PRODUCTION OPERATIONS","Storage & encrypted backups","Run a real private Backblaze B2 check, create an encrypted production database backup, verify it, and rehearse restoration in the isolated D1 database.")+
+   '<div class="stack"><article class="glass panel"><h3>1 · Backblaze B2 connectivity</h3><p class="muted">Uploads a temporary test object, verifies it, downloads it, then deletes it. No user files or production records are changed.</p><button class="btn btn-primary" data-action="storage-provider-check" '+(state.storageBusy?"disabled":"")+'>Run B2 round-trip test</button></article>'+
+   '<article class="glass panel"><h3>2 · Encrypted production backup</h3><p class="muted">Exports production D1, encrypts it with AES-256-GCM and stores it in the private B2 bucket. The backup contains sensitive account and event data.</p><button class="btn btn-primary" data-action="storage-create-backup" '+(state.storageBusy?"disabled":"")+'>Create encrypted backup</button></article>'+
+   '<article class="glass panel"><h3>3 · Verify and rehearse restore</h3><p class="muted">Verification decrypts and checks the archive. Restore rehearsal writes only to the separate DB_RESTORE_TEST database.</p><label for="storage-backup-id">Backup ID</label><input id="storage-backup-id" class="input" style="width:100%;margin:8px 0 12px" value="'+safeText(backupId)+'" placeholder="Paste backup ID if needed" autocomplete="off"><div class="toolbar"><button class="btn btn-ghost" data-action="storage-verify-backup" '+(state.storageBusy?"disabled":"")+'>Verify backup</button><button class="btn btn-ghost" data-action="storage-restore-test" '+(state.storageBusy?"disabled":"")+'>Restore rehearsal</button></div></article>'+output+'</div>';
+ }
  if(path==="/admin"){
   return '<div class="stats">'+statCard(t("totalEvents"),"12","8 published · 4 drafts","◫")+statCard(t("registrationsCount"),"1,284","Across sample events","▤")+statCard(t("checkedIn"),"846","66% attendance","✓")+statCard(t("volunteersCount"),"46","6 events staffed","♙")+'</div><div class="split"><div class="stack"><article class="glass panel"><div class="panel-head"><h3>'+t("approvals")+'</h3><span class="badge warning">18 '+t("pending")+'</span></div>'+table([t("tableName"),t("event"),t("tableDate"),t("action")],[["Jordan Lee","Winter Social","Today · 10:24",'<button class="action-link" data-action="fake-action">'+t("review")+'</button>'],["Maria Petrova","MedQuest","Today · 10:02",'<button class="action-link" data-action="fake-action">'+t("review")+'</button>'],["Arjun Nair","Skills Workshop","Yesterday",'<button class="action-link" data-action="fake-action">'+t("review")+'</button>']])+'</article><article class="glass panel"><div class="panel-head"><h3>'+t("manageEvents")+'</h3><a href="#/admin/events" data-route="/admin/events" class="text-link">'+t("seeAll")+' →</a></div>'+events.slice(0,3).map(e=>'<div class="list-item"><div class="avatar">'+e.day+'</div><div class="list-main"><b>'+safeText(local(e.name))+'</b><span>'+e.date+' · '+e.time+'</span></div><span class="badge '+(e.status==="Full"?"warning":"success")+'">'+(e.status==="Full"?t("soldOut"):t("open"))+'</span></div>').join("")+'</article></div><div class="stack"><article class="glass panel"><h3>'+t("quickActions")+'</h3><div class="stack"><a class="side-link" href="#/admin/events/new" data-route="/admin/events/new">＋ '+t("createEvent")+'</a><a class="side-link" href="#/admin/team" data-route="/admin/team">♙ '+t("invite")+'</a><a class="side-link" href="#/admin/stations" data-route="/admin/stations">▦ '+t("addStation")+'</a><a class="side-link" href="#/admin/analytics" data-route="/admin/analytics">▥ '+t("analytics")+'</a></div></article><article class="glass panel"><h3>'+t("connection")+'</h3><div class="list-item"><div class="list-main"><b>VK Mini App</b><span>'+t("notConnected")+' · Preview isolated</span></div><span class="badge warning">'+t("sampleOnly")+'</span></div><div class="list-item"><div class="list-main"><b>Payments / email</b><span>'+t("notConnected")+'</span></div><span class="badge">'+t("notConnected")+'</span></div></article><div class="notice warning">'+t("noLiveData")+'</div></div></div>';
  }
@@ -357,7 +368,7 @@ function renderRoute(path){
  if(path.startsWith("/me")){state.role="participant";return renderWorkspace(path,"participant");}
  if(path.startsWith("/volunteer")){state.role="volunteer";return renderWorkspace(path,"volunteer");}
  if(path.startsWith("/organizer")){state.role="organizer";return renderWorkspace(path,"organizer");}
- if(path.startsWith("/admin")){state.role="admin";return renderWorkspace(path,"admin");}
+ if(path.startsWith("/admin")){state.role="admin";if(!state.account)return authGate();if(!hasWebRole("admin"))return renderSystem("/system/denied");return renderWorkspace(path,"admin");}
  return pageShell('<div class="glass panel" style="max-width:580px;margin:50px auto;text-align:center"><div style="font-size:38px">⌕</div><h2>'+t("notFound")+'</h2><a class="btn btn-primary" href="#/" data-route="/">'+t("goHome")+'</a></div>');
 }
 
@@ -499,6 +510,25 @@ document.addEventListener("click",async ev=>{
  const actionEl=ev.target.closest("[data-action]");
  if(!actionEl)return;
  const action=actionEl.dataset.action;
+ if(action==="storage-provider-check"||action==="storage-create-backup"||action==="storage-verify-backup"||action==="storage-restore-test"){
+  if(state.storageBusy)return;
+  const backupInput=$("#storage-backup-id");
+  const backupId=String(backupInput?.value||state.storageBackupId||"").trim();
+  if((action==="storage-verify-backup"||action==="storage-restore-test")&&!/^[0-9a-f-]{36}$/i.test(backupId)){toast("Enter a valid backup ID first.");return;}
+  if(action==="storage-create-backup"&&!window.confirm("Create an encrypted backup containing production database records? Store the recovery key safely offline."))return;
+  if(action==="storage-restore-test"&&!window.confirm("Restore this backup into the isolated rehearsal database only? Production D1 will not be changed."))return;
+  state.storageBusy=true;state.storageOutput="";render();
+  try{
+   let result;
+   if(action==="storage-provider-check")result=await apiRequest("/api/admin/storage/provider-check",{method:"POST",body:{}});
+   else if(action==="storage-create-backup"){result=await apiRequest("/api/admin/storage/backups",{method:"POST",body:{}});state.storageBackupId=String(result.backup?.id||"");}
+   else if(action==="storage-verify-backup")result=await apiRequest("/api/admin/storage/backups/"+encodeURIComponent(backupId)+"/verify");
+   else result=await apiRequest("/api/admin/storage/backups/"+encodeURIComponent(backupId)+"/restore-test",{method:"POST",body:{}});
+   state.storageOutput=JSON.stringify(result,null,2);toast("Storage operation completed.");
+  }catch(error){state.storageOutput="Operation failed: "+(error.message||"Unknown error");toast(error.message||"Storage operation failed.");}
+  finally{state.storageBusy=false;render();}
+  return;
+ }
  if(action==="language"){setLanguage();return;}
  if(action==="theme"){setTheme();return;}
 
