@@ -221,6 +221,7 @@ async function handle(request,env){
   if(!saved)return fail("Your registration could not be saved. Please try again.",500);
   const status=saved.status;
   await audit(env,u.id,"registration_created","registration",regId,{eventId,status});
+  await sendRegistrationEmails(env,regId,u,e,status);
   return json({ok:true,registration:{id:regId,status,eventId},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
  }
  if(path==="/api/admin/events"&&method==="GET"){
@@ -268,7 +269,22 @@ async function handle(request,env){
     await env.DB.prepare("UPDATE eventhub_web_registrations SET status='approved',pass_code=?,qr_token_hash=?,approved_at=?,updated_at=? WHERE id=?").bind(pass,hash,now(),now(),r.id).run();
   }else await env.DB.prepare("UPDATE eventhub_web_registrations SET status='rejected',updated_at=? WHERE id=?").bind(now(),r.id).run();
   await audit(env,u.id,"registration_"+decision,"registration",r.id,{});
+  const details=await env.DB.prepare("SELECT r.id,r.account_id,r.status,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=?").bind(r.id).first();
+  if(details)await sendEventNotification(env,r.id,details.account_id,"registration_update_"+details.status,{type:"registration_update",to:details.email,name:details.full_name||details.email,eventTitle:details.event_title,eventDate:details.event_date,eventTime:details.event_time,venue:details.venue,status:details.status});
   return json({ok:true,status:decision==="approve"?"approved":"rejected"});
+ }
+ const cancelMatch=path.match(/^\/api\/me\/registrations\/([0-9a-f-]+)\/cancel$/i);
+ if(cancelMatch&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const r=await env.DB.prepare("SELECT r.id,r.account_id,r.status,r.event_id,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=? AND r.account_id=?").bind(cancelMatch[1],u.id).first();
+  if(!r)return fail("Registration not found.",404);
+  if(!["pending","waitlisted","approved"].includes(r.status))return fail("This registration can no longer be cancelled.",409);
+  const eventMs=Date.parse(String(r.event_date||"")+"T"+String(r.event_time||"00:00").slice(0,5)+":00+03:00");
+  if(Number.isFinite(eventMs)&&eventMs<=Date.now())return fail("This event has already started.",409);
+  await env.DB.prepare("UPDATE eventhub_web_registrations SET status='cancelled',pass_code=NULL,qr_token_hash=NULL,updated_at=? WHERE id=? AND account_id=?").bind(now(),r.id,u.id).run();
+  await audit(env,u.id,"registration_cancelled","registration",r.id,{eventId:r.event_id});
+  await sendEventNotification(env,r.id,u.id,"registration_cancelled",{type:"registration_cancelled",to:u.email,name:u.full_name||u.email,eventTitle:r.event_title,eventDate:r.event_date,eventTime:r.event_time,venue:r.venue,status:"cancelled"});
+  return json({ok:true,status:"cancelled",message:"Your registration was cancelled."});
  }
  if(path==="/api/admin/roles"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
@@ -320,4 +336,6 @@ export default {async fetch(request,env){
  if(request.method==="OPTIONS"){if(origin!==ORIGIN)return fail("Origin not allowed.",403);return new Response(null,{status:204,headers:cors(request,{"Cache-Control":"no-store"})});}
  try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
+},async scheduled(controller,env){
+ try{await sendEventReminders(env);}catch(error){console.error("EventHub reminder job failed:",error?.message||"unknown");}
 }};
