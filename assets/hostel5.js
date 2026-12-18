@@ -646,6 +646,7 @@ document.addEventListener("change",ev=>{
  if(ev.target.id==="settings-theme"){state.theme=ev.target.value;savePref("hostel5-theme",state.theme);render();}
 });
 // Live EventHub integration. All protected decisions are made by the Cloudflare API.
+// Storage acceptance diagnostics use the production Worker; do not cache API responses in the app shell.
 const EVENTHUB_WEB_API = "https://eventhub-web-api.ksmu.workers.dev";
 Object.assign(state, {
   account: null, roles: [], registrations: [], passes: [],
