@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
-import { b64url, json, requirePost, setCookie, signed } from "./_shared.js";
+const { createHash, randomBytes } = require("node:crypto");
+const { b64url, json, requirePost, setCookie, signed } = require("./_shared.js");
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   if (!requirePost(req, res)) return;
   const clientId = process.env.TELEGRAM_CLIENT_ID;
   const redirectUri = process.env.TELEGRAM_REDIRECT_URI;
@@ -27,4 +27,4 @@ export default async function handler(req, res) {
     code_challenge_method: "S256"
   }).toString();
   return json(res, 200, { authorization_url: authorization.toString() });
-}
+};
