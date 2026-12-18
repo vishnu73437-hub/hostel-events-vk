@@ -6,7 +6,7 @@
 **Baseline inspected:** `staging/hostel5-liquid-glass` at `ffb3106e4a32dcb93497fa8fa73360c06d5e5c2b`  
 **Production runtime:** Cloudflare Workers + D1 (existing EventHub Worker)
 
-This documentation records the decisions gathered for the public-facing KSMU Hostel 5 events platform and distinguishes current repository behavior from the target product. A feature listed as a requirement is **not** thereby implemented.
+This documentation records the decisions gathered for the public-facing KSMU Hostel 5 events platform and distinguishes current repository behavior from the target product. It also provides a 40-page frontend inventory, implementation epics and a tracked decisions register. A feature listed as a requirement is **not** thereby implemented.
 
 ## Document map
 
@@ -21,6 +21,9 @@ This documentation records the decisions gathered for the public-facing KSMU Hos
 | [Security and operations](SECURITY_PRIVACY_OPERATIONS.md) | Security, privacy, audit, backup and recovery requirements |
 | [Testing and release](TESTING_AND_RELEASE.md) | Test strategy, release gates, beta and rollback |
 | [Roadmap](ROADMAP.md) | Delivery phases, dependencies, risks and definition of done |
+| [Frontend page specification](FRONTEND_PAGE_SPECIFICATION.md) | Page-by-page layouts, states, navigation and acceptance criteria |
+| [Implementation backlog](IMPLEMENTATION_BACKLOG.md) | Epics, priorities, dependencies and delivery order |
+| [Decisions register](DECISIONS_AND_OPEN_QUESTIONS.md) | Confirmed decisions and unresolved technical/product questions |
 
 ## Product direction
 
