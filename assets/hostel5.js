@@ -647,7 +647,7 @@ function workspaceParticipant(path){
  }
  if(path==="/me/payments")return pageHead(t("payments").toUpperCase(),t("payments"),state.lang==="en"?"This website currently accepts free-event registrations only. Online payment processing has not been connected.":"Сейчас сайт поддерживает регистрацию на бесплатные события. Онлайн-оплата не подключена.")+'<div class="notice warning">'+(state.lang==="en"?"Do not send money through this website. Paid registration will remain unavailable until a payment provider is securely integrated.":"Не переводите деньги через этот сайт. Платная регистрация будет недоступна до подключения платёжного провайдера.")+'</div>';
  if(path==="/me/notifications")return pageHead(t("notifications").toUpperCase(),t("notifications"),t("announcementText"))+'<div class="glass panel stack">'+announcements.map(announcementCard).join("")+'</div>';
- if(path==="/me/profile")return pageHead(t("profile").toUpperCase(),t("profileTitle"),t("profileText"))+'<div class="glass panel"><div class="list-item"><b>'+safeText(state.account?.fullName||state.account?.email||"")+'</b><span class="sub">'+safeText(state.account?.email||"")+'</span></div><p class="muted">'+(state.lang==="en"?"Account details are managed by the verified sign-in profile.":"Данные аккаунта связаны с подтверждённой учётной записью.")+'</p></div>';
+ if(path==="/me/profile")return pageHead(t("profile").toUpperCase(),t("profileTitle"),t("profileText"))+'<form class="glass panel" data-form="profile"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" value="'+safeText(state.account?.email||"")+'" readonly></div><div class="field"><label>'+t("fullName")+'</label><input class="input" name="fullName" value="'+safeText(state.account?.fullName||"")+'" minlength="2" maxlength="100" required autocomplete="name"></div><div class="field"><label>'+t("phone")+'</label><input class="input" name="phone" type="tel" value="'+safeText(state.account?.phone||"")+'" placeholder="+7 900 000 00 00" autocomplete="tel"></div><p class="muted">'+(state.lang==="en"?"Changing your phone number clears its verification status.":"При изменении номера телефона статус его подтверждения сбрасывается.")+'</p><button class="btn btn-primary" type="submit">'+t("save")+'</button></form>';
  return pageHead(t("feedback").toUpperCase(),t("feedbackTitle"),state.lang==="en"?"Feedback forms will be enabled once the event survey service is added.":"Формы отзывов будут доступны после подключения сервиса опросов.")+'<div class="notice">'+t("noData")+'</div>';
 }
 function workspaceVolunteer(path){
@@ -760,6 +760,11 @@ document.addEventListener("submit",async ev=>{
  }
  const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
  try{
+  if(kind==="profile"){
+   await apiRequest("/api/me/profile",{method:"PATCH",body:{fullName:String(fd.get("fullName")||""),phone:String(fd.get("phone")||"")}});
+   const ok=await refreshSession();if(!ok)throw new Error("The updated profile could not be reloaded.");
+   render();toast(state.lang==="en"?"Profile updated.":"Профиль обновлён.");return;
+  }
   if(kind==="login"){
    await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
    const ok=await refreshSession();if(!ok)throw new Error("The session could not be verified.");
