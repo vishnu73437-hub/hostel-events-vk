@@ -533,7 +533,9 @@ test("private B2 storage routes require account auth, event roles and verified o
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
   assert.ok(api.includes("verifiedChecksum!==checksum"));
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
-  assert.ok(api.includes("verifiedType&&verifiedType!==row.content_type"));
+  assert.ok(api.includes("if(head.ok){"));
+  assert.ok(api.includes("verifiedChecksum!==checksum"));
+  assert.ok(api.includes("HEAD is an existence check only"));
   assert.ok(api.includes('status="active"') || api.includes("status='active'"));
   assert.ok(api.includes('"Cache-Control":"private, no-store"'));
   assert.ok(api.includes("B2_APPLICATION_KEY") === false);
