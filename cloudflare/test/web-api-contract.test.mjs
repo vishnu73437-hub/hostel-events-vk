@@ -555,3 +555,12 @@ test("encrypted backup endpoints are admin-only and verify AES-GCM integrity", (
   assert.ok(api.includes("BACKUP_ENCRYPTION_KEY"));
   assert.ok(api.includes("eventhub_web_storage_objects"));
 });
+
+test("temporary B2 connectivity probe is disabled unless its one-time secret is configured", () => {
+  assert.ok(api.includes('if(path==="/api/internal/storage/probe"&&method==="GET")'));
+  assert.ok(api.includes("B2_HEALTHCHECK_SECRET"));
+  assert.ok(api.includes('method:"PUT"'));
+  assert.ok(api.includes('method:"HEAD"'));
+  assert.ok(api.includes('method:"GET"'));
+  assert.ok(api.includes('method:"DELETE"'));
+});
