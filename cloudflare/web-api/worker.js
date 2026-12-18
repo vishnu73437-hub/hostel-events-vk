@@ -1145,6 +1145,7 @@ async function handle(request,env){
    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
    if(!stored.ok)return fail("Backup archive is unavailable.",502);
    const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the verification limit.",413);
+   restoreStage="decrypt and parse archive";
    const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
    if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
    const rowCount=archive.tables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
@@ -1186,12 +1187,15 @@ async function handle(request,env){
    if(!env.DB_RESTORE_TEST)return fail("Isolated restore-test database is not configured.",503);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
+   let restoreStage="download";
+   try{
    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
    if(!stored.ok)return fail("Backup archive is unavailable.",502);
    const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the restore-test limit.",413);
    const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
    if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
    const db=env.DB_RESTORE_TEST;
+   restoreStage="clear isolated rehearsal database";
    await db.prepare("PRAGMA foreign_keys=OFF").run();
    // Rehearsals are repeatable: clear only user-owned objects in the isolated
    // DB_RESTORE_TEST binding before applying this archive. Never touch env.DB.
@@ -1201,6 +1205,7 @@ async function handle(request,env){
     if(!["VIEW","TRIGGER","TABLE"].includes(kind)||! /^[A-Za-z0-9_]+$/.test(name)||name.startsWith("sqlite_")||name==="_cf_KV")continue;
     await db.prepare("DROP "+kind+" IF EXISTS \""+name+"\"").run();
    }
+   restoreStage="create table schema";
    for(const table of archive.tables){
     if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
     await db.prepare(table.createSql).run();
@@ -1230,9 +1235,11 @@ async function handle(request,env){
      restoredRows++;
     }
    }
+   restoreStage="restore indexes and schema objects";
    for(const object of archive.schemaObjects||[]){
     if(typeof object.sql==="string"&&/^(CREATE (UNIQUE )?INDEX|CREATE VIEW|CREATE TRIGGER)/i.test(object.sql))await db.prepare(object.sql).run();
    }
+   restoreStage="verify foreign keys and row counts";
    await db.prepare("PRAGMA foreign_keys=ON").run();
    const foreignKeyErrors=await db.prepare("PRAGMA foreign_key_check").all();
    if((foreignKeyErrors.results||[]).length)throw new Error("Restore foreign-key verification failed ("+(foreignKeyErrors.results||[]).length+" violations)");
@@ -1245,6 +1252,10 @@ async function handle(request,env){
    if(verifiedRows!==Number(archive.rowCount)||restoredRows!==verifiedRows)throw new Error("Restored database totals do not match backup manifest");
    await audit(env,u.id,"encrypted_database_restore_test_passed","storage_object",row.id,{tableCount:archive.tables.length,rowCount:verifiedRows});
    return json({ok:true,restoreTest:true,verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true});
+   }catch(error){
+    console.error("EventHub isolated restore rehearsal failed",restoreStage,error?.message||"unknown");
+    return fail("Isolated restore rehearsal failed during "+restoreStage+": "+String(error?.message||"unknown").slice(0,240),422);
+   }
   }
 
 
