@@ -344,8 +344,8 @@ async function startCamera(){
 }
 
 const EVENTHUB_AUTH_API="https://eventhub-vk.ksmu.workers.dev/auth";
-function beginTelegramLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/telegram/start");}
-function beginGoogleLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/google/start");}
+function beginTelegramLogin(){window.location.assign("https://eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/start");}
+function beginGoogleLogin(){window.location.assign("https://eventhub-web-api.ksmu.workers.dev/auth/oauth/google/start");}
 async function accountRequest(path,data){
  const endpoint=EVENTHUB_AUTH_API+"/"+String(path||"").replace(/^\/+|\/+$/g,"");
  const response=await fetch(endpoint,{method:data?"POST":"GET",credentials:"include",headers:{"Accept":"application/json",...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})});
@@ -709,8 +709,8 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-function beginGoogleLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/google/start");}
-function beginTelegramLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/telegram/start");}
+function beginGoogleLogin(){window.location.assign("https://eventhub-web-api.ksmu.workers.dev/auth/oauth/google/start");}
+function beginTelegramLogin(){window.location.assign("https://eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/start");}
 function loadTelegramSession(){}
 function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
 async function startCamera(){
