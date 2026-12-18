@@ -9,6 +9,29 @@ const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
+test("email verification is required once at signup; normal login uses password without sign-in OTP", () => {
+  const signupStart = auth.indexOf('if(path==="/auth/register")');
+  const verifyStart = auth.indexOf('if(path==="/auth/verify-email")');
+  const loginStart = auth.indexOf('if(path==="/auth/login")');
+  const logoutStart = auth.indexOf('if(path==="/auth/logout")');
+  assert.ok(signupStart >= 0 && verifyStart > signupStart && loginStart > verifyStart && logoutStart > loginStart);
+  const signup = auth.slice(signupStart, verifyStart);
+  const verify = auth.slice(verifyStart, loginStart);
+  const login = auth.slice(loginStart, logoutStart);
+  assert.ok(signup.includes('issueChallenge(env,email,"verify_email",id)'));
+  assert.ok(signup.includes("status='pending'"));
+  assert.ok(verify.includes('verifyChallenge(env,email,"verify_email",code)'));
+  assert.ok(verify.includes("status='active'"));
+  assert.ok(login.includes("passwordVerify(password,account.password_hash)"));
+  assert.ok(login.includes("createSession(env,account.id"));
+  assert.ok(!auth.includes("/auth/otp/request"));
+  assert.ok(!auth.includes("/auth/otp/verify"));
+  assert.ok(!api.includes('"otp/request"'));
+  assert.ok(!api.includes('"otp/verify"'));
+  assert.ok(frontend.includes('data-form="login"'));
+  assert.ok(!frontend.includes('data-form="login-otp"'));
+});
+
 test("profile updates require an authenticated account and re-verify changed phone numbers", () => {
   const start = api.indexOf('if(path==="/api/me/profile"&&method==="PATCH")');
   const end = api.indexOf('if(path==="/api/logout"', start);
