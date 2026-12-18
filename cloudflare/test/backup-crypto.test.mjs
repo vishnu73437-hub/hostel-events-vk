@@ -21,5 +21,5 @@ test("backup decryption rejects tampered ciphertext and wrong keys", async () =>
   const envelope = await encryptBackup(env, "sensitive backup payload");
   const tampered = { ...envelope, ciphertext: envelope.ciphertext.slice(0, -4) + "AAAA" };
   await assert.rejects(() => decryptBackup(env, tampered), /checksum mismatch/);
-  await assert.rejects(() => decryptBackup({ BACKUP_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" }, envelope));
+  await assert.rejects(() => decryptBackup({ BACKUP_ENCRYPTION_KEY: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=" }, envelope));
 });
