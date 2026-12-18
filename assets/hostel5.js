@@ -712,8 +712,8 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-function beginGoogleLogin(){toast(state.lang==="en"?"Google sign-in is being migrated to the GitHub Pages callback. Use email sign-in for now.":"Вход через Google переносится на callback GitHub Pages. Пока используйте вход по электронной почте.");}
-function beginTelegramLogin(){toast(state.lang==="en"?"Telegram sign-in is being migrated to the GitHub Pages callback. Use email sign-in for now.":"Вход через Telegram переносится на callback GitHub Pages. Пока используйте вход по электронной почте.");}
+function beginGoogleLogin(){window.location.assign("/auth/oauth/google/start");}
+function beginTelegramLogin(){window.location.assign("/auth/oauth/telegram/start");}
 function loadTelegramSession(){}
 function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
 async function startCamera(){
@@ -813,8 +813,18 @@ window.addEventListener("change",ev=>{
 window.addEventListener("hashchange",()=>{render();});
 window.addEventListener("beforeunload",stopCamera);
 window.addEventListener("keydown",ev=>{if(ev.key==="Escape")closeModal();});
+async function restoreOAuthSession(){
+ try{
+  const response=await fetch("/api/account-auth?path=token",{method:"POST",credentials:"same-origin",headers:{Accept:"application/json"}});
+  if(!response.ok)return false;
+  const payload=await response.json().catch(()=>({}));
+  if(payload.accessToken){saveSessionToken(payload.accessToken);return true;}
+ }catch{}
+ return false;
+}
 async function bootEventHub(){
  const path=currentRoute();
+ await restoreOAuthSession();
  await refreshSession();
  await Promise.all([loadPublicEvents(),loadPublicAnnouncements()]);
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
