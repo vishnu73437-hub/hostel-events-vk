@@ -110,6 +110,8 @@ jobs:
           check_unauthorized POST /api/admin/events/1/archive
           check_unauthorized GET /api/admin/announcements
           check_unauthorized GET /api/admin/attendance
+          check_unauthorized GET /api/admin/audit
+          check_unauthorized GET /api/admin/export/attendance.csv
           check_unauthorized GET /api/admin/export/registrations.csv
           check_unauthorized GET /api/organizer/registrations?eventId=1
           check_unauthorized GET /api/organizer/export/registrations.csv?eventId=1
