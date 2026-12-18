@@ -455,6 +455,11 @@ async function handle(request,env){
   const rows=await env.DB.prepare("SELECT a.id,a.event_id,a.title_en,a.title_ru,a.body_en,a.body_ru,a.active,a.created_at,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id ORDER BY a.created_at DESC LIMIT 200").all();
   return json({ok:true,announcements:rows.results||[]});
  }
+ if(path==="/api/admin/audit"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rows=await env.DB.prepare("SELECT l.id,l.action,l.target_type,l.target_id,l.details_json,l.created_at,a.email,a.full_name FROM eventhub_web_audit l LEFT JOIN accounts a ON a.id=l.actor_account_id ORDER BY l.created_at DESC LIMIT 500").all();
+  return json({ok:true,audit:(rows.results||[]).map(row=>({...row,details:parseJson(row.details_json,{})}))});
+ }
  if(path==="/api/admin/attendance"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const raw=url.searchParams.get("eventId"),eventId=raw?Number(raw):null;
@@ -503,6 +508,16 @@ async function handle(request,env){
   const cell=value=>{const raw=String(value??"").replace(/[\r\n]+/g," ");const safe=/^[\t =+\-@]/.test(raw)?"\'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
   const lines=[["Registration ID","Event","Participant","Email","Status","Created","Form data"],...(rows.results||[]).map(r=>[r.id,r.event_title,r.full_name||"",r.email,r.status,r.created_at,JSON.stringify(parseJson(r.form_data_json,{}))])];
   return new Response("\uFEFF"+lines.map(row=>row.map(cell).join(",")).join("\r\n"),{status:200,headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="eventhub-event-'+eventId+'-registrations.csv"',"Cache-Control":"no-store"}});
+ }
+ if(path==="/api/admin/export/attendance.csv"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const raw=url.searchParams.get("eventId"),eventId=raw?Number(raw):null;
+  if(raw&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  const sql="SELECT a.id,a.event_id,a.checkpoint,a.scanned_at,r.pass_code,ac.full_name,ac.email,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id JOIN events e ON e.id=a.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id "+(eventId?"WHERE a.event_id=? ":"")+"ORDER BY a.scanned_at DESC LIMIT 5000";
+  const rows=eventId?await env.DB.prepare(sql).bind(eventId).all():await env.DB.prepare(sql).all();
+  const cell=value=>'"'+String(value??"").replace(/[\r\n]+/g," ").replace(/"/g,'""')+'"';
+  const lines=[["Attendance ID","Event ID","Event","Participant","Email","Pass code","Checkpoint","Scanned at"],...(rows.results||[]).map(r=>[r.id,r.event_id,r.event_title,r.full_name||"",r.email,r.pass_code,r.checkpoint,r.scanned_at])];
+  return new Response("\uFEFF"+lines.map(row=>row.map(cell).join(",")).join("\r\n"),{status:200,headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="eventhub-attendance.csv"',"Cache-Control":"no-store"}});
  }
  if(path==="/api/admin/export/registrations.csv"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
