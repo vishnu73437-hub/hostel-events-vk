@@ -309,21 +309,6 @@ export async function handleAccountAuth(request,env){
       await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),account.id).run();
       return json({ok:true,account:{email:account.email}},200,{"set-cookie":cookie(s.token,s.ttl)});
     }
-    if(path==="/auth/otp/request"){
-      const email=String(data.email||"").trim().toLowerCase();if(!validEmail(email))return fail("Enter a valid email.");
-      const subject=await digest(email),ipHash=await requestIpHash(request);if(!(await attemptAllowed(env,subject,"otp",ipHash)))return fail("Please wait before trying again.",429);
-      const account=await env.DB.prepare("SELECT id FROM accounts WHERE email=? AND status='active' AND email_verified_at IS NOT NULL").bind(email).first();
-      if(account)await issueChallenge(env,email,"email_otp",account.id);
-      await recordAttempt(env,subject,"otp",0,ipHash);return json({ok:true,message:"If the address belongs to an active account, a code will be sent."});
-    }
-    if(path==="/auth/otp/verify"){
-      const email=String(data.email||"").trim().toLowerCase(),code=String(data.code||"");
-      if(!validEmail(email)||!/^\d{6}$/.test(code))return fail("Invalid or expired code.",401);
-      const ch=await verifyChallenge(env,email,"email_otp",code);if(!ch)return fail("This sign-in code is incorrect, expired, or already used. Request a new sign-in code.",401);
-      const account=await env.DB.prepare("SELECT id,email FROM accounts WHERE id=? AND status='active'").bind(ch.account_id).first();if(!account)return fail("Invalid or expired code.",401);
-      const s=await createSession(env,account.id,request,!!data.remember);
-      return new Response(JSON.stringify({ok:true,account:{email:account.email}}),{headers:{"content-type":"application/json","cache-control":"no-store","set-cookie":cookie(s.token,s.ttl)}});
-    }
     if(path==="/auth/logout"){
       const session=await accountFromSession(request,env);
       if(session)await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE id=?").bind(now(),session.session_id).run();
