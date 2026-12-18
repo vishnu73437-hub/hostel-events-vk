@@ -21,11 +21,26 @@ jobs:
         uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
         with:
           node-version: 22
-      - name: Check preview JavaScript syntax
-        run: node --check assets/hostel5.js
+      - name: Check preview and authentication proxy JavaScript syntax
+        run: |
+          node --check assets/hostel5.js
+          node --check api/account-auth.js
+      - name: Guard against duplicate demo form handlers
+        run: |
+          test "$(grep -o 'document.addEventListener("submit"' assets/hostel5.js | wc -l)" -eq 1
+          grep -q 'window.location.assign("/auth/oauth/google/start")' assets/hostel5.js
+          grep -q 'window.location.assign("/auth/oauth/telegram/start")' assets/hostel5.js
+          grep -q 'async function restoreOAuthSession' assets/hostel5.js
+          grep -q 'path === "token"' api/account-auth.js
       - name: Check Telegram API function syntax
         run: |
           for file in api/auth/telegram/*.js; do node --check "$file"; done
+      - name: Smoke-test same-origin OAuth session bridge
+        run: |
+          base='https://eventhub-staging-git-redesign-hostel5-pu-1cea62-vishnu73437-hub.vercel.app'
+          code=$(curl --silent --show-error -o token.json -w '%{http_code}' -X POST -H "Origin: $base" -H 'Accept: application/json' "$base/api/account-auth?path=token")
+          test "$code" = '200'
+          node -e "const x=require('./token.json'); if(x.ok!==true || x.accessToken!==null) process.exit(1); console.log('same-origin token bridge rejects anonymous sessions safely')"
       - name: Validate page catalogue, mobile layout and Telegram OIDC
         run: node scripts/validate-hostel5-preview.mjs
       - name: Confirm production deployment configuration is untouched
