@@ -76,3 +76,20 @@ The redesigned branch now routes its email/password registration, email verifica
 7. Configure a GitHub Pages preview/release workflow and run full browser/mobile tests against its actual origin before assigning the production custom domain.
 
 No production Worker code, D1 data, secrets, or custom-domain routing was changed during this audit.
+
+
+## GitHub frontend release wiring — 2026-12-18
+
+The redesign branch now contains a GitHub Actions Pages workflow that builds the static frontend on pull requests and deploys only from `main`. It uploads the built `_site` artifact with the official Pages actions; it does not deploy previews or production from the redesign branch. A successful Pages deployment and the repository's Pages/custom-domain settings still need to be verified after the release branch is merged.
+
+A fresh read-only inspection of the deployed `eventhub-vk` Worker found that its OIDC module still hardcodes:
+
+- OAuth callback base: `https://eventhub-russia-preview.vercel.app/auth/oauth`
+- Post-login redirect: `https://eventhub-russia-preview.vercel.app/`
+- Login/error redirect: `https://eventhub-russia-preview.vercel.app/login`
+
+The live `APP_ORIGINS` binding currently lists `https://preview.ksmuhost5.cc.cd`, `https://eventhub-staging-vishnu73437-hub.vercel.app`, and `https://eventhub-russia-preview.vercel.app`; it does not list a verified GitHub Pages origin. The deployed web API also has a hardcoded Vercel auth origin in its repository source. These are active production integration blockers, not just stale documentation references.
+
+The OAuth provider redirect URIs, callback return/session exchange, and the final GitHub Pages origin must be reconciled together. Do not merely replace the redirect string: the current OIDC callback sets a host-only HttpOnly cookie on the Worker domain, while the static frontend's old session-restoration path calls a Vercel-only `/api/account-auth` route. A production-safe cross-origin session handoff is required before Google or Telegram login can be called complete.
+
+The redesign frontend still contains explicit sample/demo copy and preview-only actions. The live public catalogue and account-backed workflows must be tested from the actual GitHub Pages origin before release. No production Worker code, bindings, secrets, OAuth provider configuration, D1 data or custom-domain routing was changed by this audit.
