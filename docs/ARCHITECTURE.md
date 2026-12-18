@@ -18,7 +18,7 @@ This snapshot supersedes older baseline/status paragraphs and dated notes below 
 
 - `cloudflare/wrangler.toml` now declares `main = "auth.js"` for the live auth-only `eventhub-vk` service. `cloudflare/worker.js` is legacy VK Mini App source and must not be deployed over that auth service.
 - `cloudflare/wrangler-web-api.toml` and `cloudflare/web-api/wrangler.toml` both include the dedicated `DB_RESTORE_TEST` binding.
-- The production uploaded `eventhub-vk/auth.js` code is not byte-for-byte identical to the current repository copy `cloudflare/auth.js`. The entrypoint/configuration mismatch is corrected in GitHub, but the newer auth source has not been rolled out. Treat its deployment as a separate release requiring real email/password, provider-consent, callback, session, recovery and email-delivery acceptance.
+- The production `eventhub-vk` uploaded `auth.js` module was fetched and SHA-256 compared with GitHub `cloudflare/auth.js`; the complete files match byte-for-byte. The Wrangler entrypoint in `cloudflare/wrangler.toml` is aligned to `auth.js`.
 - Preserve all current secret values and production D1 bindings on every Worker release. Never copy secrets into GitHub, logs or frontend code.
 
 ### Verified release evidence
