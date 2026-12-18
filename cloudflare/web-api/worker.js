@@ -9,6 +9,24 @@ const id = () => crypto.randomUUID();
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 const token = (n=32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 async function digest(value){const bytes=await crypto.subtle.digest("SHA-256",encoder.encode(value));return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function fromB64url(value){const raw=value.replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(raw+"=".repeat((4-raw.length%4)%4)),c=>c.charCodeAt(0));}
+async function passToken(registrationId,eventId,env){
+ if(!env.PASS_SIGNING_SECRET)throw new Error("Pass signing is not configured.");
+ const payload=b64url(encoder.encode(JSON.stringify({registrationId:String(registrationId),eventId:Number(eventId),v:1})));
+ const key=await crypto.subtle.importKey("raw",encoder.encode(env.PASS_SIGNING_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const mac=await crypto.subtle.sign("HMAC",key,encoder.encode(payload));
+ return payload+"."+b64url(new Uint8Array(mac));
+}
+async function verifyPass(value,env){
+ if(!env.PASS_SIGNING_SECRET)return null;
+ const parts=String(value||"").split(".");if(parts.length!==2)return null;
+ try{
+  const key=await crypto.subtle.importKey("raw",encoder.encode(env.PASS_SIGNING_SECRET),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  const ok=await crypto.subtle.verify("HMAC",key,fromB64url(parts[1]),encoder.encode(parts[0]));if(!ok)return null;
+  const payload=JSON.parse(new TextDecoder().decode(fromB64url(parts[0])));
+  return payload&&payload.v===1&&payload.registrationId&&Number.isInteger(payload.eventId)?payload:null;
+ }catch{return null;}
+}
 function cors(request,headers={}) {
   const origin=request.headers.get("Origin");
   const h=new Headers(headers);
@@ -75,6 +93,14 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(u)await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE id=?").bind(now(),u.session_id).run();
   return json({ok:true});
  }
+ const passMatch=path.match(/^\\/api\\/me\\/pass\\/([0-9a-f-]+)$/i);
+ if(passMatch&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const r=await env.DB.prepare("SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,e.event_date,e.event_time,e.venue,c.title_en,c.title_ru FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=? AND r.account_id=?").bind(passMatch[1],u.id).first();
+  if(!r||r.status!=="approved")return fail("An approved registration is required for a pass.",404);
+  const qrToken=await passToken(r.id,r.event_id,env);
+  return json({ok:true,pass:{id:r.id,eventId:r.event_id,passCode:r.pass_code,qrToken,title_en:r.title_en||"",title_ru:r.title_ru||"",event_date:r.event_date,event_time:r.event_time,venue:r.venue}});
+ }
  if(path==="/api/me/registrations"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const rows=await env.DB.prepare("SELECT r.*,e.event_date,e.event_time,e.venue,c.title_en,c.title_ru FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.account_id=? ORDER BY r.created_at DESC").bind(u.id).all();
@@ -138,9 +164,8 @@ async function handle(request,env){
   const b=await request.json().catch(()=>null),decision=b?.decision;if(!["approve","reject"].includes(decision))return fail("Invalid decision.");
   const r=await env.DB.prepare("SELECT id,event_id,status FROM eventhub_web_registrations WHERE id=?").bind(decisionMatch[1]).first();if(!r)return fail("Registration not found.",404);
   if(decision==="approve"){
-    const raw=token(32),hash=await digest(raw),pass="H5-"+token(9).toUpperCase();
+    const qr=await passToken(r.id,r.event_id,env),hash=await digest(qr),pass="H5-"+token(9).toUpperCase();
     await env.DB.prepare("UPDATE eventhub_web_registrations SET status='approved',pass_code=?,qr_token_hash=?,approved_at=?,updated_at=? WHERE id=?").bind(pass,hash,now(),now(),r.id).run();
-    await env.DB.prepare("UPDATE eventhub_web_registrations SET form_data_json=json_set(form_data_json,'$.qr_token',?) WHERE id=?").bind(raw,r.id).run();
   }else await env.DB.prepare("UPDATE eventhub_web_registrations SET status='rejected',updated_at=? WHERE id=?").bind(now(),r.id).run();
   await audit(env,u.id,"registration_"+decision,"registration",r.id,{});
   return json({ok:true,status:decision==="approve"?"approved":"rejected"});
@@ -180,7 +205,8 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),raw=String(b?.token||""),checkpoint=String(b?.checkpoint||"entry");if(raw.length<20||raw.length>200)return fail("Invalid QR token.");
   const eventId=Number(b?.eventId);if(!Number.isInteger(eventId)||!hasRole(u,["volunteer","admin","super_admin"],eventId))return fail("Volunteer permission required for this event.",403);
-  const hash=await digest(raw),r=await env.DB.prepare("SELECT id,event_id,account_id,status,pass_code FROM eventhub_web_registrations WHERE event_id=? AND qr_token_hash=?").bind(eventId,hash).first();
+  const signed=await verifyPass(raw,env);if(!signed||signed.eventId!==eventId)return fail("This pass is invalid.",404);
+  const hash=await digest(raw),r=await env.DB.prepare("SELECT id,event_id,account_id,status,pass_code FROM eventhub_web_registrations WHERE id=? AND event_id=? AND qr_token_hash=?").bind(signed.registrationId,eventId,hash).first();
   if(!r||r.status!=="approved")return fail("This pass is invalid or not approved.",404);
   try{await env.DB.prepare("INSERT INTO eventhub_web_attendance(id,registration_id,event_id,checkpoint,scanned_by,scanned_at) VALUES(?,?,?,?,?,?)").bind(id(),r.id,eventId,checkpoint,u.id,now()).run();}catch{return fail("This pass has already been scanned at this checkpoint.",409);}
   await audit(env,u.id,"attendance_scanned","registration",r.id,{eventId,checkpoint});
