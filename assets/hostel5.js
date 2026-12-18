@@ -350,7 +350,7 @@ const EVENTHUB_AUTH_API="https://eventhub-vk.ksmu.workers.dev/auth";
 function beginTelegramLogin(){window.location.assign(EVENTHUB_AUTH_API+"/oauth/telegram/start");}
 function beginGoogleLogin(){window.location.assign(EVENTHUB_AUTH_API+"/oauth/google/start");}
 async function accountRequest(path,data){
- const endpoint=EVENTHUB_AUTH_API+"/"+String(path||"").replace(/^\\/+|\\/+$/g,"");
+ const endpoint=EVENTHUB_AUTH_API+"/"+String(path||"").replace(/^\/+|\/+$/g,"");
  const response=await fetch(endpoint,{method:data?"POST":"GET",credentials:"include",headers:{"Accept":"application/json",...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})});
  const payload=await response.json().catch(()=>({}));
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
