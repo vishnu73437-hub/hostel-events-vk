@@ -1175,6 +1175,14 @@ async function handle(request,env){
    if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
    const db=env.DB_RESTORE_TEST;
    await db.prepare("PRAGMA foreign_keys=OFF").run();
+   // Rehearsals are repeatable: clear only user-owned objects in the isolated
+   // DB_RESTORE_TEST binding before applying this archive. Never touch env.DB.
+   const existingObjects=await db.prepare("SELECT type,name FROM sqlite_master WHERE type IN ('view','trigger','table') AND name NOT LIKE 'sqlite_%' AND name<>'_cf_KV' ORDER BY CASE type WHEN 'view' THEN 0 WHEN 'trigger' THEN 1 ELSE 2 END,name").all();
+   for(const object of existingObjects.results||[]){
+    const kind=String(object.type||"").toUpperCase(),name=String(object.name||"");
+    if(!["VIEW","TRIGGER","TABLE"].includes(kind)||! /^[A-Za-z0-9_]+$/.test(name)||name.startsWith("sqlite_")||name==="_cf_KV")continue;
+    await db.prepare("DROP "+kind+" IF EXISTS \""+name+"\"").run();
+   }
    for(const table of archive.tables){
     if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
     await db.prepare(table.createSql).run();
