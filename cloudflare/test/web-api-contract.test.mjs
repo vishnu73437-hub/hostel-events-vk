@@ -471,13 +471,17 @@ test("participants can list only tickets they currently hold and their issued ce
 });
 
 test("public registration UI loads sessions and ticket inventory, and submits ticket selections", () => {
+  const catalogStart = frontend.lastIndexOf("function loadRegistrationCatalog(eventId){");
+  const catalogEnd = frontend.indexOf("function registrationTicketPrice", catalogStart);
+  assert.ok(catalogStart >= 0 && catalogEnd > catalogStart);
+  const catalog = frontend.slice(catalogStart, catalogEnd);
+  assert.ok(catalog.includes("/api/public/events/"));
+  assert.ok(catalog.includes("/sessions"));
+  assert.ok(catalog.includes("/tickets"));
   const start = frontend.lastIndexOf("function renderRegistration(id){");
   const end = frontend.indexOf("function renderAuth(kind){", start);
   assert.ok(start >= 0 && end > start);
   const screen = frontend.slice(start, end);
-  assert.ok(screen.includes("/api/public/events/"));
-  assert.ok(screen.includes("/sessions"));
-  assert.ok(screen.includes("/tickets"));
   assert.ok(screen.includes("data-session-select"));
   assert.ok(screen.includes("data-ticket-for"));
   assert.ok(frontend.includes("ticketSelections=ticketSelections"));
@@ -505,4 +509,17 @@ test("analytics dashboard and exports use aggregate API data rather than sample 
   assert.ok(frontend.includes('data-action="print-analytics"'));
   assert.ok(frontend.includes("state.adminAnalytics"));
   assert.ok(frontend.includes("eventhub-analytics.csv"));
+});
+
+
+test("admin approval rechecks ticket and session capacity before issuing passes", () => {
+  const start = api.indexOf("const decisionMatch");
+  const end = api.indexOf("const cancelMatch", start);
+  assert.ok(start >= 0 && end > start);
+  const block = api.slice(start, end);
+  assert.ok(block.includes("reservedTickets"));
+  assert.ok(block.includes("ticket_capacity"));
+  assert.ok(block.includes("session_capacity"));
+  assert.ok(block.includes("registration_ticket_id")===false || block.includes("registration_id"));
+  assert.ok(block.includes("Update the ticket selection before approving."));
 });
