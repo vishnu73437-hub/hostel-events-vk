@@ -12,7 +12,7 @@ The current production Worker contract is a VK Mini App API, not a general-purpo
 - `/api/platform_status`, `/api/role`, `/api/admin`, `/api/event_details`, `/api/register`, `/api/my_pass`, `/api/guest`, `/api/action`, `/api/checkpoints`, and `/api/checkpoint_scan` are POST routes.
 - All business routes authenticate using the `X-VK-Launch-Params` header and verify VK signature, application ID, timestamp and `VK_APP_SECRET`.
 - Registration writes are keyed to the authenticated VK user ID. Admin and volunteer authorization are also based on VK IDs and existing D1 role/assignment records.
-- The redesigned public frontend currently renders a hard-coded sample event catalogue and demo workspaces. It has no production EventHub API client; its only network calls are to the preview Telegram OIDC endpoints.
+- The redesigned frontend contains API client calls targeting the separate `eventhub-web-api` Worker and authentication routes. The public catalogue endpoint has returned an empty active-event list in live smoke testing; the role workspaces and registration flows are not yet verified end-to-end. The Vercel-specific serverless auth proxy files in `api/` do not execute on GitHub Pages.
 - The Telegram OIDC preview creates a separate Telegram identity session. The production Worker does not consume that cookie and no verified Telegram-to-existing-VK-account linking contract is present.
 - The existing Worker does not expose a public event catalogue endpoint. Its event detail and role routes require VK launch authentication.
 
@@ -63,16 +63,16 @@ A read-only inspection of the deployed Cloudflare Worker and D1 database found t
 - The deployed Worker does **not** currently register `GET /api/public/events`. The redesigned frontend's catalogue proxy therefore cannot be treated as live until that route is added to the deployed Worker.
 - The live Worker source is a multi-module bundle and is not equivalent to the smaller Worker source in this repository. Deploying the repository's Worker entrypoint as-is would risk replacing the deployed auth, Maileroo and operational code.
 
-The redesigned branch now routes its email/password registration, email verification, login and password recovery UI to the existing `/auth/*` endpoints. Google and Telegram buttons start the deployed OIDC routes; Telegram's pending-email verification is also connected. These frontend changes have passed the branch preview validation workflow, but have not yet been deployed to Vercel or exercised end-to-end against the production domain.
+The redesigned branch now routes its email/password registration, email verification, login and password recovery UI to the existing `/auth/*` endpoints. Google and Telegram buttons start the deployed OIDC routes; Telegram's pending-email verification is also connected. These frontend changes have passed branch validation, but GitHub Pages publishing is not yet configured by the current workflow and the flows have not been exercised end-to-end from the canonical GitHub Pages domain.
 
 ## Updated release blockers
 
 1. Reconcile and bring the full live multi-module Worker source under version control before any Worker deployment. Do not deploy the repository's older `cloudflare/worker.js` over the live bundle.
 2. Add and test the public event catalogue route in the live Worker using a strict public-field projection. The current live Worker returns no route for `/api/public/events`.
 3. Configure and verify the exact production and preview origins for the account-auth POST endpoints. The live `APP_ORIGINS` list must include the final production origin before browser sign-in is enabled there.
-4. Test Google and Telegram callbacks, including Telegram's pending-email verification, on the actual Vercel deployment. Do not infer success from syntax or CI alone.
+4. Implement and test Google and Telegram callbacks, including Telegram's pending-email verification, on Cloudflare Workers with the GitHub Pages origin and session model. Do not rely on Vercel serverless routes or infer success from syntax/CI alone.
 5. Keep account login separate from role authorization until the account session is securely mapped to the existing event roles and every private API enforces that mapping.
 6. Implement and verify account-backed event registration, participant passes, organizer/admin actions, volunteer assignments and attendance. Existing VK-only endpoints do not automatically accept an account cookie.
-7. Deploy the redesigned Vercel frontend to a preview and run full browser/mobile tests before assigning the production domain.
+7. Configure a GitHub Pages preview/release workflow and run full browser/mobile tests against its actual origin before assigning the production custom domain.
 
 No production Worker code, D1 data, secrets, or custom-domain routing was changed during this audit.
