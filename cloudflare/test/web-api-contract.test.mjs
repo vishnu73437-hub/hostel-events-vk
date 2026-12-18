@@ -73,6 +73,11 @@ test("scheduled reminder delivery is idempotent and uses event local time", () =
   assert.ok(api.includes('await sendEventReminders(env)'));
 });
 
+test("the Cloudflare auth proxy forwards the GitHub Pages origin, not the legacy Vercel origin", () => {
+  assert.ok(api.includes('const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd"'));
+  assert.ok(!api.includes('const AUTH_ORIGIN = "https://eventhub-russia-preview.vercel.app"'));
+});
+
 test("Google and Telegram OAuth use Cloudflare start routes and a one-time GitHub Pages handoff", () => {
   assert.ok(frontend.includes("eventhub-vk.ksmu.workers.dev/auth/oauth/google/start"));
   assert.ok(frontend.includes("eventhub-vk.ksmu.workers.dev/auth/oauth/telegram/start"));
