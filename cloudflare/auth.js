@@ -339,3 +339,13 @@ export async function handleAccountAuth(request,env){
     return fail(error?.message==="Email delivery is not configured."?"Email services are not configured yet.":"Authentication service temporarily unavailable.",503);
   }
 }
+
+export default {
+  async fetch(request, env) {
+    const response = await handleAccountAuth(request, env);
+    return response || new Response("Not found.", {
+      status: 404,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+    });
+  }
+};
