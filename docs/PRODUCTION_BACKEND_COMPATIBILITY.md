@@ -93,3 +93,27 @@ The live `APP_ORIGINS` binding currently lists `https://preview.ksmuhost5.cc.cd`
 The OAuth provider redirect URIs, callback return/session exchange, and the final GitHub Pages origin must be reconciled together. Do not merely replace the redirect string: the current OIDC callback sets a host-only HttpOnly cookie on the Worker domain, while the static frontend's old session-restoration path calls a Vercel-only `/api/account-auth` route. A production-safe cross-origin session handoff is required before Google or Telegram login can be called complete.
 
 The redesign frontend still contains explicit sample/demo copy and preview-only actions. The live public catalogue and account-backed workflows must be tested from the actual GitHub Pages origin before release. No production Worker code, bindings, secrets, OAuth provider configuration, D1 data or custom-domain routing was changed by this audit.
+
+
+## Production release implementation — 2026-12-18
+
+The following work has since been implemented:
+
+- GitHub Pages build/deploy workflow is configured to publish only from `main`; pull requests build and validate without touching production.
+- The repository contains a `CNAME` for `ksmuhostel5.cc.cd`. A GitHub Actions DNS preflight observed the apex A records resolving to GitHub Pages addresses `185.199.108.153`, `185.199.110.153`, `185.199.111.153`, and `185.199.109.153`.
+- The live `eventhub-web-api` Worker is deployed at version 10. It includes atomic registration/capacity decisions, authenticated profile updates, participant cancellation, and signed Maileroo notification dispatch.
+- The live D1 database now has two additive tables: `account_oauth_handoffs` (short-lived, hashed, single-use OIDC handoff codes) and `eventhub_web_email_notifications` (idempotent delivery tracking). No existing rows were deleted or overwritten.
+- The redesigned frontend now routes Google/Telegram sign-in to the Cloudflare OIDC start endpoints and exchanges a one-time handoff through the web API. Registration is account-gated, schema-driven, and returns to the selected event after sign-in. Participant profiles can update name and phone; changing phone clears its verified timestamp.
+- Reusable responsive HTML Maileroo templates now cover email verification/password recovery and event lifecycle notifications. The web API sends signed internal notification requests to the auth Worker and tracks delivery state. Reminder processing is implemented as an hourly scheduled handler.
+
+### Staged but not yet deployed
+
+Cloudflare `eventhub-vk` version 133 has been uploaded with the GitHub Pages OAuth return flow, one-time handoff exchange, HTML email templates, signed internal notification endpoint, and the shared internal notification secret. It is intentionally not deployed yet: the GitHub Pages frontend must be live first so successful Google/Telegram sign-in does not redirect users to an unfinished site.
+
+### Current verification limits
+
+- GitHub Pages artifact build, Worker syntax/contract tests and preview validation have passed on the release branch.
+- Responsive Chromium/WebKit browser tests are running against the built static artifact.
+- The production D1 database currently contains no active public events and no web registrations. End-to-end registration cannot be exercised without a real published event; no synthetic event or registration was inserted.
+- Real Google/Telegram consent and real Maileroo delivery still require a production-origin test after version 133 is deployed. The existing provider callback URI remains the previously registered Vercel callback relay; the frontend itself is GitHub Pages. Updating provider callback URIs requires the Google/Telegram provider consoles.
+- Payment checkout is not configured. Paid-event collection must remain disabled until a payment provider and settlement workflow are explicitly configured.
