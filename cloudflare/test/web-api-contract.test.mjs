@@ -304,3 +304,19 @@ test("audit and attendance export are connected to the active administrator work
   assert.ok(frontend.slice(admin).includes('data-action="export-attendance"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/export/attendance.csv"') || frontend.includes('"/api/admin/export/attendance.csv"'));
 });
+
+test("volunteer event switching refreshes checkpoint options and blocks empty/invalid scan submissions", () => {
+  const helperStart = frontend.lastIndexOf("function syncVolunteerCheckpointOptions(eventId)");
+  const scanStart = frontend.lastIndexOf("async function submitScannedPass(raw)");
+  const changeStart = frontend.lastIndexOf('window.addEventListener("change",ev=>{');
+  assert.ok(helperStart >= 0 && scanStart > helperStart && changeStart > scanStart);
+  const helper = frontend.slice(helperStart, scanStart);
+  const scan = frontend.slice(scanStart, changeStart);
+  const change = frontend.slice(changeStart);
+  for (const checkpoint of ["entry_enabled", "proof_storage_enabled", "exit_enabled"]) assert.ok(helper.includes(checkpoint));
+  assert.ok(helper.includes("select.disabled=choices.length===0"));
+  assert.ok(scan.includes('["entry","proof","exit"].includes(checkpoint)'));
+  assert.ok(scan.includes("Select an assigned event before scanning."));
+  assert.ok(scan.includes("This event has no enabled checkpoint available for scanning."));
+  assert.ok(change.includes("syncVolunteerCheckpointOptions(ev.target.value)"));
+});
