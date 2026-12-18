@@ -11,7 +11,7 @@ const env = {
 };
 
 test("rejects unsafe object keys", () => {
-  for (const key of ["", "/absolute", "../escape", "a/../b", "a\\\\b", "a//b"]) {
+  for (const key of ["", "/absolute", "../escape", "a/../b", "a\\b", "a//b"]) {
     assert.throws(() => safeObjectKey(key), /Invalid object key/);
   }
   assert.equal(safeObjectKey("events/42/poster.webp"), "events/42/poster.webp");
@@ -30,7 +30,7 @@ test("validates method, expiry and endpoint before signing", async () => {
 test("creates a short-lived signed URL without exposing the secret key", async () => {
   const url = new URL(await createB2PresignedUrl(env, { method: "GET", key: "events/42/poster.webp" }));
   assert.equal(url.hostname, "s3.eu-central-003.backblazeb2.com");
-  assert.match(url.pathname, /eventhub-private\\/events\\/42\\/poster.webp/);
+  assert.match(url.pathname, /eventhub-private\/events\/42\/poster.webp/);
   assert.equal(url.searchParams.get("X-Amz-Expires"), "300");
   assert.ok(url.searchParams.get("X-Amz-Signature"));
   assert.equal(url.href.includes("test-secret"), false);
@@ -41,6 +41,6 @@ test("supports signed HEAD and DELETE requests with AWS timestamp format", async
     const url = new URL(await createB2PresignedUrl(env, { method, key: "eventhub/test.txt" }));
     assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "host");
     assert.ok(url.searchParams.get("X-Amz-Signature"));
-    assert.match(url.searchParams.get("X-Amz-Date"), /^\\d{8}T\\d{6}Z$/);
+    assert.match(url.searchParams.get("X-Amz-Date"), /^\d{8}T\d{6}Z$/);
   }
 });
