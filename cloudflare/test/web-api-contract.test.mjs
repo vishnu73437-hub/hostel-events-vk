@@ -267,3 +267,39 @@ test("guest pass download, event calendar export and admin registration filters 
   assert.ok(frontend.includes('data-form="admin-registration-filter"'));
   assert.ok(frontend.includes("state.adminRegistrationQuery"));
 });
+
+
+test("administrator audit history is authenticated and excludes secret-bearing fields", () => {
+  const start = api.indexOf('if(path==="/api/admin/audit"&&method==="GET")');
+  const end = api.indexOf('if(path==="/api/admin/attendance"&&method==="GET")', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes("requireAdmin(request,env)"));
+  assert.ok(handler.includes("eventhub_web_audit"));
+  assert.ok(handler.includes("details_json"));
+  assert.ok(!handler.includes("password_hash"));
+  assert.ok(!handler.includes("qr_token_hash"));
+});
+
+test("administrator attendance CSV export is authenticated and contains no QR tokens", () => {
+  const start = api.indexOf('if(path==="/api/admin/export/attendance.csv"&&method==="GET")');
+  const end = api.indexOf('if(path==="/api/admin/export/registrations.csv"&&method==="GET")', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes("requireAdmin(request,env)"));
+  assert.ok(handler.includes("Content-Type"));
+  assert.ok(handler.includes("eventhub_web_attendance"));
+  assert.ok(!handler.includes("qr_token_hash"));
+});
+
+test("audit and attendance export are connected to the active administrator workspace", () => {
+  const sidebar = frontend.lastIndexOf("function roleSidebar(role,path)");
+  const loader = frontend.lastIndexOf("function loadWorkspaceData(path)");
+  const admin = frontend.lastIndexOf("function workspaceAdmin(path)");
+  assert.ok(frontend.slice(sidebar).includes('["/admin/audit","◷","auditLog"]'));
+  assert.ok(frontend.slice(loader).includes('path==="/admin/audit"?"adminAudit"'));
+  assert.ok(frontend.slice(loader).includes('apiRequest("/api/admin/audit")'));
+  assert.ok(frontend.slice(admin).includes('if(path==="/admin/audit")'));
+  assert.ok(frontend.slice(admin).includes('data-action="export-attendance"'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/export/attendance.csv"') || frontend.includes('"/api/admin/export/attendance.csv"'));
+});
