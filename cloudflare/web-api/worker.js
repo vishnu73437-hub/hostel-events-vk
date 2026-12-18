@@ -254,7 +254,7 @@ async function handle(request,env){
    if(field.required&&!String(value??"").trim())return fail("Required field: "+(field.label||field.key));
    if(field.maxLength&&String(value??"").length>field.maxLength)return fail("A field is too long.");
    if(field.options&&!field.options.includes(value))return fail("Invalid selection for "+field.key);
-   if(value!=null&&field.type==="email"&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
+   if(value!=null&&field.type==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
    if(value!=null&&field.type==="number"&&!Number.isFinite(Number(value)))return fail("Enter a valid number for "+(field.label||field.key)+".");
   }
   const regId=id(),stamp=now(),capacity=e.capacity==null?null:Number(e.capacity);
@@ -282,7 +282,7 @@ async function handle(request,env){
   const b=await request.json().catch(()=>null);if(!b)return fail("Invalid event details.");
   const titleEn=String(b.title_en||"").trim(),titleRu=String(b.title_ru||"").trim(),date=String(b.event_date||"").trim(),time=String(b.event_time||"").trim(),venue=String(b.venue||"").trim();
   const descriptionEn=String(b.description_en||""),descriptionRu=String(b.description_ru||"");
-  if(titleEn.length<3||titleEn.length>160||titleRu.length>160||descriptionEn.length>12000||descriptionRu.length>12000||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)||venue.length<2||venue.length>250)return fail("Provide valid titles, descriptions, date, time and venue.");
+  if(titleEn.length<3||titleEn.length>160||titleRu.length>160||descriptionEn.length>12000||descriptionRu.length>12000||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||venue.length<2||venue.length>250)return fail("Provide valid titles, descriptions, date, time and venue.");
   const dateTime=Date.parse(date+"T"+time+":00");if(!Number.isFinite(dateTime)||dateTime<=Date.now())return fail("Event date and time must be in the future.");
   const schema=Array.isArray(b.registration_schema)?b.registration_schema:null;if(!schema||schema.length>30)return fail("Registration schema must be a JSON array with at most 30 fields.");
   const seen=new Set();
@@ -350,7 +350,7 @@ async function handle(request,env){
  if(path==="/api/admin/roles"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),requestedEventId=b?.eventId==null?null:Number(b.eventId);
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!["admin","organizer","volunteer"].includes(role))return fail("Provide an account email and valid role.");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["admin","organizer","volunteer"].includes(role))return fail("Provide an account email and valid role.");
   if(role!=="admin"&&(!Number.isInteger(requestedEventId)||requestedEventId<1))return fail("An event is required for this role.");
   const eventId=role==="admin"?null:requestedEventId;
   if(eventId!==null){
@@ -418,7 +418,7 @@ async function handle(request,env){
   const titleEn=String(b.title_en??existing.title_en??existing.name??"").trim(),titleRu=String(b.title_ru??existing.title_ru??"").trim();
   const descriptionEn=String(b.description_en??existing.description_en??existing.description??""),descriptionRu=String(b.description_ru??existing.description_ru??"");
   const date=String(b.event_date??existing.event_date??"").trim(),time=String(b.event_time??existing.event_time??"").trim(),venue=String(b.venue??existing.venue??"").trim();
-  if(titleEn.length<3||titleEn.length>160||titleRu.length>160||descriptionEn.length>12000||descriptionRu.length>12000||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)||venue.length<2||venue.length>250)return fail("Provide valid titles, descriptions, future date, time and venue.");
+  if(titleEn.length<3||titleEn.length>160||titleRu.length>160||descriptionEn.length>12000||descriptionRu.length>12000||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||venue.length<2||venue.length>250)return fail("Provide valid titles, descriptions, future date, time and venue.");
   const eventTime=Date.parse(date+"T"+time+":00");if(!Number.isFinite(eventTime)||eventTime<=Date.now())return fail("Event date and time must be in the future.");
   const schema=b.registration_schema===undefined?parseJson(existing.registration_schema,[]):b.registration_schema;
   if(!Array.isArray(schema)||schema.length>30)return fail("Registration schema must contain at most 30 fields.");
