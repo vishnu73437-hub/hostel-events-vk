@@ -839,6 +839,11 @@ async function handle(request,env){
   return json({ok:true,surveyId},201);
  }
  // --- Certificates: issue to approved registrations; public verification is privacy-minimal ---
+ if(path==="/api/me/certificates"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT c.id,c.verification_code,c.issued_at,c.revoked_at,e.id AS event_id,e.name AS event_name,e.event_date,e.venue FROM eventhub_web_certificates c JOIN events e ON e.id=c.event_id WHERE c.account_id=? ORDER BY c.issued_at DESC").bind(u.id).all();
+  return json({ok:true,certificates:rows.results||[]});
+ }
  if(path==="/api/admin/certificates/issue"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),registrationId=String(b?.registrationId||"");
