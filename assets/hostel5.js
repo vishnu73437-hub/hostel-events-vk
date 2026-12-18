@@ -96,12 +96,42 @@ function renderMiniCalendar(){
  for(let i=0;i<35;i++){const d=i-shift+1,valid=d>0&&d<=max, date=y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"),ev=events.find(e=>e.event_date===date);out+='<div class="cal-cell '+(!valid?"dim":"")+'">'+(valid?d:"")+(valid&&ev?'<span class="cal-event">'+safeText(local(ev.name))+'</span>':"")+'</div>';}
  return out;
 }
+function filteredPublicEvents(){
+ const query=String(state.query||"").trim().toLowerCase();
+ const category=String(state.category||"All").trim().toLowerCase();
+ return events.filter(event=>{
+  const haystack=[local(event.name),local(event.desc),event.venue,event.category].join(" ").toLowerCase();
+  const matchesQuery=!query||haystack.includes(query);
+  const eventCategory=String(event.category||"").trim().toLowerCase();
+  const matchesCategory=category==="all"||eventCategory===category;
+  return matchesQuery&&matchesCategory;
+ });
+}
+function eventResultsEmptyMessage(){
+ if(eventsLoadState==="loading")return state.lang==="en"?"Loading published events…":"Загрузка опубликованных событий…";
+ if(eventsLoadState==="error")return state.lang==="en"?"The event catalogue is temporarily unavailable. Please try again later.":"Афиша временно недоступна. Попробуйте позже.";
+ return state.lang==="en"?"No published events match the selected filters.":"Опубликованных событий по выбранным фильтрам не найдено.";
+}
+function renderEventResults(list){
+ return list.length?list.map(eventCard).join(""):'<div class="empty" style="grid-column:1/-1"><div class="empty-icon">⌕</div><b>'+safeText(eventResultsEmptyMessage())+'</b><p>'+t("clearTry")+'</p></div>';
+}
 function renderEventsPage(){
- let list=events.filter(e=>(!state.query||(local(e.name)+" "+local(e.desc)+" "+(e.venue||"")).toLowerCase().includes(state.query.toLowerCase())));
- const empty=eventsLoadState==="loading"?(state.lang==="en"?"Loading published events…":"Загрузка опубликованных событий…"):eventsLoadState==="error"?(state.lang==="en"?"The event catalogue is temporarily unavailable. Please try again later.":"Афиша временно недоступна. Попробуйте позже."):(state.lang==="en"?"No published events match your search.":"Опубликованных событий по вашему запросу не найдено.");
+ const categories=Array.from(new Set(events.map(event=>String(event.category||"").trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
+ const selected=String(state.category||"All").trim().toLowerCase();
+ const categoryLabel=category=>{
+  if(category==="All")return t("all");
+  const key=category.toLowerCase(),translated=t(key);
+  return translated===key?category.replace(/[-_]/g," ").replace(/\b\w/g,c=>c.toUpperCase()):translated;
+ };
+ const chips=["All",...categories].map(category=>{
+  const active=selected===category.toLowerCase();
+  return '<button class="chip '+(active?"active":"")+'" type="button" data-action="filter-category" data-category="'+safeText(category)+'" aria-pressed="'+(active?"true":"false")+'">'+safeText(categoryLabel(category))+'</button>';
+ }).join("");
+ const list=filteredPublicEvents();
  return pageShell(pageHead(t("events").toUpperCase(),t("pageEvents"),t("pageEventsText"),'<button class="btn btn-ghost btn-small" data-action="clear-filters">'+t("clear")+'</button>')+
- '<div class="glass panel" style="margin-bottom:18px"><div class="field"><label for="event-search">'+t("search")+'</label><input id="event-search" class="input" type="search" value="'+safeText(state.query)+'" placeholder="'+t("searchAll")+'"></div></div>'+
- '<div class="section-head"><div><div class="eyebrow">'+t("events")+'</div><p id="event-count">'+list.length+' '+t("results")+'</p></div></div><div class="event-grid" id="event-results">'+(list.length?list.map(eventCard).join(""):'<div class="empty" style="grid-column:1/-1"><div class="empty-icon">⌕</div><b>'+safeText(empty)+'</b></div>')+'</div>');
+ '<div class="glass panel" style="margin-bottom:14px"><div class="field"><label for="event-search">'+t("search")+'</label><input id="event-search" class="input" type="search" value="'+safeText(state.query)+'" placeholder="'+t("searchAll")+'"></div></div>'+
+ '<div class="category-row" role="group" aria-label="'+(state.lang==="en"?"Filter events by category":"Фильтр событий по категориям")+'">'+chips+'</div>'+
+ '<div class="section-head"><div><div class="eyebrow">'+t("events")+'</div><p id="event-count">'+list.length+' '+t("results")+'</p></div></div><div class="event-grid" id="event-results">'+renderEventResults(list)+'</div>');
 }
 
 function announcementCard(a){
@@ -479,8 +509,8 @@ document.addEventListener("click",async ev=>{
 document.addEventListener("input",ev=>{
  if(ev.target.id==="event-search"){
   state.query=ev.target.value;
-  const list=events.filter(e=>(!state.query||(local(e.name)+" "+local(e.desc)+" "+(e.venue||"")).toLowerCase().includes(state.query.toLowerCase())));
-  const results=$("#event-results");if(results)results.innerHTML=list.length?list.map(eventCard).join(""):'<div class="empty" style="grid-column:1/-1"><div class="empty-icon">⌕</div><b>'+t("empty")+'</b><p>'+t("clearTry")+'</p></div>';
+  const list=filteredPublicEvents();
+  const results=$("#event-results");if(results)results.innerHTML=renderEventResults(list);
   const count=$("#event-count");if(count)count.textContent=list.length+" "+t("results");
  }
 });
