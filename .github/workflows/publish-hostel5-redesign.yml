@@ -1,0 +1,54 @@
+name: Publish Hostel 5 redesign to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout redesign source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: redesign/hostel5-public-platform-preview
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Validate frontend
+        run: node --check assets/hostel5.js
+      - name: Build static site
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -R assets _site/assets
+          if [ -d images ]; then cp -R images _site/images; fi
+          if [ -f site.webmanifest ]; then cp site.webmanifest _site/; fi
+          if [ -f robots.txt ]; then cp robots.txt _site/; fi
+          cp index.html _site/404.html
+          touch _site/.nojekyll
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
