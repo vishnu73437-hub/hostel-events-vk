@@ -1082,8 +1082,8 @@ async function handle(request,env){
     const records=rows.results||[];totalRows+=records.length;
     tables.push({name:tableName,createSql:definition.sql||null,rows:records});
    }
-   const indexesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL ORDER BY name").all();
-   const archive={format:"eventhub-d1-backup",version:1,createdAt:now(),tableCount:tables.length,rowCount:totalRows,tables,indexes:indexesResult.results||[]};
+   const schemaResult=await env.DB.prepare("SELECT type,name,sql FROM sqlite_master WHERE type IN ('index','view','trigger') AND sql IS NOT NULL ORDER BY CASE type WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END,name").all();
+   const archive={format:"eventhub-d1-backup",version:1,createdAt:now(),tableCount:tables.length,rowCount:totalRows,tables,schemaObjects:schemaResult.results||[]};
    const plaintext=JSON.stringify(archive);
    if(encoder.encode(plaintext).byteLength>15*1024*1024)return fail("Database backup exceeds the safe 15 MB Worker export limit.",413);
    const envelope=await encryptBackup(env,plaintext),payload=JSON.stringify(envelope),payloadBytes=encoder.encode(payload),backupId=id();
@@ -1172,8 +1172,8 @@ async function handle(request,env){
      restoredRows++;
     }
    }
-   for(const index of archive.indexes||[]){
-    if(typeof index.sql==="string"&&/^CREATE (UNIQUE )?INDEX/i.test(index.sql))await db.prepare(index.sql).run();
+   for(const object of archive.schemaObjects||[]){
+    if(typeof object.sql==="string"&&/^(CREATE (UNIQUE )?INDEX|CREATE VIEW|CREATE TRIGGER)/i.test(object.sql))await db.prepare(object.sql).run();
    }
    await db.prepare("PRAGMA foreign_keys=ON").run();
    let verifiedRows=0;
