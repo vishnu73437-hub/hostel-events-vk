@@ -160,7 +160,7 @@ test("administrator can revoke issued QR passes and exports never include QR tok
   assert.ok(handler.includes("status='cancelled',pass_code=NULL,qr_token_hash=NULL"));
   assert.ok(handler.includes("requireAdmin(request,env)"));
   const exportStart = api.indexOf('if(path==="/api/admin/export/registrations.csv"');
-  const exportEnd = api.indexOf('return fail("Route not found.",404)', exportStart);
+  const exportEnd = api.indexOf("// --- Account session inventory", exportStart);
   const exportHandler = api.slice(exportStart, exportEnd);
   assert.ok(exportHandler.includes("Content-Type"));
   assert.ok(exportHandler.includes("form_data_json"));
