@@ -515,7 +515,7 @@ async function handle(request,env){
   if(raw&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
   const sql="SELECT a.id,a.event_id,a.checkpoint,a.scanned_at,r.pass_code,ac.full_name,ac.email,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id JOIN events e ON e.id=a.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id "+(eventId?"WHERE a.event_id=? ":"")+"ORDER BY a.scanned_at DESC LIMIT 5000";
   const rows=eventId?await env.DB.prepare(sql).bind(eventId).all():await env.DB.prepare(sql).all();
-  const cell=value=>'"'+String(value??"").replace(/[\r\n]+/g," ").replace(/"/g,'""')+'"';
+  const cell=value=>{const raw=String(value??"").replace(/[\r\n]+/g," ");const safe=/^[\t =+\-@]/.test(raw)?"'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
   const lines=[["Attendance ID","Event ID","Event","Participant","Email","Pass code","Checkpoint","Scanned at"],...(rows.results||[]).map(r=>[r.id,r.event_id,r.event_title,r.full_name||"",r.email,r.pass_code,r.checkpoint,r.scanned_at])];
   return new Response("\uFEFF"+lines.map(row=>row.map(cell).join(",")).join("\r\n"),{status:200,headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="eventhub-attendance.csv"',"Cache-Control":"no-store"}});
  }
