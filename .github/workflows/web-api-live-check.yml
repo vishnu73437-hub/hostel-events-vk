@@ -47,8 +47,13 @@ jobs:
       - name: Confirm protected endpoints reject anonymous requests
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' https://eventhub-web-api.ksmu.workers.dev/api/me)
+          origin='https://ksmuhostel5.cc.cd'
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -H "Origin: $origin" https://eventhub-web-api.ksmu.workers.dev/api/me)
           test "$code" = "401"
-          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"eventId":1,"formData":{}}' https://eventhub-web-api.ksmu.workers.dev/api/register)
-          test "$code" = "401"
-          echo "anonymous access correctly rejected"
+          profile=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X PATCH -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"fullName":"Test User","phone":""}' https://eventhub-web-api.ksmu.workers.dev/api/me/profile)
+          test "$profile" = "401"
+          registration=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"eventId":1,"formData":{}}' https://eventhub-web-api.ksmu.workers.dev/api/register)
+          test "$registration" = "401"
+          cancel=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/api/me/registrations/00000000-0000-4000-8000-000000000000/cancel)
+          test "$cancel" = "401"
+          echo "anonymous profile, registration and cancellation requests correctly rejected"
