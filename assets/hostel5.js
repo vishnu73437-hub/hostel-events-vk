@@ -730,7 +730,8 @@ async function startCamera(){
 }
 async function submitScannedPass(raw){
  const eventId=Number($("#scan-event")?.value||$("#manual-scan input[name='eventId']")?.value);
- try{const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token:raw,checkpoint:"entry"}});const n=$("#scan-result");if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode)+'</div>';toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");}
+ const checkpoint=$("#scan-checkpoint")?.value||"entry";
+ try{const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token:raw,checkpoint}});const n=$("#scan-result");if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode)+'</div>';toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");}
  catch(error){const n=$("#scan-result");if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}
 }
 function renderCertificate(){return pageShell('<div class="glass panel"><h2>'+t("certificates")+'</h2><p class="muted">'+(state.lang==="en"?"Certificate verification is not enabled yet.":"Проверка сертификатов пока не подключена.")+'</p></div>');}
