@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - redesign/hostel5-public-platform-preview
     paths-ignore:
       - "cloudflare/**"
       - "docs/**"
