@@ -77,3 +77,5 @@ The redesign account email flows now use the same-site Vercel auth gateway at `p
 
 
 Frontend hosting is GitHub Pages. The redesign frontend now calls the Cloudflare authentication Workers directly; Vercel API proxy routes are not part of the frontend runtime.
+
+Latest frontend auth routing is maintained on the redesign branch and validated by the GitHub Pages workflow.
