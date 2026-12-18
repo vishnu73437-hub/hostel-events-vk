@@ -291,3 +291,147 @@ function renderRoute(path){
  if(path.startsWith("/admin")){state.role="admin";return renderWorkspace(path,"admin");}
  return pageShell('<div class="glass panel" style="max-width:580px;margin:50px auto;text-align:center"><div style="font-size:38px">⌕</div><h2>'+t("notFound")+'</h2><a class="btn btn-primary" href="#/" data-route="/">'+t("goHome")+'</a></div>');
 }
+
+function toast(message){
+ const stack=$("#toast-stack");if(!stack)return;
+ const item=document.createElement("div");item.className="toast";item.textContent=message;stack.appendChild(item);
+ window.setTimeout(()=>item.remove(),4300);
+}
+function openModal(title,body){
+ $("#modal-root").innerHTML='<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="'+safeText(title)+'" onclick="event.stopPropagation()"><div class="modal-head"><div><div class="eyebrow">'+t("previewMode")+'</div><h3>'+safeText(title)+'</h3></div><button class="modal-x" data-action="close-modal" aria-label="Close">×</button></div>'+body+'</section></div>';
+}
+function showRoleModal(){
+ const roles=[["participant","◎","/me",state.lang==="en"?"Registrations, tickets and your profile":"Регистрации, билеты и профиль"],["volunteer","▦","/volunteer",state.lang==="en"?"Shifts, scanner and attendance":"Смены, сканер и посещаемость"],["organizer","◫","/organizer",state.lang==="en"?"Assigned events, tasks and reports":"События, задачи и отчёты"],["admin","⚙","/admin",state.lang==="en"?"Platform operations and management":"Управление платформой и событиями"]];
+ const body='<p class="muted" style="font-size:11px;margin-bottom:16px">'+t("previewModeText")+'</p><div class="stack">'+roles.map(r=>'<button class="glass panel" style="display:flex;align-items:center;gap:14px;text-align:left;color:var(--ink);width:100%" data-action="role-choice" data-role="'+r[0]+'"><span class="stat-icon" style="width:42px;height:42px;font-size:17px">'+r[1]+'</span><span style="flex:1"><b style="display:block;font-size:12px">'+t(r[0])+'</b><small class="muted" style="font-size:9px">'+r[3]+'</small></span><span style="color:var(--cyan)">↗</span></button>').join("")+'</div><div class="notice warning" style="margin-top:15px">'+t("demoOnly")+'</div>';
+ openModal(t("switchRole"),body);
+}
+function openInviteModal(){
+ openModal(t("invite"),'<form data-form="invite"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required></div><div class="field"><label>'+t("tableRole")+'</label><select class="select"><option>'+t("volunteer")+'</option><option>'+t("organizer")+'</option></select></div><div class="field"><label>'+t("event")+'</label><select class="select">'+events.map(e=>'<option>'+safeText(local(e.name))+'</option>').join("")+'</select></div><button class="btn btn-primary" type="submit">'+t("invite")+'</button></form><div class="notice warning" style="margin-top:15px">'+t("demoOnly")+'</div>');
+}
+function openStationModal(){
+ openModal(t("addStation"),'<form data-form="station"><div class="field"><label>'+t("tableName")+'</label><input class="input" required placeholder="North entrance"></div><div class="field"><label>'+t("event")+'</label><select class="select">'+events.map(e=>'<option>'+safeText(local(e.name))+'</option>').join("")+'</select></div><button class="btn btn-primary" type="submit">'+t("create")+'</button></form><div class="notice warning" style="margin-top:15px">'+t("demoOnly")+'</div>');
+}
+function closeModal(){ $("#modal-root").innerHTML=""; }
+function stopCamera(){
+ state.cameraLoop=false;
+ if(state.cameraStream){state.cameraStream.getTracks().forEach(track=>track.stop());state.cameraStream=null;}
+ const video=$("#camera-video");if(video)video.srcObject=null;
+ const note=$("#camera-note");if(note)note.textContent=t("cameraDenied");
+}
+async function startCamera(){
+ const note=$("#camera-note");
+ try{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("camera unavailable");
+  state.cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  const video=$("#camera-video");video.srcObject=state.cameraStream;await video.play();
+  if(note)note.textContent=t("scanReady");
+  if("BarcodeDetector" in window){
+   const detector=new BarcodeDetector({formats:["qr_code"]});state.cameraLoop=true;
+   const tick=async()=>{
+    if(!state.cameraLoop||!state.cameraStream)return;
+    try{const hits=await detector.detect(video);if(hits&&hits[0]){
+     const field=$('#manual-scan input[name="token"]');if(field)field.value=hits[0].rawValue||"DECODED-DEMO";
+     const result=$("#scan-result");if(result)result.innerHTML='<div class="notice warning">'+t("scanDecoded")+'</div>';
+     toast(t("scanDecoded"));stopCamera();return;
+    }}catch{}
+    if(state.cameraLoop)window.setTimeout(tick,420);
+   };tick();
+  }else if(note){note.textContent=state.lang==="en"?"Camera is open. QR decoding is not supported by this browser; use manual entry.":"Камера включена. Браузер не поддерживает распознавание QR; используйте ручной ввод.";}
+ }catch(e){if(note)note.textContent=t("cameraDenied");toast(t("cameraDenied"));}
+}
+function render(){
+ const path=currentRoute();
+ if(path.startsWith("/me"))state.role="participant";
+ else if(path.startsWith("/volunteer"))state.role="volunteer";
+ else if(path.startsWith("/organizer"))state.role="organizer";
+ else if(path.startsWith("/admin"))state.role="admin";
+ const useLight=state.theme==="light"||(state.theme==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches);
+ document.body.classList.toggle("light-mode",!!useLight);
+ $("#site-header").innerHTML=header();
+ $("#app").innerHTML=renderRoute(path);
+ $("#mobile-bottom").innerHTML=mobileNav();
+ document.documentElement.lang=state.lang;
+ document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
+ if(!path.startsWith("/volunteer/scan"))stopCamera();
+ if(path==="/events"){$("#event-search")?.focus({preventScroll:true});}
+}
+function setLanguage(){
+ state.lang=state.lang==="en"?"ru":"en";savePref("hostel5-lang",state.lang);render();
+}
+function setTheme(){
+ state.theme=state.theme==="system"?"light":state.theme==="light"?"dark":"system";savePref("hostel5-theme",state.theme);render();
+}
+document.addEventListener("click",ev=>{
+ const routeEl=ev.target.closest("[data-route]");
+ if(routeEl){ev.preventDefault();const path=routeEl.getAttribute("data-route");go(path);return;}
+ const actionEl=ev.target.closest("[data-action]");
+ if(!actionEl)return;
+ const action=actionEl.dataset.action;
+ if(action==="language"){setLanguage();return;}
+ if(action==="theme"){setTheme();return;}
+ if(action==="role-modal"){showRoleModal();return;}
+ if(action==="close-modal"){closeModal();return;}
+ if(action==="role-choice"){const role=actionEl.dataset.role;state.role=role;closeModal();go(roleHome[role]||"/me");return;}
+ if(action==="set-role"){const role=actionEl.dataset.role;state.role=role;go(roleHome[role]||"/me");return;}
+ if(action==="open-event"){state.selectedEvent=actionEl.dataset.id;go("/events/"+state.selectedEvent);return;}
+ if(action==="register-event"){state.selectedEvent=actionEl.dataset.id;go("/events/"+state.selectedEvent+"/register");return;}
+ if(action==="category-go"){state.category=actionEl.dataset.category;state.query="";go("/events");return;}
+ if(action==="filter-category"){state.category=actionEl.dataset.category;render();return;}
+ if(action==="clear-filters"){state.category="All";state.query="";render();return;}
+ if(action==="share"){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(location.href).then(()=>toast(state.lang==="en"?"Link copied":"Ссылка скопирована")).catch(()=>toast(location.href));}else toast(location.href);return;}
+ if(action==="calendar-prev"){state.calendarMonth=Math.max(0,state.calendarMonth-1);render();return;}
+ if(action==="calendar-next"){state.calendarMonth=Math.min(2,state.calendarMonth+1);render();return;}
+ if(action==="fake-action"){toast(t("demoOnly"));return;}
+ if(action==="provider-demo"||action==="auth-demo"){toast(t("authNote"));return;}
+ if(action==="camera-start"){startCamera();return;}
+ if(action==="camera-stop"){stopCamera();return;}
+ if(action==="invite-demo"){openInviteModal();return;}
+ if(action==="add-station"){openStationModal();return;}
+ if(action==="certificate-demo"){toast(t("demoOnly"));return;}
+ if(action==="save-settings"){
+  const l=$("#settings-language"),th=$("#settings-theme");if(l){state.lang=l.value;savePref("hostel5-lang",state.lang);}if(th){state.theme=th.value;savePref("hostel5-theme",state.theme);}render();toast(t("demoSaved"));return;
+ }
+ if(action==="download-demo"){
+  const data=new Blob(["KSMU HOSTEL 5 — SAMPLE PASS ONLY\nDEMO-H5-2027\nNOT VALID FOR EVENT ENTRY"],{type:"text/plain"});
+  const link=document.createElement("a");link.href=URL.createObjectURL(data);link.download="sample-event-pass.txt";link.click();URL.revokeObjectURL(link.href);return;
+ }
+});
+document.addEventListener("input",ev=>{
+ if(ev.target.id==="event-search"){
+  state.query=ev.target.value;
+  const list=events.filter(e=>(state.category==="All"||e.category===state.category)&&(!state.query||(local(e.name)+" "+local(e.desc)+" "+e.category).toLowerCase().includes(state.query.toLowerCase())));
+  const results=$("#event-results");if(results)results.innerHTML=list.length?list.map(eventCard).join(""):'<div class="empty" style="grid-column:1/-1"><div class="empty-icon">⌕</div><b>'+t("empty")+'</b><p>'+t("clearTry")+'</p></div>';
+  const count=$("#event-count");if(count)count.textContent=list.length+" "+t("results");
+ }
+});
+document.addEventListener("change",ev=>{
+ if(ev.target.id==="settings-language"){state.lang=ev.target.value;savePref("hostel5-lang",state.lang);render();}
+ if(ev.target.id==="settings-theme"){state.theme=ev.target.value;savePref("hostel5-theme",state.theme);render();}
+});
+document.addEventListener("submit",ev=>{
+ const form=ev.target;
+ if(form.id==="registration-form"){
+  ev.preventDefault();if(!form.reportValidity())return;
+  toast(state.lang==="en"?"Preview only: no registration was sent or created.":"Демо-режим: регистрация не отправлена и не создана.");
+  const note=document.createElement("div");note.className="notice warning";note.style.marginTop="14px";note.textContent=t("demoOnly");form.appendChild(note);return;
+ }
+ if(form.id==="manual-scan"){
+  ev.preventDefault();const token=new FormData(form).get("token");
+  const result=$("#scan-result");if(result)result.innerHTML='<div class="notice warning"><strong>'+t("demoScan")+'</strong><br>'+safeText(token)+'<br>'+t("scanDecoded")+'</div>';
+  toast(t("scanDecoded"));return;
+ }
+ const kind=form.dataset.form;
+ if(!kind)return;ev.preventDefault();
+ if(kind==="login"){toast(t("authNote"));return;}
+ if(kind==="signup"){const fd=new FormData(form);if(fd.get("password")!==fd.get("confirm")){toast(state.lang==="en"?"Passwords do not match":"Пароли не совпадают");return;}toast(t("authNote"));go("/verify-email");return;}
+ if(kind==="forgot"){toast(t("authNote"));return;}
+ if(kind==="profile"){toast(t("savedLocally"));return;}
+ if(kind==="event-editor"){toast(t("demoSaved"));closeModal();return;}
+ if(kind==="announcement"){toast(t("demoOnly"));return;}
+ if(kind==="invite"||kind==="station"){closeModal();toast(t("demoOnly"));return;}
+});
+window.addEventListener("hashchange",render);
+window.addEventListener("beforeunload",stopCamera);
+window.addEventListener("keydown",ev=>{if(ev.key==="Escape")closeModal();});
+render();
+})();
