@@ -510,22 +510,79 @@ document.addEventListener("click",async ev=>{
  const actionEl=ev.target.closest("[data-action]");
  if(!actionEl)return;
  const action=actionEl.dataset.action;
- if(action==="storage-provider-check"||action==="storage-create-backup"||action==="storage-verify-backup"||action==="storage-restore-test"){
+ if(action==="storage-provider-check"||action==="storage-create-backup"||action==="storage-verify-backup"||action==="storage-restore-test"||action==="storage-full-acceptance"){
   if(state.storageBusy)return;
   const backupInput=$("#storage-backup-id");
   const backupId=String(backupInput?.value||state.storageBackupId||"").trim();
   if((action==="storage-verify-backup"||action==="storage-restore-test")&&!/^[0-9a-f-]{36}$/i.test(backupId)){toast("Enter a valid backup ID first.");return;}
   if(action==="storage-create-backup"&&!window.confirm("Create an encrypted backup containing production database records? Store the recovery key safely offline."))return;
   if(action==="storage-restore-test"&&!window.confirm("Restore this backup into the isolated rehearsal database only? Production D1 will not be changed."))return;
+  if(action==="storage-full-acceptance"&&!window.confirm("Run the complete acceptance sequence? This performs a live private B2 round-trip, creates an encrypted backup of production D1, verifies it, and restores it only into the isolated rehearsal database. A temporary profile-image test object will be deleted. Production records will not be overwritten. Continue?"))return;
   state.storageBusy=true;state.storageOutput="";render();
+  let fullChecks={};
   try{
    let result;
-   if(action==="storage-provider-check")result=await apiRequest("/api/admin/storage/provider-check",{method:"POST",body:{}});
+   if(action==="storage-full-acceptance"){
+    const checks=fullChecks;
+    const publishChecks=()=>{state.storageOutput=JSON.stringify({checks},null,2);};
+    checks.providerCheck=await apiRequest("/api/admin/storage/provider-check",{method:"POST",body:{}});
+    publishChecks();
+
+    const png=Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII="),c=>c.charCodeAt(0));
+    let testObjectId="";
+    const objectPathFor=id=>"/api/storage/objects/"+encodeURIComponent(id);
+    try{
+     const intent=await apiRequest("/api/storage/uploads",{method:"POST",body:{purpose:"profile_image",filename:"eventhub-storage-acceptance.png",contentType:"image/png",sizeBytes:png.byteLength}});
+     testObjectId=String(intent.upload?.id||"");
+     if(!/^[0-9a-f-]{36}$/i.test(testObjectId)||intent.upload?.method!=="PUT")throw new Error("The authenticated upload-intent response was invalid.");
+     const objectPath=objectPathFor(testObjectId);
+     const authHeaders={"Authorization":"Bearer "+sessionToken(),"Content-Type":"image/png"};
+     const put=await fetch(EVENTHUB_WEB_API+objectPath,{method:"PUT",headers:authHeaders,body:png,cache:"no-store"});
+     const putResult=await put.json().catch(()=>({ok:false,message:"Upload returned an invalid response."}));
+     if(!put.ok||putResult.ok===false)throw new Error("Authenticated B2 upload failed: "+(putResult.message||put.status));
+     const get=await fetch(EVENTHUB_WEB_API+objectPath,{method:"GET",headers:{"Authorization":"Bearer "+sessionToken(),"Accept":"image/png"},cache:"no-store"});
+     if(!get.ok)throw new Error("Authenticated B2 download failed with HTTP "+get.status);
+     const downloaded=new Uint8Array(await get.arrayBuffer());
+     const exact=downloaded.length===png.length&&downloaded.every((value,index)=>value===png[index]);
+     if(!exact)throw new Error("Downloaded test object did not match the uploaded bytes.");
+     const remove=await fetch(EVENTHUB_WEB_API+objectPath,{method:"DELETE",headers:{"Authorization":"Bearer "+sessionToken(),"Accept":"application/json"},cache:"no-store"});
+     const removeResult=await remove.json().catch(()=>({ok:false,message:"Delete returned an invalid response."}));
+     if(!remove.ok||removeResult.ok===false||removeResult.status!=="deleted")throw new Error("Authenticated test-object delete failed: "+(removeResult.message||remove.status));
+     testObjectId="";
+     checks.authenticatedFileLifecycle={upload:true,download:true,byteForByteMatch:true,delete:true,sizeBytes:png.byteLength,temporaryObjectRemoved:true};
+     publishChecks();
+    }finally{
+     if(testObjectId){
+      try{
+       const cleanup=await fetch(EVENTHUB_WEB_API+objectPathFor(testObjectId),{method:"DELETE",headers:{"Authorization":"Bearer "+sessionToken(),"Accept":"application/json"},cache:"no-store"});
+       const cleanupResult=await cleanup.json().catch(()=>({ok:false}));
+       checks.failedTestObjectCleanup=!!(cleanup.ok&&cleanupResult.ok!==false);
+      }catch{checks.failedTestObjectCleanup=false;}
+      publishChecks();
+     }
+    }
+
+    const created=await apiRequest("/api/admin/storage/backups",{method:"POST",body:{}});
+    const newBackupId=String(created.backup?.id||"");
+    if(!/^[0-9a-f-]{36}$/i.test(newBackupId))throw new Error("Backup creation did not return a valid backup ID.");
+    state.storageBackupId=newBackupId;
+    checks.encryptedBackup={created:true,id:newBackupId,encrypted:created.backup?.encrypted===true,tableCount:created.backup?.tableCount,rowCount:created.backup?.rowCount,sizeBytes:created.backup?.sizeBytes};
+    publishChecks();
+
+    checks.backupVerification=await apiRequest("/api/admin/storage/backups/"+encodeURIComponent(newBackupId)+"/verify");
+    publishChecks();
+    checks.isolatedRestore=await apiRequest("/api/admin/storage/backups/"+encodeURIComponent(newBackupId)+"/restore-test",{method:"POST",body:{}});
+    publishChecks();
+    result={ok:true,checks};
+   }else if(action==="storage-provider-check")result=await apiRequest("/api/admin/storage/provider-check",{method:"POST",body:{}});
    else if(action==="storage-create-backup"){result=await apiRequest("/api/admin/storage/backups",{method:"POST",body:{}});state.storageBackupId=String(result.backup?.id||"");}
    else if(action==="storage-verify-backup")result=await apiRequest("/api/admin/storage/backups/"+encodeURIComponent(backupId)+"/verify");
    else result=await apiRequest("/api/admin/storage/backups/"+encodeURIComponent(backupId)+"/restore-test",{method:"POST",body:{}});
    state.storageOutput=JSON.stringify(result,null,2);toast("Storage operation completed.");
-  }catch(error){state.storageOutput="Operation failed: "+(error.message||"Unknown error");toast(error.message||"Storage operation failed.");}
+  }catch(error){
+   state.storageOutput=action==="storage-full-acceptance"?JSON.stringify({ok:false,checks:fullChecks,error:error.message||"Unknown error"},null,2):"Operation failed: "+(error.message||"Unknown error");
+   toast(error.message||"Storage operation failed.");
+  }
   finally{state.storageBusy=false;render();}
   return;
  }
