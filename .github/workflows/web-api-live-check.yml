@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - redesign/hostel5-public-platform-preview
+      - feature/production-event-workflows
     paths:
       - "cloudflare/web-api/**"
       - ".github/workflows/web-api-live-check.yml"
@@ -159,8 +160,12 @@ jobs:
           test "$upload" = "401"
           backup=$(curl --silent --show-error -o /tmp/storage-backup.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/admin/storage/backups")
           test "$backup" = "403"
+          provider=$(curl --silent --show-error -o /tmp/storage-provider.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/admin/storage/provider-check")
+          test "$provider" = "403"
           verify=$(curl --silent --show-error -o /tmp/storage-verify.json -w '%{http_code}' -H "Origin: $origin" "$api/api/admin/storage/backups/00000000-0000-4000-8000-000000000000/verify")
           test "$verify" = "403"
+          restore=$(curl --silent --show-error -o /tmp/storage-restore.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/admin/storage/backups/00000000-0000-4000-8000-000000000000/restore-test")
+          test "$restore" = "403"
           put_options=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: PUT' -H 'Access-Control-Request-Headers: content-type' "$api/api/storage/objects/00000000-0000-4000-8000-000000000000")
           test "$put_options" = "204"
-          echo "Storage and backup routes reject anonymous access; CORS permits authenticated PUT uploads."
+          echo "Final deployed storage provider diagnostic, upload, backup and restore-test endpoints reject anonymous access; CORS permits authenticated PUT uploads."
