@@ -117,7 +117,26 @@ jobs:
           check_unauthorized GET /api/organizer/export/registrations.csv?eventId=1
           check_unauthorized DELETE /api/admin/roles/00000000-0000-4000-8000-000000000000
           check_unauthorized POST /api/admin/registrations/00000000-0000-4000-8000-000000000000/revoke
-          echo "New event, staff, attendance and export routes reject anonymous access."
+          check_unauthorized GET /api/me/sessions
+          check_unauthorized POST /api/me/sessions/revoke-others
+          check_unauthorized GET /api/me/inbox
+          check_unauthorized PATCH /api/me/notification-preferences
+          check_unauthorized POST /api/me/tickets/transfer
+          check_unauthorized POST /api/me/tickets/transfer/accept
+          check_unauthorized POST /api/admin/sessions
+          check_unauthorized POST /api/admin/ticket-types
+          check_unauthorized POST /api/admin/staff/invitations
+          check_unauthorized POST /api/staff/invitations/accept
+          check_unauthorized POST /api/organizer/shifts
+          check_unauthorized GET /api/volunteer/shifts
+          check_unauthorized POST /api/volunteer/shifts/respond
+          check_unauthorized GET /api/admin/analytics
+          check_unauthorized POST /api/events/discussions
+          check_unauthorized POST /api/events/polls/vote
+          check_unauthorized POST /api/events/surveys/respond
+          check_unauthorized POST /api/admin/certificates/issue
+          check_unauthorized POST /api/volunteer/scan/sync
+          echo "New event, ticket, staff, session, community, certificate, offline and analytics routes reject anonymous access."
       - name: Confirm internal Maileroo notifications reject unsigned requests
         run: |
           set -euo pipefail
