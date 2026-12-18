@@ -585,7 +585,7 @@ async function refreshSession(){
 function loadWorkspaceData(path){
  let key="",job=null;
  if(path.startsWith("/me")){
-  key="participant";
+  key="participant:"+path;
   job=async()=>{const [p,inbox]=await Promise.all([apiRequest("/api/me/registrations"),apiRequest("/api/me/inbox")]);state.registrations=p.registrations||[];state.inbox=inbox.notifications||[];if(path==="/me/pass"){const passRows=[];for(const r of state.registrations.filter(x=>x.status==="approved")){try{passRows.push((await apiRequest("/api/me/pass/"+r.id)).pass);}catch{}}state.passes=passRows;}if(path==="/me/sessions"){const s=await apiRequest("/api/me/sessions");state.sessions=s.sessions||[];}};
  }else if(path.startsWith("/volunteer")){
   key="volunteer";job=async()=>{const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];if(path==="/volunteer/attendance"&&state.volunteerEvents[0]){const eventId=new URLSearchParams(location.hash.split("?")[1]||"").get("eventId")||state.volunteerEvents[0].id;const a=await apiRequest("/api/volunteer/attendance?eventId="+encodeURIComponent(eventId));state.volunteerAttendance=a.attendance||[];}};
@@ -1240,6 +1240,17 @@ document.addEventListener("click",async ev=>{
   const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//EventHub//KSMU Hostel 5//EN","CALSCALE:GREGORIAN","BEGIN:VEVENT","UID:eventhub-"+event.id+"@ksmuhostel5.cc.cd","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z"),"DTSTART;TZID=Europe/Moscow:"+date+"T"+time,"SUMMARY:"+esc(local(event.name)),"LOCATION:"+esc(event.venue),"DESCRIPTION:"+esc(local(event.desc)),"END:VEVENT","END:VCALENDAR"].join("\r\n");
   const blob=new Blob([ics],{type:"text/calendar;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download="eventhub-event-"+event.id+".ics";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
+ }
+ if(action==="mark-notification-read"){
+  b.disabled=true;try{await apiRequest("/api/me/inbox/read",{method:"POST",body:{id}});state.workspaceLoaded={};render();}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="revoke-session"){
+  if(!window.confirm("Revoke this session? The device will be signed out."))return;
+  b.disabled=true;try{await apiRequest("/api/me/sessions/"+encodeURIComponent(id),{method:"DELETE"});state.workspaceLoaded={};await refreshSession();render();toast("Session revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="revoke-other-sessions"){
+  if(!window.confirm("Sign out all other devices?"))return;
+  b.disabled=true;try{await apiRequest("/api/me/sessions/revoke-others",{method:"POST",body:{}});state.workspaceLoaded={};render();toast("Other sessions revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="archive-event"){
   if(!window.confirm("Archive this event? Existing registrations and passes will be retained."))return;
