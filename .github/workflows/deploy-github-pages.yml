@@ -107,3 +107,10 @@ jobs:
             code=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://eventhub-vk.ksmu.workers.dev/auth/oauth/$provider/start")
             test "$code" = "302"
           done
+      - name: Verify GitHub Pages auth CORS and internal email signature gate
+        run: |
+          origin='https://ksmuhostel5.cc.cd'
+          auth_login=$(curl --silent --output /tmp/auth-login.json --write-out '%{http_code}' -X POST https://eventhub-vk.ksmu.workers.dev/auth/login -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
+          case "$auth_login" in 400|401) ;; *) echo "Unexpected auth login status: $auth_login"; cat /tmp/auth-login.json; exit 1;; esac
+          internal_notify=$(curl --silent --output /tmp/internal-notify.json --write-out '%{http_code}' -X POST https://eventhub-vk.ksmu.workers.dev/auth/internal/notify -H 'Content-Type: application/json' -H 'X-EventHub-Signature: invalid' --data '{"type":"registration_confirmation","to":"nobody@example.invalid"}')
+          test "$internal_notify" = "401"
