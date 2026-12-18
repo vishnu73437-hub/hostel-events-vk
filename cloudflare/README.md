@@ -117,6 +117,7 @@ npm test
 - `PUT /api/storage/objects/:id` — streams the file through the Worker to B2; content type and byte count must match the intent.
 - `GET /api/storage/objects/:id` — authenticated private download.
 - `DELETE /api/storage/objects/:id` — owner/admin-authorized delete.
+- `POST /api/admin/storage/provider-check` — administrator-only B2 PUT/HEAD/GET/DELETE round-trip test; it removes its temporary object.
 - `POST /api/admin/storage/backups` — administrator-only encrypted D1 export to B2 (15 MB plaintext safety cap).
 - `GET /api/admin/storage/backups/:id/verify` — decrypts and verifies checksum, envelope, manifest and row counts.
 - `POST /api/admin/storage/backups/:id/restore-test` — administrator-only restore rehearsal into the isolated `DB_RESTORE_TEST` database. It never writes to production D1.
