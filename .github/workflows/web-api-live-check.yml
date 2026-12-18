@@ -123,6 +123,8 @@ jobs:
           check_unauthorized PATCH /api/me/notification-preferences
           check_unauthorized POST /api/me/tickets/transfer
           check_unauthorized POST /api/me/tickets/transfer/accept
+          check_unauthorized GET /api/admin/sessions?eventId=1
+          check_unauthorized GET /api/admin/ticket-types?eventId=1
           check_unauthorized POST /api/admin/sessions
           check_unauthorized POST /api/admin/ticket-types
           check_unauthorized POST /api/admin/staff/invitations
@@ -134,6 +136,8 @@ jobs:
           check_unauthorized POST /api/events/discussions
           check_unauthorized POST /api/events/polls/vote
           check_unauthorized POST /api/events/surveys/respond
+          check_unauthorized POST /api/admin/polls
+          check_unauthorized POST /api/admin/surveys
           check_unauthorized POST /api/admin/certificates/issue
           check_unauthorized POST /api/volunteer/scan/sync
           echo "New event, ticket, staff, session, community, certificate, offline and analytics routes reject anonymous access."
