@@ -344,8 +344,8 @@ async function startCamera(){
 }
 
 const EVENTHUB_AUTH_API="https://eventhub-vk.ksmu.workers.dev/auth";
-function beginTelegramLogin(){window.location.assign(EVENTHUB_AUTH_API+"/oauth/telegram/start");}
-function beginGoogleLogin(){window.location.assign(EVENTHUB_AUTH_API+"/oauth/google/start");}
+function beginTelegramLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/telegram/start");}
+function beginGoogleLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/google/start");}
 async function accountRequest(path,data){
  const endpoint=EVENTHUB_AUTH_API+"/"+String(path||"").replace(/^\/+|\/+$/g,"");
  const response=await fetch(endpoint,{method:data?"POST":"GET",credentials:"include",headers:{"Accept":"application/json",...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})});
@@ -688,8 +688,8 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-function beginGoogleLogin(){window.location.assign("/auth/oauth/google/start");}
-function beginTelegramLogin(){window.location.assign("/auth/oauth/telegram/start");}
+function beginGoogleLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/google/start");}
+function beginTelegramLogin(){window.location.assign("https://eventhub-vk.ksmu.workers.dev/auth/oauth/telegram/start");}
 function loadTelegramSession(){}
 function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
 async function startCamera(){
@@ -805,21 +805,35 @@ window.addEventListener("hashchange",()=>{render();});
 window.addEventListener("beforeunload",stopCamera);
 window.addEventListener("keydown",ev=>{if(ev.key==="Escape")closeModal();});
 async function restoreOAuthSession(){
+ const params=new URLSearchParams(location.search);
+ const code=params.get("oauth_code");
+ const oauthError=params.get("oauth_error");
+ if(oauthError){
+  history.replaceState(null,"",location.pathname+"#/login");
+  state.oauthError=oauthError==="cancelled"?"Sign-in was cancelled.":oauthError==="not_configured"?"This sign-in provider is not configured.":"Sign-in could not be completed. Please try again.";
+  return false;
+ }
+ if(!code)return false;
  try{
-  const response=await fetch("/api/account-auth?path=token",{method:"POST",credentials:"same-origin",headers:{Accept:"application/json"}});
-  if(!response.ok)return false;
-  const payload=await response.json().catch(()=>({}));
-  if(payload.accessToken){saveSessionToken(payload.accessToken);return true;}
- }catch{}
- return false;
+  await accountRequest("oauth/exchange",{code});
+  history.replaceState(null,"",location.pathname+"#/login");
+  state.oauthError="";
+  return true;
+ }catch(error){
+  history.replaceState(null,"",location.pathname+"#/login");
+  state.oauthError=error.message||"Sign-in could not be completed. Please try again.";
+  return false;
+ }
 }
 async function bootEventHub(){
- const path=currentRoute();
- await restoreOAuthSession();
+ const oauthRestored=await restoreOAuthSession();
  await refreshSession();
+ if(oauthRestored&&state.account)go("/me");
  await Promise.all([loadPublicEvents(),loadPublicAnnouncements()]);
+ const path=currentRoute();
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
  render();
+ if(state.oauthError)authNotice(state.oauthError,"error");
 }
 bootEventHub();
 
