@@ -103,9 +103,22 @@ jobs:
           test "$registration" = "401"
       - name: Verify Google and Telegram OAuth starts
         run: |
+          set -euo pipefail
           for provider in google telegram; do
-            code=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://eventhub-vk.ksmu.workers.dev/auth/oauth/$provider/start")
+            code=$(curl --silent --show-error --dump-header "oauth-$provider.headers" --output /dev/null --write-out '%{http_code}' "https://eventhub-web-api.ksmu.workers.dev/auth/oauth/$provider/start")
             test "$code" = "302"
+            node - "$provider" <<'NODE'
+          const fs=require('node:fs');
+          const provider=process.argv[2];
+          const headers=fs.readFileSync('oauth-'+provider+'.headers','utf8');
+          const line=headers.split(/\r?\n/).find(x=>/^location:/i.test(x));
+          if(!line) throw new Error(provider+' OAuth redirect is missing');
+          const u=new URL(line.slice(line.indexOf(':')+1).trim());
+          const host=provider==='google'?'accounts.google.com':'oauth.telegram.org';
+          const callback='https://eventhub-russia-preview.vercel.app/auth/oauth/'+provider+'/callback';
+          if(u.hostname!==host||u.searchParams.get('redirect_uri')!==callback||u.searchParams.get('code_challenge_method')!=='S256') throw new Error(provider+' OAuth redirect contract failed');
+          console.log(provider+' OAuth start verified');
+          NODE
           done
       - name: Verify existing provider callback relay reaches Cloudflare
         run: |
@@ -116,7 +129,7 @@ jobs:
       - name: Verify GitHub Pages auth CORS and internal email signature gate
         run: |
           origin='https://ksmuhostel5.cc.cd'
-          auth_login=$(curl --silent --output /tmp/auth-login.json --write-out '%{http_code}' -X POST https://eventhub-vk.ksmu.workers.dev/auth/login -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
+          auth_login=$(curl --silent --output /tmp/auth-login.json --write-out '%{http_code}' -X POST https://eventhub-web-api.ksmu.workers.dev/auth/login -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
           case "$auth_login" in 400|401) ;; *) echo "Unexpected auth login status: $auth_login"; cat /tmp/auth-login.json; exit 1;; esac
           internal_notify=$(curl --silent --output /tmp/internal-notify.json --write-out '%{http_code}' -X POST https://eventhub-vk.ksmu.workers.dev/auth/internal/notify -H 'Content-Type: application/json' -H 'X-EventHub-Signature: invalid' --data '{"type":"registration_confirmation","to":"nobody@example.invalid"}')
           test "$internal_notify" = "401"
