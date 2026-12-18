@@ -362,27 +362,27 @@ test("public event catalogue combines text search with category filters", () => 
 });
 
 test("platform extension routes are backed by authorization, idempotency and unique-vote constraints", () => {
-  for (const route of ["/api/admin/sessions","/api/admin/ticket-types","/api/admin/staff/invitations","/api/staff/invitations/accept","/api/organizer/shifts","/api/volunteer/shifts","/api/me/inbox","/api/me/notification-preferences","/api/events/discussions","/api/events/polls/vote","/api/events/surveys/respond","/api/admin/certificates/issue","/api/volunteer/scan/sync"]) assert.ok(worker.includes(route));
-  assert.ok(worker.includes("eventhub_web_offline_scan_batches"));
-  assert.ok(worker.includes("client_scan_id"));
-  assert.ok(worker.includes("hasRole(u,[\"organizer\",\"admin\",\"super_admin\"],eventId)"));
-  assert.ok(worker.includes("UNIQUE(poll_id,account_id)"));
+  for (const route of ["/api/admin/sessions","/api/admin/ticket-types","/api/admin/staff/invitations","/api/staff/invitations/accept","/api/organizer/shifts","/api/volunteer/shifts","/api/me/inbox","/api/me/notification-preferences","/api/events/discussions","/api/events/polls/vote","/api/events/surveys/respond","/api/admin/certificates/issue","/api/volunteer/scan/sync"]) assert.ok(api.includes(route));
+  assert.ok(api.includes("eventhub_web_offline_scan_batches"));
+  assert.ok(api.includes("client_scan_id"));
+  assert.ok(api.includes("hasRole(u,[\"organizer\",\"admin\",\"super_admin\"],eventId)"));
+  assert.ok(api.includes("UNIQUE(poll_id,account_id)"));
 });
 
 test("account session inventory only exposes and revokes sessions belonging to the current account", () => {
-  const start = worker.indexOf('if(path==="/api/me/sessions"&&method==="GET")');
-  const end = worker.indexOf("// --- Event platform extensions", start);
+  const start = api.indexOf('if(path==="/api/me/sessions"&&method==="GET")');
+  const end = api.indexOf("// --- Event platform extensions", start);
   assert.ok(start >= 0 && end > start);
-  const block = worker.slice(start, end);
+  const block = api.slice(start, end);
   assert.ok(block.includes("WHERE account_id=?"));
   assert.ok(block.includes("s.id===u.session_id"));
   assert.ok(block.includes('path.match(/^\\/api\\/me\\/sessions\\/'));
   assert.ok(block.includes("id<>?"));
 });
 test("registration email notifications create inbox entries and respect preferences", () => {
-  const start = worker.indexOf("async function sendEventNotification(");
-  const end = worker.indexOf("async function sendRegistrationEmails", start);
-  const block = worker.slice(start, end);
+  const start = api.indexOf("async function sendEventNotification(");
+  const end = api.indexOf("async function sendRegistrationEmails", start);
+  const block = api.slice(start, end);
   assert.ok(block.includes("eventhub_web_inbox"));
   assert.ok(block.includes("eventhub_web_notification_preferences"));
   assert.ok(block.includes("preferences?.email_enabled===0"));
