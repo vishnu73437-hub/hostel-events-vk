@@ -210,3 +210,12 @@ This addendum supersedes earlier baseline statements in this document that descr
 - Production API smoke run `50333255485` (run #71) passed, including a dedicated OPTIONS preflight for `POST /api/admin/storage/provider-check` from `https://ksmuhostel5.cc.cd`, with Authorization and Content-Type allowed.
 - Responsive browser tests passed on Chromium and WebKit in run #110.
 - The above are deployment, browser-layout, CORS and authorization-boundary checks. The authenticated B2 object round-trip and encrypted-backup/restore sequence still require a live platform-admin session; do not mark storage acceptance complete until its real operation results are recorded.
+
+
+## B2 authenticated object verification correction — 18 December 2026
+
+- Production evidence from the administrator's acceptance attempt showed the provider-level B2 PUT/HEAD/GET/DELETE probe passed, but the separate authenticated object upload failed its strict HEAD metadata check.
+- Updated `PUT /api/storage/objects/:id` to require a successful HEAD response, validate HEAD length/type whenever those headers are supplied, then GET the uploaded object and verify exact byte length plus SHA-256 against the bytes received from the authenticated client before marking the object active.
+- Optional/normalized S3-compatible HEAD metadata no longer causes a false rejection when the actual object can be downloaded and cryptographically verified. Any reported mismatching metadata, missing object, byte mismatch or digest mismatch still fails closed, deletes the uploaded object where possible, and quarantines the D1 metadata row.
+- Contract tests now assert downloaded-byte and digest verification. Worker CI passed (run #72); production Worker version 34 is deployed at 100% traffic (deployment `03fba85e-bd6e-46f6-a716-c6cc48d000f7`).
+- A real authenticated profile-image upload and the complete backup/restore acceptance sequence still need to be rerun in a platform-admin session after this deployment.
