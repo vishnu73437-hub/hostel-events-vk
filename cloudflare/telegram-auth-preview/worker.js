@@ -131,7 +131,7 @@ async function callback(request, env) {
       picture: typeof claims.picture === "string" && claims.picture.startsWith("https://") ? claims.picture : "",
       iat: now, exp: now + 28800
     }, env);
-    return redirect(cfg.origin + "/#/login?telegram=verified", [cookie(SESSION_COOKIE, session, 28800), cookie(FLOW_COOKIE, "", 0)]);
+    return redirect(cfg.origin + "/#/login?telegram=verified", [cookie(SESSION_COOKIE, session, 28800)]);
   } catch (error) {
     console.error("Telegram OIDC callback rejected:", error.message);
     return fail("verification-failed");
