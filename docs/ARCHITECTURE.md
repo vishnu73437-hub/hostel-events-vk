@@ -19,6 +19,15 @@
 - Workers AI binding: `AI`
 - Cron: every minute; processes a bounded Google Sheets outbox batch.
 - VK Mini App ID: `54902627`
+
+### Public website API runtime (production)
+- Cloudflare Worker: `eventhub-web-api` at `https://eventhub-web-api.ksmu.workers.dev` (deployed version at 100% traffic).
+- Service binding: `AUTH` → `eventhub-vk` in production.
+- D1 `DB`: production database `87928d1e-9bf6-49ee-9082-0631f9933333`.
+- D1 `DB_RESTORE_TEST`: isolated rehearsal database `5edd6b2e-158b-4758-97df-b4ea06b76a44`; backup restore tests must target only this binding.
+- Private object storage: Backblaze B2 bucket `eventhub-private`, EU endpoint/region `eu-central-003`. B2 and backup-encryption keys remain Cloudflare secrets; R2 is disabled.
+- API Worker source, B2 signer, AES-GCM backup helper and migration 0006 are checked into `cloudflare/web-api/`, `cloudflare/b2-storage.js`, `cloudflare/backup-crypto.js` and `cloudflare/migrations/` respectively.
+- Admin-only storage operations include provider round-trip diagnostics, encrypted backup, verification and isolated restore rehearsal. Their existence is not the same as end-to-end acceptance; the authenticated B2 round-trip and backup/restore rehearsal still need to pass.
 - Existing Worker source mirror: `cloudflare/worker.js`
 - QR module: `cloudflare/qrcode.mjs`
 
@@ -58,7 +67,7 @@ The current event/registration API is VK-authenticated. Do not assume it is alre
 - **Backend/API hosting:** Cloudflare Workers, with D1 as the authoritative database. The public website calls the documented Cloudflare API origin.
 - **Vercel is not part of the production frontend architecture.** Old Vercel projects, preview URLs, rewrites and Vercel-specific API routes are legacy/temporary tooling and must not be runtime dependencies for the GitHub Pages site.
 - GitHub Pages serves static files only; it does not execute Node.js functions in `api/`. Files under `api/` and Vercel rewrites cannot be assumed to run on GitHub Pages.
-- The checked-in `.github/workflows/deploy-github-pages.yml` currently validates the JavaScript and assembles `_site`; despite its name, its current contents do not publish the artifact to GitHub Pages. A Pages deployment step and the actual Pages custom-domain/DNS configuration must be verified before claiming that a new commit is live.
+- The checked-in `.github/workflows/deploy-github-pages.yml` validates the frontend, builds `_site`, uploads the Pages artifact and deploys it with `actions/deploy-pages@v4`. Its production verification job checks the custom domain and Cloudflare API. The December 18, 2026 release for commit `20c0cac` completed successfully.
 - Use Cloudflare Worker routes for server-side authentication callbacks, token exchange and API operations. Browser-to-Worker calls need explicit CORS/origin policy and a secure session design; do not rely on a Vercel proxy or serverless cookie bridge.
 - Preserve the existing VK Mini App entry route and production Worker behavior while the public GitHub Pages frontend is introduced.
 
