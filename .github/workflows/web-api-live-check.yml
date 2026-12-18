@@ -45,6 +45,36 @@ jobs:
           login_code=$(curl --silent --show-error -o login.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/login)
           test "$login_code" = "401"
           node -e "const x=require('./login.json'); if(x.ok!==false) process.exit(1); console.log('login route reaches existing account service; empty credentials are rejected')"
+      - name: Verify live Google and Telegram OAuth starts and callback relay
+        run: |
+          set -euo pipefail
+          worker='https://eventhub-vk.ksmu.workers.dev'
+          relay='https://eventhub-russia-preview.vercel.app'
+          for provider in google telegram; do
+            code=$(curl --silent --show-error -D "${provider}.headers" -o /dev/null -w '%{http_code}' "${worker}/auth/oauth/${provider}/start")
+            test "$code" = "302"
+            node - "$provider" <<'NODE'
+          const fs=require('node:fs');
+          const provider=process.argv[2];
+          const headers=fs.readFileSync(provider+'.headers','utf8');
+          const line=headers.split(/\r?\n/).find(x=>/^location:/i.test(x));
+          if(!line) throw new Error(provider+' OAuth start did not return Location');
+          const u=new URL(line.slice(line.indexOf(':')+1).trim());
+          const expectedHost=provider==='google'?'accounts.google.com':'oauth.telegram.org';
+          const expectedRedirect='https://eventhub-russia-preview.vercel.app/auth/oauth/'+provider+'/callback';
+          if(u.hostname!==expectedHost) throw new Error(provider+' wrong authorization host: '+u.hostname);
+          if(u.searchParams.get('response_type')!=='code') throw new Error(provider+' missing authorization-code flow');
+          if(u.searchParams.get('state')?.length<32) throw new Error(provider+' missing strong state');
+          if(u.searchParams.get('nonce')?.length<24) throw new Error(provider+' missing OIDC nonce');
+          if(u.searchParams.get('code_challenge_method')!=='S256') throw new Error(provider+' missing PKCE S256');
+          if(u.searchParams.get('redirect_uri')!==expectedRedirect) throw new Error(provider+' unexpected callback URI: '+u.searchParams.get('redirect_uri'));
+          console.log(provider+' authorization redirect and configured client credentials: OK');
+          NODE
+            callback_code=$(curl --silent --show-error -D "${provider}-callback.headers" -o /dev/null -w '%{http_code}' "${relay}/auth/oauth/${provider}/callback")
+            test "$callback_code" = "303"
+            grep -qi '^location: https://ksmuhostel5.cc.cd/.*oauth_error=cancelled' "${provider}-callback.headers"
+            echo "$provider callback relay reaches Cloudflare and returns safely to EventHub"
+          done
       - name: Confirm protected endpoints reject anonymous requests
         run: |
           set -euo pipefail
