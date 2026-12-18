@@ -1216,6 +1216,8 @@ async function handle(request,env){
     if(typeof object.sql==="string"&&/^(CREATE (UNIQUE )?INDEX|CREATE VIEW|CREATE TRIGGER)/i.test(object.sql))await db.prepare(object.sql).run();
    }
    await db.prepare("PRAGMA foreign_keys=ON").run();
+   const foreignKeyErrors=await db.prepare("PRAGMA foreign_key_check").all();
+   if((foreignKeyErrors.results||[]).length)throw new Error("Restore foreign-key verification failed ("+(foreignKeyErrors.results||[]).length+" violations)");
    let verifiedRows=0;
    for(const table of archive.tables){
     const count=await db.prepare('SELECT COUNT(*) AS n FROM "'+table.name+'"').first();
