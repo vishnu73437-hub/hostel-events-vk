@@ -128,11 +128,22 @@ async function eventById(env,eventId,activeOnly=false){
 }
 async function authProxy(request,env,url){
  const path=url.pathname.slice("/auth/".length);
- const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify"]);
+ const oauthRedirect=/^oauth\/(google|telegram)\/(start|callback)$/.test(path);
+ const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback"]);
  if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
- if(request.method!=="POST")return fail("Method not allowed.",405);
- const body=await request.text();
- const upstream=await env.AUTH.fetch(new Request("https://auth.internal/auth/"+path,{method:"POST",headers:{"Origin":AUTH_ORIGIN,"Content-Type":"application/json","Accept":"application/json"},body,redirect:"manual"}));
+ const expectedMethod=oauthRedirect?"GET":"POST";
+ if(request.method!==expectedMethod)return fail("Method not allowed.",405);
+ const target="https://auth.internal/auth/"+path+url.search;
+ const headers={"Origin":AUTH_ORIGIN,"Accept":oauthRedirect?"text/html,application/json":"application/json"};
+ let body;
+ if(!oauthRedirect){body=await request.text();headers["Content-Type"]="application/json";}
+ const upstream=await env.AUTH.fetch(new Request(target,{method:expectedMethod,headers,body,redirect:"manual"}));
+ if(oauthRedirect){
+  const responseHeaders={"Cache-Control":"no-store","Referrer-Policy":"no-referrer"};
+  const location=upstream.headers.get("location");
+  if(location)responseHeaders.Location=location;
+  return new Response(null,{status:upstream.status,headers:responseHeaders});
+ }
  const text=await upstream.text();let payload={};try{payload=JSON.parse(text);}catch{payload={ok:false,message:"Authentication response was invalid."};}
  const cookies=upstream.headers.get("set-cookie")||"";
  const session=cookies.match(/(?:^|[,;]\s*)eh_session=([^;,\s]+)/)?.[1];
