@@ -37,7 +37,7 @@ The following automated production checks completed successfully on 18 December 
 
 | Check | GitHub Actions run | Result |
 |---|---:|---|
-| GitHub Pages build, deploy and custom-domain verification (run #163) | `50373223704` | Passed |
+| GitHub Pages build, deploy and custom-domain verification (run #167) | `50377230484` | Passed |
 | Responsive browser smoke (run #115; Chromium + WebKit viewports) | `50373223612` | Passed |
 | Live Web API/OAuth/CORS/authorization smoke (run #78) | `50373999467` | Passed |
 | Cloudflare Worker syntax and source-contract CI (run #336) | `50374021941` | Passed |
