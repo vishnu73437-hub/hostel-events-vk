@@ -65,8 +65,13 @@ jobs:
           if(u.searchParams.get('nonce')?.length<24) throw new Error(provider+' missing OIDC nonce');
           if(u.searchParams.get('code_challenge_method')!=='S256') throw new Error(provider+' missing PKCE S256');
           if(u.searchParams.get('redirect_uri')!==expectedRedirect) throw new Error(provider+' unexpected callback URI: '+u.searchParams.get('redirect_uri'));
+          fs.writeFileSync(provider+'.url',u.toString());
           console.log(provider+' authorization redirect and configured client credentials: OK');
           NODE
+            provider_page_code=$(curl --location --silent --show-error -o "${provider}-provider.html" -w '%{http_code}' "$(cat "${provider}.url")")
+            echo "$provider provider authorization page HTTP status: $provider_page_code"
+            test "$provider_page_code" = "200"
+            if grep -Eqi 'redirect_uri_mismatch|invalid_client|unauthorized_client' "${provider}-provider.html"; then echo "$provider provider rejected the OAuth client or callback URI"; exit 1; fi
             callback_code=$(curl --silent --show-error -D "${provider}-callback.headers" -o /dev/null -w '%{http_code}' "${relay}/auth/oauth/${provider}/callback")
             test "$callback_code" = "303"
             grep -qi '^location: https://ksmuhostel5.cc.cd/.*oauth_error=cancelled' "${provider}-callback.headers"
