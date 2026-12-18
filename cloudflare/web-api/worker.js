@@ -64,7 +64,7 @@ async function authProxy(request,env,url){
  if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
  if(request.method!=="POST")return fail("Method not allowed.",405);
  const body=await request.text();
- const upstream=await fetch(AUTH_UPSTREAM+"/auth/"+path,{method:"POST",headers:{"Origin":AUTH_ORIGIN,"Content-Type":"application/json","Accept":"application/json"},body,redirect:"manual"});
+ const upstream=await env.AUTH.fetch(new Request("https://auth.internal/auth/"+path,{method:"POST",headers:{"Origin":AUTH_ORIGIN,"Content-Type":"application/json","Accept":"application/json"},body,redirect:"manual"}));
  const text=await upstream.text();let payload={};try{payload=JSON.parse(text);}catch{payload={ok:false,message:"Authentication response was invalid."};}
  const cookies=upstream.headers.get("set-cookie")||"";
  const session=cookies.match(/(?:^|[,;]\s*)eh_session=([^;,\s]+)/)?.[1];
