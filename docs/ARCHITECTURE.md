@@ -173,3 +173,13 @@ Cloudflare R2 is explicitly excluded from this project. The selected storage dir
 - No bucket, credentials or uploads have been created yet. Implementation is blocked until a Backblaze B2 account/bucket and scoped application key are provisioned by the account owner.
 
 Cloudflare Images is not selected because the account's Images API check returned 403 and it is an image-only product, whereas B2 covers both media and backup objects.
+
+
+## Production deployment correction — 18 December 2026
+
+This addendum supersedes earlier baseline statements in this document that describe GitHub Pages publishing or B2 provisioning as still outstanding.
+
+- The repository workflow `.github/workflows/deploy-github-pages.yml` now builds `_site`, uploads a Pages artifact, deploys it to GitHub Pages on pushes to `main`, and performs post-deployment checks against `https://ksmuhostel5.cc.cd/` and the Cloudflare public API. Pull requests build/validate but do not publish production.
+- The public frontend remains GitHub Pages. Cloudflare Workers remain the backend/API. Vercel is not a production frontend dependency.
+- The production `eventhub-web-api` Worker has B2 storage and encrypted backup/restore-test handlers deployed. Production D1 migration 0006 is applied; the restore rehearsal uses a separate isolated D1 binding. Backblaze B2 is the object store; Cloudflare R2 remains disabled.
+- A passing anonymous smoke test proves protected routes reject unauthenticated calls; it does not prove a real B2 object round trip or an authenticated backup/restore. Those administrator-session acceptance checks remain outstanding.
