@@ -2,6 +2,8 @@
 
 KSMU EventHub is a VK Mini App for managing event registration, guest QR passes, volunteer roles, checkpoint scanning, event operations and Google Sheets synchronization.
 
+> **Public EventHub website architecture:** the frontend is maintained in this GitHub repository and is intended to be hosted on **GitHub Pages**. The production backend and APIs run on **Cloudflare Workers**, with D1 as the database. Vercel is not the frontend hosting platform. See [`docs/README.md`](docs/README.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the website architecture and current deployment status.
+
 ## Current production architecture
 
 The live production runtime is **Cloudflare Workers + D1**, not the older Render/FastAPI prototype.
