@@ -79,17 +79,17 @@ Proposed domains (route names are not final):
 
 ## 6. Provider and configuration policy
 
-- Keep credentials in Cloudflare secret bindings or the chosen secure provider vault.
+- Keep credentials in Cloudflare secret bindings or the chosen secure provider vault. GitHub Pages is static: never place provider secrets in frontend assets.
 - Never commit secrets, paste them into chat or expose them to the browser.
 - Use distinct provider applications and secrets for preview/beta/production.
-- Maintain allowlisted callback URLs and origins; no wildcard callbacks.
+- Maintain allowlisted GitHub Pages origins and Cloudflare OAuth callback URLs; no wildcard callbacks.
 - Verify webhook signatures and replay protection.
 - Use a provider adapter interface so a vendor change does not change registration/payment business rules.
 - Confirm regional availability, supported currencies, fees, refunds and compliance before selecting a payment gateway.
 
 ## 7. Required decisions before API implementation
 
-1. Canonical public domain and frontend hosting configuration.
+1. GitHub Pages publishing, canonical custom domain, and Cloudflare Worker API origin/CORS/session contract.
 2. Authoritative auth provider matrix (Google/email/VK vs current Google/Telegram OIDC scaffold).
 3. Internal account-to-VK identity linking and legacy session strategy.
 4. Payment provider(s), supported currencies and in-person reconciliation process.
