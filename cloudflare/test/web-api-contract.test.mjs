@@ -577,3 +577,21 @@ test("global database backups cannot be accessed by event-scoped administrators"
   assert.ok(api.includes("async function requirePlatformAdmin(request,env)"));
   assert.ok(api.includes("if(row.owner_account_id===user.id||isGlobalAdmin(user))return true"));
 });
+
+test("backup restore rehearsal writes only to an isolated D1 binding and verifies row counts", () => {
+  assert.ok(api.includes('const backupRestoreMatch=path.match'));
+  assert.ok(api.includes('if(!env.DB_RESTORE_TEST)'));
+  assert.ok(api.includes("const db=env.DB_RESTORE_TEST"));
+  assert.ok(api.includes("restoreTest:true"));
+  assert.ok(api.includes("Restore row-count verification failed"));
+  assert.ok(api.includes("archive.schemaObjects"));
+});
+
+test("B2 provider diagnostic is admin-only and cleans up its temporary object", () => {
+  assert.ok(api.includes('if(path==="/api/admin/storage/provider-check"&&method==="POST")'));
+  assert.ok(api.includes('requireAdmin(request,env)'));
+  assert.ok(api.includes("headVerified=true"));
+  assert.ok(api.includes("downloadVerified=true"));
+  assert.ok(api.includes("deleted=true"));
+  assert.ok(api.includes("cleanedUp:true"));
+});
