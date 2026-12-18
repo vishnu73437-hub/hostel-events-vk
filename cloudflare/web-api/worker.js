@@ -1055,20 +1055,19 @@ async function handle(request,env){
    // object to exist, validate any metadata they do return, then verify the
    // actual downloaded bytes and digest before marking the object active.
    let verifiedBytes=null,verifiedType="",verifyStatus=null;
-   // HEAD is an existence check only: S3-compatible gateways can normalize or
-   // omit metadata. The authoritative integrity check is the downloaded body.
-   if(head.ok){
-    const verifyUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120});
-    const verifyResponse=await fetch(verifyUrl);verifyStatus=verifyResponse.status;
-    if(verifyResponse.ok){
-     verifiedType=String(verifyResponse.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
-     verifiedBytes=new Uint8Array(await verifyResponse.arrayBuffer());
-    }
+   // Some B2 S3-compatible configurations reject signed HEAD requests even
+   // when the object is readable. HEAD is diagnostic only; always perform a
+   // signed GET and use the downloaded bytes as the authoritative verification.
+   const verifyUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120});
+   const verifyResponse=await fetch(verifyUrl);verifyStatus=verifyResponse.status;
+   if(verifyResponse.ok){
+    verifiedType=String(verifyResponse.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
+    verifiedBytes=new Uint8Array(await verifyResponse.arrayBuffer());
    }
    const actualSize=verifiedBytes?.byteLength??0;
    const verifiedChecksum=verifiedBytes?([...new Uint8Array(await crypto.subtle.digest("SHA-256",verifiedBytes))].map(x=>x.toString(16).padStart(2,"0")).join("")):"";
    const verification={headStatus:head.status,headLength:headLength||null,headType:headType||null,downloadStatus:verifyStatus,expectedSize:Number(row.size_bytes),actualSize,checksumMatches:!!verifiedBytes&&verifiedChecksum===checksum,downloadType:verifiedType||null};
-   if(!head.ok||actualSize!==Number(row.size_bytes)||verifiedChecksum!==checksum){
+   if(actualSize!==Number(row.size_bytes)||verifiedChecksum!==checksum){
     console.error("B2 authenticated upload verification failed",JSON.stringify(verification));
     const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});
     await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=?").bind(now(),row.id).run();
