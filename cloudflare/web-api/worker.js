@@ -93,7 +93,7 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(u)await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE id=?").bind(now(),u.session_id).run();
   return json({ok:true});
  }
- const passMatch=path.match(/^\\/api\\/me\\/pass\\/([0-9a-f-]+)$/i);
+ const passMatch=path.match(/^\/api\/me\/pass\/([0-9a-f-]+)$/i);
  if(passMatch&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const r=await env.DB.prepare("SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,e.event_date,e.event_time,e.venue,c.title_en,c.title_ru FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=? AND r.account_id=?").bind(passMatch[1],u.id).first();
