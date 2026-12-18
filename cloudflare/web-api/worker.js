@@ -263,14 +263,22 @@ async function handle(request,env){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null);if(!b)return fail("Invalid event details.");
   const titleEn=String(b.title_en||"").trim(),titleRu=String(b.title_ru||"").trim(),date=String(b.event_date||"").trim(),time=String(b.event_time||"").trim(),venue=String(b.venue||"").trim();
-  if(titleEn.length<3||titleEn.length>160||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!time||venue.length<2)return fail("Provide an English title, valid date, time and venue.");
-  if(Date.parse(date+"T"+time)>0&&Date.parse(date+"T"+time)<=Date.now())return fail("Event date and time must be in the future.");
-  const schema=Array.isArray(b.registration_schema)?b.registration_schema:[];if(schema.length>30)return fail("Too many registration fields.");
-  const paymentMode=["free","manual"].includes(b.payment_mode)?b.payment_mode:"free";
-  const stamp=now();
-  const result=await env.DB.prepare("INSERT INTO events(name,description,event_date,event_time,venue,registration_schema,status,active,registration_open,created_by,created_at) VALUES(?,?,?,?,?,?,'draft',0,1,?,?)").bind(titleEn,String(b.description_en||""),date,time,venue,JSON.stringify(schema),u.email,stamp).run();
+  const descriptionEn=String(b.description_en||""),descriptionRu=String(b.description_ru||"");
+  if(titleEn.length<3||titleEn.length>160||titleRu.length>160||descriptionEn.length>12000||descriptionRu.length>12000||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)||venue.length<2||venue.length>250)return fail("Provide valid titles, descriptions, date, time and venue.");
+  const dateTime=Date.parse(date+"T"+time+":00");if(!Number.isFinite(dateTime)||dateTime<=Date.now())return fail("Event date and time must be in the future.");
+  const schema=Array.isArray(b.registration_schema)?b.registration_schema:null;if(!schema||schema.length>30)return fail("Registration schema must be a JSON array with at most 30 fields.");
+  const seen=new Set();
+  for(const field of schema){
+   if(!field||typeof field!=="object"||!/^[a-z][a-z0-9_]{1,39}$/.test(String(field.key||""))||seen.has(field.key)||String(field.label||"").trim().length>120||!["text","email","tel","number","select","textarea","date"].includes(String(field.type||"text"))||(field.options!==undefined&&(!Array.isArray(field.options)||field.options.length>40||field.options.some(x=>typeof x!=="string"||x.length>120))))return fail("One or more registration fields are invalid.");
+   seen.add(field.key);
+  }
+  const capRaw=b.capacity,capacity=capRaw===""||capRaw===null||capRaw===undefined?null:Number(capRaw);
+  if(capacity!==null&&(!Number.isInteger(capacity)||capacity<1||capacity>50000))return fail("Capacity must be blank or an integer from 1 to 50,000.");
+  const paymentMode=String(b.payment_mode||"free");if(!["free","manual"].includes(paymentMode))return fail("Only free and manual-payment events are supported. Online payments are not configured.");
+  const registrationOpen=b.registration_open===false?0:1,category=String(b.category||"community").trim().toLowerCase().slice(0,40)||"community",stamp=now();
+  const result=await env.DB.prepare("INSERT INTO events(name,description,event_date,event_time,venue,registration_schema,status,active,registration_open,created_by,created_at) VALUES(?,?,?,?,?,?,'draft',0,?,?,?)").bind(titleEn,descriptionEn,date,time,venue,JSON.stringify(schema),registrationOpen,u.email,stamp).run();
   const eventId=result.meta.last_row_id;
-  await env.DB.prepare("INSERT INTO eventhub_web_event_content(event_id,title_en,title_ru,description_en,description_ru,category,capacity,payment_mode,payment_instructions_en,payment_instructions_ru,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(eventId,titleEn,titleRu,String(b.description_en||""),String(b.description_ru||""),String(b.category||"community"),b.capacity?Number(b.capacity):null,paymentMode,String(b.payment_instructions_en||""),String(b.payment_instructions_ru||""),stamp).run();
+  await env.DB.prepare("INSERT INTO eventhub_web_event_content(event_id,title_en,title_ru,description_en,description_ru,category,capacity,payment_mode,payment_instructions_en,payment_instructions_ru,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(eventId,titleEn,titleRu,descriptionEn,descriptionRu,category,capacity,paymentMode,String(b.payment_instructions_en||"").slice(0,2000),String(b.payment_instructions_ru||"").slice(0,2000),stamp).run();
   await audit(env,u.id,"event_created","event",eventId,{titleEn});
   return json({ok:true,eventId,status:"draft"},201);
  }
@@ -296,6 +304,8 @@ async function handle(request,env){
   const r=await env.DB.prepare("SELECT id,event_id,status FROM eventhub_web_registrations WHERE id=?").bind(decisionMatch[1]).first();if(!r)return fail("Registration not found.",404);
   if(!["pending","waitlisted"].includes(r.status))return fail("Only pending or waitlisted registrations can be approved or rejected.",409);
   if(decision==="approve"){
+    const capacityRow=await env.DB.prepare("SELECT capacity FROM eventhub_web_event_content WHERE event_id=?").bind(r.event_id).first();
+    if(capacityRow?.capacity!==null&&capacityRow?.capacity!==undefined){const active=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_registrations WHERE event_id=? AND id<>? AND status IN ('pending','approved')").bind(r.event_id,r.id).first();if(Number(active?.n||0)>=Number(capacityRow.capacity))return fail("The event has no remaining places. Keep this registration waitlisted until capacity changes.",409);}
     const qr=await passToken(r.id,r.event_id,env),hash=await digest(qr),pass="H5-"+token(9).toUpperCase();
     await env.DB.prepare("UPDATE eventhub_web_registrations SET status='approved',pass_code=?,qr_token_hash=?,approved_at=?,updated_at=? WHERE id=?").bind(pass,hash,now(),now(),r.id).run();
   }else await env.DB.prepare("UPDATE eventhub_web_registrations SET status='rejected',updated_at=? WHERE id=?").bind(now(),r.id).run();
@@ -434,7 +444,7 @@ async function handle(request,env){
    if(Number(remaining?.n||0)<1)return fail("The last active administrator cannot be removed.",409);
   }
   await env.DB.prepare("UPDATE eventhub_web_roles SET active=0 WHERE id=?").bind(role.id).run();
-  if(role.event_id!==null&&["organizer","volunteer"].includes(role.role))await env.DB.prepare("DELETE FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role=?").bind(role.event_id,role.account_id,role.role).run();
+  if(role.event_id!==null&&["organizer","volunteer"].includes(role.role)){const stillAssigned=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE account_id=? AND event_id=? AND role=? AND active=1").bind(role.account_id,role.event_id,role.role).first();if(Number(stillAssigned?.n||0)===0)await env.DB.prepare("DELETE FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role=?").bind(role.event_id,role.account_id,role.role).run();}
   await audit(env,u.id,"role_revoked","account",role.account_id,{role:role.role,eventId:role.event_id});
   return json({ok:true,revoked:true});
  }
