@@ -134,14 +134,27 @@ async function handle(request,env){
   if(!Number.isInteger(eventId)||!formData||typeof formData!=="object"||Array.isArray(formData))return fail("Complete the registration form.");
   const e=await eventById(env,eventId,true);if(!e||!e.registration_open)return fail("Registration is closed for this event.",409);
   const schema=parseJson(e.registration_schema,[]);
-  for(const field of schema){if(field.required&&!String(formData[field.key]??"").trim())return fail("Required field: "+(field.label||field.key));if(field.maxLength&&String(formData[field.key]||"").length>field.maxLength)return fail("A field is too long.");if(field.options&&!field.options.includes(formData[field.key]))return fail("Invalid selection for "+field.key);}
-  const existing=await env.DB.prepare("SELECT id,status FROM eventhub_web_registrations WHERE event_id=? AND account_id=?").bind(eventId,u.id).first();
-  if(existing)return fail("You already have a registration for this event.",409);
-  const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved')").bind(eventId).first();
-  const capacity=e.capacity==null?null:Number(e.capacity);
-  const status=capacity&&Number(count?.n||0)>=capacity?"waitlisted":"pending";
-  const regId=id(),stamp=now();
-  await env.DB.prepare("INSERT INTO eventhub_web_registrations(id,event_id,account_id,status,form_data_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(regId,eventId,u.id,status,JSON.stringify(formData),stamp,stamp).run();
+  if(Object.keys(formData).length>30||JSON.stringify(formData).length>12000)return fail("Registration details are too large.");
+  if(schema.length&&Object.keys(formData).some(key=>!schema.some(field=>field.key===key)))return fail("The form contains an unexpected field.");
+  for(const field of schema){
+   const value=formData[field.key];
+   if(field.required&&!String(value??"").trim())return fail("Required field: "+(field.label||field.key));
+   if(field.maxLength&&String(value??"").length>field.maxLength)return fail("A field is too long.");
+   if(field.options&&!field.options.includes(value))return fail("Invalid selection for "+field.key);
+   if(value!=null&&field.type==="email"&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
+   if(value!=null&&field.type==="number"&&!Number.isFinite(Number(value)))return fail("Enter a valid number for "+(field.label||field.key)+".");
+  }
+  const regId=id(),stamp=now(),capacity=e.capacity==null?null:Number(e.capacity);
+  try{
+   await env.DB.prepare("INSERT INTO eventhub_web_registrations(id,event_id,account_id,status,form_data_json,created_at,updated_at) SELECT ?,?,?,CASE WHEN ? IS NOT NULL AND (SELECT COUNT(*) FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved'))>=? THEN 'waitlisted' ELSE 'pending' END,?,?,?").bind(regId,eventId,u.id,capacity,eventId,capacity,JSON.stringify(formData),stamp,stamp).run();
+  }catch(error){
+   const duplicate=await env.DB.prepare("SELECT id FROM eventhub_web_registrations WHERE event_id=? AND account_id=?").bind(eventId,u.id).first();
+   if(duplicate)return fail("You already have a registration for this event.",409);
+   throw error;
+  }
+  const saved=await env.DB.prepare("SELECT status FROM eventhub_web_registrations WHERE id=? AND account_id=?").bind(regId,u.id).first();
+  if(!saved)return fail("Your registration could not be saved. Please try again.",500);
+  const status=saved.status;
   await audit(env,u.id,"registration_created","registration",regId,{eventId,status});
   return json({ok:true,registration:{id:regId,status,eventId},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
  }
