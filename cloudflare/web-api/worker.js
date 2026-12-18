@@ -717,6 +717,25 @@ async function handle(request,env){
   await env.DB.prepare("INSERT INTO eventhub_web_notification_preferences(account_id,email_enabled,inbox_enabled,reminders_enabled,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET email_enabled=excluded.email_enabled,inbox_enabled=excluded.inbox_enabled,reminders_enabled=excluded.reminders_enabled,updated_at=excluded.updated_at").bind(u.id,email,inbox,reminders,now()).run();
   return json({ok:true,preferences:{email_enabled:email,inbox_enabled:inbox,reminders_enabled:reminders}});
  }
+
+ if(path==="/api/admin/announcements/targeted"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),eventId=b?.eventId==null?null:Number(b.eventId),audience=String(b?.audience||""),title=String(b?.title||"").trim(),body=String(b?.body||"").trim();
+  if(!["participants","volunteers","organizers","all"].includes(audience)||title.length<3||title.length>160||body.length<2||body.length>3000||(eventId!==null&&(!Number.isInteger(eventId)||eventId<1)))return fail("Invalid targeted announcement.");
+  if(eventId!==null&&!await eventById(env,eventId))return fail("Event not found.",404);
+  let sql="SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')";
+  if(audience==="volunteers"||audience==="organizers")sql="SELECT DISTINCT account_id FROM eventhub_web_staff WHERE role=?"+(eventId===null?"":" AND event_id=?");
+  else if(audience==="participants")sql+=" AND event_id=?";
+  if(audience==="all")sql="SELECT id AS account_id FROM accounts WHERE status='active'";
+  const q=env.DB.prepare(sql);
+  const recipients=audience==="volunteers"||audience==="organizers"?(eventId===null?await q.bind(audience==="volunteers"?"volunteer":"organizer").all():await q.bind(audience==="volunteers"?"volunteer":"organizer",eventId).all()):audience==="participants"?(eventId===null?await env.DB.prepare("SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')").all():await q.bind(eventId).all()):await q.all();
+  const accounts=(recipients.results||[]).slice(0,500);
+  if(!accounts.length)return json({ok:true,delivered:0,message:"No matching active recipients were found."});
+  const stamp=now(),batch=accounts.map(row=>env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(),row.account_id,eventId,"targeted_announcement",title,body,"/me/notifications","targeted:"+id()+":"+row.account_id,stamp));
+  await env.DB.batch(batch);
+  await audit(env,u.id,"targeted_announcement_sent","announcement",eventId??"all",{audience,recipientCount:accounts.length});
+  return json({ok:true,delivered:accounts.length});
+ }
  // --- Discussions, polls and surveys ---
  if(path==="/api/events/discussions"&&method==="GET"){
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
