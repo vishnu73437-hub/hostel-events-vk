@@ -533,7 +533,9 @@ test("private B2 storage routes require account auth, event roles and verified o
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
   assert.ok(api.includes("verifiedChecksum!==checksum"));
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
-  assert.ok(api.includes("if(head.ok){"));
+  assert.ok(api.includes("Some B2 S3-compatible configurations reject signed HEAD requests"));
+  assert.ok(api.includes("const verifyResponse=await fetch(verifyUrl);verifyStatus=verifyResponse.status;"));
+  assert.ok(api.includes("if(actualSize!==Number(row.size_bytes)||verifiedChecksum!==checksum){"));
   assert.ok(api.includes("verifiedChecksum!==checksum"));
   assert.ok(api.includes("HEAD is an existence check only"));
   assert.ok(api.includes('status="active"') || api.includes("status='active'"));
