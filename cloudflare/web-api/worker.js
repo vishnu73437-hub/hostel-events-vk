@@ -191,6 +191,23 @@ function storageFilename(value){
  const name=String(value||"").normalize("NFKC").split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g,"_").replace(/\s+/g," ").trim().slice(0,120);
  return name && name!=="." && name!==".." ? name : "upload";
 }
+
+async function readBoundedBody(request,limit){
+ const reader=request.body?.getReader();if(!reader)throw new Error("Upload body is required");
+ const chunks=[];let total=0;
+ try{
+  while(true){
+   const part=await reader.read();if(part.done)break;
+   total+=part.value.byteLength;if(total>limit){await reader.cancel();throw new Error("Upload exceeds declared size");}
+   chunks.push(part.value);
+  }
+ }finally{reader.releaseLock();}
+ if(total!==limit)throw new Error("Upload size does not match declaration");
+ const output=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength;}
+ return output;
+}
+
 async function storageAccess(user,row){
  if(!user||!row)return false;
  if(row.owner_account_id===user.id||isAdmin(user))return true;
@@ -1012,8 +1029,10 @@ async function handle(request,env){
    if(Date.now()-Date.parse(row.created_at)>30*60*1000)return fail("Upload request expired. Start a new upload.",410);
    const contentType=String(request.headers.get("Content-Type")||"").toLowerCase(),length=Number(request.headers.get("Content-Length"));
    if(contentType!==row.content_type||!Number.isSafeInteger(length)||length!==Number(row.size_bytes))return fail("Content type or file size does not match the upload request.",400);
+   let fileBytes;try{fileBytes=await readBoundedBody(request,Number(row.size_bytes));}catch{return fail("Upload body size is invalid.",400);}
+   const checksum=[...new Uint8Array(await crypto.subtle.digest("SHA-256",fileBytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
    const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:row.object_key,contentType:row.content_type,expiresIn:300});
-   const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":row.content_type},body:request.body});
+   const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":row.content_type},body:fileBytes});
    if(!uploaded.ok){await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=? AND status='pending'").bind(now(),row.id).run();return fail("Storage provider rejected the upload.",502);}
    const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:row.object_key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
    const actualSize=Number(head.headers.get("Content-Length")),actualType=String(head.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
@@ -1022,7 +1041,7 @@ async function handle(request,env){
     await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=?").bind(now(),row.id).run();
     return fail("Uploaded file did not pass storage verification.",422);
    }
-   const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='active',updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(stamp,row.id,u.id).run();
+   const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='active',checksum_sha256=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(checksum,stamp,row.id,u.id).run();
    await audit(env,u.id,"storage_upload_completed","storage_object",row.id,{sizeBytes:actualSize,contentType:actualType});
    return json({ok:true,object:{id:row.id,status:"active",sizeBytes:actualSize,contentType:actualType}});
   }
