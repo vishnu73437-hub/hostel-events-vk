@@ -227,3 +227,13 @@ This addendum supersedes earlier baseline statements in this document that descr
 - Deployed Worker version 35 with safe, non-secret diagnostics in the authenticated upload failure response: HEAD status and optional metadata, GET status, expected/actual byte count, checksum-match boolean and downloaded content type. No object contents, credentials, or signed URLs are exposed.
 - This diagnostic deployment is not proof that the upload is fixed. Rerun the authenticated acceptance sequence and use the returned `verification` object to identify whether HEAD, GET, byte count, checksum, or content type is failing.
 - Worker version 35 deployment ID: `47782605-2ad5-4c7f-bc02-83e21e73fe9c`, deployed at 100% traffic.
+
+
+## B2 upload verification adjustment — 18 December 2026
+
+- Production Worker version 36 (`70e41334-864b-4d73-9705-020b38280a74`) is deployed at 100% traffic (deployment `7cf46052-8460-4aa3-b8b5-632b5c5b236f`).
+- The authenticated object-upload path now treats B2 HEAD as an existence check only. S3-compatible providers may omit or normalize HEAD Content-Length/Content-Type; these metadata headers no longer block the actual GET verification.
+- Acceptance still requires the downloaded object to match the exact expected byte length and SHA-256 digest before its metadata is marked active. A failed/missing download or mismatch is quarantined and cleaned up where possible.
+- Worker syntax and contract tests passed in GitHub Actions run `50340901930` (80 tests).
+- The frontend now displays the safe verification diagnostics returned by Worker v35 and is published in GitHub Pages deployment `50340450093`.
+- A live authenticated file lifecycle and encrypted backup/restore acceptance still need to pass before storage is marked fully accepted.
