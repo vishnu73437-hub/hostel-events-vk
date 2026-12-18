@@ -1143,6 +1143,50 @@ async function handle(request,env){
    }
   }
 
+
+  const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
+  if(backupRestoreMatch&&method==="POST"){
+   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   if(!env.DB_RESTORE_TEST)return fail("Isolated restore-test database is not configured.",503);
+   if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
+   const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
+   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+   if(!stored.ok)return fail("Backup archive is unavailable.",502);
+   const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the restore-test limit.",413);
+   const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
+   if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
+   const db=env.DB_RESTORE_TEST;
+   await db.prepare("PRAGMA foreign_keys=OFF").run();
+   for(const table of archive.tables){
+    if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
+    await db.prepare(table.createSql).run();
+   }
+   let restoredRows=0;
+   for(const table of archive.tables){
+    for(const record of table.rows||[]){
+     const columns=Object.keys(record);
+     if(!columns.length)continue;
+     if(columns.some(column=>!/^[A-Za-z0-9_]+$/.test(column)))throw new Error("Backup contains an invalid column name");
+     const sql='INSERT INTO "'+table.name+'" ('+columns.map(column=>'"'+column+'"').join(",")+') VALUES ('+columns.map(()=>"?").join(",")+')';
+     await db.prepare(sql).bind(...columns.map(column=>record[column])).run();
+     restoredRows++;
+    }
+   }
+   for(const index of archive.indexes||[]){
+    if(typeof index.sql==="string"&&/^CREATE (UNIQUE )?INDEX/i.test(index.sql))await db.prepare(index.sql).run();
+   }
+   await db.prepare("PRAGMA foreign_keys=ON").run();
+   let verifiedRows=0;
+   for(const table of archive.tables){
+    const count=await db.prepare('SELECT COUNT(*) AS n FROM "'+table.name+'"').first();
+    if(Number(count?.n)!==(table.rows||[]).length)throw new Error("Restore row-count verification failed for "+table.name);
+    verifiedRows+=Number(count.n);
+   }
+   if(verifiedRows!==Number(archive.rowCount)||restoredRows!==verifiedRows)throw new Error("Restored database totals do not match backup manifest");
+   await audit(env,u.id,"encrypted_database_restore_test_passed","storage_object",row.id,{tableCount:archive.tables.length,rowCount:verifiedRows});
+   return json({ok:true,restoreTest:true,verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true});
+  }
+
  return fail("Route not found.",404);
 }
 export default {async fetch(request,env){
