@@ -96,6 +96,26 @@ jobs:
           cancel=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/api/me/registrations/00000000-0000-4000-8000-000000000000/cancel)
           test "$cancel" = "401"
           echo "anonymous profile, registration and cancellation requests correctly rejected"
+      - name: Verify new production guest, volunteer, organizer and admin endpoints fail closed
+        run: |
+          set -euo pipefail
+          origin='https://ksmuhostel5.cc.cd'
+          api='https://eventhub-web-api.ksmu.workers.dev'
+          check_unauthorized() {
+            method="$1"; path="$2"
+            code=$(curl --silent --show-error -o /tmp/eventhub-protected.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
+            test "$code" = "401" || { echo "Expected 401 for $method $path, received $code"; cat /tmp/eventhub-protected.json; exit 1; }
+          }
+          check_unauthorized PATCH /api/admin/events/1
+          check_unauthorized POST /api/admin/events/1/archive
+          check_unauthorized GET /api/admin/announcements
+          check_unauthorized GET /api/admin/attendance
+          check_unauthorized GET /api/admin/export/registrations.csv
+          check_unauthorized GET /api/organizer/registrations?eventId=1
+          check_unauthorized GET /api/organizer/export/registrations.csv?eventId=1
+          check_unauthorized DELETE /api/admin/roles/00000000-0000-4000-8000-000000000000
+          check_unauthorized POST /api/admin/registrations/00000000-0000-4000-8000-000000000000/revoke
+          echo "New event, staff, attendance and export routes reject anonymous access."
       - name: Confirm internal Maileroo notifications reject unsigned requests
         run: |
           set -euo pipefail
