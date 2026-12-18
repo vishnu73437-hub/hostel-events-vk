@@ -633,6 +633,7 @@ function renderRegistration(id){
  const schema=Array.isArray(e.registration_schema)&&e.registration_schema.length?e.registration_schema:[{key:"full_name",label:t("fullName"),type:"text",required:true,maxLength:100},{key:"phone",label:t("phone"),type:"tel",required:true,maxLength:30}];
  const fields=schema.map(field=>{
   const key=safeText(field.key||"field"),label=safeText(field.label||field.key||"Field"),required=field.required?"required":"",maxLength=Number.isInteger(field.maxLength)&&field.maxLength>0?' maxlength="'+field.maxLength+'"':"";
+  if(field.type==="checkbox")return '<div class="field"><label><input type="checkbox" name="'+key+'" value="accepted" '+required+'> '+label+(field.required?" *":"")+'</label></div>';
   if(field.type==="select")return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><select class="select" name="'+key+'" '+required+'><option value="">—</option>'+(Array.isArray(field.options)?field.options:[]).map(v=>'<option value="'+safeText(v)+'">'+safeText(v)+'</option>').join("")+'</select></div>';
   if(field.type==="textarea")return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><textarea class="textarea" name="'+key+'" '+required+maxLength+'></textarea></div>';
   const type=["text","tel","email","number","date"].includes(field.type)?field.type:"text";
