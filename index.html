@@ -24,5 +24,9 @@
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
   <nav class="mobile-bottom" id="mobile-bottom" aria-label="Mobile navigation"></nav>
   <script src="/assets/hostel5.js" defer></script>
+  <script type="module">
+    import qrcode from "/assets/qrcode.mjs";
+    window.createHostel5QR = (value) => { const qr = qrcode(0, "M"); qr.addData(String(value)); qr.make(); return qr.createDataURL(5, 4); };
+  </script>
 </body>
 </html>
