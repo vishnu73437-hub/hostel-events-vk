@@ -1,4 +1,5 @@
 import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
+import { encryptBackup, decryptBackup } from "../backup-crypto.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
@@ -1043,6 +1044,53 @@ async function handle(request,env){
    const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='deleted',deleted_at=?,updated_at=? WHERE id=? AND status<>'deleted'").bind(stamp,stamp,row.id).run();
    await audit(env,u.id,"storage_object_deleted","storage_object",row.id,{purpose:row.purpose,eventId:row.event_id});
    return json({ok:true,id:row.id,status:"deleted"});
+  }
+
+
+  if(path==="/api/admin/storage/backups"&&method==="POST"){
+   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
+   const tablesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
+   const tableDefinitions=tablesResult.results||[],tables=[];let totalRows=0;
+   for(const definition of tableDefinitions){
+    const tableName=String(definition.name||"");
+    if(!/^[A-Za-z0-9_]+$/.test(tableName))continue;
+    const rows=await env.DB.prepare('SELECT * FROM "'+tableName+'"').all();
+    const records=rows.results||[];totalRows+=records.length;
+    tables.push({name:tableName,createSql:definition.sql||null,rows:records});
+   }
+   const indexesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL ORDER BY name").all();
+   const archive={format:"eventhub-d1-backup",version:1,createdAt:now(),tableCount:tables.length,rowCount:totalRows,tables,indexes:indexesResult.results||[]};
+   const plaintext=JSON.stringify(archive);
+   if(encoder.encode(plaintext).byteLength>15*1024*1024)return fail("Database backup exceeds the safe 15 MB Worker export limit.",413);
+   const envelope=await encryptBackup(env,plaintext),payload=JSON.stringify(envelope),payloadBytes=encoder.encode(payload),backupId=id();
+   const date=now().slice(0,10),key=safeObjectKey("backups/"+date+"/"+backupId+".ehb"),contentType="application/vnd.eventhub.backup+json";
+   const putUrl=await createB2PresignedUrl(env,{method:"PUT",key,contentType,expiresIn:300});
+   const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body:payloadBytes});
+   if(!uploaded.ok)return fail("Backblaze rejected the encrypted backup.",502);
+   const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+   if(!head.ok||Number(head.headers.get("Content-Length"))!==payloadBytes.byteLength){
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});
+    return fail("Encrypted backup did not pass storage verification.",502);
+   }
+   const checksum=await digest(payload),stamp=now();
+   await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,checksum_sha256,visibility,status,created_at,updated_at) VALUES(?,?,?,NULL,'backup',?,?,?,?,'private','active',?,?)").bind(backupId,key,u.id,"eventhub-backup-"+date+".ehb",contentType,payloadBytes.byteLength,checksum,stamp,stamp).run();
+   await audit(env,u.id,"encrypted_database_backup_created","storage_object",backupId,{tableCount:tables.length,rowCount:totalRows,sizeBytes:payloadBytes.byteLength,keyVersion:envelope.keyVersion});
+   return json({ok:true,backup:{id:backupId,status:"active",createdAt:stamp,tableCount:tables.length,rowCount:totalRows,sizeBytes:payloadBytes.byteLength,encrypted:true,algorithm:envelope.algorithm,keyVersion:envelope.keyVersion}},201);
+  }
+  const backupVerifyMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/verify$/i);
+  if(backupVerifyMatch&&method==="GET"){
+   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
+   const row=await storageObject(env,backupVerifyMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
+   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+   if(!stored.ok)return fail("Backup archive is unavailable.",502);
+   const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the verification limit.",413);
+   const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
+   if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
+   const rowCount=archive.tables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
+   if(rowCount!==Number(archive.rowCount)||archive.tables.length!==Number(archive.tableCount))return fail("Backup manifest counts do not match.",422);
+   return json({ok:true,verified:true,backup:{id:row.id,algorithm:envelope.algorithm,keyVersion:envelope.keyVersion,tableCount:archive.tables.length,rowCount,createdAt:archive.createdAt}});
   }
 
  return fail("Route not found.",404);
