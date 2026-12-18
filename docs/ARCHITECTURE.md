@@ -1,5 +1,55 @@
 # Architecture — Current State and Target State
 
+## Authoritative production snapshot — 18 December 2026
+
+This snapshot supersedes older baseline/status paragraphs and dated notes below wherever they conflict. The older sections are retained as implementation history, not as the current release status.
+
+### Live topology
+
+- **Frontend:** GitHub Pages from this repository's `main` branch, custom domain https://ksmuhostel5.cc.cd.
+- **Public website API:** Cloudflare Worker `eventhub-web-api`, using the production D1 database and service binding `AUTH` to `eventhub-vk`.
+- **Account-auth service:** Cloudflare Worker `eventhub-vk`, deployed as an auth-only `auth.js` entrypoint.
+- **Data:** production D1 `eventhub-db` (`87928d1e-9bf6-49ee-9082-0631f9933333`).
+- **Restore rehearsal:** separate D1 `DB_RESTORE_TEST` (`5edd6b2e-158b-4758-97df-b4ea06b76a44`). It is never a synonym for production `DB`.
+- **Private object and backup storage:** Backblaze B2 bucket `eventhub-private`, EU endpoint `eu-central-003`. Cloudflare R2 remains disabled.
+- **Hosting boundary:** Vercel is not the frontend host and is not part of the current OAuth request path.
+
+### Deployment safeguards
+
+- `cloudflare/wrangler.toml` now declares `main = "auth.js"` for the live auth-only `eventhub-vk` service. `cloudflare/worker.js` is legacy VK Mini App source and must not be deployed over that auth service.
+- `cloudflare/wrangler-web-api.toml` and `cloudflare/web-api/wrangler.toml` both include the dedicated `DB_RESTORE_TEST` binding.
+- The production uploaded `eventhub-vk/auth.js` code is not byte-for-byte identical to the current repository copy `cloudflare/auth.js`. The entrypoint/configuration mismatch is corrected in GitHub, but the newer auth source has not been rolled out. Treat its deployment as a separate release requiring real email/password, provider-consent, callback, session, recovery and email-delivery acceptance.
+- Preserve all current secret values and production D1 bindings on every Worker release. Never copy secrets into GitHub, logs or frontend code.
+
+### Verified release evidence
+
+- GitHub Pages deployment run `50373223704` (#163) passed build, deployment and custom-domain verification.
+- Responsive Chromium/WebKit browser smoke run `50373223612` (#115) passed the configured mobile, tablet and desktop viewport profiles.
+- Live Web API/OAuth/CORS/authorization smoke run `50373999467` (#78) passed.
+- Cloudflare Worker syntax/source-contract CI run `50374021941` (#336) passed.
+- These checks verify the deployment and tested API/security boundaries. They do not prove a real user completed provider consent/token exchange/session creation, a real transactional email reached an inbox, or camera scanning was accepted on a physical phone.
+
+### Data and capability boundaries
+
+- A read-only aggregate check of production D1 found two existing events, both archived; there are zero published events and zero drafts. One active global `super_admin` role exists. No fake events, test registrations or synthetic accounts were inserted.
+- The production registration API includes server-side event publication checks, schema validation, duplicate protection, capacity/waitlist handling and ticket/session capacity checks. Real participant registration remains contingent on an administrator publishing a truthful event.
+- Online payment processing is not configured. Do not represent a payment as accepted.
+- Maileroo secret bindings are present, but a real delivery to a safe test recipient was not verified in this release. The legacy VK group announcement feature still requires `VK_GROUP_TOKEN`, which is not present.
+- Volunteer attendance is server-verified. Offline scan captures remain pending until the server verifies them; they are not attendance records when first captured offline.
+- Physical-device camera acceptance and the optional certificate/media/survey/reporting workflows require separate feature-specific tests before being advertised as complete.
+
+### Storage acceptance — complete (4/4)
+
+The production administrator completed all four storage acceptance stages:
+
+1. Backblaze B2 provider PUT/HEAD/GET/DELETE round trip and temporary object cleanup passed.
+2. Authenticated object upload/download byte-for-byte verification/delete passed; the 68-byte test object was removed.
+3. AES-256-GCM encrypted backup creation passed: backup `255f31d0-c9ca-4220-9143-87f6932aaad3`, key version `v1`, 64 tables, 568 rows, 468,887 bytes.
+4. Backup verification and isolated restore rehearsal passed: `ok=true`, `restoreTest=true`, `verified=true`, `isolated=true`, 64 tables and 568 rows verified.
+
+The restore test used only `DB_RESTORE_TEST`; production `DB` was not restored or overwritten. The encrypted backup remains in private B2. Retain the recovery key offline and repeat isolated restore rehearsals periodically.
+
+
 ## 1. Architecture principles
 
 1. Preserve the existing production Cloudflare Worker and D1 database.
