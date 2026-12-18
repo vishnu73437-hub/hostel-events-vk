@@ -1,5 +1,5 @@
 const { createHash, randomBytes } = require("node:crypto");
-const { b64url, json, requirePost, setCookie, signed } = require("./_shared.js");
+const { b64url, json, requirePost, setCookie, signed } = require("../../../lib/telegram-auth.js");
 
 module.exports = async function handler(req, res) {
   if (!requirePost(req, res)) return;
