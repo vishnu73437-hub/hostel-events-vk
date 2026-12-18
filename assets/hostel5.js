@@ -30,11 +30,8 @@ ru: {
 let events = [];
 let eventsLoadState = "loading";
 let eventsLoadError = "";
-const announcements = [
- {date:"17 Dec 2026",tag:"Community update",title:{en:"Welcome to the new Hostel 5 events space",ru:"Добро пожаловать на новую платформу событий общежития № 5"},body:{en:"A fresh place to discover gatherings, workshops and community activities. This preview uses sample content while the live service is being connected.",ru:"Новое пространство для встреч, мастер-классов и событий нашего сообщества. В предпросмотре используется демонстрационное содержание."}},
- {date:"12 Dec 2026",tag:"Volunteering",title:{en:"Volunteer teams make every event better",ru:"Волонтёры делают каждое событие лучше"},body:{en:"Event volunteers help welcome guests, guide people and make sure every moment runs smoothly. Invitations and assignments will be managed by event administrators.",ru:"Волонтёры встречают гостей, помогают участникам и обеспечивают комфортное проведение событий. Приглашения и назначения будут доступны администраторам."}},
- {date:"04 Dec 2026",tag:"How it works",title:{en:"Your event pass, all in one place",ru:"Все ваши пропуска — в одном месте"},body:{en:"Once an event registration is approved and any required payment is confirmed, an eligible QR pass can be made available in your account.",ru:"После подтверждения регистрации и необходимой оплаты QR-пропуск появится в личном кабинете участника."}}
-];
+let announcements = [];
+
 const menu = {
  participant:[{label:"workspace",items:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/payments","◈","payments"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"],["/me/feedback","✳","feedback"]]}],
  volunteer:[{label:"workspace",items:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▦","scanner"],["/volunteer/attendance","▤","attendance"]]}],
@@ -509,6 +506,320 @@ document.addEventListener("submit",async ev=>{
 window.addEventListener("hashchange",render);
 window.addEventListener("beforeunload",stopCamera);
 window.addEventListener("keydown",ev=>{if(ev.key==="Escape")closeModal();});
-render();
-loadPublicEvents();
+
+
+// Live EventHub integration. All protected decisions are made by the Cloudflare API.
+const EVENTHUB_WEB_API = "https://eventhub-web-api.ksmu.workers.dev";
+Object.assign(state, {
+  account: null, roles: [], registrations: [], passes: [],
+  adminEvents: [], adminRegistrations: [], adminRoles: [],
+  volunteerEvents: [], organizerEvents: [], adminSummary: null,
+  workspaceLoaded: {}, workspaceLoading: {}, workspaceErrors: {}
+});
+function sessionToken(){ try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";} }
+function saveSessionToken(value){try{if(value)sessionStorage.setItem("eventhub-access-token",value);else sessionStorage.removeItem("eventhub-access-token");}catch{}}
+async function accountRequest(path,data){
+ const endpoint=EVENTHUB_WEB_API+"/auth/"+String(path||"").replace(/^\/+|\/+$/g,"");
+ const response=await fetch(endpoint,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(data||{})});
+ const payload=await response.json().catch(()=>({ok:false,message:"Invalid authentication response."}));
+ if(!response.ok||payload.ok===false)throw new Error(payload.message||"Authentication could not be completed.");
+ if(payload.accessToken)saveSessionToken(payload.accessToken);
+ return payload;
+}
+async function apiRequest(path,options={}){
+ const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
+ const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store"});
+ const payload=await response.json().catch(()=>({ok:false,message:"The server returned an invalid response."}));
+ if(response.status===401){saveSessionToken("");state.account=null;state.roles=[];}
+ if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
+ return payload;
+}
+function hasWebRole(role){return state.roles.some(item=>item.role===role||(item.role==="super_admin")||(item.role==="admin"&&role!=="super_admin"));}
+function statusLabel(status){
+ const map={pending:t("pending"),approved:t("approved"),rejected:t("cancelled"),waitlisted:t("waitlisted"),cancelled:t("cancelled"),active:t("open"),draft:t("draft"),archived:t("archived")};
+ return map[status]||status||"—";
+}
+function authGate(){
+ return pageShell('<div class="glass panel" style="max-width:620px;margin:40px auto;text-align:center;padding:32px"><div class="eyebrow">'+t("brand")+'</div><h2>'+t("loginTitle")+'</h2><p class="lead">'+(state.lang==="en"?"Sign in to access your registrations and assigned workspace.":"Войдите, чтобы открыть регистрации и доступные кабинеты.")+'</p><a class="btn btn-primary" href="#/login" data-route="/login">'+t("signIn")+'</a></div>');
+}
+function noPermission(){
+ return pageShell('<div class="glass panel" style="max-width:620px;margin:40px auto;text-align:center;padding:32px"><div class="eyebrow">'+t("brand")+'</div><h2>'+t("denied")+'</h2><p class="lead">'+(state.lang==="en"?"This account has not been assigned the required role for this workspace.":"Этой учётной записи не назначена роль для данного кабинета.")+'</p><a class="btn btn-primary" href="#/me" data-route="/me">'+t("myHub")+'</a></div>');
+}
+async function refreshSession(){
+ const token=sessionToken();if(!token){state.account=null;state.roles=[];return false;}
+ try{const p=await apiRequest("/api/me");state.account=p.account;state.roles=p.roles||[];return true;}
+ catch{state.account=null;state.roles=[];saveSessionToken("");return false;}
+}
+function loadWorkspaceData(path){
+ let key="",job=null;
+ if(path.startsWith("/me")){
+  key="participant";
+  job=async()=>{const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];if(path==="/me/pass"){const passRows=[];for(const r of state.registrations.filter(x=>x.status==="approved")){try{passRows.push((await apiRequest("/api/me/pass/"+r.id)).pass);}catch{}}state.passes=passRows;}};
+ }else if(path.startsWith("/volunteer")){
+  key="volunteer";job=async()=>{const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];if(path==="/volunteer/attendance"&&state.volunteerEvents[0]){const eventId=new URLSearchParams(location.hash.split("?")[1]||"").get("eventId")||state.volunteerEvents[0].id;const a=await apiRequest("/api/volunteer/attendance?eventId="+encodeURIComponent(eventId));state.volunteerAttendance=a.attendance||[];}};
+ }else if(path.startsWith("/organizer")){
+  key="organizer";job=async()=>{const p=await apiRequest("/api/organizer/events");state.organizerEvents=p.events||[];};
+ }else if(path.startsWith("/admin")){
+  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":"";
+  const jobs={
+   adminSummary:async()=>{const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];},
+   adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
+   adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
+   adminRoles:async()=>{const p=await apiRequest("/api/admin/roles");state.adminRoles=p.roles||[];},
+   announcements:async()=>{await loadPublicAnnouncements();}
+  };
+  job=jobs[key];
+ }
+ if(!key||!job||state.workspaceLoaded[key]||state.workspaceLoading[key])return;
+ state.workspaceLoading[key]=true;
+ job().then(()=>{state.workspaceLoaded[key]=true;delete state.workspaceErrors[key];})
+ .catch(error=>{state.workspaceErrors[key]=error.message||"Unable to load workspace data.";})
+ .finally(()=>{state.workspaceLoading[key]=false;if(currentRoute()===path)render();});
+}
+function header(){
+ const path=currentRoute(), roles=[];
+ if(state.account){
+  roles.push('<a class="btn btn-ghost btn-small" href="#/me" data-route="/me">'+t("myHub")+'</a>');
+  if(hasWebRole("volunteer"))roles.push('<a class="btn btn-ghost btn-small" href="#/volunteer" data-route="/volunteer">'+t("volunteer")+'</a>');
+  if(hasWebRole("organizer"))roles.push('<a class="btn btn-ghost btn-small" href="#/organizer" data-route="/organizer">'+t("organizer")+'</a>');
+  if(hasWebRole("admin"))roles.push('<a class="btn btn-ghost btn-small" href="#/admin" data-route="/admin">'+t("admin")+'</a>');
+ }
+ const links=[["/","home"],["/events","events"],["/calendar","calendar"],["/announcements","news"],["/about","about"]];
+ return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#/" data-route="/" aria-label="'+t("brand")+'"><span class="brand-mark">05</span><span><span class="brand-title">'+t("brand")+'</span><span class="brand-sub">'+t("sub")+'</span></span></a><nav class="topnav" aria-label="Main navigation">'+links.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(path===x[0]?'active':'')+'">'+t(x[1])+'</a>').join("")+'</nav><div class="header-actions"><button class="lang-btn" data-action="language">'+(state.lang==="en"?"EN":"RU")+'</button><button class="theme-btn" data-action="theme">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button>'+roles.join("")+(state.account?'<span class="muted" style="font-size:10px;max-width:130px;overflow:hidden;text-overflow:ellipsis">'+safeText(state.account.email)+'</span><button class="btn btn-ghost btn-small" data-action="logout">'+(state.lang==="en"?"Sign out":"Выйти")+'</button>':'<a class="btn btn-primary btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a>')+'</div></div></header>';
+}
+function workspaceLayout(role,path,content){
+ const desc=role==="participant"?(state.lang==="en"?"Your registrations, passes and account details.":"Ваши регистрации, пропуска и данные аккаунта."):role==="volunteer"?t("volunteerText"):role==="organizer"?t("organizerText"):t("adminText");
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(state.account?.email||"")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div></div>'+content+'</div></div></div>'+footer();
+}
+function renderRoute(path){
+ if(path==="/")return renderHome();
+ if(path==="/events")return renderEventsPage();
+ if(path==="/calendar")return renderCalendar();
+ if(path==="/announcements")return renderAnnouncements();
+ if(path==="/about")return renderAbout();
+ if(path==="/login")return renderAuth("login");
+ if(path==="/signup")return renderAuth("signup");
+ if(path==="/forgot-password"||path==="/reset-password")return renderAuth("forgot");
+ if(path==="/verify-email")return renderAuth("verify");
+ if(path==="/terms")return renderTerms();
+ if(path.startsWith("/verify/"))return renderCertificate(decodeURIComponent(path.split("/")[2]||""));
+ if(path.startsWith("/events/")&&path.endsWith("/register"))return state.account?renderRegistration(path.split("/")[2]):authGate();
+ if(path.startsWith("/events/"))return renderEventDetail(path.split("/")[2]);
+ if(path.startsWith("/system/"))return renderSystem(path);
+ if(path.startsWith("/me")){if(!state.account)return authGate();state.role="participant";return renderWorkspace(path,"participant");}
+ if(path.startsWith("/volunteer")){if(!state.account)return authGate();if(!hasWebRole("volunteer"))return noPermission();state.role="volunteer";return renderWorkspace(path,"volunteer");}
+ if(path.startsWith("/organizer")){if(!state.account)return authGate();if(!hasWebRole("organizer"))return noPermission();state.role="organizer";return renderWorkspace(path,"organizer");}
+ if(path.startsWith("/admin")){if(!state.account)return authGate();if(!hasWebRole("admin"))return noPermission();state.role="admin";return renderWorkspace(path,"admin");}
+ return pageShell('<div class="glass panel" style="max-width:580px;margin:50px auto;text-align:center"><div style="font-size:38px">⌕</div><h2>'+t("notFound")+'</h2><a class="btn btn-primary" href="#/" data-route="/">'+t("goHome")+'</a></div>');
+}
+function render(){
+ const path=currentRoute();
+ if(path.startsWith("/me"))state.role="participant";else if(path.startsWith("/volunteer"))state.role="volunteer";else if(path.startsWith("/organizer"))state.role="organizer";else if(path.startsWith("/admin"))state.role="admin";
+ const useLight=state.theme==="light"||(state.theme==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches);
+ document.body.classList.toggle("light-mode",!!useLight);
+ $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
+ document.documentElement.lang=state.lang;
+ document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
+ if(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/organizer")||path.startsWith("/admin"))loadWorkspaceData(path);
+ if(!path.startsWith("/volunteer/scan"))stopCamera();
+}
+function renderAuth(kind){
+ const isSignup=kind==="signup",isVerify=kind==="verify",isForgot=kind==="forgot";
+ const heading=isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
+ const desc=isSignup?t("signUpText"):isForgot?t("forgotText"):isVerify?t("verifyText"):t("loginText");
+ let form="";
+ if(isSignup)form='<form data-form="signup"><div class="field"><label>'+t("name")+'</label><input class="input" name="name" required minlength="2" autocomplete="name"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("phone")+' (+country code)</label><input class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label>'+t("confirmPassword")+'</label><input class="input" type="password" name="confirm" minlength="8" required></div><div class="field"><label><input type="checkbox" required> '+t("acceptTerms")+'</label></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("createAccount")+'</button></form>';
+ else if(isVerify)form='<form data-form="verify"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required value="'+safeText(state.authEmail)+'"></div><div class="field"><label>6-digit verification code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("verifyTitle")+'</button></form>';
+ else if(isForgot)form='<form data-form="forgot"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required></div><div class="field"><label>6-digit recovery code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><div class="field"><label>'+t("password")+' (new)</label><input class="input" type="password" name="password" minlength="8" required></div><button class="btn btn-ghost" type="button" data-action="request-recovery">'+(state.lang==="en"?"Send recovery code":"Отправить код восстановления")+'</button><button class="btn btn-primary" style="width:100%;margin-top:10px" type="submit">'+(state.lang==="en"?"Reset password":"Сбросить пароль")+'</button></form>';
+ else form='<form data-form="login"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="username"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" required autocomplete="current-password"></div><div style="display:flex;justify-content:flex-end;margin:-3px 0 14px"><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("signIn")+' ↗</button></form>';
+ return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+(state.lang==="en"?"Your account is protected by verified email and secure sessions.":"Ваша учётная запись защищена подтверждением почты и безопасной сессией.")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+'<p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p></section></div>');
+}
+function renderEventDetail(id){
+ const e=eventById(id);if(!e)return pageShell('<div class="glass panel" style="max-width:620px;margin:35px auto;text-align:center"><h2>'+t("notFound")+'</h2><p class="muted">'+(state.lang==="en"?"This event is not in the published catalogue.":"Этого события нет в опубликованной афише.")+'</p><a class="btn btn-primary" href="#/events" data-route="/events">'+t("backEvents")+'</a></div>');
+ const canRegister=e.registration_open===true;
+ return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div><div class="hero" style="padding:0 0 28px;grid-template-columns:1fr .8fr"><div><span class="badge '+(canRegister?"success":"warning")+'">● '+(canRegister?t("open"):t("closed"))+'</span><div class="eyebrow" style="margin-top:16px">'+t("events")+'</div><h1>'+safeText(local(e.name))+'</h1><p class="lead">'+safeText(local(e.desc))+'</p><div class="hero-actions"><a class="btn btn-primary" href="#/events/'+safeText(e.id)+'/register" data-route="/events/'+safeText(e.id)+'/register" '+(canRegister?"":"aria-disabled=\"true\"")+'>'+t("register")+' ↗</a></div></div><div class="featured-card glass" style="transform:none;width:100%"><div class="featured-cover cover-2" style="height:250px"><span class="cover-label">'+t("featured")+'</span></div><div class="featured-info"><div class="featured-topline"><span>'+safeText(e.event_date)+'</span><span>'+safeText(e.time||"")+'</span></div><h3>'+safeText(local(e.name))+'</h3></div></div></div><div class="split"><div class="stack"><article class="glass panel"><h3>'+t("eventAbout")+'</h3><p class="muted" style="font-size:12px;line-height:1.8">'+safeText(local(e.desc))+'</p></article></div><aside class="glass panel"><h3>'+t("whatToKnow")+'</h3>'+detailRow("◷",t("date"),e.event_date+" · "+e.time)+detailRow("⌖",t("venue"),e.venue)+detailRow("♧",t("status"),canRegister?t("open"):t("closed"))+'</aside></div>');
+}
+function renderRegistration(id){
+ const e=eventById(id);if(!e)return pageShell('<div class="empty">'+t("notFound")+'</div>');
+ const schema=Array.isArray(e.registration_schema)&&e.registration_schema.length?e.registration_schema:[{key:"full_name",label:t("fullName"),type:"text",required:true},{key:"phone",label:t("phone"),type:"tel",required:true},{key:"hostel",label:t("hostel"),type:"text",required:false}];
+ const fields=schema.map(field=>{const key=safeText(field.key||"field"),label=safeText(field.label||field.key||"Field"),required=field.required?"required":"";
+ if(field.type==="select")return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><select class="select" name="'+key+'" '+required+'><option value="">—</option>'+(field.options||[]).map(v=>'<option>'+safeText(v)+'</option>').join("")+'</select></div>';
+ if(field.type==="textarea")return '<div class="field"><label>'+label+'</label><textarea class="textarea" name="'+key+'" '+required+'></textarea></div>';
+ return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><input class="input" name="'+key+'" type="'+(field.type==="tel"?"tel":field.type==="email"?"email":"text")+'" '+required+'></div>';
+ }).join("");
+ return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),t("registerTitle"),state.lang==="en"?"Submit your details to request a place. The organiser will review your registration.":"Укажите данные для регистрации. Организатор проверит заявку.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+safeText(e.event_date+" · "+e.time+" · "+e.venue)+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+fields+'<div class="field"><label><input type="checkbox" name="consent" required> '+t("consent")+'</label></div><button class="btn btn-primary" type="submit">'+t("register")+' ↗</button><div id="registration-result"></div></form></section><aside class="glass panel"><h3>'+t("registrationSteps")+'</h3><p class="muted">'+(state.lang==="en"?"An application is submitted to the event team. Approved registrations receive a secure QR pass in My Hub.":"Заявка поступит организаторам. После одобрения QR-пропуск появится в личном кабинете.")+'</p></aside></div>');
+}
+function publicStatus(status){return '<span class="badge '+(status==="approved"?"success":status==="rejected"?"warning":"")+'">'+safeText(statusLabel(status))+'</span>';}
+function workspaceParticipant(path){
+ const rows=state.registrations||[];
+ if(path==="/me"||path==="/me/registrations"){
+  const list=rows.length?rows.map(r=>'<div class="list-item"><div class="row"><b>'+safeText(r.title_en||r.event_name||("Event #"+r.event_id))+'</b>'+publicStatus(r.status)+'</div><div class="sub">'+safeText(r.event_date||"")+' · '+safeText(r.event_time||"")+' · '+safeText(r.venue||"")+'</div>'+(r.status==="approved"?'<a class="text-link" href="#/me/pass" data-route="/me/pass">'+t("myPass")+' →</a>':"")+'</div>').join(""):'<div class="empty">'+(state.lang==="en"?"You have no registrations yet. Browse published events to get started.":"У вас пока нет регистраций. Откройте афишу, чтобы выбрать событие.")+'</div>';
+  if(path==="/me/registrations")return pageHead(t("registrations").toUpperCase(),t("registrations"),t("upcomingRegistrations"))+'<div class="glass panel stack">'+list+'</div>';
+  return '<div class="stats">'+statCard(t("registrations"),String(rows.length),t("myHub"),"▤")+statCard(t("pending"),String(rows.filter(r=>r.status==="pending").length),"Awaiting organiser review","◷")+statCard(t("myPass"),String(rows.filter(r=>r.status==="approved").length),"Approved registrations","▦")+statCard(t("notifications"),String(announcements.length),"Public updates","♧")+'</div><div class="split"><div class="glass panel"><div class="panel-head"><h3>'+t("upcomingRegistrations")+'</h3><a class="text-link" href="#/me/registrations" data-route="/me/registrations">'+t("seeAll")+' →</a></div>'+list+'</div><div class="glass panel"><h3>'+t("quickActions")+'</h3><div class="stack"><a class="side-link" href="#/events" data-route="/events">＋ '+t("explore")+'</a><a class="side-link" href="#/me/pass" data-route="/me/pass">▦ '+t("myPass")+'</a><a class="side-link" href="#/me/profile" data-route="/me/profile">◎ '+t("profile")+'</a></div></div></div>';
+ }
+ if(path==="/me/pass"){
+  const pass=state.passes||[];
+  return pageHead(t("myPass").toUpperCase(),t("passTitle"),state.lang==="en"?"Approved registrations with their verifiable QR entry passes.":"Подтверждённые регистрации и QR-пропуска для входа.")+(pass.length?'<div class="stack">'+pass.map(p=>'<article class="glass panel"><div class="pass-preview"><div><span class="badge success">'+t("approved")+'</span><h2>'+safeText(state.lang==="ru"?(p.title_ru||p.title_en):p.title_en)+'</h2><p class="muted">'+safeText(p.event_date+" · "+p.event_time+" · "+p.venue)+'</p><b>'+safeText(p.passCode)+'</b><p class="tiny">'+(state.lang==="en"?"Present this QR code at the assigned entry point.":"Покажите этот QR-код на входе.")+'</p></div><div class="qr-placeholder">'+(window.createHostel5QR?'<img alt="Verified event pass QR code" width="190" height="190" src="'+window.createHostel5QR(p.qrToken)+'">':'<code>'+safeText(p.qrToken.slice(0,18))+'…</code>')+'</div></div></article>').join("")+'</div>':'<div class="glass panel"><div class="empty">'+(state.lang==="en"?"No approved passes yet. A QR pass appears after an organiser approves your registration.":"Пока нет подтверждённых пропусков. QR-код появится после одобрения заявки организатором.")+'</div></div>');
+ }
+ if(path==="/me/payments")return pageHead(t("payments").toUpperCase(),t("payments"),state.lang==="en"?"This website currently accepts free-event registrations only. Online payment processing has not been connected.":"Сейчас сайт поддерживает регистрацию на бесплатные события. Онлайн-оплата не подключена.")+'<div class="notice warning">'+(state.lang==="en"?"Do not send money through this website. Paid registration will remain unavailable until a payment provider is securely integrated.":"Не переводите деньги через этот сайт. Платная регистрация будет недоступна до подключения платёжного провайдера.")+'</div>';
+ if(path==="/me/notifications")return pageHead(t("notifications").toUpperCase(),t("notifications"),t("announcementText"))+'<div class="glass panel stack">'+announcements.map(announcementCard).join("")+'</div>';
+ if(path==="/me/profile")return pageHead(t("profile").toUpperCase(),t("profileTitle"),t("profileText"))+'<div class="glass panel"><div class="list-item"><b>'+safeText(state.account?.fullName||state.account?.email||"")+'</b><span class="sub">'+safeText(state.account?.email||"")+'</span></div><p class="muted">'+(state.lang==="en"?"Account details are managed by the verified sign-in profile.":"Данные аккаунта связаны с подтверждённой учётной записью.")+'</p></div>';
+ return pageHead(t("feedback").toUpperCase(),t("feedbackTitle"),state.lang==="en"?"Feedback forms will be enabled once the event survey service is added.":"Формы отзывов будут доступны после подключения сервиса опросов.")+'<div class="notice">'+t("noData")+'</div>';
+}
+function workspaceVolunteer(path){
+ const assigned=state.volunteerEvents||[];
+ if(path==="/volunteer")return pageHead(t("volunteerHome").toUpperCase(),t("volunteerTitle"),t("volunteerText"))+'<div class="glass panel stack">'+(assigned.length?assigned.map(e=>'<div class="list-item"><b>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</b><span class="sub">'+safeText(e.event_date+" · "+e.event_time+" · "+e.venue)+'</span><a class="text-link" href="#/volunteer/scan?eventId='+e.id+'" data-route="/volunteer/scan?eventId='+e.id+'">'+t("scanner")+' →</a></div>').join(""):'<div class="empty">'+(state.lang==="en"?"No volunteer assignments yet. An administrator must assign you to an event.":"Пока нет назначений волонтёра. Администратор должен назначить вас на событие.")+'</div>')+'</div>';
+ if(path==="/volunteer/scan"){
+  const selected=new URLSearchParams(location.hash.split("?")[1]||"").get("eventId")||assigned[0]?.id||"";
+  return pageHead(t("scanner").toUpperCase(),t("scanner"),state.lang==="en"?"Scan a valid approved pass at your assigned event.":"Сканируйте действительный подтверждённый пропуск на назначенном событии.")+'<div class="scanner-layout"><div class="stack"><div class="camera-box" id="camera-box"><video id="camera-video" autoplay muted playsinline></video><div class="scan-frame"></div><div class="camera-note" id="camera-note">'+t("cameraDenied")+'</div></div><div class="toolbar"><button class="btn btn-primary" data-action="camera-start">◉ '+t("startScan")+'</button><button class="btn btn-ghost" data-action="camera-stop">'+t("stopScan")+'</button></div></div><div class="stack"><div class="glass panel"><h3>'+t("event")+'</h3><select class="select" id="scan-event">'+assigned.map(e=>'<option value="'+e.id+'" '+(String(e.id)===String(selected)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("")+'</select><h3 style="margin-top:16px">'+t("manualToken")+'</h3><form id="manual-scan"><input type="hidden" name="eventId" value="'+selected+'"><div class="field"><label>'+t("scanToken")+'</label><input class="input" name="token" autocomplete="off" required></div><button class="btn btn-primary" type="submit">'+t("verifyScan")+'</button></form><div id="scan-result"></div></div></div></div>';
+ }
+ const attendance=state.volunteerAttendance||[];
+ return pageHead(t("attendance").toUpperCase(),t("attendanceTitle"),t("attendanceText"))+'<div class="glass panel"><label>'+t("event")+'</label><select class="select" id="attendance-event">'+assigned.map(e=>'<option value="'+e.id+'">'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("")+'</select><div class="stack" style="margin-top:15px">'+(attendance.length?attendance.map(a=>'<div class="list-item"><b>'+safeText(a.full_name||a.email||a.pass_code)+'</b><span class="sub">'+safeText(a.checkpoint+" · "+a.scanned_at)+'</span></div>').join(""):'<div class="empty">'+t("noData")+'</div>')+'</div></div>';
+}
+function workspaceOrganizer(path){
+ const assigned=state.organizerEvents||[];
+ return pageHead(t("organizerHome").toUpperCase(),t("organizerTitle"),t("organizerText"))+'<div class="glass panel stack">'+(assigned.length?assigned.map(e=>'<div class="list-item"><b>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</b><span class="sub">'+safeText(e.event_date+" · "+e.event_time+" · "+e.venue)+'</span>'+publicStatus(e.status)+'</div>').join(""):'<div class="empty">'+(state.lang==="en"?"No events are assigned to your organiser account yet.":"Вам пока не назначены события как организатору.")+'</div>')+'</div><div class="notice">'+(state.lang==="en"?"Event-level publishing and participant decisions are managed by the platform administrator.":"Публикацией событий и заявками участников управляет администратор платформы.")+'</div>';
+}
+function workspaceAdmin(path){
+ const summary=state.adminSummary||{events:0,registrations:0,checkedIn:0,volunteers:0};
+ if(path==="/admin")return '<div class="stats">'+statCard(t("totalEvents"),String(summary.events),"Live database","◫")+statCard(t("registrationsCount"),String(summary.registrations),"Website registrations","▤")+statCard(t("checkedIn"),String(summary.checkedIn),"Verified QR scans","✓")+statCard(t("volunteersCount"),String(summary.volunteers),"Assigned volunteers","♙")+'</div><div class="glass panel"><h3>'+t("quickActions")+'</h3><div class="stack"><a class="side-link" href="#/admin/events" data-route="/admin/events">＋ '+t("manageEvents")+'</a><a class="side-link" href="#/admin/registrations" data-route="/admin/registrations">▤ '+t("adminRegistrations")+'</a><a class="side-link" href="#/admin/team" data-route="/admin/team">♙ '+t("team")+'</a><a class="side-link" href="#/admin/communications" data-route="/admin/communications">✉ '+t("communications")+'</a></div></div>';
+ if(path==="/admin/events/new")return pageHead(t("eventEditor").toUpperCase(),t("eventEditor"),state.lang==="en"?"Create a bilingual event draft. Publish it when the details are complete.":"Создайте двуязычное событие. Опубликуйте его после заполнения данных.")+'<form class="glass panel" data-form="event-editor"><div class="field-row"><div class="field"><label>'+t("titleEn")+'</label><input class="input" name="titleEn" required minlength="3"></div><div class="field"><label>'+t("titleRu")+'</label><input class="input" name="titleRu" required minlength="3"></div></div><div class="field-row"><div class="field"><label>'+t("descriptionEn")+'</label><textarea class="textarea" name="descriptionEn" required></textarea></div><div class="field"><label>'+t("descriptionRu")+'</label><textarea class="textarea" name="descriptionRu" required></textarea></div></div><div class="field"><label>'+t("dateTime")+'</label><input class="input" name="dateTime" type="datetime-local" required></div><div class="field"><label>'+t("location")+'</label><input class="input" name="venue" required></div><div class="field-row"><div class="field"><label>'+t("category")+'</label><select class="select" name="category"><option value="social">Social</option><option value="learning">Learning</option><option value="culture">Culture</option><option value="sports">Sports</option><option value="community">Community</option></select></div><div class="field"><label>'+t("capacity")+'</label><input class="input" name="capacity" type="number" min="1" value="100" required></div></div><div class="callout">'+(state.lang==="en"?"Only free events can be published. Payment processing is not configured.":"Можно публиковать только бесплатные события. Платёжная система не подключена.")+'</div><button class="btn btn-primary" type="submit">'+t("saveDraft")+'</button></form>';
+ if(path==="/admin/events")return pageHead(t("manageEvents").toUpperCase(),t("manageEvents"),t("eventEditorText"),'<a class="btn btn-primary btn-small" href="#/admin/events/new" data-route="/admin/events/new">＋ '+t("createEvent")+'</a>')+'<div class="glass panel stack">'+(state.adminEvents.length?state.adminEvents.map(e=>'<div class="list-item"><div class="row"><b>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</b>'+publicStatus(e.status)+'</div><span class="sub">'+safeText(e.event_date+" · "+e.event_time+" · "+e.venue)+'</span><div class="toolbar">'+(e.status==="draft"?'<button class="btn btn-primary btn-small" data-action="publish-event" data-id="'+e.id+'">'+t("publish")+'</button>':"")+'</div></div>').join(""):'<div class="empty">'+(state.lang==="en"?"No events yet. Create your first event draft.":"Событий пока нет. Создайте первое событие.")+'</div>')+'</div>';
+ if(path==="/admin/registrations")return pageHead(t("adminRegistrations").toUpperCase(),t("adminRegistrations"),t("upcomingRegistrations"))+'<div class="glass panel stack">'+(state.adminRegistrations.length?state.adminRegistrations.map(r=>'<div class="list-item"><div class="row"><b>'+safeText(r.full_name||r.email)+'</b>'+publicStatus(r.status)+'</div><span class="sub">'+safeText(r.name+" · "+r.event_date+" · "+r.email)+'</span><p class="muted">'+safeText(JSON.stringify(r.form_data||{}))+'</p>'+(r.status==="pending"||r.status==="waitlisted"?'<div class="toolbar"><button class="btn btn-primary btn-small" data-action="registration-decision" data-id="'+r.id+'" data-decision="approve">'+t("approve")+'</button><button class="btn btn-ghost btn-small" data-action="registration-decision" data-id="'+r.id+'" data-decision="reject">'+t("reject")+'</button></div>':"")+'</div>').join(""):'<div class="empty">'+(state.lang==="en"?"No website registrations yet.":"Регистраций на сайте пока нет.")+'</div>')+'</div>';
+ if(path==="/admin/team")return pageHead(t("team").toUpperCase(),t("teamTitle"),t("teamText"))+'<div class="split"><form class="glass panel" data-form="role-assignment"><h3>'+t("invite")+'</h3><div class="field"><label>'+t("email")+'</label><input class="input" name="email" type="email" required></div><div class="field"><label>'+t("tableRole")+'</label><select class="select" name="role"><option value="organizer">Organizer</option><option value="volunteer">Volunteer</option><option value="admin">Admin</option></select></div><div class="field"><label>'+t("event")+'</label><select class="select" name="eventId"><option value="">Platform access / choose event</option>'+state.adminEvents.map(e=>'<option value="'+e.id+'">'+safeText(e.title_en||e.name)+'</option>').join("")+'</select></div><button class="btn btn-primary" type="submit">'+t("invite")+'</button></form><div class="glass panel"><h3>'+t("team")+'</h3><div class="stack">'+(state.adminRoles||[]).map(r=>'<div class="list-item"><b>'+safeText(r.full_name||r.email)+'</b><span class="sub">'+safeText(r.role+" · "+(r.event_name||"Platform"))+'</span></div>').join("")+'</div></div></div>';
+ if(path==="/admin/communications")return pageHead(t("communications").toUpperCase(),t("communicationTitle"),t("communicationText"))+'<div class="split"><form class="glass panel" data-form="announcement"><div class="field-row"><div class="field"><label>'+t("titleEn")+'</label><input class="input" name="title_en" required></div><div class="field"><label>'+t("titleRu")+'</label><input class="input" name="title_ru"></div></div><div class="field-row"><div class="field"><label>'+t("descriptionEn")+'</label><textarea class="textarea" name="body_en" required></textarea></div><div class="field"><label>'+t("descriptionRu")+'</label><textarea class="textarea" name="body_ru"></textarea></div></div><button class="btn btn-primary" type="submit">'+t("publish")+'</button></form><div class="glass panel"><h3>'+t("publicNotices")+'</h3>'+announcements.map(announcementCard).join("")+'</div></div>';
+ return pageHead(t("settings").toUpperCase(),roleTitle("admin",path),state.lang==="en"?"This management module is not connected yet. Only the live tools shown in Events, Registrations, Team and Communications are enabled.":"Этот модуль управления ещё не подключён. Доступны только разделы События, Регистрации, Команда и Объявления.")+'<div class="notice warning">'+(state.lang==="en"?"Payments, certificates, media, surveys and advanced reporting remain disabled until their providers and workflows are integrated.":"Оплата, сертификаты, медиа, опросы и расширенная аналитика отключены до интеграции соответствующих сервисов.")+'</div>';
+}
+function renderAnnouncements(){
+ return pageShell(pageHead(t("news").toUpperCase(),t("announcementsTitle"),t("announcementText"))+'<div class="stack">'+(announcements.length?announcements.map(announcementCard).join(""):'<div class="glass panel empty">'+(state.lang==="en"?"No public announcements yet.":"Публичных объявлений пока нет.")+'</div>')+'</div>');
+}
+function renderTerms(){
+ return pageShell(pageHead(t("terms").toUpperCase(),t("termsTitle"),"KSMU Hostel 5 EventHub")+'<div class="glass panel"><h3>Account and event data</h3><p class="muted">Event registrations, account data and attendance are processed by the EventHub service. Only submit information requested by the event registration form. QR passes are personal and must not be shared.</p><h3>Payments</h3><p class="muted">Online payments are not currently enabled on this website. Free-event registration is available when an organiser publishes an event.</p></div>');
+}
+async function loadPublicEvents(){
+ try{
+  const p=await apiRequest("/api/public/events");
+  const rows=Array.isArray(p.events)?p.events:[];
+  events=rows.map(row=>({id:String(row.id),name:{en:String(row.title_en||row.name||""),ru:String(row.title_ru||row.name||"")},desc:{en:String(row.description_en||row.description||""),ru:String(row.description_ru||row.description||"")},event_date:row.event_date||"",date:row.event_date||"",time:row.event_time||"",venue:row.venue||"",category:row.category||"community",status:row.status||"",registration_open:row.registration_open===true,registration_schema:row.registration_schema||[],price:row.payment_mode==="free"?"Free":"Manual payment",capacity:row.capacity||null,sessions:["Main session"]}));
+  eventsLoadState="ready";eventsLoadError="";
+ }catch(error){events=[];eventsLoadState="error";eventsLoadError=error.message||"Catalogue unavailable";}
+ if(["/","/events","/calendar"].includes(currentRoute()))render();
+}
+async function loadPublicAnnouncements(){
+ try{
+  const p=await apiRequest("/api/public/announcements");
+  announcements=(p.announcements||[]).map(a=>({date:new Date(a.created_at).toLocaleDateString(state.lang==="ru"?"ru-RU":"en-US"),tag:"Community update",title:{en:a.title_en,ru:a.title_ru||a.title_en},body:{en:a.body_en,ru:a.body_ru||a.body_en}}));
+ }catch{announcements=[];}
+}
+function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
+function beginGoogleLogin(){toast(state.lang==="en"?"Google sign-in is being migrated to the GitHub Pages callback. Use email sign-in for now.":"Вход через Google переносится на callback GitHub Pages. Пока используйте вход по электронной почте.");}
+function beginTelegramLogin(){toast(state.lang==="en"?"Telegram sign-in is being migrated to the GitHub Pages callback. Use email sign-in for now.":"Вход через Telegram переносится на callback GitHub Pages. Пока используйте вход по электронной почте.");}
+function loadTelegramSession(){}
+function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
+async function startCamera(){
+ const note=$("#camera-note"),video=$("#camera-video");
+ try{
+  if(!navigator.mediaDevices?.getUserMedia||!("BarcodeDetector" in window))throw new Error("This browser does not support live QR scanning. Use manual token entry.");
+  state.cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  video.srcObject=state.cameraStream;await video.play();if(note)note.textContent=t("scanReady");
+  const detector=new BarcodeDetector({formats:["qr_code"]});state.cameraLoop=true;
+  const tick=async()=>{if(!state.cameraLoop||!state.cameraStream)return;try{const hits=await detector.detect(video);if(hits?.[0]?.rawValue){const input=$("#manual-scan input[name='token']");if(input){input.value=hits[0].rawValue;submitScannedPass(hits[0].rawValue);}stopCamera();return;}}catch{}if(state.cameraLoop)window.setTimeout(tick,250);};tick();
+ }catch(e){if(note)note.textContent=e.message||t("cameraDenied");}
+}
+async function submitScannedPass(raw){
+ const eventId=Number($("#scan-event")?.value||$("#manual-scan input[name='eventId']")?.value);
+ try{const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token:raw,checkpoint:"entry"}});const n=$("#scan-result");if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode)+'</div>';toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");}
+ catch(error){const n=$("#scan-result");if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}
+}
+function renderCertificate(){return pageShell('<div class="glass panel"><h2>'+t("certificates")+'</h2><p class="muted">'+(state.lang==="en"?"Certificate verification is not enabled yet.":"Проверка сертификатов пока не подключена.")+'</p></div>');}
+function renderWorkspace(path,role){return workspaceLayout(role,path,role==="participant"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):role==="organizer"?workspaceOrganizer(path):workspaceAdmin(path));}
+function refreshWorkspaceCache(){state.workspaceLoaded={};state.workspaceLoading={};state.workspaceErrors={};}
+document.addEventListener("click",async ev=>{
+ const b=ev.target.closest("[data-action]");if(!b)return;
+ const action=b.dataset.action;
+ if(action==="logout"){
+  ev.preventDefault();ev.stopImmediatePropagation();
+  try{await apiRequest("/api/logout",{method:"POST",body:{}});}catch{}
+  saveSessionToken("");state.account=null;state.roles=[];refreshWorkspaceCache();go("/");render();return;
+ }
+ if(action==="publish-event"){
+  ev.preventDefault();ev.stopImmediatePropagation();b.disabled=true;
+  try{await apiRequest("/api/admin/events/"+b.dataset.id+"/publish",{method:"POST",body:{}});refreshWorkspaceCache();await loadPublicEvents();toast(state.lang==="en"?"Event published.":"Событие опубликовано.");render();}
+  catch(error){toast(error.message);b.disabled=false;}return;
+ }
+ if(action==="registration-decision"){
+  ev.preventDefault();ev.stopImmediatePropagation();b.disabled=true;
+  try{await apiRequest("/api/admin/registrations/"+b.dataset.id+"/decision",{method:"POST",body:{decision:b.dataset.decision}});refreshWorkspaceCache();render();toast(state.lang==="en"?"Registration updated.":"Заявка обновлена.");}
+  catch(error){toast(error.message);b.disabled=false;}return;
+ }
+ if(action==="request-recovery"){
+  ev.preventDefault();ev.stopImmediatePropagation();const email=$(".auth-card input[name='email']")?.value?.trim();
+  if(!email){authNotice(state.lang==="en"?"Enter your email first.":"Сначала укажите почту.","error");return;}
+  try{await accountRequest("recovery/request",{email});authNotice(state.lang==="en"?"If the account exists, a recovery code has been sent.":"Если аккаунт существует, код восстановления отправлен.");}
+  catch(error){authNotice(error.message,"error");}return;
+ }
+},true);
+document.addEventListener("submit",async ev=>{
+ const form=ev.target;if(!(form instanceof HTMLFormElement))return;
+ const kind=form.dataset.form;
+ if(form.id!=="registration-form"&&form.id!=="manual-scan"&&!kind)return;
+ ev.preventDefault();ev.stopImmediatePropagation();
+ if(form.id==="registration-form"){
+  if(!form.reportValidity())return;
+  const data=Object.fromEntries(new FormData(form).entries());delete data.consent;
+  try{const p=await apiRequest("/api/register",{method:"POST",body:{eventId:Number(form.dataset.eventId),formData:data}});$("#registration-result").innerHTML='<div class="notice success">'+safeText(p.message)+'</div>';form.querySelector("button[type=submit]").disabled=true;toast(state.lang==="en"?"Registration submitted.":"Заявка отправлена.");}
+  catch(error){$("#registration-result").innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}return;
+ }
+ if(form.id==="manual-scan"){
+  const data=new FormData(form);const eventId=$("#scan-event")?.value||data.get("eventId");await submitScannedPass(String(data.get("token")||""));return;
+ }
+ const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
+ try{
+  if(kind==="login"){
+   await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
+   const ok=await refreshSession();if(!ok)throw new Error("The session could not be verified.");
+   refreshWorkspaceCache();go("/me");render();toast(state.lang==="en"?"Signed in securely.":"Вход выполнен.");return;
+  }
+  if(kind==="signup"){
+   if(fd.get("password")!==fd.get("confirm"))throw new Error(state.lang==="en"?"Passwords do not match.":"Пароли не совпадают.");
+   await accountRequest("register",{email,password:String(fd.get("password")),confirmPassword:String(fd.get("confirm")),fullName:String(fd.get("name")||""),phone:String(fd.get("phone")||"")});
+   state.authEmail=email;go("/verify-email");render();authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту.");return;
+  }
+  if(kind==="verify"){
+   await accountRequest("verify-email",{email,code:String(fd.get("code")||"")});state.authEmail=email;go("/login");render();authNotice(state.lang==="en"?"Email verified. You can now sign in.":"Почта подтверждена. Теперь вы можете войти.");return;
+  }
+  if(kind==="forgot"){
+   await accountRequest("recovery/complete",{email,code:String(fd.get("code")||""),password:String(fd.get("password")||"")});go("/login");render();authNotice(state.lang==="en"?"Password updated. Sign in with your new password.":"Пароль обновлён. Войдите с новым паролем.");return;
+  }
+  if(kind==="event-editor"){
+   const dt=String(fd.get("dateTime")||""),[event_date,event_time]=dt.split("T");
+   const schema=[{key:"full_name",label:"Full name / ФИО",type:"text",required:true},{key:"phone",label:"Phone number / Телефон",type:"tel",required:true},{key:"hostel_number",label:"Hostel / Общежитие",type:"text",required:true},{key:"room_number",label:"Room / Комната",type:"text",required:true}];
+   const p=await apiRequest("/api/admin/events",{method:"POST",body:{title_en:fd.get("titleEn"),title_ru:fd.get("titleRu"),description_en:fd.get("descriptionEn"),description_ru:fd.get("descriptionRu"),event_date,event_time,venue:fd.get("venue"),category:fd.get("category"),capacity:Number(fd.get("capacity")),payment_mode:"free",registration_schema:schema}});
+   refreshWorkspaceCache();go("/admin/events");render();toast((state.lang==="en"?"Event draft created. ID: ":"Черновик события создан. ID: ")+p.eventId);return;
+  }
+  if(kind==="role-assignment"){
+   await apiRequest("/api/admin/roles",{method:"POST",body:{email,role:fd.get("role"),eventId:fd.get("eventId")?Number(fd.get("eventId")):null}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Role assigned.":"Роль назначена.");return;
+  }
+  if(kind==="announcement"){
+   await apiRequest("/api/admin/announcements",{method:"POST",body:Object.fromEntries(fd.entries())});await loadPublicAnnouncements();refreshWorkspaceCache();render();toast(state.lang==="en"?"Announcement published.":"Объявление опубликовано.");return;
+  }
+ }catch(error){authNotice(error.message||"Request failed.","error");}
+},true);
+window.addEventListener("change",ev=>{
+ if(ev.target.id==="scan-event"){const hidden=$("#manual-scan input[name='eventId']");if(hidden)hidden.value=ev.target.value;}
+ if(ev.target.id==="attendance-event"){const id=ev.target.value;location.hash="/volunteer/attendance?eventId="+id;refreshWorkspaceCache();}
+});
+window.addEventListener("hashchange",()=>{render();});
+window.addEventListener("beforeunload",stopCamera);
+window.addEventListener("keydown",ev=>{if(ev.key==="Escape")closeModal();});
+async function bootEventHub(){
+ const path=currentRoute();
+ await refreshSession();
+ await Promise.all([loadPublicEvents(),loadPublicAnnouncements()]);
+ if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
+ render();
+}
+bootEventHub();
+
 })();
