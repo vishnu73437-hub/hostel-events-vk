@@ -386,14 +386,19 @@ async function loadTelegramSession(){
 
 async function loadPublicEvents(){
  try{
-  const response=await fetch("https://eventhub-public-api.ksmu.workers.dev/api/public/events",{headers:{Accept:"application/json"}});
-  if(!response.ok)throw new Error("HTTP "+response.status);
-  const payload=await response.json();
-  const rows=Array.isArray(payload)?payload:(Array.isArray(payload.events)?payload.events:[]);
-  events=rows.filter(row=>row&&row.id!=null&&row.name).map(row=>({
-   id:String(row.id),name:{en:String(row.name),ru:String(row.name)},desc:{en:String(row.description||""),ru:String(row.description||"")},
+  const response=await fetch(EVENTHUB_WEB_API+"/api/public/events",{headers:{Accept:"application/json"},cache:"no-store"});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||payload.ok===false)throw new Error(payload.message||("HTTP "+response.status));
+  const rows=Array.isArray(payload.events)?payload.events:[];
+  events=rows.filter(row=>row&&row.id!=null&&(row.title_en||row.name)).map(row=>({
+   id:String(row.id),
+   name:{en:String(row.title_en||row.name),ru:String(row.title_ru||row.title_en||row.name)},
+   desc:{en:String(row.description_en||""),ru:String(row.description_ru||row.description_en||"")},
    event_date:row.event_date||"",time:row.event_time||"",venue:row.venue||"",status:row.status||"",
-   registration_open:row.registration_open===true
+   category:row.category||"community",registration_open:row.registration_open===true,
+   registration_schema:Array.isArray(row.registration_schema)?row.registration_schema:[],
+   capacity:row.capacity==null?null:Number(row.capacity),payment_mode:row.payment_mode||"free",
+   payment_instructions_en:row.payment_instructions_en||"",payment_instructions_ru:row.payment_instructions_ru||""
   })).sort((a,b)=>(a.event_date||"").localeCompare(b.event_date||""));
   eventsLoadState="ready";eventsLoadError="";
  }catch(error){events=[];eventsLoadState="error";eventsLoadError=error.message||"Catalogue unavailable";}
