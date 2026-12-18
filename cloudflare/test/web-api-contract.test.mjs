@@ -110,7 +110,9 @@ test("Google and Telegram OAuth starts and callbacks are proxied through the Clo
   assert.ok(api.includes('const target="https://auth.internal/auth/"+path+url.search'));
   assert.ok(api.includes('responseHeaders.Location=location'));
   assert.ok(frontend.includes('accountRequest("oauth/exchange",{code})'));
-  assert.ok(auth.includes("export default {"));\n  assert.ok(auth.includes("const response = await handleAccountAuth(request, env)"));\n  assert.ok(auth.includes("account_oauth_handoffs"));
+  assert.ok(auth.includes("export default {"));
+  assert.ok(auth.includes("const response = await handleAccountAuth(request, env)"));
+  assert.ok(auth.includes("account_oauth_handoffs"));
   assert.ok(auth.includes("consumed_at IS NULL AND expires_at>? RETURNING account_id"));
   assert.ok(auth.includes('APP_URL+"/?oauth_code="'));
   assert.ok(api.includes('"oauth/exchange"'));
