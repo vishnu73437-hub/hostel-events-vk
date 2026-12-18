@@ -1,6 +1,6 @@
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
-const AUTH_ORIGIN = "https://eventhub-russia-preview.vercel.app";
+const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
 const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
