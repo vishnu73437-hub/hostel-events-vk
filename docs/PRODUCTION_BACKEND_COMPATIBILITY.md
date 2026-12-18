@@ -24,8 +24,8 @@ Production D1: `eventhub-db` (`87928d1e-9bf6-49ee-9082-0631f9933333`)
 - The production Pages workflow is `.github/workflows/deploy-github-pages.yml`.
 - The conflicting legacy `publish-hostel5-redesign.yml` workflow was removed; it previously deployed the redesign branch directly and could cancel the correct main-branch deployment.
 - Latest verified frontend commit: `e878800bd44963c2a961a06e571b8613d4a93374`.
-- GitHub Actions run `50259792193` completed build, Pages deployment and post-deployment production verification successfully.
-- The verification workflow fetched `https://ksmuhostel5.cc.cd/`, checked its static JS/CSS assets, checked the Cloudflare API health/catalogue, verified anonymous profile and registration writes are rejected, and checked that Google and Telegram OAuth start endpoints return redirects.
+- GitHub Actions run `50260207945` completed build, Pages deployment and post-deployment production verification successfully.
+- The verification workflow fetched `https://ksmuhostel5.cc.cd/`, checked its static JS/CSS assets, checked the Cloudflare API health/catalogue, verified anonymous profile and registration writes are rejected, and checked that Google and Telegram OAuth start endpoints return redirects, the existing provider callback relay reaches Cloudflare, the GitHub Pages origin passes auth CORS, and unsigned internal Maileroo notification requests are rejected.
 - Responsive browser run `50259792167` passed 8/8 combinations: Chromium and WebKit across Android-sized mobile, iPhone-sized mobile, iPad-sized tablet and desktop. It also checked the homepage, event route, login route, Google/Telegram buttons, horizontal overflow and browser exceptions.
 
 ### Cloudflare Workers
@@ -35,7 +35,7 @@ Production D1: `eventhub-db` (`87928d1e-9bf6-49ee-9082-0631f9933333`)
   - Added signed internal Maileroo notification endpoint.
   - CORS origin allowlist is now the GitHub Pages custom domain `https://ksmuhostel5.cc.cd`; Vercel preview frontend origins were removed.
   - Existing D1, AI, OAuth, VK and Maileroo secret bindings are preserved.
-- `eventhub-web-api` version **10** is deployed to 100% traffic.
+- `eventhub-web-api` version **12** is deployed to 100% traffic.
   - Uses the existing D1 binding and service binding to `eventhub-vk`.
   - Includes authenticated profile updates, atomic registration capacity checks, duplicate prevention, registration cancellation and issued-pass revocation.
   - Includes signed Maileroo notification dispatch and scheduled event reminders.
@@ -71,7 +71,7 @@ Production D1: `eventhub-db` (`87928d1e-9bf6-49ee-9082-0631f9933333`)
 - Existing registrations and account data were preserved.
 - An active super-administrator role exists, so an authorised administrator can create and publish real events through the admin workspace.
 - Google and Telegram OAuth start redirects are verified. Full provider consent, callback, identity/session creation and logout journeys have not yet been completed with a real provider account in this session.
-- The provider callback URI still uses the previously registered Vercel relay. This is a callback endpoint only; the frontend is served by GitHub Pages. Direct Cloudflare callback cutover requires updating the redirect URI allowlists in the Google and Telegram provider consoles.
+- The provider callback URI still uses the previously registered Vercel relay. The Cloudflare web API now forwards auth requests with the GitHub Pages custom-domain origin rather than the old Vercel origin. This is a callback endpoint only; the frontend is served by GitHub Pages. Direct Cloudflare callback cutover requires updating the redirect URI allowlists in the Google and Telegram provider consoles.
 - Email delivery, a real registration transaction, duplicate registration under concurrent real users, and the post-registration email chain remain unverified end-to-end because the production catalogue has no active event and no safe test recipient.
 - Payment collection, certificates, media uploads, surveys and advanced reporting remain unavailable rather than being represented as working features.
 
