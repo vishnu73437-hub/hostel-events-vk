@@ -1,5 +1,7 @@
+# Production account-auth service used through eventhub-web-api's AUTH binding.
+# Do not deploy cloudflare/worker.js to this script: it is the legacy VK Mini App worker.
 name = "eventhub-vk"
-main = "worker.js"
+main = "auth.js"
 compatibility_date = "2026-11-17"
 workers_dev = true
 
@@ -12,6 +14,7 @@ database_name = "eventhub-db"
 database_id = "87928d1e-9bf6-49ee-9082-0631f9933333"
 
 [vars]
+APP_ORIGINS = "https://ksmuhostel5.cc.cd"
 DEV_MODE = "false"
 EVENT_NAME = "EventHub"
 EVENT_DATE = "Set event date"
@@ -22,3 +25,8 @@ VK_APP_ID = "54902627"
 
 [triggers]
 crons = ["* * * * *"]
+
+# Keep the existing Cloudflare bindings and secrets in place.
+# Required auth secrets include: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+# TELEGRAM_CLIENT_ID, TELEGRAM_CLIENT_SECRET, MAILEROO_API_KEY,
+# AUTH_EMAIL_FROM, EVENTHUB_INTERNAL_SECRET and any existing legacy integrations.
