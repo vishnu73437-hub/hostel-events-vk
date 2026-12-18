@@ -44,7 +44,7 @@ const roleHome = {participant:"/me",volunteer:"/volunteer",organizer:"/organizer
 const roleName = (role) => t(role === "admin" ? "admin" : role);
 function t(key){ return (copy[state.lang] && copy[state.lang][key]) || copy.en[key] || key; }
 function local(value){ return typeof value === "object" ? (value[state.lang] || value.en || "") : value; }
-function currentRoute(){ return (location.hash.replace(/^#/, "") || "/").split("?")[0]; }
+function currentRoute(){ return (location.hash.replace(/^#/, "") || (location.pathname==="/login"?"/login":"/")).split("?")[0]; }
 function go(path){ location.hash = path; }
 function savePref(key,value){ try{localStorage.setItem(key,value);}catch{} }
 function header(){
@@ -417,7 +417,7 @@ function setLanguage(){
 function setTheme(){
  state.theme=state.theme==="system"?"light":state.theme==="light"?"dark":"system";savePref("hostel5-theme",state.theme);render();
 }
-document.addEventListener("click",ev=>{
+document.addEventListener("click",async ev=>{
  const routeEl=ev.target.closest("[data-route]");
  if(routeEl){ev.preventDefault();const path=routeEl.getAttribute("data-route");go(path);return;}
  const actionEl=ev.target.closest("[data-action]");
