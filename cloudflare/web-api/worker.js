@@ -260,7 +260,7 @@ async function handle(request,env){
    if(field.required&&!String(value??"").trim())return fail("Required field: "+(field.label||field.key));
    if(field.maxLength&&String(value??"").length>field.maxLength)return fail("A field is too long.");
    if(field.options&&!field.options.includes(value))return fail("Invalid selection for "+field.key);
-   if(value!=null&&field.type==="email"&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
+   if(value!=null&&field.type==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
    if(value!=null&&field.type==="number"&&!Number.isFinite(Number(value)))return fail("Enter a valid number for "+(field.label||field.key)+".");
   }
   const rawSelections=Array.isArray(body?.ticketSelections)?body.ticketSelections:(body?.ticketTypeId?[{sessionId:body.sessionId||null,ticketTypeId:body.ticketTypeId}]:[]);
