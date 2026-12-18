@@ -51,7 +51,7 @@ for (const claim of ["claims.iss", "claims.aud", "claims.exp", "claims.iat", "cl
   assert.ok(telegramCallback.includes(claim), `Telegram ID-token claim validation missing: ${claim}`);
 }
 assert.ok(telegramCallback.includes("oauth.telegram.org/.well-known/jwks.json"), "Telegram JWKS signature verification is missing");
-const auth = require("../api/auth/telegram/_shared.js");
+const auth = require("../lib/telegram-auth.js");
 const secret = "test-secret-that-is-at-least-32-characters";
 const signed = auth.signed({ sub: "12345", exp: 9999999999 }, secret);
 assert.deepEqual(auth.unsign(signed, secret), { sub: "12345", exp: 9999999999 }, "Signed session round-trip failed");
