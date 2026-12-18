@@ -516,6 +516,12 @@ document.addEventListener("click",async ev=>{
  if(action==="fake-action"){toast(t("demoOnly"));return;}
  if(action==="telegram-login"){beginTelegramLogin();return;}
  if(action==="google-login"){beginGoogleLogin();return;}
+ if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===actionEl.dataset.id?"":actionEl.dataset.id;render();return;}
+ if(action==="copy-transfer-token"){const token=String(actionEl.dataset.token||"");if(token&&navigator.clipboard?.writeText){navigator.clipboard.writeText(token).then(()=>toast("Token copied.")).catch(()=>toast("Copy the token manually."));}else toast("Copy the token manually.");return;}
+ if(action==="respond-shift"){actionEl.disabled=true;try{await apiRequest("/api/volunteer/shifts/respond",{method:"POST",body:{shiftId:actionEl.dataset.id,status:actionEl.dataset.status}});refreshWorkspaceCache();render();toast("Shift response saved.");}catch(error){toast(error.message);actionEl.disabled=false;}return;}
+ if(action==="print-certificate"){window.print();return;}
+ if(action==="export-analytics"){const a=state.adminAnalytics||{},rows=[["Metric","Value"],["Registrations",a.registrations?.total??0],["Unique participants",a.registrations?.participants??0],...(a.byStatus||[]).map(x=>["Status: "+x.status,x.total]),...(a.byDay||[]).map(x=>["Day: "+x.day,x.total]),...(a.attendance||[]).map(x=>["Checkpoint: "+x.checkpoint,x.scans])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");const blob=new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="eventhub-analytics.csv";link.click();URL.revokeObjectURL(url);return;}
+ if(action==="print-analytics"){window.print();return;}
  if(action==="cancel-registration"){
   ev.preventDefault();ev.stopImmediatePropagation();
   if(!window.confirm(state.lang==="en"?"Cancel this event registration?":"Отменить эту регистрацию?"))return;
