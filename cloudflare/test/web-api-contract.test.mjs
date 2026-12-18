@@ -340,3 +340,18 @@ test("signed-in public header exposes the production logout action", () => {
   assert.ok(header.includes('data-action="logout"'));
   assert.ok(header.includes('roleLinks.join("")'));
 });
+
+test("public event catalogue combines text search with category filters", () => {
+  const filterStart = frontend.lastIndexOf("function filteredPublicEvents()");
+  const rendererStart = frontend.lastIndexOf("function renderEventsPage()");
+  const inputStart = frontend.indexOf('document.addEventListener("input",ev=>');
+  assert.ok(filterStart >= 0 && rendererStart > filterStart && inputStart > rendererStart);
+  const filter = frontend.slice(filterStart, rendererStart);
+  const renderer = frontend.slice(rendererStart, frontend.indexOf("function announcementCard", rendererStart));
+  const input = frontend.slice(inputStart, frontend.indexOf('document.addEventListener("change",ev=>', inputStart));
+  assert.ok(filter.includes("matchesQuery&&matchesCategory"));
+  assert.ok(filter.includes('category==="all"'));
+  assert.ok(renderer.includes('data-action="filter-category"'));
+  assert.ok(renderer.includes('aria-pressed='));
+  assert.ok(input.includes("filteredPublicEvents()"));
+});
