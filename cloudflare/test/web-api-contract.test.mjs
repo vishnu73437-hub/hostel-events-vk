@@ -360,3 +360,11 @@ test("public event catalogue combines text search with category filters", () => 
   assert.ok(input.includes("filteredPublicEvents()"));
   assert.ok(input.includes('event-date-filter') || frontend.includes('event-date-filter"){state.eventDateFilter'));
 });
+
+test("platform extension routes are backed by authorization, idempotency and unique-vote constraints", () => {
+  for (const route of ["/api/admin/sessions","/api/admin/ticket-types","/api/admin/staff/invitations","/api/staff/invitations/accept","/api/organizer/shifts","/api/volunteer/shifts","/api/me/inbox","/api/me/notification-preferences","/api/events/discussions","/api/events/polls/vote","/api/events/surveys/respond","/api/admin/certificates/issue","/api/volunteer/scan/sync"]) assert.ok(worker.includes(route));
+  assert.ok(worker.includes("eventhub_web_offline_scan_batches"));
+  assert.ok(worker.includes("client_scan_id"));
+  assert.ok(worker.includes("hasRole(u,[\"organizer\",\"admin\",\"super_admin\"],eventId)"));
+  assert.ok(worker.includes("UNIQUE(poll_id,account_id)"));
+});
