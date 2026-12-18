@@ -1004,7 +1004,7 @@ async function handle(request,env){
    await audit(env,u.id,"storage_upload_created","storage_object",objectId,{purpose,eventId,sizeBytes,contentType});
    return json({ok:true,upload:{id:objectId,method:"PUT",url:"/api/storage/objects/"+objectId,contentType,expiresIn:1800,maxBytes:limit}},201);
   }
-  const storageMatch=path.match(/^\\/api\\/storage\\/objects\\/([0-9a-f-]{36})$/i);
+  const storageMatch=path.match(/^\/api\/storage\/objects\/([0-9a-f-]{36})$/i);
   if(storageMatch&&method==="PUT"){
    const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
    const row=await storageObject(env,storageMatch[1]);if(!row||row.status!=="pending"||row.owner_account_id!==u.id)return fail("Upload not found or no longer available.",404);
