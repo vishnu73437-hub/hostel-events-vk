@@ -1178,7 +1178,7 @@ function roleSidebar(role,path){
   participant:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/tickets","▣","tickets"],["/me/pass","▦","myPass"],["/me/certificates","🏅","certificates"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/shifts","▦","shifts"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
   organizer:[["/organizer","⌂","organizerHome"],["/organizer/events","◫","myEvents"],["/organizer/shifts","▦","shifts"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/community","☷","community"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/payments","◈","adminPayments"]]
+  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/community","☷","community"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],["/admin/payments","◈","adminPayments"]]
  };
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+(groups[role]||groups.participant).map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
