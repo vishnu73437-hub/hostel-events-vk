@@ -44,7 +44,7 @@ async function account(request,env){
   const roles=await env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(row.id).all();
   return {...row,roles:roles.results||[]};
 }
-const hasRole=(user,roles,eventId=null)=>!!user?.roles?.some(r=>roles.includes(r.role)&&(r.event_id==null||Number(r.event_id)===Number(eventId)));
+const hasRole=(user,roles,eventId=null)=>!!user?.roles?.some(r=>roles.includes(r.role)&&(eventId==null||r.event_id==null||Number(r.event_id)===Number(eventId)));
 const isAdmin=user=>hasRole(user,["super_admin","admin"]);
 async function requireUser(request,env){const u=await account(request,env);return u||null;}
 async function requireAdmin(request,env){const u=await account(request,env);return isAdmin(u)?u:null;}
