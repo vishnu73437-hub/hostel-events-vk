@@ -49,6 +49,55 @@ const isAdmin=user=>hasRole(user,["super_admin","admin"]);
 async function requireUser(request,env){const u=await account(request,env);return u||null;}
 async function requireAdmin(request,env){const u=await account(request,env);return isAdmin(u)?u:null;}
 async function audit(env,actor,action,type,target,details={}){await env.DB.prepare("INSERT INTO eventhub_web_audit(id,actor_account_id,action,target_type,target_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),actor,action,type,String(target),JSON.stringify(details),now()).run();}
+async function sendEventNotification(env,registrationId,recipientAccountId,notificationType,payload){
+ if(!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
+ const stamp=now();
+ try{
+  let row=await env.DB.prepare("SELECT id,status,updated_at FROM eventhub_web_email_notifications WHERE registration_id=? AND recipient_account_id=? AND notification_type=?").bind(registrationId,recipientAccountId,notificationType).first();
+  if(!row){
+   const notificationId=id();
+   await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_email_notifications(id,registration_id,recipient_account_id,notification_type,status,attempts,created_at,updated_at) VALUES(?,?,?,?,'pending',0,?,?)").bind(notificationId,registrationId,recipientAccountId,notificationType,stamp,stamp).run();
+   row=await env.DB.prepare("SELECT id,status,updated_at FROM eventhub_web_email_notifications WHERE registration_id=? AND recipient_account_id=? AND notification_type=?").bind(registrationId,recipientAccountId,notificationType).first();
+  }
+  if(!row||row.status==="sent")return !!row;
+  if(row.status==="sending"&&Date.now()-Date.parse(row.updated_at||"")<600000)return false;
+  if(row.status==="sending")await env.DB.prepare("UPDATE eventhub_web_email_notifications SET status='failed',updated_at=? WHERE id=? AND status='sending'").bind(stamp,row.id).run();
+  const claimed=await env.DB.prepare("UPDATE eventhub_web_email_notifications SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND status IN ('pending','failed') RETURNING id").bind(stamp,row.id).first();
+  if(!claimed)return false;
+  const body=JSON.stringify(payload);
+  const key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+  const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo notification was not accepted.");
+  await env.DB.prepare("UPDATE eventhub_web_email_notifications SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=?").bind(now(),now(),row.id).run();
+  return true;
+ }catch(error){
+  console.error("EventHub email notification failed:",error?.message||"unknown");
+  try{await env.DB.prepare("UPDATE eventhub_web_email_notifications SET status='failed',last_error=?,updated_at=? WHERE registration_id=? AND recipient_account_id=? AND notification_type=? AND status='sending'").bind(String(error?.message||"delivery failed").slice(0,300),now(),registrationId,recipientAccountId,notificationType).run();}catch{}
+  return false;
+ }
+}
+async function sendRegistrationEmails(env,registrationId,user,event,status){
+ const payload={eventTitle:event.title_en||event.name||"Event",eventDate:event.event_date||"",eventTime:event.event_time||"",venue:event.venue||"",status};
+ await sendEventNotification(env,registrationId,user.id,"registration_confirmation",{...payload,type:"registration_confirmation",to:user.email,name:user.full_name||user.email});
+ const admins=await env.DB.prepare("SELECT DISTINCT a.id,a.email FROM eventhub_web_roles r JOIN accounts a ON a.id=r.account_id WHERE r.role IN ('admin','super_admin') AND r.active=1 AND a.status='active' ORDER BY a.created_at LIMIT 10").all();
+ for(const admin of admins.results||[]){
+  await sendEventNotification(env,registrationId,admin.id,"admin_new_registration",{...payload,type:"admin_new_registration",to:admin.email,name:"EventHub administrator",participantName:user.full_name||user.email,participantEmail:user.email});
+ }
+}
+async function sendEventReminders(env){
+ const rows=await env.DB.prepare("SELECT r.id AS registration_id,r.account_id,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.status='approved' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time LIMIT 1000").all();
+ const nowMs=Date.now();
+ for(const row of rows.results||[]){
+  const time=String(row.event_time||"00:00").slice(0,5);
+  const eventMs=Date.parse(String(row.event_date||"")+"T"+time+":00+03:00");
+  if(!Number.isFinite(eventMs))continue;
+  const hours=(eventMs-nowMs)/3600000;
+  if(hours<23||hours>25)continue;
+  await sendEventNotification(env,row.registration_id,row.account_id,"event_reminder",{type:"event_reminder",to:row.email,name:row.full_name||row.email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue});
+ }
+}
 function eventView(row){
  const c=row.title_en!==undefined?row:{};
  return {id:row.id,title_en:c.title_en||row.name||"",title_ru:c.title_ru||row.name||"",name:c.title_en||row.name||"",description_en:c.description_en||row.description||"",description_ru:c.description_ru||row.description||"",event_date:row.event_date||"",event_time:row.event_time||"",venue:row.venue||"",category:c.category||"community",status:row.status,active:!!row.active,registration_open:!!row.registration_open,registration_schema:parseJson(row.registration_schema,[]),capacity:c.capacity??null,payment_mode:c.payment_mode||"free",payment_instructions_en:c.payment_instructions_en||"",payment_instructions_ru:c.payment_instructions_ru||""};
