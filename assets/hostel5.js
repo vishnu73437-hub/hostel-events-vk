@@ -349,7 +349,8 @@ async function startCamera(){
 function beginTelegramLogin(){window.location.assign("/auth/oauth/telegram/start");}
 function beginGoogleLogin(){window.location.assign("/auth/oauth/google/start");}
 async function accountRequest(path,data){
- const response=await fetch("/auth/"+path,{method:data?"POST":"GET",credentials:"same-origin",headers:{"Accept":"application/json",...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})});
+ const endpoint="https://preview.ksmuhostel5.cc.cd/api/account-auth?path="+encodeURIComponent(path);
+ const response=await fetch(endpoint,{method:data?"POST":"GET",credentials:"include",headers:{"Accept":"application/json",...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})});
  const payload=await response.json().catch(()=>({}));
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
  return payload;
@@ -371,7 +372,7 @@ async function loadTelegramSession(){
   card.insertBefore(banner,card.firstChild);return;
  }
  try{
-  const response=await fetch("/api/auth/telegram/session",{credentials:"same-origin",headers:{"Accept":"application/json"}});
+  const response=await fetch("https://preview.ksmuhostel5.cc.cd/api/auth/telegram/session",{credentials:"include",headers:{"Accept":"application/json"}});
   if(!response.ok)throw new Error("No verified Telegram session was found.");
   const session=await response.json();
   const safeName=safeText(session.name||session.username||"Telegram user");
