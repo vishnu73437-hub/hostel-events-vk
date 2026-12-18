@@ -54,7 +54,7 @@ async function sendEventNotification(env,registrationId,recipientAccountId,notif
  if(preferences?.inbox_enabled!==0){
   const title=notificationType==="registration_confirmation"?"Registration received":notificationType==="registration_cancelled"?"Registration cancelled":notificationType==="event_reminder"?"Event reminder":notificationType.startsWith("registration_update")?"Registration update":notificationType==="admin_new_registration"?"New registration":"EventHub update";
   const body=[payload.eventTitle,payload.status].filter(Boolean).join(" · ").slice(0,500);
-  await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?, ?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,"/me/notifications",now()).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?,?,?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,"/me/notifications",registrationId+":"+recipientAccountId+":"+notificationType,now()).run();
  }
  if(preferences?.email_enabled===0||!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
  const stamp=now();
@@ -112,7 +112,7 @@ async function retryFailedNotifications(env){
  }
 }
 async function sendEventReminders(env){
- const rows=await env.DB.prepare("SELECT r.id AS registration_id,r.account_id,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.status='approved' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time LIMIT 1000").all();
+ const rows=await env.DB.prepare("SELECT r.id AS registration_id,r.account_id,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id WHERE r.status='approved' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL AND COALESCE(np.reminders_enabled,1)=1 ORDER BY e.event_date,e.event_time LIMIT 1000").all();
  const nowMs=Date.now();
  for(const row of rows.results||[]){
   const time=String(row.event_time||"00:00").slice(0,5);
