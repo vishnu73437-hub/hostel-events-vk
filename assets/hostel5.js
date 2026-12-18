@@ -910,12 +910,23 @@ document.addEventListener("submit",async ev=>{
  ev.preventDefault();ev.stopImmediatePropagation();
  if(form.id==="registration-form"){
   if(!form.reportValidity())return;
-  const data=Object.fromEntries(new FormData(form).entries());delete data.consent;
+  const fd=new FormData(form),eventId=Number(form.dataset.eventId),catalog=state.registrationCatalogs?.[String(eventId)]||{sessions:[],tickets:[]};
+  const sessionIds=fd.getAll("sessionIds").map(String);
+  const ticketSelections=sessionIds.map(sessionId=>({sessionId,ticketTypeId:String(fd.get("ticketType_"+sessionId)||"")}));
+  if(catalog.sessions?.length&&!sessionIds.length){$("#registration-result").innerHTML='<div class="notice error">Choose at least one session.</div>';return;}
+  if(ticketSelections.some(x=>!x.ticketTypeId)){$("#registration-result").innerHTML='<div class="notice error">Choose a ticket for each selected session.</div>';return;}
+  const generalTicket=String(fd.get("ticketTypeId")||"");
+  if(!sessionIds.length&&catalog.tickets?.length&&!generalTicket){$("#registration-result").innerHTML='<div class="notice error">Choose a ticket type.</div>';return;}
+  const data=Object.fromEntries([...fd.entries()].filter(([key])=>key!=="consent"&&key!=="sessionIds"&&key!=="ticketTypeId"&&!key.startsWith("ticketType_")));
+  const body={eventId,formData:data};if(ticketSelections.length)body.ticketSelections=ticketSelections;else if(generalTicket)body.ticketTypeId=generalTicket;
   const button=form.querySelector("button[type=submit]");if(button)button.disabled=true;
-  try{const p=await apiRequest("/api/register",{method:"POST",body:{eventId:Number(form.dataset.eventId),formData:data}});$("#registration-result").innerHTML='<div class="notice success">'+safeText(p.message||"Registration submitted.")+'<br><a class="text-link" href="#/me/registrations" data-route="/me/registrations">'+(state.lang==="en"?"View registration status":"Посмотреть статус заявки")+' →</a></div>';toast(state.lang==="en"?"Registration submitted.":"Заявка отправлена.");}
-  catch(error){$("#registration-result").innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';if(button)button.disabled=false;}return;
+  try{
+   const p=await apiRequest("/api/register",{method:"POST",body});
+   $("#registration-result").innerHTML='<div class="notice success">'+safeText(p.message||"Registration submitted.")+'<br>'+(p.registration?.ticketIds?.length?"Your ticket selection has been saved. ":"")+'<a class="text-link" href="#/me/registrations" data-route="/me/registrations">View registration status</a> · <a class="text-link" href="#/me/tickets" data-route="/me/tickets">My tickets</a></div>';
+   toast(state.lang==="en"?"Registration submitted.":"Заявка отправлена.");
+  }catch(error){$("#registration-result").innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';if(button)button.disabled=false;}return;
  }
- if(form.id==="manual-scan"){
+if(form.id==="manual-scan"){
   const data=new FormData(form);const eventId=$("#scan-event")?.value||data.get("eventId");await submitScannedPass(String(data.get("token")||""));return;
  }
  const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
@@ -979,6 +990,29 @@ document.addEventListener("submit",async ev=>{
    const p=eventId?await apiRequest("/api/admin/events/"+encodeURIComponent(eventId),{method:"PATCH",body}):await apiRequest("/api/admin/events",{method:"POST",body});
    refreshWorkspaceCache();go("/admin/events");render();toast(eventId?"Event changes saved.":"Event draft created. ID: "+p.eventId);return;
   }
+  if(kind==="ticket-transfer"){
+   const ticketId=String(form.dataset.ticketId||"");
+   const result=await apiRequest("/api/me/tickets/transfer",{method:"POST",body:{ticketId,toEmail:String(fd.get("toEmail")||"")}});
+   state.ticketTransferOpen=ticketId;state.ticketTransferResult={ticketId,token:result.transfer.acceptanceToken,toEmail:result.transfer.toEmail,expiresAt:result.transfer.expiresAt};
+   render();toast("Secure ticket transfer created. Share the token privately.");return;
+  }
+  if(kind==="ticket-transfer-accept"){
+   await apiRequest("/api/me/tickets/transfer/accept",{method:"POST",body:{token:String(fd.get("token")||"")}});
+   state.ticketTransferOpen="";state.ticketTransferResult=null;refreshWorkspaceCache();render();toast("Ticket transfer accepted.");return;
+  }
+  if(kind==="staff-invitation"){
+   const result=await apiRequest("/api/admin/staff/invitations",{method:"POST",body:{eventId:Number(fd.get("eventId")),email,role:String(fd.get("role")||"volunteer")}});
+   state.staffInvitation={email:result.invitation.email,role:result.invitation.role,eventId:result.invitation.eventId,token:result.invitation.acceptanceToken,expiresAt:result.invitation.expiresAt};
+   refreshWorkspaceCache();render();toast("Staff invitation token created.");return;
+  }
+  if(kind==="staff-invitation-accept"){
+   await apiRequest("/api/staff/invitations/accept",{method:"POST",body:{token:String(fd.get("token")||"")}});
+   await refreshSession();refreshWorkspaceCache();go("/me");render();toast("Staff invitation accepted. Your event role is active.");return;
+  }
+  if(kind==="volunteer-shift"){
+   const result=await apiRequest("/api/organizer/shifts",{method:"POST",body:{eventId:Number(fd.get("eventId")),volunteerAccountId:String(fd.get("volunteerAccountId")||""),title:String(fd.get("title")||""),startsAt:String(fd.get("startsAt")||""),endsAt:String(fd.get("endsAt")||""),station:String(fd.get("station")||"")}});
+   refreshWorkspaceCache();render();toast("Volunteer shift created: "+String(result.shift?.id||""));return;
+  }
   if(kind==="role-assignment"){
    await apiRequest("/api/admin/roles",{method:"POST",body:{email,role:fd.get("role"),eventId:fd.get("eventId")?Number(fd.get("eventId")):null}});
    refreshWorkspaceCache();render();toast(state.lang==="en"?"Role assigned.":"Роль назначена.");return;
@@ -989,6 +1023,12 @@ document.addEventListener("submit",async ev=>{
  }catch(error){authNotice(error.message||"Request failed.","error");}
 },true);
 window.addEventListener("change",ev=>{
+ if(ev.target.matches("[data-session-select]")){
+  const selectedId=ev.target.dataset.sessionSelect;
+  const select=[...document.querySelectorAll("[data-ticket-for]")].find(x=>x.dataset.ticketFor===selectedId);
+  if(select){select.disabled=!ev.target.checked;select.required=!!ev.target.checked;if(!ev.target.checked)select.value="";}
+ }
+ 
  if(ev.target.id==="scan-event"){
   const hidden=$("#manual-scan input[name='eventId']");
   if(hidden)hidden.value=ev.target.value;
@@ -1252,7 +1292,7 @@ function workspaceAdmin(path){
   const query=String(state.adminRegistrationQuery||"").trim().toLowerCase(),statusFilter=String(state.adminRegistrationStatus||"");
   const filtered=(state.adminRegistrations||[]).filter(r=>{const haystack=[registrationName(r),r.email||"",registrationEventName(r),JSON.stringify(r.form_data||{})].join(" ").toLowerCase();return (!query||haystack.includes(query))&&(!statusFilter||r.status===statusFilter);});
   const rows=filtered.map(r=>{
-   const actions=r.status==="pending"||r.status==="waitlisted"?'<button class="action-link" data-action="registration-decision" data-decision="approve" data-id="'+safeText(r.id)+'">Approve</button> <button class="action-link" data-action="registration-decision" data-decision="reject" data-id="'+safeText(r.id)+'">Reject</button>':r.status==="approved"?'<button class="action-link" data-action="revoke-pass" data-id="'+safeText(r.id)+'">Revoke pass</button>':"—";
+   const actions=r.status==="pending"||r.status==="waitlisted"?'<button class="action-link" data-action="registration-decision" data-decision="approve" data-id="'+safeText(r.id)+'">Approve</button> <button class="action-link" data-action="registration-decision" data-decision="reject" data-id="'+safeText(r.id)+'">Reject</button>':r.status==="approved"?'<button class="action-link" data-action="issue-certificate" data-id="'+safeText(r.id)+'">Issue certificate</button> <button class="action-link" data-action="revoke-pass" data-id="'+safeText(r.id)+'">Revoke pass</button>':"—";
    return [safeText(registrationName(r)),safeText(r.email||""),safeText(registrationEventName(r)),displayDate(r.event_date),liveStatus(r.status),actions];
   });
   return pageHead(t("adminRegistrations").toUpperCase(),t("adminRegistrations"),"Review real registration records, issue QR passes or revoke an approved pass.",'<button class="btn btn-ghost btn-small" data-action="export-admin">Export all CSV</button>')+'<form class="glass panel" data-form="admin-registration-filter" style="margin-bottom:14px"><div class="field-row"><div class="field"><label>Search name, email or event</label><input class="input" name="query" type="search" value="'+safeText(state.adminRegistrationQuery||"")+'" placeholder="Search registrations"></div><div class="field"><label>Registration status</label><select class="select" name="status"><option value="">All statuses</option>'+["pending","approved","waitlisted","rejected","cancelled"].map(x=>'<option value="'+x+'" '+(statusFilter===x?"selected":"")+' >'+safeText(statusLabel(x))+'</option>').join("")+'</select></div></div><button class="btn btn-primary btn-small" type="submit">Apply filters</button><span class="tiny" style="margin-left:10px">'+filtered.length+' matching records</span></form><div class="glass panel">'+(rows.length?table([t("tableName"),t("email"),t("event"),t("tableDate"),t("status"),t("action")],rows):emptyPanel("No registrations match these filters."))+'</div>';
@@ -1382,6 +1422,30 @@ function header(){
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
  const action=b.dataset.action,id=b.dataset.id;
+ if(action==="copy-transfer-token"){
+  const token=String(b.dataset.token||"");if(!token)return;
+  try{await navigator.clipboard.writeText(token);toast("Token copied.");}catch{window.prompt("Copy this one-time token",token);}return;
+ }
+ if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===id?"":id;state.ticketTransferResult=null;render();return;}
+ if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
+ if(action==="respond-shift"){
+  b.disabled=true;try{await apiRequest("/api/volunteer/shifts/respond",{method:"POST",body:{shiftId:id,status:b.dataset.status}});refreshWorkspaceCache();render();toast("Shift response saved.");}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="issue-certificate"){
+  b.disabled=true;try{const p=await apiRequest("/api/admin/certificates/issue",{method:"POST",body:{registrationId:id}});refreshWorkspaceCache();render();toast("Certificate issued: "+p.certificate.verificationCode);}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="print-certificate"){
+  const cert=(state.certificates||[]).find(x=>String(x.id)===String(id));if(!cert)return;
+  const win=window.open("","_blank");if(!win){toast("Allow pop-ups to print the certificate.");return;}
+  win.document.write('<!doctype html><html><head><title>EventHub Certificate</title><style>body{font-family:Georgia,serif;padding:50px;color:#15233a}main{border:10px double #15233a;padding:50px;text-align:center;max-width:900px;margin:auto}h1{font-size:38px;letter-spacing:4px}p{font-size:18px}.code{margin-top:32px;font-family:monospace}</style></head><body><main><p>KSMU HOSTEL 5 · EVENTHUB</p><h1>CERTIFICATE</h1><p>This certificate confirms an EventHub award for</p><h2>'+safeText(state.account?.fullName||state.account?.email||"Participant")+'</h2><p>'+safeText(cert.event_name||"Event")+'</p><p>Issued '+safeText(displayDateTime(cert.issued_at))+'</p><div class="code">Verification code: '+safeText(cert.verification_code)+'</div></main><script>window.onload=()=>window.print();</script></body></html>');win.document.close();return;
+ }
+ if(action==="export-analytics"){
+  const a=state.adminAnalytics||{},rows=[["Metric","Value"],["Registrations",a.registrations?.total??0],["Unique participants",a.registrations?.participants??0],["Checkpoint","Scans"],...(a.attendance||[]).map(x=>[x.checkpoint,x.scans]),["Registration status","Total"],...(a.byStatus||[]).map(x=>[x.status,x.total]),["Date","Registrations"],...(a.byDay||[]).map(x=>[x.day,x.total])];
+  const csv="\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="eventhub-analytics.csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);return;
+ }
+ if(action==="print-analytics"){window.print();return;}
+ 
  if(action==="download-pass"){
   const pass=(state.passes||[]).find(p=>String(p.id)===String(id));
   if(!pass){toast("Pass is no longer available. Refresh your passes.");return;}
