@@ -39,6 +39,8 @@ jobs:
         run: |
           base='https://eventhub-staging-git-redesign-hostel5-pu-1cea62-vishnu73437-hub.vercel.app'
           code=$(curl --silent --show-error -o token.json -w '%{http_code}' -X POST -H "Origin: $base" -H 'Accept: application/json' "$base/api/account-auth?path=token")
+          echo "OAuth session bridge HTTP status: $code"
+          cat token.json
           test "$code" = '200'
           node -e "const x=require('./token.json'); if(x.ok!==true || x.accessToken!==null) process.exit(1); console.log('same-origin token bridge rejects anonymous sessions safely')"
       - name: Validate page catalogue, mobile layout and Telegram OIDC
