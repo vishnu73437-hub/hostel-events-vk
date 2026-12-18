@@ -571,3 +571,9 @@ test("storage uploads are streamed with a hard size bound and a persisted SHA-25
   assert.ok(api.includes('checksum_sha256=?,updated_at=?'));
   assert.ok(api.includes('crypto.subtle.digest("SHA-256",fileBytes)'));
 });
+
+test("global database backups cannot be accessed by event-scoped administrators", () => {
+  assert.ok(api.includes('const isGlobalAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null)'));
+  assert.ok(api.includes("async function requirePlatformAdmin(request,env)"));
+  assert.ok(api.includes("if(row.owner_account_id===user.id||isGlobalAdmin(user))return true"));
+});
