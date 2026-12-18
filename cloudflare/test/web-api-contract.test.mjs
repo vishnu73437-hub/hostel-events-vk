@@ -124,3 +124,87 @@ test("the participant registration form is account-gated and returns to the requ
   assert.ok(frontend.includes('apiRequest("/api/register"'));
   assert.ok(frontend.includes('data-route="/me/registrations"'));
 });
+
+
+test("administrator event editing and archival are authenticated and preserve registrations", () => {
+  const update = api.indexOf("const adminEventMatch=path.match");
+  const archive = api.indexOf("const archiveEventMatch=path.match", update);
+  assert.ok(update >= 0 && archive > update);
+  const editHandler = api.slice(update, archive);
+  assert.ok(editHandler.includes('method==="PATCH"'));
+  assert.ok(editHandler.includes("requireAdmin(request,env)"));
+  assert.ok(editHandler.includes("UPDATE events SET name=?"));
+  assert.ok(editHandler.includes("ON CONFLICT(event_id) DO UPDATE"));
+  assert.ok(editHandler.includes("registration_schema"));
+  const archiveEnd = api.indexOf('if(path==="/api/admin/announcements"', archive);
+  const archiveHandler = api.slice(archive, archiveEnd);
+  assert.ok(archiveHandler.includes("status='archived',active=0,registration_open=0,archived_at=?"));
+  assert.ok(!archiveHandler.includes("DELETE FROM eventhub_web_registrations"));
+});
+
+test("registration approvals enforce capacity and disallow repeated or stale decisions", () => {
+  const start = api.indexOf("const decisionMatch=path.match");
+  const end = api.indexOf("const cancelMatch=path.match", start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes('["pending","waitlisted"].includes(r.status)'));
+  assert.ok(handler.includes("SELECT capacity FROM eventhub_web_event_content"));
+  assert.ok(handler.includes("status IN ('pending','approved')"));
+});
+
+test("administrator can revoke issued QR passes and exports never include QR token hashes", () => {
+  const revoke = api.indexOf("const revokeRegistrationMatch=path.match");
+  const roles = api.indexOf("const revokeRoleMatch=path.match", revoke);
+  assert.ok(revoke >= 0 && roles > revoke);
+  const handler = api.slice(revoke, roles);
+  assert.ok(handler.includes("status='cancelled',pass_code=NULL,qr_token_hash=NULL"));
+  assert.ok(handler.includes("requireAdmin(request,env)"));
+  const exportStart = api.indexOf('if(path==="/api/admin/export/registrations.csv"');
+  const exportEnd = api.indexOf('return fail("Route not found.",404)', exportStart);
+  const exportHandler = api.slice(exportStart, exportEnd);
+  assert.ok(exportHandler.includes("Content-Type"));
+  assert.ok(exportHandler.includes("form_data_json"));
+  assert.ok(!exportHandler.includes("qr_token_hash"));
+});
+
+test("role revocation protects the last active administrator and removes only orphan staff assignment", () => {
+  const start = api.indexOf("const revokeRoleMatch=path.match");
+  const end = api.indexOf('if(path==="/api/organizer/registrations"', start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes('method==="DELETE"'));
+  assert.ok(handler.includes("The last active administrator cannot be removed"));
+  assert.ok(handler.includes("stillAssigned"));
+  assert.ok(handler.includes("DELETE FROM eventhub_web_staff"));
+});
+
+test("organizer registration reads and CSV exports are restricted to assigned event scope", () => {
+  const start = api.indexOf('if(path==="/api/organizer/registrations"');
+  const end = api.indexOf('if(path==="/api/admin/export/registrations.csv"', start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes("eventhub_web_staff"));
+  assert.ok(handler.includes("event_id=?"));
+  assert.ok(handler.includes("requireUser(request,env)"));
+  assert.ok(handler.includes("Content-Type"));
+});
+
+test("admin attendance and announcements have authenticated read APIs", () => {
+  assert.ok(api.includes('if(path==="/api/admin/announcements"&&method==="GET")'));
+  assert.ok(api.includes('if(path==="/api/admin/attendance"&&method==="GET")'));
+  const adminAnnouncements = api.slice(api.indexOf('if(path==="/api/admin/announcements"&&method==="GET")'), api.indexOf('if(path==="/api/admin/attendance"', api.indexOf('if(path==="/api/admin/announcements"&&method==="GET")')));
+  assert.ok(adminAnnouncements.includes("requireAdmin(request,env)"));
+});
+
+test("production workspaces display account-backed data rather than demo metrics or fake role switcher", () => {
+  const latestAdmin = frontend.lastIndexOf("function workspaceAdmin(path)");
+  const latestLayout = frontend.lastIndexOf("function workspaceLayout(role,path,content)");
+  assert.ok(latestAdmin > 100000 && latestLayout > 100000);
+  const adminUi = frontend.slice(latestAdmin);
+  assert.ok(adminUi.includes("state.adminSummary"));
+  assert.ok(adminUi.includes('data-action="archive-event"'));
+  assert.ok(adminUi.includes('data-action="revoke-role"'));
+  assert.ok(adminUi.includes('data-action="export-admin"'));
+  assert.ok(!adminUi.includes("1,284"));
+  assert.ok(!adminUi.includes("Jordan Lee"));
+  assert.ok(frontend.includes('apiRequest("/api/register"'));
+  assert.ok(frontend.includes('apiRequest("/api/me/pass/"'));
+  assert.ok(frontend.includes('apiRequest("/api/volunteer/scan"'));
+});
