@@ -46,9 +46,11 @@ This register consolidates the requirements confirmed during discovery. It is th
 ## 2. Repository facts requiring technical resolution
 
 ### D01 — Canonical public frontend and hosting
-**Observed:** Worker root embeds an existing interface. Repository root also has a separate `index.html`. Login is served separately by Worker. Vercel rewrite/build scripts may emit login UI at the root depending on build configuration.
+**Confirmed by owner:** GitHub is the frontend source/hosting platform; Cloudflare Workers are the backend/API platform. Vercel is not the production frontend host.
 
-**Decision needed:** choose canonical public root and define routing for public website, account pages and VK Mini App. Verify actual Vercel build settings and canonical domain from the hosting project.
+**Observed:** the repository contains the static frontend and a GitHub Actions workflow that validates/builds `_site`. The current workflow does not yet publish to GitHub Pages. GitHub Pages cannot execute the Node.js handlers under `api/` or Vercel rewrites.
+
+**Remaining:** configure/verify GitHub Pages publishing, the canonical custom domain and DNS; move all required server-side auth callbacks/session handling to Cloudflare Workers; document the browser-to-Worker CORS and session contract.
 
 ### D02 — OAuth provider matrix
 **Product request:** Google, email/password and VK sign-in; Telegram notifications.
