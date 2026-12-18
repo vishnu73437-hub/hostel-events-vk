@@ -28,6 +28,17 @@ jobs:
           test "$code" = "204"
           auth_code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' https://eventhub-web-api.ksmu.workers.dev/auth/register)
           test "$auth_code" = "204"
+      - name: Check Maileroo-backed account-auth bridge without creating an account
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error -o auth.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/register)
+          echo "Account-auth HTTP status: $code"
+          cat auth.json
+          test "$code" = "400"
+          node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth service binding reachable; validation rejected empty registration as expected')"
+          login_code=$(curl --silent --show-error -o login.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/login)
+          test "$login_code" = "401"
+          node -e "const x=require('./login.json'); if(x.ok!==false) process.exit(1); console.log('login route reaches existing account service; empty credentials are rejected')"
       - name: Verify live Google and Telegram OAuth starts and callback relay
         run: |
           set -euo pipefail
@@ -60,17 +71,6 @@ jobs:
             grep -qi '^location: https://ksmuhostel5.cc.cd/.*oauth_error=cancelled' "${provider}-callback.headers"
             echo "$provider callback relay reaches Cloudflare and returns safely to EventHub"
           done
-      - name: Check Maileroo-backed account-auth bridge without creating an account
-        run: |
-          set -euo pipefail
-          code=$(curl --silent --show-error -o auth.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/register)
-          echo "Account-auth HTTP status: $code"
-          cat auth.json
-          test "$code" = "400"
-          node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth service binding reachable; validation rejected empty registration as expected')"
-          login_code=$(curl --silent --show-error -o login.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/login)
-          test "$login_code" = "401"
-          node -e "const x=require('./login.json'); if(x.ok!==false) process.exit(1); console.log('login route reaches existing account service; empty credentials are rejected')"
       - name: Confirm protected endpoints reject anonymous requests
         run: |
           set -euo pipefail
