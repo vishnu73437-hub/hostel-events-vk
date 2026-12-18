@@ -1,5 +1,5 @@
 const { createPublicKey, verify: verifySignature } = require("node:crypto");
-const { cookies, json, clearCookie, setCookie, signed, unsign } = require("./_shared.js");
+const { cookies, json, clearCookie, setCookie, signed, unsign } = require("../../../lib/telegram-auth.js");
 
 function redirect(res, location) {
   res.statusCode = 302;
