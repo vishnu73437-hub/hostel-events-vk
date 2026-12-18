@@ -23,7 +23,7 @@ Vercel is not the frontend host and is not part of the current OAuth request pat
 - GitHub Pages build/deploy and custom-domain verification passed.
 - Responsive Chromium and WebKit viewport smoke tests passed for mobile, tablet and desktop profiles.
 - Live Web API/OAuth/CORS/authorization smoke tests passed.
-- Cloudflare Worker syntax and source-contract CI passed before the latest config-contract test change; see the Actions tab for the current run.
+- Cloudflare Worker syntax, source-contract tests and the deployment-config parity guard passed in GitHub Actions run #341.
 - Storage acceptance is complete (4/4): B2 provider round trip, authenticated object lifecycle, AES-256-GCM backup creation/verification, and isolated D1 restore rehearsal.
 - Production D1 currently contains two archived events, zero published events and zero drafts. No fake events, registrations or test accounts were inserted. The public catalogue therefore correctly shows no upcoming published events until a real administrator-created event is published.
 - A global super-administrator role is present in production.
