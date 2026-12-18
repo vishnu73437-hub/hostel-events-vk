@@ -539,7 +539,7 @@ document.addEventListener("click",async ev=>{
      const authHeaders={"Authorization":"Bearer "+sessionToken(),"Content-Type":"image/png"};
      const put=await fetch(EVENTHUB_WEB_API+objectPath,{method:"PUT",headers:authHeaders,body:png,cache:"no-store"});
      const putResult=await put.json().catch(()=>({ok:false,message:"Upload returned an invalid response."}));
-     if(!put.ok||putResult.ok===false)throw new Error("Authenticated B2 upload failed: "+(putResult.message||put.status));
+     if(!put.ok||putResult.ok===false){const detail=putResult.verification?" Verification: "+JSON.stringify(putResult.verification):"";throw new Error("Authenticated B2 upload failed: "+(putResult.message||put.status)+detail);}
      const get=await fetch(EVENTHUB_WEB_API+objectPath,{method:"GET",headers:{"Authorization":"Bearer "+sessionToken(),"Accept":"image/png"},cache:"no-store"});
      if(!get.ok)throw new Error("Authenticated B2 download failed with HTTP "+get.status);
      const downloaded=new Uint8Array(await get.arrayBuffer());
