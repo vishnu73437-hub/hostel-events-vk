@@ -40,7 +40,7 @@ jobs:
           echo "Account-auth HTTP status: $code"
           cat auth.json
           test "$code" = "400"
-          node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth bridge reachable; validation rejected empty registration as expected')"
+          node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth service binding reachable; validation rejected empty registration as expected')"
       - name: Confirm protected endpoints reject anonymous requests
         run: |
           set -euo pipefail
