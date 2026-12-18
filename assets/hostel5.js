@@ -387,7 +387,7 @@ async function loadTelegramSession(){
 
 async function loadPublicEvents(){
  try{
-  const response=await fetch("/api/public/events",{headers:{Accept:"application/json"},credentials:"same-origin"});
+  const response=await fetch("https://eventhub-public-api.ksmu.workers.dev/api/public/events",{headers:{Accept:"application/json"}});
   if(!response.ok)throw new Error("HTTP "+response.status);
   const payload=await response.json();
   const rows=Array.isArray(payload)?payload:(Array.isArray(payload.events)?payload.events:[]);
