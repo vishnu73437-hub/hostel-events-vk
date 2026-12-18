@@ -40,7 +40,7 @@ The following automated production checks completed successfully on 18 December 
 | GitHub Pages build, deploy and custom-domain verification (run #167) | `50377230484` | Passed |
 | Responsive browser smoke (run #115; Chromium + WebKit viewports) | `50373223612` | Passed |
 | Live Web API/OAuth/CORS/authorization smoke (run #78) | `50373999467` | Passed |
-| Cloudflare Worker syntax and source-contract CI (run #336) | `50374021941` | Passed |
+| Cloudflare Worker syntax/source-contract CI and Wrangler configuration parity guard (run #341) | `50376660345` | Passed |
 
 The automated checks verified:
 - The custom-domain site and its static assets are reachable.
