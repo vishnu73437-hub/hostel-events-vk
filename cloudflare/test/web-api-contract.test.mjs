@@ -544,3 +544,14 @@ test("storage uploads are restricted to allowlisted MIME types, purposes and siz
   assert.ok(api.includes("10*1024*1024"));
   assert.ok(api.includes("20*1024*1024"));
 });
+
+test("encrypted backup endpoints are admin-only and verify AES-GCM integrity", () => {
+  assert.ok(api.includes('if(path==="/api/admin/storage/backups"&&method==="POST")'));
+  assert.ok(api.includes('const backupVerifyMatch=path.match'));
+  assert.ok(api.includes("requireAdmin(request,env)"));
+  assert.ok(api.includes("encryptBackup(env,plaintext)"));
+  assert.ok(api.includes("decryptBackup(env,envelope)"));
+  assert.ok(api.includes("eventhub-d1-backup"));
+  assert.ok(api.includes("BACKUP_ENCRYPTION_KEY"));
+  assert.ok(api.includes("eventhub_web_storage_objects"));
+});
