@@ -59,3 +59,12 @@ The current feature branch and pull request are not production release. Merge on
 ## Data safety
 
 The production migration and additive inbox columns/index were applied without deleting existing rows. No dummy registrations, events, tickets or users were inserted. No restore was run against production data.
+
+
+## Release-state correction — 18 December 2026
+
+This addendum supersedes the earlier statement that PR #17 is awaiting merge: **PR #17 has been merged into `main`**. The registration/ticket/transfer, staff invitation, volunteer shift, participant certificate inventory, community moderation/results and admin analytics UI/API changes are integrated in the repository. This does not mean every external workflow has passed live acceptance.
+
+The frontend is published through the GitHub Pages workflow on `main`; Cloudflare Workers + D1 remain the backend. Vercel is not used as the frontend host.
+
+Backblaze B2 is provisioned as the private object store, its configuration is deployed on `eventhub-web-api`, and migration 0006 is applied to production D1. R2 remains disabled. Encrypted backup, verification and isolated restore-test handlers are deployed. **Still not accepted end-to-end:** administrator-authenticated B2 object round-trip and a real encrypted production-D1 backup followed by verification and restore into the isolated D1 database. Do not equate anonymous route-denial checks with successful storage/restore acceptance.
