@@ -331,3 +331,12 @@ test("participant cancellation click handler uses the actual clicked control", (
   assert.ok(!handler.includes('b.dataset.id'));
   assert.ok(!handler.includes('b.disabled'));
 });
+
+test("signed-in public header exposes the production logout action", () => {
+  const start = frontend.lastIndexOf("function header(){");
+  const end = frontend.indexOf("\n}", start);
+  assert.ok(start >= 0 && end > start);
+  const header = frontend.slice(start, end);
+  assert.ok(header.includes('data-action="logout"'));
+  assert.ok(header.includes('roleLinks.join("")'));
+});
