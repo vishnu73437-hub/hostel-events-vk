@@ -25,6 +25,14 @@ jobs:
           node -e "const x=require('./events.json'); if(!x.ok || !Array.isArray(x.events)) process.exit(1); console.log('public catalogue ok; active events:',x.events.length)"
           code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://eventhub-web-api.ksmu.workers.dev/api/register)
           test "$code" = "204"
+          auth_code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' https://eventhub-web-api.ksmu.workers.dev/auth/register)
+          test "$auth_code" = "204"
+      - name: Check Maileroo-backed account-auth bridge without creating an account
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error -o auth.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/register)
+          test "$code" = "400"
+          node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth bridge reachable; validation rejected empty registration as expected')"
       - name: Confirm protected endpoints reject anonymous requests
         run: |
           set -euo pipefail
