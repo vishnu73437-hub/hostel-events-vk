@@ -564,3 +564,10 @@ test("temporary B2 connectivity probe is disabled unless its one-time secret is 
   assert.ok(api.includes('method:"GET"'));
   assert.ok(api.includes('method:"DELETE"'));
 });
+
+test("storage uploads are streamed with a hard size bound and a persisted SHA-256 checksum", () => {
+  assert.ok(api.includes("async function readBoundedBody(request,limit)"));
+  assert.ok(api.includes("readBoundedBody(request,Number(row.size_bytes))"));
+  assert.ok(api.includes('checksum_sha256=?,updated_at=?'));
+  assert.ok(api.includes('crypto.subtle.digest("SHA-256",fileBytes)'));
+});
