@@ -237,7 +237,7 @@ test("volunteer scanning enforces enabled event checkpoints and active event sta
 
 test("CSV downloads neutralize spreadsheet formulas in participant-supplied values", () => {
   const exports = api.slice(api.indexOf('if(path==="/api/organizer/export/registrations.csv"'), api.indexOf('return fail("Route not found.",404)'));
-  assert.equal((exports.match(/const cell=value=>/g)||[]).length,2);
+  assert.equal((exports.match(/const cell=value=>/g)||[]).length,3);
   assert.ok(exports.includes("safe=/^["));
   assert.ok(exports.includes("safe.replace(/\"/g"));
   assert.ok(exports.includes("Content-Type"));
