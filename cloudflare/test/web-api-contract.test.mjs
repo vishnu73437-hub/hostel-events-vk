@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
+const featureMigration = readFileSync(join(root, "migrations", "0005_eventhub_platform_features.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
@@ -366,7 +367,7 @@ test("platform extension routes are backed by authorization, idempotency and uni
   assert.ok(api.includes("eventhub_web_offline_scan_batches"));
   assert.ok(api.includes("client_scan_id"));
   assert.ok(api.includes("hasRole(u,[\"organizer\",\"admin\",\"super_admin\"],eventId)"));
-  assert.ok(api.includes("UNIQUE(poll_id,account_id)"));
+  assert.ok(featureMigration.includes("UNIQUE(poll_id,account_id)"));
 });
 
 test("account session inventory only exposes and revokes sessions belonging to the current account", () => {
