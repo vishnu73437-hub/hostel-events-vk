@@ -185,6 +185,17 @@ async function publicAnnouncements(env){
  return rows.results||[];
 }
 
+
+function backupBlobToBase64(value){
+ const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;
+ if(!bytes)throw new Error("Unsupported binary value in D1 backup");
+ let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ return btoa(binary);
+}
+function backupBase64ToBytes(value){
+ const binary=atob(value);return Uint8Array.from(binary,char=>char.charCodeAt(0));
+}
+
 const STORAGE_MIME = new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"]);
 const STORAGE_PURPOSES = new Set(["profile_image","event_image","event_attachment"]);
 function storageFilename(value){
@@ -1078,9 +1089,16 @@ async function handle(request,env){
    for(const definition of tableDefinitions){
     const tableName=String(definition.name||"");
     if(!/^[A-Za-z0-9_]+$/.test(tableName))continue;
+    const columns=await env.DB.prepare('PRAGMA table_info("'+tableName+'")').all();
+    const blobColumns=(columns.results||[]).filter(column=>/BLOB/i.test(column.type||"")).map(column=>column.name);
     const rows=await env.DB.prepare('SELECT * FROM "'+tableName+'"').all();
-    const records=rows.results||[];totalRows+=records.length;
-    tables.push({name:tableName,createSql:definition.sql||null,rows:records});
+    const records=(rows.results||[]).map(record=>{
+     const copy={...record};
+     for(const column of blobColumns)if(copy[column]!=null)copy[column]={$eventhubBlob:backupBlobToBase64(copy[column])};
+     return copy;
+    });
+    totalRows+=records.length;
+    tables.push({name:tableName,createSql:definition.sql||null,blobColumns,rows:records});
    }
    const schemaResult=await env.DB.prepare("SELECT type,name,sql FROM sqlite_master WHERE type IN ('index','view','trigger') AND sql IS NOT NULL ORDER BY CASE type WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END,name").all();
    const archive={format:"eventhub-d1-backup",version:1,createdAt:now(),tableCount:tables.length,rowCount:totalRows,tables,schemaObjects:schemaResult.results||[]};
@@ -1168,7 +1186,11 @@ async function handle(request,env){
      if(!columns.length)continue;
      if(columns.some(column=>!/^[A-Za-z0-9_]+$/.test(column)))throw new Error("Backup contains an invalid column name");
      const sql='INSERT INTO "'+table.name+'" ('+columns.map(column=>'"'+column+'"').join(",")+') VALUES ('+columns.map(()=>"?").join(",")+')';
-     await db.prepare(sql).bind(...columns.map(column=>record[column])).run();
+     const values=columns.map(column=>{
+      const value=record[column];
+      return value&&typeof value==="object"&&typeof value.$eventhubBlob==="string"?backupBase64ToBytes(value.$eventhubBlob):value;
+     });
+     await db.prepare(sql).bind(...values).run();
      restoredRows++;
     }
    }
