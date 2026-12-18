@@ -47,4 +47,4 @@ jobs:
             direct=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' "https://eventhub-vk.ksmu.workers.dev/auth/$path")
             test "$direct" = "404"
           done
-          echo "Signup verification stays enabled; sign-in OTP routes are unavailable through both production Workers. B2 diagnostics and encrypted backup/restore routes are contract-tested."
+          echo "Signup verification stays enabled; sign-in OTP routes are unavailable through both production Workers. B2 diagnostics, BLOB backup encoding and foreign-key-aware restore routes are contract-tested."
