@@ -589,6 +589,9 @@ test("backup restore rehearsal writes only to an isolated D1 binding and verifie
   assert.ok(api.includes("const db=env.DB_RESTORE_TEST"));
   assert.ok(api.includes("restoreTest:true"));
   assert.ok(api.includes("Restore row-count verification failed"));
+  assert.ok(api.includes('db.batch(statements.slice(offset,offset+50))'));
+  assert.ok(api.includes("restoreStage"));
+  assert.ok(api.includes("Isolated restore rehearsal failed during"));
   assert.ok(api.includes("archive.schemaObjects"));
 });
 
