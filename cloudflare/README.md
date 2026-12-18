@@ -50,24 +50,51 @@ npm test
 ```
 
 
-## Private object storage (Backblaze B2 — integration preparation)
+## Private object storage (Backblaze B2)
 
-R2 remains disabled. EventHub's selected object-storage candidate is a private Backblaze B2 bucket accessed only through the Cloudflare Worker using its S3-compatible API.
+R2 remains disabled. EventHub uses a private Backblaze B2 bucket through the Cloudflare `eventhub-web-api` Worker. D1 stores metadata only; object bytes remain in B2.
 
-- `b2-storage.js` creates short-lived S3 Signature V4 URLs for GET and PUT (maximum 15 minutes). It does not expose the application key to the browser.
-- Required Worker configuration: `B2_ENDPOINT`, `B2_BUCKET`, `B2_REGION`, `B2_KEY_ID`, and secret `B2_APPLICATION_KEY`.
-- Use a dedicated least-privilege B2 application key scoped to the EventHub bucket.
-- `0006_eventhub_storage_metadata.sql` stores object metadata only. File bytes do not belong in D1.
-- The storage signing helper is not yet wired to public API routes. Before enabling uploads, add authenticated owner/event authorization, upload size and MIME allowlists, checksum verification, pending-to-active finalization, deletion handling, rate limits and audit events.
-- Keep the bucket private. Public visibility must be delivered through an explicit application policy, not by making the bucket public.
-- Backup archives must be encrypted before upload; verify restore in an isolated environment before calling backups production-ready.
-- Do not set B2 credentials in GitHub, frontend code, `wrangler.toml`, logs or chat. Add them as Worker secrets/vars only after the bucket and scoped key exist.
+### Production configuration
 
-### B2 setup and activation gate
+- Bucket: `eventhub-private` (private; Backblaze encryption and versioning enabled by the account owner).
+- Endpoint: `https://s3.eu-central-003.backblazeb2.com`
+- Region: `eu-central-003`
+- API Worker: `eventhub-web-api`
+- Required secrets on `eventhub-web-api`: `B2_KEY_ID`, `B2_APPLICATION_KEY`.
+- Public variables on `eventhub-web-api`: `B2_ENDPOINT`, `B2_BUCKET`, `B2_REGION`.
+- The same B2 secret names remain on `eventhub-vk` from the earlier setup. They are not used by the web API storage routes.
+- Never commit secret values to GitHub, frontend code, Wrangler config, logs or chat.
 
-1. Create a private B2 bucket and a bucket-scoped application key with only the required object read/write/list permissions.
-2. Record the S3 endpoint and region shown by Backblaze; configure the five B2 bindings above on the Worker.
-3. Apply migration 0006 to a non-production D1 database first.
-4. Implement and test authenticated upload/finalize/download/delete routes, including oversized, unsupported MIME, expired URL, unauthorized owner and cross-event access cases.
-5. Test encrypted backup creation and restoration in an isolated environment.
-6. Only then schedule a separate production rollout. No production Worker or D1 changes are part of this preparation.
+### Implemented on the feature branch
+
+- `b2-storage.js` signs short-lived S3 Signature V4 URLs for GET, PUT, HEAD and DELETE.
+- `web-api/worker.js` has authenticated upload, download and delete routes under `/api/storage`.
+- Uploads are restricted by purpose, MIME type and size; event media requires an event-scoped organizer/admin role.
+- Objects remain private. Reads require the owning account or an authorized event/platform administrator.
+- Uploads are verified against B2 HEAD metadata before the D1 object status becomes active.
+- D1 migration `0006_eventhub_storage_metadata.sql` stores object metadata and lifecycle state only.
+- The migration was executed successfully against a temporary isolated D1 database and that test database was deleted.
+- Unit and API contract tests cover signing and storage authorization contracts.
+
+### Deployment and release gates
+
+The storage routes are committed on `feature/production-event-workflows`; they are not yet deployed to the live API Worker. The three public B2 variables and both secret bindings have been verified on `eventhub-web-api`. Production D1 migration 0006 has not yet been applied.
+
+Before production activation:
+1. Complete all CI and browser checks on the latest feature-branch commit.
+2. Review and deploy the API Worker source while preserving its existing `AUTH` service binding, D1 binding and all secret bindings.
+3. Apply migration 0006 as an additive migration to the production D1 database.
+4. Test a harmless upload, authenticated download, unauthorized cross-account access and delete using a dedicated test object, then remove the test object.
+5. Add a dedicated `BACKUP_ENCRYPTION_KEY` secret with a separately retained recovery copy before enabling encrypted database backups.
+6. Implement backup export and restore rehearsal against an isolated D1 database. Do not test restoration by overwriting production D1.
+
+The current implementation does not yet include encrypted full-database backup/restore. Do not describe backup or restore as production-ready until the key, encrypted archive, isolated restore and integrity checks have all been verified.
+
+### Local checks
+
+Use Node.js 22 or newer:
+
+```sh
+npm run check
+npm test
+```
