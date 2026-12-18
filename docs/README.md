@@ -52,7 +52,7 @@ The visual direction is **Premium Adaptive Liquid Glass**: strong atmospheric gl
 
 1. Frontend hosting is GitHub Pages (static frontend); backend/API hosting is Cloudflare Workers. Do not introduce Vercel as a required frontend runtime.
 2. Do not deploy to production or change production Worker bindings/secrets without explicit approval.
-2. Do not apply a D1 migration to production until the live schema is inventoried, backed up and the migration is reviewed against the actual database.
+3. Do not apply a D1 migration to production until the live schema is inventoried, backed up and the migration is reviewed against the actual database.
 3. Do not replace the VK Mini App or its authentication flow as a side effect of building the public website.
 4. Offline scan captures remain **pending/unverified** until the server verifies and records them.
 5. Keep preview, beta and production origins and credentials separate.
