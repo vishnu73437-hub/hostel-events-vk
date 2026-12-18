@@ -48,3 +48,26 @@ Use Node.js 22 or newer:
 npm run check
 npm test
 ```
+
+
+## Private object storage (Backblaze B2 — integration preparation)
+
+R2 remains disabled. EventHub's selected object-storage candidate is a private Backblaze B2 bucket accessed only through the Cloudflare Worker using its S3-compatible API.
+
+- `b2-storage.js` creates short-lived S3 Signature V4 URLs for GET and PUT (maximum 15 minutes). It does not expose the application key to the browser.
+- Required Worker configuration: `B2_ENDPOINT`, `B2_BUCKET`, `B2_REGION`, `B2_KEY_ID`, and secret `B2_APPLICATION_KEY`.
+- Use a dedicated least-privilege B2 application key scoped to the EventHub bucket.
+- `0006_eventhub_storage_metadata.sql` stores object metadata only. File bytes do not belong in D1.
+- The storage signing helper is not yet wired to public API routes. Before enabling uploads, add authenticated owner/event authorization, upload size and MIME allowlists, checksum verification, pending-to-active finalization, deletion handling, rate limits and audit events.
+- Keep the bucket private. Public visibility must be delivered through an explicit application policy, not by making the bucket public.
+- Backup archives must be encrypted before upload; verify restore in an isolated environment before calling backups production-ready.
+- Do not set B2 credentials in GitHub, frontend code, `wrangler.toml`, logs or chat. Add them as Worker secrets/vars only after the bucket and scoped key exist.
+
+### B2 setup and activation gate
+
+1. Create a private B2 bucket and a bucket-scoped application key with only the required object read/write/list permissions.
+2. Record the S3 endpoint and region shown by Backblaze; configure the five B2 bindings above on the Worker.
+3. Apply migration 0006 to a non-production D1 database first.
+4. Implement and test authenticated upload/finalize/download/delete routes, including oversized, unsupported MIME, expired URL, unauthorized owner and cross-event access cases.
+5. Test encrypted backup creation and restoration in an isolated environment.
+6. Only then schedule a separate production rollout. No production Worker or D1 changes are part of this preparation.
