@@ -38,3 +38,13 @@ A verified account-linking/migration strategy is required before Google/Telegram
 ## Release gate
 
 This decision records the provider choice only. It does not claim that production OAuth callbacks, account linking, session management or website API authorization are implemented. Those require code review, isolated integration tests and a separately approved production release.
+
+
+## Production OAuth callback URLs
+
+The production authentication Worker uses the public Cloudflare `eventhub-web-api` Worker as its callback relay. Register these exact HTTPS redirect URIs in the corresponding provider applications:
+
+- Google Authorized redirect URI: `https://eventhub-web-api.ksmu.workers.dev/auth/oauth/google/callback`
+- Telegram Redirect URI: `https://eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/callback`
+
+The authentication Worker constructs both provider redirect URIs from `https://eventhub-web-api.ksmu.workers.dev/auth/oauth`. The web API Worker forwards the callback to the existing `eventhub-vk` authentication service binding. Keep the provider client IDs and secrets in Cloudflare secret bindings; do not put them in GitHub Pages assets.
