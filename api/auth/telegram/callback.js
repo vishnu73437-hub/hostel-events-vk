@@ -1,5 +1,5 @@
-import { createPublicKey, verify as verifySignature } from "node:crypto";
-import { cookies, json, clearCookie, setCookie, signed, unsign } from "./_shared.js";
+const { createPublicKey, verify: verifySignature } = require("node:crypto");
+const { cookies, json, clearCookie, setCookie, signed, unsign } = require("./_shared.js");
 
 function redirect(res, location) {
   res.statusCode = 302;
@@ -35,13 +35,14 @@ async function verifyIdToken(token, clientId, expectedNonce) {
   }
   return claims;
 }
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return json(res, 405, { error: "Method not allowed" }); }
   const redirectUri = process.env.TELEGRAM_REDIRECT_URI;
   const clientId = process.env.TELEGRAM_CLIENT_ID;
   const clientSecret = process.env.TELEGRAM_CLIENT_SECRET;
   const sessionSecret = process.env.TELEGRAM_SESSION_SECRET;
-  const appOrigin = process.env.TELEGRAM_APP_ORIGIN || (redirectUri ? new URL(redirectUri).origin : "");
+  let appOrigin = process.env.TELEGRAM_APP_ORIGIN || "";
+  try { if (!appOrigin && redirectUri) appOrigin = new URL(redirectUri).origin; } catch {}
   if (!redirectUri || !clientId || !clientSecret || !sessionSecret || sessionSecret.length < 32 || !appOrigin) {
     return fail(res, appOrigin || "https://example.invalid", "not-configured");
   }
@@ -86,4 +87,4 @@ export default async function handler(req, res) {
     console.error("Telegram OIDC callback rejected:", error.message);
     return fail(res, appOrigin, "verification-failed");
   }
-}
+};
