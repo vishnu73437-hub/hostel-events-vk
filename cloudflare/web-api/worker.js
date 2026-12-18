@@ -188,7 +188,7 @@ async function publicAnnouncements(env){
 const STORAGE_MIME = new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"]);
 const STORAGE_PURPOSES = new Set(["profile_image","event_image","event_attachment"]);
 function storageFilename(value){
- const name=String(value||"").normalize("NFKC").split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g,"_").replace(/\\s+/g," ").trim().slice(0,120);
+ const name=String(value||"").normalize("NFKC").split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g,"_").replace(/\s+/g," ").trim().slice(0,120);
  return name && name!=="." && name!==".." ? name : "upload";
 }
 async function storageAccess(user,row){
@@ -1032,7 +1032,7 @@ async function handle(request,env){
    if(!await storageAccess(u,row))return fail("You do not have access to this file.",403);
    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
    if(!stored.ok)return fail("Stored file is temporarily unavailable.",502);
-   const filename=String(row.original_filename||"download").replace(/["\\\\\\r\\n]/g,"_");
+   const filename=String(row.original_filename||"download").replace(/["\\r\\n]/g,"_");
    return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Content-Disposition":'attachment; filename="'+filename+'"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }
   if(storageMatch&&method==="DELETE"){
