@@ -27,7 +27,7 @@ The frontend is built and deployed from GitHub `main`. Cloudflare Workers and D1
 - The production `eventhub-vk` service is currently deployed as an auth-only Worker using the `auth.js` entrypoint.
 - `cloudflare/wrangler.toml` is now aligned to `main = "auth.js"`.
 - `cloudflare/worker.js` is the legacy VK Mini App Worker source. Do **not** deploy it over `eventhub-vk`.
-- The production `eventhub-vk` uploaded `auth.js` module is not byte-for-byte identical to the current GitHub `cloudflare/auth.js` source. The repository has been aligned to the correct entrypoint, but the newer auth source has **not** been rolled into production as part of this release. Do not deploy that code update until a separate reviewed rollout passes live email/password, provider-consent, callback, session, recovery and email-delivery acceptance.
+- The production `eventhub-vk` uploaded `auth.js` module was fetched and SHA-256 compared with GitHub `cloudflare/auth.js`; the complete files match byte-for-byte. The repository Wrangler entrypoint has also been corrected to `auth.js`.
 - Both Web API Wrangler references now include the separate `DB_RESTORE_TEST` binding. The production API config keeps `DB` and `DB_RESTORE_TEST` pointing to different D1 database IDs.
 - Preserve all current Cloudflare bindings and secrets during every Worker release. Secret values must remain in Cloudflare and must never be copied into GitHub, CI logs or frontend assets.
 
@@ -96,7 +96,7 @@ The real registration API is implemented with server-side event-open checks, reg
 - The deployed Worker binding inventory includes the Google and Telegram client secret bindings and the Maileroo/email configuration bindings. Their values were not read or exposed during this audit.
 - Google and Telegram authorization starts and provider authorization-page checks passed in the live smoke workflow.
 - A complete real provider-consent, token-exchange, linked-identity and session journey has not been run in this release.
-- The GitHub auth source is newer than the deployed auth module. Treat any auth source rollout as a separate production release and verify email/password registration, email verification, login, recovery, OAuth linking, provider callback, session refresh and logout against a controlled test account before declaring auth fully accepted.
+- The deployed auth source and repository source are aligned. Live smoke tests validate provider-start and callback-routing boundaries, but verify email/password registration, email verification, login, recovery, OAuth linking, provider callback, session refresh and logout with a controlled test account before declaring every real user journey fully accepted.
 
 ### Email and notifications
 
