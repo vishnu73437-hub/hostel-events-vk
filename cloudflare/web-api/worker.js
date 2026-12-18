@@ -396,6 +396,11 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),raw=String(b?.token||""),checkpoint=String(b?.checkpoint||"entry");if(raw.length<20||raw.length>200)return fail("Invalid QR token.");
   const eventId=Number(b?.eventId);if(!Number.isInteger(eventId)||!hasRole(u,["volunteer","admin","super_admin"],eventId))return fail("Volunteer permission required for this event.",403);
+  if(!["entry","proof","exit"].includes(checkpoint))return fail("Invalid attendance checkpoint.");
+  const eventFlags=await env.DB.prepare("SELECT entry_enabled,proof_storage_enabled,exit_enabled,status,active,archived_at FROM events WHERE id=?").bind(eventId).first();
+  if(!eventFlags||eventFlags.status!=="active"||!eventFlags.active||eventFlags.archived_at)return fail("This event is not active for check-in.",409);
+  const enabled=checkpoint==="entry"?eventFlags.entry_enabled:checkpoint==="proof"?eventFlags.proof_storage_enabled:eventFlags.exit_enabled;
+  if(!enabled)return fail("This checkpoint is disabled for this event.",409);
   const signed=await verifyPass(raw,env);if(!signed||signed.eventId!==eventId)return fail("This pass is invalid.",404);
   const hash=await digest(raw),r=await env.DB.prepare("SELECT id,event_id,account_id,status,pass_code FROM eventhub_web_registrations WHERE id=? AND event_id=? AND qr_token_hash=?").bind(signed.registrationId,eventId,hash).first();
   if(!r||r.status!=="approved")return fail("This pass is invalid or not approved.",404);
