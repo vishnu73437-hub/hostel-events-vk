@@ -1,4 +1,4 @@
-const WORKER_URL = (process.env.EVENTHUB_AUTH_WORKER_URL || "https://eventhub-vk.ksmu.workers.dev").replace(/\/$/, "");
+const WORKER_URL = (process.env.EVENTHUB_AUTH_WORKER_URL || "https://eventhub-web-api.ksmu.workers.dev").replace(/\/$/, "");
 const ALLOWED_PATHS = new Set([
   "oauth/google/start", "oauth/google/callback",
   "oauth/telegram/start", "oauth/telegram/callback",
