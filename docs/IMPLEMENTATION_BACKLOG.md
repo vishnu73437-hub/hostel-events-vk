@@ -1,0 +1,153 @@
+# Implementation Backlog and Delivery Plan
+
+## 1. Planning conventions
+
+- **P0:** required to establish safe foundations or protect existing production behavior.
+- **P1:** core public discovery, identity and registration launch path.
+- **P2:** operational depth and extended event management.
+- **P3:** community, advanced analytics and optimization.
+- Estimates are not assigned until repository implementation scope and test coverage are measured.
+- Each item must be delivered behind a feature flag or in an independently reversible slice where practical.
+- Status starts as **Planned**; update only with implementation evidence.
+
+## 2. Epics and work packages
+
+### E00 — Baseline and integration strategy (P0)
+- [ ] E00.1 Inventory production D1 schema, indexes, triggers and migration history.
+- [ ] E00.2 Inventory live Worker routes, bindings, secrets by name, cron and deployed version.
+- [ ] E00.3 Confirm Vercel project build command, output directory, rewrites and canonical domain.
+- [ ] E00.4 Reconcile PR #5 visual redesign and PR #6 auth branch against the selected integration base.
+- [ ] E00.5 Resolve OAuth provider matrix and verified VK account-linking flow.
+- [ ] E00.6 Consolidate duplicate migration numbering and define migration runner/order.
+- [ ] E00.7 Define preview data boundary and sandbox integrations.
+- **Exit:** baseline is reproducible and no production assumption remains unverified.
+
+### E01 — Frontend foundation and design system (P0)
+- [ ] E01.1 Establish canonical frontend entry point and preserve VK Mini App routing.
+- [ ] E01.2 Create shared app shell, route guards and error/loading/empty states.
+- [ ] E01.3 Implement Premium Adaptive Liquid Glass tokens and component library.
+- [ ] E01.4 Implement EN/RU localization, browser detection and manual switch.
+- [ ] E01.5 Implement light/dark/system, high contrast and reduced motion.
+- [ ] E01.6 Add responsive layout and accessibility baseline.
+- [ ] E01.7 Add visual regression and browser smoke coverage.
+- **Exit:** all shells share one design language; no legacy VK flow regresses.
+
+### E02 — Public event discovery (P1)
+- [ ] E02.1 Homepage and featured event components.
+- [ ] E02.2 Event catalogue, filters and search.
+- [ ] E02.3 Calendar and category discovery.
+- [ ] E02.4 Event detail with sessions, tickets and media.
+- [ ] E02.5 Public announcements and metadata/SEO.
+- **Exit:** anonymous visitor can discover and understand public events in EN/RU.
+
+### E03 — Identity and permissions (P0/P1)
+- [ ] E03.1 Define canonical account and provider identity mapping.
+- [ ] E03.2 Complete email registration, verification, login, logout and recovery.
+- [ ] E03.3 Implement approved Google/VK provider callbacks and account linking.
+- [ ] E03.4 Add session inventory/revocation and MFA lifecycle.
+- [ ] E03.5 Complete abuse protection, Turnstile verification and security tests.
+- [ ] E03.6 Implement permission catalogue and scoped grants.
+- [ ] E03.7 Implement volunteer invitation acceptance.
+- **Exit:** no role self-selection, identity collisions or unscoped access.
+
+### E04 — Event management and localization (P1)
+- [ ] E04.1 Event/category CRUD and publication lifecycle.
+- [ ] E04.2 Bilingual event content and custom category labels.
+- [ ] E04.3 Visibility/eligibility and archived event policy.
+- [ ] E04.4 Event media upload, optimization and gallery management.
+- [ ] E04.5 Organizer assignments and task management.
+- **Exit:** admins can safely publish and maintain bilingual events.
+
+### E05 — Sessions, registration and ticketing (P1)
+- [ ] E05.1 Multi-session event model and session selection policy.
+- [ ] E05.2 Form builder and response validation.
+- [ ] E05.3 Registration state machine and approval workflow.
+- [ ] E05.4 Capacity and waitlist concurrency protection.
+- [ ] E05.5 Ticket types, entitlements and inventory.
+- [ ] E05.6 Transfer rules, approval and credential replacement.
+- [ ] E05.7 Participant dashboard and registration detail.
+- **Exit:** end-to-end account-based registration works without duplicate or oversold entitlements.
+
+### E06 — Payments and refunds (P1/P2)
+- [ ] E06.1 Select provider(s) after regional/currency capability review.
+- [ ] E06.2 Payment adapter and sandbox checkout.
+- [ ] E06.3 Signed, replay-protected, idempotent webhooks.
+- [ ] E06.4 In-person payment verification.
+- [ ] E06.5 Refund policy, full/partial refund and reconciliation.
+- [ ] E06.6 Participant receipts and admin financial reports.
+- **Exit:** sandbox charge/refund/reconciliation tests pass; no card data stored by EventHub.
+
+### E07 — QR, stations and volunteer operations (P1)
+- [ ] E07.1 Preserve existing pass/QR contract and define migration compatibility.
+- [ ] E07.2 Implement secure QR credential lifecycle and revocation.
+- [ ] E07.3 Multi-entrance station model and station assignments.
+- [ ] E07.4 Volunteer dashboard and invitation workflow.
+- [ ] E07.5 Camera scanner, manual token fallback and clear result states.
+- [ ] E07.6 Offline queue and idempotent batch sync.
+- [ ] E07.7 Station-wise attendance reports and audited correction.
+- **Exit:** multiple scanners share one authoritative attendance state and cannot double check in.
+
+### E08 — Communications (P2)
+- [ ] E08.1 Notification preferences and in-site inbox.
+- [ ] E08.2 Email templates and verified delivery provider.
+- [ ] E08.3 Event reminders and scheduling.
+- [ ] E08.4 Public/event/targeted announcements.
+- [ ] E08.5 Delivery logs, retries and failure handling.
+- [ ] E08.6 Telegram notification adapter with opt-in.
+- **Exit:** localized messages reach only authorized intended recipients.
+
+### E09 — Community and engagement (P2/P3)
+- [ ] E09.1 Event discussions, Q&A and replies.
+- [ ] E09.2 Reactions and polls.
+- [ ] E09.3 Moderation, reporting, rate limits and audit.
+- [ ] E09.4 Survey builder and anonymous/identified response modes.
+- [ ] E09.5 Feedback analytics.
+- **Exit:** community features are moderated and privacy-safe.
+
+### E10 — Certificates and analytics (P2)
+- [ ] E10.1 Certificate templates and bilingual rendering.
+- [ ] E10.2 Bulk issue, reissue and revoke.
+- [ ] E10.3 Public verification page.
+- [ ] E10.4 Event, attendance, ticket and volunteer analytics.
+- [ ] E10.5 Scoped CSV/Excel/PDF exports.
+- **Exit:** certificate authenticity and report permissions are tested.
+
+### E11 — PWA, resilience and operations (P1/P2)
+- [ ] E11.1 PWA manifest, installability and cache policy.
+- [ ] E11.2 Offline public shell and safe cache invalidation.
+- [ ] E11.3 Push notifications where supported and consented.
+- [ ] E11.4 Backup automation, integrity checks and restore rehearsal.
+- [ ] E11.5 Monitoring, alerts and incident runbooks.
+- [ ] E11.6 Data export/deletion request workflows.
+- **Exit:** resilience and operational recovery are demonstrably tested.
+
+## 3. First implementation sprint order
+
+1. Complete E00 discovery; no frontend implementation until canonical routing and current backend contracts are known.
+2. Select a stable frontend integration branch; do not merge PR #5/#6 wholesale without diff review.
+3. Implement E01 shared shell and design tokens behind a preview route/build.
+4. Build P01 homepage and P02 event discovery against read-only/mock API data first.
+5. Implement P03 event detail and validate current Worker data compatibility.
+6. Complete E03 identity architecture before wiring registration writes.
+7. Implement P10 registration and P11–P13 participant flows.
+8. Validate volunteer scanner and VK Mini App regressions throughout, not only at the end.
+
+## 4. Definition of ready
+
+A backlog item is ready only when it has:
+- User story and page/API scope.
+- Acceptance criteria and EN/RU copy requirements.
+- Data/API dependency and permission boundary.
+- Error, empty, loading and offline states.
+- Test plan and regression coverage.
+- Feature-flag and rollback strategy where applicable.
+
+## 5. Definition of done
+
+- Code reviewed and tests pass.
+- Server authorization and validation are present.
+- EN/RU parity and mobile layout verified.
+- Accessibility and visual regression reviewed.
+- Logs/metrics do not leak secrets or unnecessary personal data.
+- Existing VK Mini App, QR passes and historical records remain compatible.
+- Documentation status is updated to reflect actual shipped behavior.

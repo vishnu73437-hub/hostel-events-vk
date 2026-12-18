@@ -1,0 +1,159 @@
+# Architecture — Current State and Target State
+
+## 1. Architecture principles
+
+1. Preserve the existing production Cloudflare Worker and D1 database.
+2. Keep the public website and VK Mini App as clients of shared business services.
+3. Separate public event discovery, account identity, role-based workspaces and operational APIs.
+4. Treat the server as the authority for identity, authorization, ticket inventory, payment state and attendance.
+5. Build new capabilities behind additive, reversible migrations and feature flags.
+6. Keep integrations behind adapters so providers can be replaced without rewriting event workflows.
+
+## 2. Inspected current architecture
+
+### Production runtime (repository documentation)
+- Cloudflare Worker: `eventhub-vk`
+- Origin: `https://eventhub-vk.ksmu.workers.dev`
+- D1 database: `eventhub-db`
+- D1 binding: `DB`
+- Workers AI binding: `AI`
+- Cron: every minute; processes a bounded Google Sheets outbox batch.
+- VK Mini App ID: `54902627`
+- Existing Worker source mirror: `cloudflare/worker.js`
+- QR module: `cloudflare/qrcode.mjs`
+
+### Current Worker responsibilities
+- VK launch parameter validation and request identity.
+- Event and registration APIs.
+- Admin and event-scoped volunteer role checks.
+- QR pass generation/revocation and checkpoint scanning.
+- Event notices, announcements and audit history.
+- Google Sheets outbox delivery.
+- Manual event backup export and pass download.
+- Service worker/offline shell and QR decoder asset delivery.
+
+### Current Worker API surface
+- `GET /api/health`
+- `POST /api/platform_status`
+- `POST /api/role`
+- `POST /api/admin` (action-based)
+- `POST /api/event_details`
+- `POST /api/register`
+- `POST /api/my_pass`
+- `POST /api/guest`
+- `POST /api/action`
+- `POST /api/checkpoints`
+- `POST /api/checkpoint_scan`
+- `POST /api/pass_download_prepare`
+- `GET /pass-download/{opaque-token}`
+- `GET /sw.js`
+- `GET /qr-decoder.js`
+
+The current event/registration API is VK-authenticated. Do not assume it is already compatible with email-account sessions.
+
+### Current frontend and routing observations
+- `cloudflare/worker.js` embeds an `INDEX_HTML` interface and serves it at the Worker root.
+- The repository also has a separate root `index.html` with a different event registration/guest/administration/scanner interface.
+- `cloudflare/login.js` exports a separate login HTML page served at `/login`.
+- `cloudflare/auth.js` handles account-auth routes before the Worker serves the login page.
+- `vercel.json` rewrites `/auth/*`, `/login` and `/login/` to the Worker origin.
+- `scripts/build-vercel-staging.mjs` writes the maintained login page to `dist/index.html`. If configured as the Vercel build, the root output can be the login page rather than the public event homepage.
+- The exact Vercel project build command/output directory and canonical production domain were not available from repository source. Verify them in the hosting dashboard before any routing or deployment changes.
+
+**Architecture risk:** there are multiple frontend entry points with overlapping but non-identical experiences. The redesign must establish one canonical public frontend and explicitly preserve the VK Mini App entry route. Do not simply replace the Worker root or point all traffic at the legacy static page.
+
+## 3. Account-auth status and constraints
+
+The inspected staging branch adds:
+- `cloudflare/auth.js` and `cloudflare/login.js`.
+- Account, identity, challenge, session, recovery-code, TOTP and attempt-counter schema.
+- Email/password and email-code flows, verification and recovery scaffolding.
+- Google and Telegram OIDC setup documentation.
+
+This is **partial scaffolding, not production-ready unified authentication**. The repository's setup notes list missing/unfinished bot verification, complete throttling and suspicious-login controls, provider callback/security validation, TOTP lifecycle, identity linking UI and end-to-end security tests.
+
+The auth documents conflict:
+- `AUTH_SETUP.md` refers to Google/Yandex/VK provider entry points and proposed callbacks.
+- `OAUTH_SETUP.md` says the supported social providers are Google and Telegram; Yandex/VK are not offered by that login UI/routes.
+- The product requirement requests Google, email/password and VK sign-in; Telegram is requested for notifications.
+
+Resolve the provider matrix and account-linking policy before implementing or enabling providers. Do not infer a provider is working from a button or setup document.
+
+## 4. Target logical architecture
+
+The following is a target design, not a claim about existing implementation:
+
+```text
+Public visitors / Participants / Volunteers / Organizers / Admins
+                           |
+              Public Web + PWA (EN/RU)
+                           |
+             Shared UI component/design system
+                           |
+             API gateway / Worker application
+                           |
+     +---------------------+----------------------+
+     |                     |                      |
+ Identity & RBAC      Event domain           Operations domain
+     |              events/sessions/       QR/check-in/stations/
+ accounts/SSO        tickets/forms          volunteers/audit
+     |                     |                      |
+     +---------------------+----------------------+
+                           |
+                    D1 (authoritative)
+                           |
+      +--------------------+--------------------------+
+      |                    |                          |
+ Notification adapters  Payment adapters       Media/storage adapters
+ email/in-site/push      provider/webhooks      images/video/files
+      |                    |                          |
+      +--------------------+--------------------------+
+                           |
+                 Jobs / queues / scheduled work
+                           |
+             VK Mini App client (existing, preserved)
+```
+
+### Recommended implementation boundary
+- Keep the Worker as the authoritative API and business-rule layer unless repository inspection proves a safer alternative.
+- The public site can be deployed independently (e.g. Vercel) and call the Worker through explicit same-origin rewrites or a documented API origin.
+- VK Mini App continues using VK launch verification and its existing routes during the identity transition.
+- Introduce a stable internal account identity and link VK provider subjects to it only through a verified linking flow.
+- Avoid duplicating business rules in the browser or in the VK client.
+- Use adapters for email, payment, storage, calendar, Telegram, webhooks and exports.
+
+## 5. Domain boundaries
+
+- **Identity:** account, linked provider identity, verification, session, recovery, consent.
+- **Authorization:** platform role, custom permission grants, event assignment, station assignment.
+- **Events:** event, category, publication state, visibility, bilingual content, media.
+- **Scheduling:** sessions, venue/time, schedule conflicts.
+- **Registration:** form schema, answers, approval state, waitlist.
+- **Ticketing:** ticket types, inventory, entitlement, transfer.
+- **Payments:** payment intent/reference, provider event, reconciliation, refund.
+- **Credential:** QR token hash/identity, issuance, revocation and verification.
+- **Attendance:** station, scan attempt, check-in decision, volunteer, timestamps, sync state.
+- **Communications:** announcements, notification preferences, deliveries, reminders.
+- **Community:** threads, posts, replies, reactions, polls, moderation.
+- **Certificates:** template, issuance, verification, revocation.
+- **Feedback:** survey, response, privacy mode and aggregation.
+- **Reporting:** scoped metrics, exports and audit references.
+- **Integrations:** provider configuration, webhook subscriptions and delivery logs.
+
+## 6. API evolution
+
+- Preserve current VK API contracts until clients are migrated and compatibility tests pass.
+- Introduce versioned or clearly namespaced account-based endpoints for public-site flows.
+- Every write endpoint validates identity, role, event scope, state transition and idempotency server-side.
+- Use opaque identifiers and never trust a client-supplied role, price, capacity or payment status.
+- Return stable error codes suitable for bilingual UI translation.
+- Document request/response schemas and auth requirements before exposing new routes.
+
+## 7. Deployment topology
+
+- **Local/test:** isolated database and fake/test integration adapters.
+- **Preview:** isolated hostname, test accounts, test OAuth clients, no production secrets, and a clearly documented data boundary.
+- **Beta:** limited users, production-like monitoring and explicit opt-in.
+- **Production:** existing Worker/D1 and approved public domain; release only after approval and rollback rehearsal.
+
+Never let a preview build accidentally send email, charge cards, message real VK users or mutate production attendance.
