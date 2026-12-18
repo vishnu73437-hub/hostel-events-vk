@@ -160,6 +160,8 @@ jobs:
           test "$upload" = "401"
           backup=$(curl --silent --show-error -o /tmp/storage-backup.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/admin/storage/backups")
           test "$backup" = "403"
+          provider=$(curl --silent --show-error -o /tmp/storage-provider.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/admin/storage/provider-check")
+          test "$provider" = "403"
           verify=$(curl --silent --show-error -o /tmp/storage-verify.json -w '%{http_code}' -H "Origin: $origin" "$api/api/admin/storage/backups/00000000-0000-4000-8000-000000000000/verify")
           test "$verify" = "403"
           restore=$(curl --silent --show-error -o /tmp/storage-restore.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/admin/storage/backups/00000000-0000-4000-8000-000000000000/restore-test")
