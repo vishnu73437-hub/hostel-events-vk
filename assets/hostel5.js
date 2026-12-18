@@ -15,7 +15,8 @@ const state = {
   calendarMonth: 0,
   selectedEvent: "winter-social",
   cameraStream: null,
-  cameraLoop: false
+  cameraLoop: false,
+  authEmail: ""
 };
 const copy = {
 en: {
@@ -136,12 +137,12 @@ function renderAuth(kind){
  const heading=isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
  const desc=isSignup?t("signUpText"):isForgot?t("forgotText"):isVerify?t("verifyText"):t("loginText");
  let form="";
- if(isVerify) form='<div class="notice warning">'+t("authNote")+'</div><div class="field" style="margin-top:18px"><label>'+t("email")+'</label><input class="input" type="email" placeholder="name@example.com"></div><div class="field"><label>'+t("scanToken")+'</label><input class="input" maxlength="6" placeholder="000000"></div><button class="btn btn-primary" style="width:100%" data-action="auth-demo">'+t("resend")+'</button>';
- else if(isForgot) form='<form data-form="forgot"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("sendDemo")+'</button></form>';
- else if(isSignup) form='<form data-form="signup"><div class="field"><label>'+t("name")+'</label><input class="input" name="name" required autocomplete="name"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label>'+t("confirmPassword")+'</label><input class="input" type="password" name="confirm" minlength="8" required></div><div class="field"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" required style="width:16px;min-height:16px;margin:0">'+t("acceptTerms")+'</label></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("createDemo")+'</button></form>';
- else form='<form data-form="login"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" required autocomplete="current-password"></div><div style="display:flex;justify-content:flex-end;margin:-3px 0 14px"><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("signIn")+' ↗</button></form><div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#7e92b0;font-size:9px"><span style="height:1px;background:var(--line);flex:1"></span>'+t("or")+'<span style="height:1px;background:var(--line);flex:1"></span></div><div class="provider-row"><button class="provider-btn" data-action="provider-demo">G&nbsp; '+t("continueGoogle")+'</button><button class="provider-btn telegram-provider" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button></div>';
+ if(isVerify) form='<form data-form="verify"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail)+'"></div><div class="field"><label>'+t("scanToken")+'</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("resend")+'</button></form>';
+ else if(isForgot) form='<form data-form="forgot"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("password")+' (new)</label><input class="input" type="password" name="password" minlength="8" autocomplete="new-password" required></div><div class="field"><label>6-digit email code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-ghost" type="button" data-action="request-recovery">Send recovery code</button><button class="btn btn-primary" style="width:100%;margin-top:10px" type="submit">Reset password</button></form>';
+ else if(isSignup) form='<form data-form="signup"><div class="field"><label>'+t("name")+'</label><input class="input" name="name" required autocomplete="name"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("phone")+' (+country code)</label><input class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label>'+t("confirmPassword")+'</label><input class="input" type="password" name="confirm" minlength="8" required></div><div class="field"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" required style="width:16px;min-height:16px;margin:0">'+t("acceptTerms")+'</label></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("createAccount")+'</button></form>';
+ else form='<form data-form="login"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" required autocomplete="current-password"></div><div style="display:flex;justify-content:flex-end;margin:-3px 0 14px"><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("signIn")+' ↗</button></form><div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#7e92b0;font-size:9px"><span style="height:1px;background:var(--line);flex:1"></span>'+t("or")+'<span style="height:1px;background:var(--line);flex:1"></span></div><div class="provider-row"><button class="provider-btn" data-action="google-login">G&nbsp; '+t("continueGoogle")+'</button><button class="provider-btn telegram-provider" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button></div>';
  if(isSignup) form += '<div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#7e92b0;font-size:9px"><span style="height:1px;background:var(--line);flex:1"></span>'+t("or")+'<span style="height:1px;background:var(--line);flex:1"></span></div><button class="provider-btn telegram-provider" style="width:100%" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button>';
- return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+t("demoOnly")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+'<div class="notice warning" style="margin-top:16px">'+t("authNote")+'</div><p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p></section></div>');
+ return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+t("demoOnly")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+'<p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p></section></div>');
 }
 
 function qrArt(){
@@ -339,13 +340,18 @@ async function startCamera(){
  }catch(e){if(note)note.textContent=t("cameraDenied");toast(t("cameraDenied"));}
 }
 
-async function beginTelegramLogin(){
- try{
-  const response=await fetch("/api/auth/telegram/start",{method:"POST",credentials:"same-origin",headers:{"Accept":"application/json"}});
-  const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.authorization_url)throw new Error(payload.error||"Telegram sign-in is not configured for this preview yet.");
-  window.location.assign(payload.authorization_url);
- }catch(error){toast(error.message||"Unable to start Telegram sign-in.");}
+function beginTelegramLogin(){window.location.assign("/auth/oauth/telegram/start");}
+function beginGoogleLogin(){window.location.assign("/auth/oauth/google/start");}
+async function accountRequest(path,data){
+ const response=await fetch("/auth/"+path,{method:data?"POST":"GET",credentials:"same-origin",headers:{"Accept":"application/json",...(data?{"Content-Type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
+ return payload;
+}
+function authNotice(message,kind="success"){
+ const card=$(".auth-card");if(!card)return;
+ let node=card.querySelector("[data-auth-result]");if(!node){node=document.createElement("div");node.dataset.authResult="true";card.insertBefore(node,card.children[2]||null);}
+ node.className="notice "+(kind==="error"?"warning":"success");node.textContent=message;
 }
 async function loadTelegramSession(){
  if(currentRoute()!=="/login")return;
@@ -433,7 +439,8 @@ document.addEventListener("click",ev=>{
  if(action==="calendar-next"){state.calendarMonth=Math.min(2,state.calendarMonth+1);render();return;}
  if(action==="fake-action"){toast(t("demoOnly"));return;}
  if(action==="telegram-login"){beginTelegramLogin();return;}
- if(action==="provider-demo"||action==="auth-demo"){toast(t("authNote"));return;}
+ if(action==="google-login"){beginGoogleLogin();return;}
+ if(action==="request-recovery"){const form=actionEl.closest("form");const email=form?.elements.email?.value?.trim();if(!email){toast(state.lang==="en"?"Enter your email first.":"Сначала укажите электронную почту.");return;}try{await accountRequest("recovery/request",{email});authNotice(state.lang==="en"?"If the address belongs to an account, recovery instructions will be sent. Check your inbox.":"Если аккаунт существует, инструкция отправлена на почту. Проверьте входящие.");}catch(error){authNotice(error.message,"error");}return;}
  if(action==="camera-start"){startCamera();return;}
  if(action==="camera-stop"){stopCamera();return;}
  if(action==="invite-demo"){openInviteModal();return;}
@@ -459,7 +466,7 @@ document.addEventListener("change",ev=>{
  if(ev.target.id==="settings-language"){state.lang=ev.target.value;savePref("hostel5-lang",state.lang);render();}
  if(ev.target.id==="settings-theme"){state.theme=ev.target.value;savePref("hostel5-theme",state.theme);render();}
 });
-document.addEventListener("submit",ev=>{
+document.addEventListener("submit",async ev=>{
  const form=ev.target;
  if(form.id==="registration-form"){
   ev.preventDefault();if(!form.reportValidity())return;
@@ -473,9 +480,17 @@ document.addEventListener("submit",ev=>{
  }
  const kind=form.dataset.form;
  if(!kind)return;ev.preventDefault();
- if(kind==="login"){toast(t("authNote"));return;}
- if(kind==="signup"){const fd=new FormData(form);if(fd.get("password")!==fd.get("confirm")){toast(state.lang==="en"?"Passwords do not match":"Пароли не совпадают");return;}toast(t("authNote"));go("/verify-email");return;}
- if(kind==="forgot"){toast(t("authNote"));return;}
+ const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
+ try{
+  if(kind==="login"){await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});authNotice(state.lang==="en"?"Signed in securely. Your account is active; event workspaces will unlock as their role services are connected.":"Вход выполнен. Аккаунт активен; кабинеты событий будут доступны после подключения сервисов ролей.");return;}
+  if(kind==="signup"){
+   if(fd.get("password")!==fd.get("confirm"))throw new Error(state.lang==="en"?"Passwords do not match.":"Пароли не совпадают.");
+   await accountRequest("register",{email,password:String(fd.get("password")),confirmPassword:String(fd.get("confirm")),fullName:String(fd.get("name")||""),phone:String(fd.get("phone")||"")});
+   state.authEmail=email;go("/verify-email");setTimeout(()=>authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту."),0);return;
+  }
+  if(kind==="verify"){await accountRequest("verify-email",{email,code:String(fd.get("code")||"")});state.authEmail=email;go("/login");setTimeout(()=>authNotice(state.lang==="en"?"Email verified. You can now sign in.":"Почта подтверждена. Теперь вы можете войти."),0);return;}
+  if(kind==="forgot"){await accountRequest("recovery/complete",{email,code:String(fd.get("code")||""),password:String(fd.get("password")||"")});go("/login");setTimeout(()=>authNotice(state.lang==="en"?"Password updated. Sign in with your new password.":"Пароль обновлён. Войдите с новым паролем."),0);return;}
+ }catch(error){authNotice(error.message||"Request failed.","error");return;}
  if(kind==="profile"){try{localStorage.setItem("hostel5-profile-demo",JSON.stringify(Object.fromEntries(new FormData(form).entries())));}catch{}toast(t("savedLocally"));return;}
  if(kind==="event-editor"){try{localStorage.setItem("hostel5-event-draft-demo",JSON.stringify(Object.fromEntries(new FormData(form).entries())));}catch{}toast(t("demoSaved"));return;}
  if(kind==="announcement"){toast(t("demoOnly"));return;}
