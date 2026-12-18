@@ -252,3 +252,18 @@ test("role assignment reactivates existing unique grants and validates event sco
   assert.ok(handler.includes("eventhub_web_staff"));
   assert.ok(handler.includes("archived_at IS NULL"));
 });
+
+
+test("email and ISO date validation use actual whitespace and digit character classes", () => {
+  assert.ok(api.includes("!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)"));
+  assert.ok(api.includes("!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)"));
+  assert.ok(api.includes("/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(value))"));
+  assert.ok(api.includes("/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)"));
+});
+test("guest pass download, event calendar export and admin registration filters are connected", () => {
+  assert.ok(frontend.includes('data-action="download-pass"'));
+  assert.ok(frontend.includes('data-action="add-calendar"'));
+  assert.ok(frontend.includes("text/calendar;charset=utf-8"));
+  assert.ok(frontend.includes('data-form="admin-registration-filter"'));
+  assert.ok(frontend.includes("state.adminRegistrationQuery"));
+});
