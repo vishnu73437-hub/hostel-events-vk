@@ -543,8 +543,8 @@ function loadWorkspaceData(path){
    adminSummary:async()=>{const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];},
    adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
    adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
-   adminRoles:async()=>{const p=await apiRequest("/api/admin/roles");state.adminRoles=p.roles||[];},
-   announcements:async()=>{await loadPublicAnnouncements();}
+   adminRoles:async()=>{const [p,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=p.roles||[];state.adminEvents=e.events||[];},
+   announcements:async()=>{const [p,e]=await Promise.all([apiRequest("/api/admin/announcements"),apiRequest("/api/admin/events")]);state.adminAnnouncements=p.announcements||[];state.adminEvents=e.events||[];}
   };
   job=jobs[key];
  }
@@ -1119,7 +1119,7 @@ function submitScannedPass(raw){
  const checkpoint=$("#scan-checkpoint")?.value||"entry";
  return apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token:raw,checkpoint}})
  .then(p=>{const n=$("#scan-result");if(n)n.innerHTML='<div class="notice success">Attendance recorded · '+safeText(p.passCode||"")+'</div>';toast("Attendance recorded.");return p;})
- .catch(error=>{const n=$("#scan-result");if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';throw error;});
+ .catch(error=>{const n=$("#scan-result");if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';return null;});
 }
 function header(){
  const path=currentRoute(),items=[["/","home"],["/events","events"],["/calendar","calendar"],["/announcements","news"],["/about","about"]];
