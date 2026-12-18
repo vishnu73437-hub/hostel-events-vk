@@ -1179,8 +1179,18 @@ async function handle(request,env){
     if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
     await db.prepare(table.createSql).run();
    }
+   const restoreOrder=[],visiting=new Set(),visited=new Set(),tableNames=new Set(archive.tables.map(table=>table.name));
+   const visitTable=async table=>{
+    if(visited.has(table.name))return;
+    if(visiting.has(table.name))throw new Error("Restore schema contains a cyclic foreign-key dependency");
+    visiting.add(table.name);
+    const foreign=await db.prepare("SELECT \"table\" AS parent FROM pragma_foreign_key_list(?)").bind(table.name).all();
+    for(const relation of foreign.results||[])if(tableNames.has(relation.parent))await visitTable(archive.tables.find(item=>item.name===relation.parent));
+    visiting.delete(table.name);visited.add(table.name);restoreOrder.push(table);
+   };
+   for(const table of archive.tables)await visitTable(table);
    let restoredRows=0;
-   for(const table of archive.tables){
+   for(const table of restoreOrder){
     for(const record of table.rows||[]){
      const columns=Object.keys(record);
      if(!columns.length)continue;
