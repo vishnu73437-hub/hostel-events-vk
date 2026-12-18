@@ -66,7 +66,7 @@ export async function createB2PresignedUrl(env, { method, key, expiresIn = 300, 
     "X-Amz-Expires": String(expiresIn),
     "X-Amz-SignedHeaders": contentType && method === "PUT" ? "content-type;host" : "host"
   };
-  const canonicalQuery = Object.entries(params).sort(([a], [b]) => a.localeCompare(b))
+  const canonicalQuery = Object.entries(params).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([k, v]) => `${encodeQuery(k)}=${encodeQuery(v)}`).join("&");
   const canonicalHeaders = contentType && method === "PUT" ? `content-type:${contentType.trim()}\nhost:${host}\n` : `host:${host}\n`;
   const signedHeaders = params["X-Amz-SignedHeaders"];
