@@ -17,7 +17,15 @@ const state = {
   cameraStream: null,
   cameraLoop: false,
   authEmail: "",
-  telegramEmailRequested: false
+  telegramEmailRequested: false,
+  registrationCatalogs: {},
+  tickets: [],
+  certificates: [],
+  volunteerShifts: [],
+  adminAnalytics: null,
+  ticketTransferOpen: "",
+  ticketTransferResult: null,
+  staffInvitation: null
 };
 const copy = {
 en: {
@@ -195,7 +203,7 @@ function roleSidebar(role,path){
  return '<aside class="sidebar glass">'+groups.map(g=>'<div class="side-label">'+t(g.label)+'</div>'+g.items.map(x=>'<a class="side-link '+(path===x[0]?"active":"")+'" href="#'+x[0]+'" data-route="'+x[0]+'"><span class="side-ico">'+x[1]+'</span>'+t(x[2])+'</a>').join("")).join("")+'</aside>';
 }
 function roleTitle(role,path){
- const all={participant:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},organizer:{"/organizer":"organizerHome","/organizer/events":"myEvents","/organizer/tasks":"tasks","/organizer/reports":"reports"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings"}};
+ const all={participant:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},organizer:{"/organizer":"organizerHome","/organizer/events":"myEvents","/organizer/shifts":"shifts","/organizer/tasks":"tasks","/organizer/reports":"reports"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings"}};
  return t(((all[role]||{})[path])||"workspace");
 }
 function roleDemoBar(role){
@@ -625,6 +633,11 @@ function workspaceLayout(role,path,content){
  const desc=role==="participant"?(state.lang==="en"?"Your registrations, passes and account details.":"Ваши регистрации, пропуска и данные аккаунта."):role==="volunteer"?t("volunteerText"):role==="organizer"?t("organizerText"):t("adminText");
  return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(state.account?.email||"")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div></div>'+content+'</div></div></div>'+footer();
 }
+function renderStaffInviteAccept(){
+ if(!state.account){try{sessionStorage.setItem("eventhub-return-to","/invite");}catch{}return authGate();}
+ const token=new URLSearchParams(location.hash.split("?")[1]||"").get("token")||"";
+ return pageShell(pageHead("STAFF INVITATION","Accept an event staff invitation","Sign in using the invited email address, then enter the one-time invitation token.")+'<form class="glass panel" style="max-width:620px" data-form="staff-invitation-accept"><div class="field"><label>Invitation token</label><input class="input" name="token" value="'+safeText(token)+'" required minlength="40" maxlength="60" autocomplete="off"></div><button class="btn btn-primary" type="submit">Accept invitation</button></form>');
+}
 function renderRoute(path){
  if(path==="/")return renderHome();
  if(path==="/events")return renderEventsPage();
@@ -636,6 +649,7 @@ function renderRoute(path){
  if(path==="/forgot-password"||path==="/reset-password")return renderAuth("forgot");
  if(path==="/verify-email")return renderAuth("verify");
  if(path==="/terms")return renderTerms();
+ if(path==="/invite")return renderStaffInviteAccept();
  if(path.startsWith("/verify/"))return renderCertificate(decodeURIComponent(path.split("/")[2]||""));
  if(path.startsWith("/events/")&&path.endsWith("/register")){if(!state.account){try{sessionStorage.setItem("eventhub-return-to",path);}catch{}return authGate();}return renderRegistration(path.split("/")[2]);}
  if(path.startsWith("/events/"))return renderEventDetail(path.split("/")[2]);
@@ -1023,10 +1037,10 @@ function dataError(key){
 }
 function roleSidebar(role,path){
  const groups={
-  participant:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
-  volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▦","scanner"],["/volunteer/attendance","▤","attendance"]],
-  organizer:[["/organizer","⌂","organizerHome"],["/organizer/events","◫","myEvents"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/payments","◈","adminPayments"]]
+  participant:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/tickets","▣","tickets"],["/me/pass","▦","myPass"],["/me/certificates","🏅","certificates"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
+  volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/shifts","▦","shifts"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
+  organizer:[["/organizer","⌂","organizerHome"],["/organizer/events","◫","myEvents"],["/organizer/shifts","▦","shifts"]],
+  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/payments","◈","adminPayments"]]
  };
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+(groups[role]||groups.participant).map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
@@ -1040,6 +1054,8 @@ function loadWorkspaceData(path){
   key="participant";
   job=async()=>{
    const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];
+   if(path==="/me/tickets"){const t=await apiRequest("/api/me/tickets");state.tickets=t.tickets||[];}
+   if(path==="/me/certificates"){const c=await apiRequest("/api/me/certificates");state.certificates=c.certificates||[];}
    if(path==="/me/notifications"){
     const [inbox,prefs]=await Promise.all([apiRequest("/api/me/inbox"),apiRequest("/api/me/notification-preferences")]);
     state.inbox=inbox.notifications||[];state.notificationPreferences=prefs.preferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
@@ -1056,6 +1072,7 @@ function loadWorkspaceData(path){
   key="volunteer";
   job=async()=>{
    const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];
+   if(path==="/volunteer/shifts"){const s=await apiRequest("/api/volunteer/shifts");state.volunteerShifts=s.shifts||[];}
    if(path==="/volunteer/attendance"&&state.volunteerEvents.length){
     const params=new URLSearchParams(location.hash.split("?")[1]||"");
     const eventId=params.get("eventId")||state.volunteerEvents[0].id;
@@ -1065,9 +1082,12 @@ function loadWorkspaceData(path){
   };
  }else if(path.startsWith("/organizer")){
   key="organizer";
-  job=async()=>{const p=await apiRequest("/api/organizer/events");state.organizerEvents=p.events||[];};
+  job=async()=>{
+   const p=await apiRequest("/api/organizer/events");state.organizerEvents=p.events||[];
+   if(path==="/organizer/shifts"){const s=await apiRequest("/api/volunteer/shifts");state.volunteerShifts=s.shifts||[];}
+  };
  }else if(path.startsWith("/admin")){
-  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
@@ -1075,7 +1095,9 @@ function loadWorkspaceData(path){
    },
    adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
    adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
-   adminRoles:async()=>{const p=await apiRequest("/api/admin/roles");state.adminRoles=p.roles||[];},
+   adminRoles:async()=>{const [r,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
+   adminShifts:async()=>{const [r,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
+   adminAnalytics:async()=>{const p=await apiRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
    announcements:async()=>{const p=await apiRequest("/api/admin/announcements");state.adminAnnouncements=p.announcements||[];},
    adminAttendance:async()=>{
     const q=new URLSearchParams(location.hash.split("?")[1]||"");
@@ -1100,7 +1122,7 @@ function renderWorkspace(path,role){
  if(role==="organizer"&&!hasWebRole("organizer")&&!hasWebRole("admin"))return noPermission();
  if(role==="admin"&&!hasWebRole("admin"))return noPermission();
  loadWorkspaceData(path);
- const key=role==="participant"?"participant":role==="volunteer"?"volunteer":role==="organizer"?"organizer":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+ const key=role==="participant"?"participant":role==="volunteer"?"volunteer":role==="organizer"?"organizer":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
  const content=loading?loadingPanel():dataError(key)+(role==="participant"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):role==="organizer"?workspaceOrganizer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
@@ -1129,6 +1151,23 @@ function workspaceParticipant(path){
  if(path==="/me/profile"){
   const account=state.account||{};
   return pageHead(t("profile").toUpperCase(),t("profile"),"Update the name and phone number attached to your account.")+'<form class="glass panel" data-form="profile" style="max-width:760px"><div class="field"><label>'+t("fullName")+'</label><input class="input" name="fullName" required minlength="2" maxlength="100" value="'+safeText(account.fullName||"")+'"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" value="'+safeText(account.email||"")+'" readonly></div><div class="field"><label>'+t("phone")+' (+country code)</label><input class="input" name="phone" type="tel" value="'+safeText(account.phone||"")+'" placeholder="+7 900 000 00 00"></div><button class="btn btn-primary" type="submit">'+t("save")+'</button></form>';
+ }
+ if(path==="/me/tickets"){
+  const tickets=state.tickets||[];
+  const items=tickets.map(ticket=>{
+   const canTransfer=ticket.registration_status==="approved"&&ticket.is_holder,open=state.ticketTransferOpen===ticket.id;
+   const transferResult=state.ticketTransferResult?.ticketId===ticket.id?state.ticketTransferResult:null;
+   return '<article class="glass panel"><div class="panel-head"><div><span class="badge '+(ticket.registration_status==="approved"?"success":"warning")+'">'+safeText(ticket.registration_status)+'</span><h3 style="margin-top:10px">'+safeText(ticket.ticket_type_name||"Event ticket")+'</h3></div><span class="tiny">'+safeText(ticket.currency||"")+' '+(Number(ticket.unit_price_minor||0)/100).toFixed(2)+'</span></div><p class="muted">'+safeText(ticket.event_name||("Event #"+ticket.event_id))+' · '+displayDate(ticket.event_date)+'</p><p class="tiny">'+safeText(ticket.session_title||"General admission")+(ticket.starts_at?" · "+displayDateTime(ticket.starts_at):"")+'</p>'+(ticket.transfer_status==="pending"?'<div class="notice">A transfer is awaiting acceptance.</div>':"")+(canTransfer?'<button class="btn btn-ghost btn-small" data-action="toggle-ticket-transfer" data-id="'+safeText(ticket.id)+'">'+(open?"Close transfer":"Transfer ticket")+'</button>':"")+(open?'<form class="stack" data-form="ticket-transfer" data-ticket-id="'+safeText(ticket.id)+'" style="margin-top:14px"><div class="field"><label>Recipient EventHub account email</label><input class="input" type="email" name="toEmail" required maxlength="254"></div><button class="btn btn-primary btn-small" type="submit">Create secure transfer</button><p class="tiny">The transfer is single-use, expires after 48 hours and can only be accepted by the recipient account matching this email. You must share the generated token privately.</p></form>':"")+(transferResult?'<div class="notice success" style="margin-top:12px">Transfer created. Share this token with '+safeText(transferResult.toEmail)+':<p><code>'+safeText(transferResult.token)+'</code></p><button class="btn btn-ghost btn-small" data-action="copy-transfer-token" data-token="'+safeText(transferResult.token)+'">Copy token</button></div>':"")+'</article>';
+  });
+  return pageHead("PARTICIPANT","My tickets","Tickets currently held by your EventHub account. Transfers require the recipient to sign in with the invited email.",'<a class="btn btn-ghost btn-small" href="#/me/tickets/accept" data-route="/me/tickets/accept">Accept a transfer</a>')+(items.length?'<div class="grid-cards">'+items.join("")+'</div>':'<div class="glass panel"><p class="muted">You do not currently hold any tickets. Approved registrations with a ticket selection will appear here.</p></div>');
+ }
+ if(path==="/me/tickets/accept"){
+  return pageHead("TICKET TRANSFER","Accept a ticket","Enter the one-time token shared by the current ticket holder. You must be signed in with the recipient email address.")+'<form class="glass panel" style="max-width:620px" data-form="ticket-transfer-accept"><div class="field"><label>One-time acceptance token</label><input class="input" name="token" required minlength="40" maxlength="60" autocomplete="off"></div><button class="btn btn-primary" type="submit">Accept ticket</button></form>';
+ }
+ if(path==="/me/certificates"){
+  const certs=state.certificates||[];
+  const rows=certs.map(c=>[safeText(c.event_name||("Event #"+c.event_id)),displayDate(c.event_date),displayDateTime(c.issued_at),c.revoked_at?'<span class="badge warning">Revoked</span>':'<span class="badge success">Valid</span>','<a class="text-link" href="#/verify/'+encodeURIComponent(c.verification_code)+'" data-route="/verify/'+encodeURIComponent(c.verification_code)+'">Verify</a> '+(!c.revoked_at?'<button class="action-link" data-action="print-certificate" data-id="'+safeText(c.id)+'">Print / Save PDF</button>':"")]);
+  return pageHead("PARTICIPANT","My certificates","Official certificates issued for your approved EventHub registrations.")+'<div class="glass panel">'+(rows.length?table(["Event","Date","Issued","Status",""],rows):'<p class="muted">No certificates have been issued to this account yet.</p>')+'</div>';
  }
  if(path==="/me/notifications"){
   const rows=(state.inbox||[]).map(n=>'<article class="glass panel"><div class="panel-head"><div><span class="badge '+(n.read_at?"":"success")+'">'+safeText(n.read_at?"Read":"New")+'</span><h3 style="margin-top:9px">'+safeText(n.title)+'</h3></div><span class="tiny">'+displayDateTime(n.created_at)+'</span></div><p class="muted">'+safeText(n.body||"")+'</p>'+(n.read_at?"":'<button class="action-link" data-action="notification-read" data-id="'+safeText(n.id)+'">Mark as read</button>')+'</article>').join("");
@@ -1159,6 +1198,12 @@ function workspaceVolunteer(path){
   const rows=(state.volunteerAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.pass_code||"—"),safeText(a.checkpoint||"entry"),displayDateTime(a.scanned_at)]);
   const opts=assigned.map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===String(selectedId)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
   return pageHead(t("attendance").toUpperCase(),t("attendance"),"Server-confirmed check-ins for your assigned event.")+(assigned.length?'<div class="field" style="max-width:420px"><label>Event</label><select class="select" id="attendance-event">'+opts+'</select></div><div class="glass panel">'+(rows.length?table([t("tableName"),t("passCode"),"Checkpoint","Scanned at"],rows):emptyPanel("No check-ins recorded for this event yet."))+'</div>':emptyPanel("No assigned events are available."));
+ }
+ if(path==="/volunteer/shifts"){
+  const shifts=state.volunteerShifts||[],grouped={};
+  for(const shift of shifts){const day=String(shift.starts_at||"").slice(0,10)||"Unscheduled";(grouped[day]||(grouped[day]=[])).push(shift);}
+  const days=Object.keys(grouped).sort().map(day=>'<section class="glass panel"><div class="panel-head"><h3>'+displayDate(day)+'</h3><span class="badge">'+grouped[day].length+' shift(s)</span></div>'+grouped[day].map(shift=>'<div class="list-item"><div class="list-main"><b>'+safeText(shift.title)+'</b><span>'+displayDateTime(shift.starts_at)+' – '+displayDateTime(shift.ends_at)+'</span><span class="tiny">'+safeText(shift.station||"No station assigned")+' · Event #'+safeText(shift.event_id)+'</span></div><div>'+liveStatus(shift.status)+(shift.status==="assigned"?'<div class="toolbar"><button class="action-link" data-action="respond-shift" data-id="'+safeText(shift.id)+'" data-status="accepted">Accept</button><button class="action-link" data-action="respond-shift" data-id="'+safeText(shift.id)+'" data-status="declined">Decline</button></div>':"")+'</div></div>').join("")+'</section>').join("");
+  return pageHead("VOLUNTEER SCHEDULE","My shifts","Your assigned volunteer shifts, grouped by date. Accept or decline each assignment.")+(days||'<div class="glass panel"><p class="muted">No volunteer shifts have been assigned yet.</p></div>');
  }
  return pageHead(t("workspace"),t("workspace"),"No volunteer workspace page is configured here.");
 }
@@ -1214,9 +1259,16 @@ function workspaceAdmin(path){
  }
  if(path==="/admin/team"){
   const eventOptions=(state.adminEvents||[]).map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.title_en||e.name)+'</option>').join("");
-  const form='<form class="glass panel" data-form="role-assignment"><h3>Assign a role to an active account</h3><div class="field"><label>Account email</label><input class="input" type="email" name="email" required></div><div class="field"><label>Role</label><select class="select" name="role"><option value="volunteer">Volunteer</option><option value="organizer">Organizer</option><option value="admin">Administrator</option></select></div><div class="field"><label>Event (required for volunteer and organizer)</label><select class="select" name="eventId"><option value="">Select event</option>'+eventOptions+'</select></div><button class="btn btn-primary" type="submit">Assign role</button><p class="tiny">The account must already exist and be active. This does not send an invitation email.</p></form>';
+  const form='<form class="glass panel" data-form="staff-invitation"><h3>Invite event staff</h3><div class="field"><label>Staff email</label><input class="input" type="email" name="email" required maxlength="254"></div><div class="field"><label>Event</label><select class="select" name="eventId" required><option value="">Select event</option>'+eventOptions+'</select></div><div class="field"><label>Role</label><select class="select" name="role"><option value="volunteer">Volunteer</option><option value="organizer">Organizer</option></select></div><button class="btn btn-primary" type="submit">Create invitation</button><p class="tiny">A single-use invitation token is generated for the specified email and expires after seven days. The recipient must sign in with that email to accept.</p></form><form class="glass panel" data-form="role-assignment"><h3>Assign an existing active account</h3><div class="field"><label>Account email</label><input class="input" type="email" name="email" required></div><div class="field"><label>Role</label><select class="select" name="role"><option value="volunteer">Volunteer</option><option value="organizer">Organizer</option><option value="admin">Administrator</option></select></div><div class="field"><label>Event (required for volunteer and organizer)</label><select class="select" name="eventId"><option value="">Select event</option>'+eventOptions+'</select></div><button class="btn btn-primary" type="submit">Assign role</button></form>'+(state.staffInvitation?'<div class="notice success"><b>Invitation created</b><p>Send this one-time token to '+safeText(state.staffInvitation.email)+':</p><code>'+safeText(state.staffInvitation.token)+'</code><p><button class="btn btn-ghost btn-small" data-action="copy-transfer-token" data-token="'+safeText(state.staffInvitation.token)+'">Copy invitation token</button> <a class="text-link" href="#/invite" data-route="/invite">Open acceptance screen</a></p><p class="tiny">Delivery is manual because the deployed API currently returns a secure token and does not send staff invitation emails.</p></div>':"");
   const rows=(state.adminRoles||[]).map(r=>[safeText(r.email||""),safeText(r.role),safeText(r.event_name||"Platform-wide"),liveStatus("active"),'<button class="action-link" data-action="revoke-role" data-id="'+safeText(r.id)+'">Revoke</button>']);
-  return pageHead(t("team").toUpperCase(),t("team"),"Assign and revoke event-scoped permissions. Account invitations are not configured.")+'<div class="split"><div>'+form+'</div><div class="glass panel">'+(rows.length?table([t("email"),t("tableRole"),t("event"),t("tableState"),t("action")],rows):emptyPanel("No active staff role grants are present."))+'</div></div>';
+  return pageHead(t("team").toUpperCase(),t("team"),"Invite staff members, assign existing accounts and revoke event-scoped permissions.")+'<div class="split"><div>'+form+'</div><div class="glass panel">'+(rows.length?table([t("email"),t("tableRole"),t("event"),t("tableState"),t("action")],rows):emptyPanel("No active staff role grants are present."))+'</div></div>';
+ }
+ if(path==="/admin/shifts"){
+  const eventsList=state.adminEvents||[],volunteers=(state.adminRoles||[]).filter(r=>r.role==="volunteer");
+  const eventOptions=eventsList.map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
+  const volunteerOptions=volunteers.map(v=>'<option value="'+safeText(v.account_id)+'">'+safeText(v.full_name||v.email||v.account_id)+' · '+safeText(v.event_name||("Event #"+v.event_id))+'</option>').join("");
+  const form='<form class="glass panel" data-form="volunteer-shift"><h3>Schedule a volunteer shift</h3><div class="field"><label>Event</label><select class="select" name="eventId" required><option value="">Select event</option>'+eventOptions+'</select></div><div class="field"><label>Assigned volunteer</label><select class="select" name="volunteerAccountId" required><option value="">Select volunteer</option>'+volunteerOptions+'</select><p class="tiny">Only accounts already assigned as volunteers for the selected event are accepted by the API.</p></div><div class="field"><label>Shift title</label><input class="input" name="title" required maxlength="120" placeholder="Registration desk"></div><div class="field-row"><div class="field"><label>Starts</label><input class="input" type="datetime-local" name="startsAt" required></div><div class="field"><label>Ends</label><input class="input" type="datetime-local" name="endsAt" required></div></div><div class="field"><label>Station</label><input class="input" name="station" maxlength="120" placeholder="Main entrance"></div><button class="btn btn-primary" type="submit">Create shift</button></form>';
+  return pageHead("OPERATIONS","Volunteer shift planner","Create event-scoped assignments. Volunteers manage their own acceptance from the schedule page.")+'<div class="stack">'+form+(volunteers.length?"":'<div class="notice warning">No volunteer role assignments are available. Invite or assign volunteers in Team first.</div>')+'</div>';
  }
  if(path==="/admin/communications"){
   const eventOptions=(state.adminEvents||[]).map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.title_en||e.name)+'</option>').join("");
@@ -1237,7 +1289,8 @@ function workspaceAdmin(path){
   return pageHead(t("adminPayments").toUpperCase(),t("adminPayments"),"Payment processing is not currently configured.")+'<div class="notice warning">No payment provider credentials or webhook configuration are installed. Online payments, refunds and transaction records are disabled; the website will not claim a payment succeeded.</div>';
  }
  if(path==="/admin/analytics"){
-  return pageHead(t("analytics").toUpperCase(),t("analytics"),"Live aggregate metrics from the production API.")+'<div class="stats">'+statCard(t("totalEvents"),String(summary.events??0),"Live API count","◫")+statCard(t("registrationsCount"),String(summary.registrations??0),"Live API count","▤")+statCard(t("checkedIn"),String(summary.checkedIn??0),"Live API count","✓")+statCard(t("volunteersCount"),String(summary.volunteers??0),"Live API count","♙")+'</div>';
+  const a=state.adminAnalytics||{},r=a.registrations||{},statusRows=(a.byStatus||[]).map(x=>[safeText(x.status),String(x.total)]),attendanceRows=(a.attendance||[]).map(x=>[safeText(x.checkpoint),String(x.scans)]),dayRows=(a.byDay||[]).map(x=>[displayDate(x.day),String(x.total)]);
+  return pageHead(t("analytics").toUpperCase(),"Production analytics","Live counts and daily registration trends from the Cloudflare database.",'<button class="btn btn-ghost btn-small" data-action="export-analytics">Export Excel-compatible CSV</button><button class="btn btn-primary btn-small" data-action="print-analytics">Print / Save PDF</button>')+'<div class="stats">'+statCard("Registrations",String(r.total??0),"All event registrations","▤")+statCard("Unique participants",String(r.participants??0),"Distinct account IDs","♙")+statCard("Attendance scans",String((a.attendance||[]).reduce((n,x)=>n+Number(x.scans||0),0)),"Server-verified scans","✓")+statCard("Status groups",String((a.byStatus||[]).length),"Registration status categories","◷")+'</div><div class="split"><section class="glass panel"><h3>Registration status</h3>'+(statusRows.length?table(["Status","Total"],statusRows):emptyPanel("No registration records are available."))+'</section><section class="glass panel"><h3>Attendance checkpoints</h3>'+(attendanceRows.length?table(["Checkpoint","Scans"],attendanceRows):emptyPanel("No attendance scans are available."))+'</section></div><section class="glass panel"><h3>Registrations by day</h3>'+(dayRows.length?table(["Date","Registrations"],dayRows):emptyPanel("Daily registration history will appear here once registrations are submitted."))+'</section>';
  }
  return pageHead(t("workspace"),t("workspace"),"This workspace feature is not enabled for production data.")+'<div class="notice warning">This feature is not connected to a production API. No sample records or simulated actions are displayed.</div>';
 }
@@ -1247,6 +1300,21 @@ function renderEventDetail(id){
  const canRegister=e.registration_open===true;
  return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div><div class="hero" style="padding:0 0 28px;grid-template-columns:1fr .8fr"><div><span class="badge '+(canRegister?"success":"warning")+'">● '+(canRegister?t("open"):t("closed"))+'</span><div class="eyebrow" style="margin-top:16px">'+t("events")+'</div><h1 style="font-size:clamp(34px,4.6vw,52px)">'+safeText(local(e.name))+'</h1><p class="lead">'+safeText(local(e.desc))+'</p><div class="hero-actions"><button class="btn btn-primary" data-action="register-event" data-id="'+safeText(e.id)+'" '+(canRegister?"":"disabled")+'>'+t("register")+' ↗</button><button class="btn btn-ghost" data-action="share">↗ Share</button></div></div><div class="featured-card glass" style="transform:none;width:100%"><div class="featured-cover cover-2" style="height:250px"><span class="cover-label">'+t("featured")+'</span></div><div class="featured-info"><div class="featured-topline"><span>'+displayDate(e.event_date)+'</span><span>'+safeText(e.time||"")+'</span></div><h3>'+safeText(local(e.name))+'</h3></div></div></div><div class="split"><div class="stack"><article class="glass panel"><h3>'+t("eventAbout")+'</h3><p class="muted">'+safeText(local(e.desc))+'</p></article></div><aside class="glass panel"><h3>'+t("whatToKnow")+'</h3>'+detailRow("◷",t("date"),displayDate(e.event_date)+" · "+(e.time||""))+detailRow("⌖",t("venue"),e.venue||"")+detailRow("♧",t("status"),canRegister?t("open"):t("closed"))+'<p class="tiny">Registration requires an active EventHub account. An approved registration receives a signed QR pass.</p></aside></div>');
 }
+function loadRegistrationCatalog(eventId){
+ state.registrationCatalogs=state.registrationCatalogs||{};
+ const key=String(eventId);
+ if(state.registrationCatalogs[key])return state.registrationCatalogs[key];
+ const item={loading:true,error:"",sessions:[],tickets:[]};state.registrationCatalogs[key]=item;
+ Promise.all([apiRequest("/api/public/events/"+encodeURIComponent(key)+"/sessions"),apiRequest("/api/public/events/"+encodeURIComponent(key)+"/tickets")])
+ .then(([sessions,tickets])=>{item.sessions=sessions.sessions||[];item.tickets=tickets.tickets||[];})
+ .catch(error=>{item.error=error.message||"Ticket options could not be loaded.";})
+ .finally(()=>{item.loading=false;if(currentRoute()==="/events/"+key+"/register")render();});
+ return item;
+}
+function registrationTicketPrice(ticket){
+ const amount=Number(ticket.price_minor||0)/100,currency=String(ticket.currency||"RUB");
+ try{return new Intl.NumberFormat(state.lang==="ru"?"ru-RU":"en-US",{style:"currency",currency}).format(amount);}catch{return amount.toFixed(2)+" "+currency;}
+}
 function renderRegistration(id){
  const e=eventById(id||state.selectedEvent);
  if(!e)return pageShell(emptyPanel("This event is not currently published."));
@@ -1255,6 +1323,7 @@ function renderRegistration(id){
   return pageShell('<div class="glass panel" style="max-width:620px;margin:35px auto"><h2>Sign in to register</h2><p class="muted">Create or sign in to an EventHub account, then return to this registration form.</p><a class="btn btn-primary" href="#/login" data-route="/login">Sign in</a></div>');
  }
  if(e.registration_open!==true)return pageShell(pageHead(t("register"),"Registration closed","Registration for this event is currently closed.")+'<a class="btn btn-ghost" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">Back to event</a>');
+ const catalog=loadRegistrationCatalog(e.id);
  const schema=Array.isArray(e.registration_schema)?e.registration_schema:[];
  const fields=schema.length?schema.map(field=>{
   const key=String(field.key||""),label=safeText(field.label||key),type=String(field.type||"text"),required=!!field.required,req=required?"required":"";
@@ -1263,7 +1332,19 @@ function renderRegistration(id){
   if(type==="textarea")return '<div class="field"><label>'+label+(required?" *":"")+'</label><textarea class="textarea" name="'+safeText(key)+'" '+req+' maxlength="'+Math.min(Number(field.maxLength)||2000,2000)+'"></textarea></div>';
   return '<div class="field"><label>'+label+(required?" *":"")+'</label><input '+common+' type="'+(type==="number"?"number":type==="date"?"date":type==="email"?"email":type==="tel"?"tel":"text")+'></div>';
  }).join(""):'<div class="field"><label>Full name</label><input class="input" name="full_name" value="'+safeText(state.account.fullName||"")+'" required maxlength="100"></div><div class="field"><label>Phone (optional)</label><input class="input" name="phone" value="'+safeText(state.account.phone||"")+'" maxlength="24"></div>';
- return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),"Register for "+safeText(local(e.name)),"Your registration is saved to your EventHub account. The event team may need to approve it.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+displayDate(e.event_date)+' · '+safeText(e.time||"")+' · '+safeText(e.venue||"")+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+fields+'<div class="field"><label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" name="consent" value="yes" required style="width:16px;min-height:16px;margin:0"> I agree to the event terms and privacy notice.</label></div><div id="registration-result"></div><button class="btn btn-primary" type="submit">Submit registration</button></form></section><aside class="stack"><div class="glass panel"><h3>What happens next?</h3><p class="muted">Your request is checked for duplicate registrations and event capacity. You will see pending or waitlisted status in My Hub. A secure QR pass is issued only after approval.</p></div><div class="notice warning">Payment handling is not enabled unless the event explicitly has separate manual instructions. Online card payments and refunds are not available.</div></aside></div>');
+ let selectionMarkup="";
+ if(catalog.loading)selectionMarkup='<div class="notice">Loading available sessions and ticket types…</div>';
+ else if(catalog.error)selectionMarkup='<div class="notice error">'+safeText(catalog.error)+' <button class="action-link" type="button" data-action="retry-registration-catalog" data-id="'+safeText(e.id)+'">Try again</button></div>';
+ else if(catalog.sessions.length){
+  const cards=catalog.sessions.map(session=>{
+   const options=catalog.tickets.filter(ticket=>!ticket.session_id||String(ticket.session_id)===String(session.id));
+   return '<div class="list-item session-choice"><div class="list-main"><label><input type="checkbox" name="sessionIds" value="'+safeText(session.id)+'" data-session-select="'+safeText(session.id)+'" '+(options.length?"":"disabled")+'> <b>'+safeText(session.title)+'</b></label><span>'+displayDateTime(session.starts_at)+' – '+displayDateTime(session.ends_at)+'</span></div><div style="min-width:190px"><select class="select" name="ticketType_'+safeText(session.id)+'" data-ticket-for="'+safeText(session.id)+'" disabled><option value="">Choose ticket</option>'+options.map(ticket=>'<option value="'+safeText(ticket.id)+'" '+(Number(ticket.quantity_remaining)===0?"disabled":"")+'>'+safeText(ticket.name)+' · '+registrationTicketPrice(ticket)+(ticket.quantity_remaining==null?"":" · "+safeText(ticket.quantity_remaining)+" left")+'</option>').join("")+'</select>'+(options.length?"":'<span class="tiny">No tickets are configured for this session.</span>')+'</div></div>';
+  }).join("");
+  selectionMarkup='<div class="field"><label>Choose one or more sessions</label><div class="stack">'+cards+'</div><p class="tiny">Select each session you will attend and choose its ticket. A registration can include up to 20 sessions.</p></div>';
+ }else if(catalog.tickets.length){
+  selectionMarkup='<div class="field"><label>Ticket type</label><select class="select" name="ticketTypeId"><option value="">Choose ticket (optional)</option>'+catalog.tickets.map(ticket=>'<option value="'+safeText(ticket.id)+'" '+(Number(ticket.quantity_remaining)===0?"disabled":"")+'>'+safeText(ticket.name)+' · '+registrationTicketPrice(ticket)+(ticket.quantity_remaining==null?"":" · "+safeText(ticket.quantity_remaining)+" left")+'</option>').join("")+'</select></div>';
+ }else selectionMarkup='<div class="notice">No ticket inventory has been configured for this event. You can still submit the event registration form.</div>';
+ return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),"Register for "+safeText(local(e.name)),"Choose sessions and tickets, then complete the participant details.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+displayDate(e.event_date)+' · '+safeText(e.time||"")+' · '+safeText(e.venue||"")+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+selectionMarkup+fields+'<div class="field"><label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" name="consent" value="yes" required style="width:16px;min-height:16px;margin:0"> I agree to the event terms and privacy notice.</label></div><div id="registration-result"></div><button class="btn btn-primary" type="submit" '+(catalog.loading||catalog.error?"disabled":"")+' >Submit registration</button></form></section><aside class="stack"><div class="glass panel"><h3>What happens next?</h3><p class="muted">Your request is checked for duplicate registrations and capacity. Pending or waitlisted status appears in My Hub. A secure QR pass is issued only after approval. Tickets appear under My Tickets after registration.</p></div><div class="notice warning">Online card payments and refunds are not available. Any manual payment instructions are shown by the event organiser.</div></aside></div>');
 }
 function renderAuth(kind){
  const isSignup=kind==="signup",isForgot=kind==="forgot",isVerify=kind==="verify";
