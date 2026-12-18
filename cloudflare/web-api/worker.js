@@ -38,7 +38,7 @@ async function account(request,env){
   const bearer=(request.headers.get("Authorization")||"").match(/^Bearer\s+([A-Za-z0-9_-]{30,})$/i)?.[1];
   const cookie=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith("eh_session="))?.slice(11);
   const raw=bearer||cookie;if(!raw)return null;
-  const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.preferred_language,s.id AS session_id FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),Math.floor(Date.now()/1000)).first();
+  const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),Math.floor(Date.now()/1000)).first();
   if(!row)return null;
   await env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run();
   const roles=await env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(row.id).all();
@@ -109,7 +109,23 @@ async function handle(request,env){
  }
  if(path==="/api/me"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  return json({ok:true,account:{id:u.id,email:u.email,fullName:u.full_name||"",language:u.preferred_language},roles:u.roles});
+  return json({ok:true,account:{id:u.id,email:u.email,fullName:u.full_name||"",phone:u.phone||"",language:u.preferred_language},roles:u.roles});
+ }
+ if(path==="/api/me/profile"&&method==="PATCH"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const body=await request.json().catch(()=>null);if(!body)return fail("Invalid profile details.");
+  const fullName=String(body.fullName||"").trim().replace(/\\s+/g," ");
+  const rawPhone=String(body.phone||"").trim();
+  if(fullName.length<2||fullName.length>100)return fail("Enter a name between 2 and 100 characters.");
+  let phone=null;
+  if(rawPhone){
+   if(!/^\\+[0-9\\s().-]+$/.test(rawPhone))return fail("Enter a phone number with country code.");
+   const digits=rawPhone.replace(/\\D/g,"");if(digits.length<8||digits.length>15)return fail("Enter a valid phone number.");
+   phone="+"+digits;
+  }
+  await env.DB.prepare("UPDATE accounts SET full_name=?,phone=?,phone_verified_at=CASE WHEN COALESCE(phone,'')<>COALESCE(?,'') THEN NULL ELSE phone_verified_at END,updated_at=? WHERE id=?").bind(fullName,phone,phone,now(),u.id).run();
+  await audit(env,u.id,"profile_updated","account",u.id,{phoneChanged:phone!==u.phone});
+  return json({ok:true,account:{id:u.id,email:u.email,fullName,phone,language:u.preferred_language}});
  }
  if(path==="/api/logout"&&method==="POST"){
   const u=await requireUser(request,env);if(u)await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE id=?").bind(now(),u.session_id).run();
