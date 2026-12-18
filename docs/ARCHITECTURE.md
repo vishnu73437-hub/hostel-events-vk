@@ -237,3 +237,12 @@ This addendum supersedes earlier baseline statements in this document that descr
 - Worker syntax and contract tests passed in GitHub Actions run `50340901930` (80 tests).
 - The frontend now displays the safe verification diagnostics returned by Worker v35 and is published in GitHub Pages deployment `50340450093`.
 - A live authenticated file lifecycle and encrypted backup/restore acceptance still need to pass before storage is marked fully accepted.
+
+
+## Authenticated B2 upload HEAD 403 correction — 18 December 2026
+
+- Production acceptance supplied a precise failure: the signed B2 HEAD request returned HTTP 403 with an XML error body, so the prior implementation skipped the signed GET and failed with `downloadStatus: null`.
+- Updated authenticated object upload verification to treat HEAD as diagnostic only and always perform a separately signed GET after a successful PUT. The object is accepted only when the downloaded byte length and SHA-256 exactly match the authenticated upload body. A failed GET or mismatch still fails closed, attempts deletion and quarantines the D1 row.
+- Worker version 37 is deployed at 100% traffic (deployment `c6e9c27f-c361-488f-88f0-181b4d8d50e6`). The next acceptance run will reveal the GET status and actual byte count instead of stopping at HEAD 403.
+- CI test expectations were updated to cover GET verification regardless of HEAD status; the obsolete HEAD-gating assertion was removed. Final CI run after that test cleanup is pending.
+- Encrypted backup verification and isolated restore have not yet passed the complete production acceptance sequence.
