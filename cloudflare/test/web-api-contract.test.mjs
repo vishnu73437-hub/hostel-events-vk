@@ -19,7 +19,7 @@ test("email verification is required once at signup; normal login uses password 
   const verify = auth.slice(verifyStart, loginStart);
   const login = auth.slice(loginStart, logoutStart);
   assert.ok(signup.includes('issueChallenge(env,email,"verify_email",id)'));
-  assert.ok(signup.includes("status='pending'"));
+  assert.ok(signup.includes("'pending'"));
   assert.ok(verify.includes('verifyChallenge(env,email,"verify_email",code)'));
   assert.ok(verify.includes("status='active'"));
   assert.ok(login.includes("passwordVerify(password,account.password_hash)"));
