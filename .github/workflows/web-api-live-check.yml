@@ -77,6 +77,21 @@ jobs:
               echo "$provider provider error marker: $marker"
               oauth_failures=1
             fi
+            if [ "$provider" = "google" ]; then
+              node - <<'NODE'
+          const fs=require('node:fs');
+          const u=new URL(fs.readFileSync('google.url','utf8'));
+          u.searchParams.set('redirect_uri','https://eventhub-russia-preview.vercel.app/api/account-auth?path=oauth/google/callback');
+          fs.writeFileSync('google-candidate.url',u.toString());
+          NODE
+              candidate_code=$(curl --location --silent --show-error -o google-candidate.html -w '%{http_code}' "$(cat google-candidate.url)")
+              echo "Google API-function callback candidate HTTP status: $candidate_code"
+              if grep -Eqi 'redirect_uri_mismatch|invalid_client|unauthorized_client' google-candidate.html; then
+                echo "Google API-function callback candidate is not registered"
+              else
+                echo "Google API-function callback candidate is accepted by the provider authorization endpoint"
+              fi
+            fi
             callback_code=$(curl --silent --show-error -D "${provider}-callback.headers" -o /dev/null -w '%{http_code}' "${relay}/auth/oauth/${provider}/callback")
             test "$callback_code" = "303"
             grep -qi '^location: https://ksmuhostel5.cc.cd/.*oauth_error=cancelled' "${provider}-callback.headers"
