@@ -27,6 +27,85 @@ body{min-height:100svh;overflow-x:hidden}.scene{position:fixed;inset:0;z-index:0
 @media(max-width:850px){.layout{grid-template-columns:1fr;max-width:560px;gap:25px;padding:22px}.story{display:none}.card{justify-self:center;max-width:480px}.layout:before{content:"✦ EVENTHUB";font:700 15px "Space Grotesk";letter-spacing:1.5px;color:#dffaff;padding:10px 4px}}
 @media(max-width:480px){.layout{padding:12px}.card{padding:22px;border-radius:22px}.providers{gap:7px}.provider{font-size:11px}.story h1{letter-spacing:-2px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Page 1 visual refinement — unified EventHub glass system */
+:root{
+ --cyan:#59e2ef;--violet:#a88cff;--ink:#f4f7ff;--muted:#aab8d2;
+ --line:rgba(197,216,255,.19);--panel:rgba(17,29,55,.78);
+}
+html{background:#081326}
+body{background:transparent;min-height:100svh}
+.scene{background:
+ radial-gradient(ellipse at 12% 12%,rgba(36,181,201,.24),transparent 36%),
+ radial-gradient(ellipse at 88% 82%,rgba(130,87,224,.25),transparent 39%),
+ linear-gradient(145deg,#081426 0%,#111b37 52%,#0a1429 100%)}
+.scene:before{opacity:.72}
+.scene:after{opacity:.75}
+.layout{width:min(1280px,100%);gap:clamp(34px,7vw,104px);padding:clamp(24px,5vw,76px)}
+.brand{font-size:21px;letter-spacing:.7px;text-transform:uppercase}
+.mark{width:46px;height:46px;border-radius:15px;box-shadow:0 10px 34px rgba(82,221,240,.25),inset 0 1px rgba(255,255,255,.45)}
+.kicker{margin-top:clamp(54px,9vh,112px)}
+.story h1{max-width:610px}
+.features{gap:11px}
+.feature{background:rgba(255,255,255,.055);border-color:rgba(205,224,255,.18);box-shadow:inset 0 1px rgba(255,255,255,.06)}
+.card{
+ max-width:490px;padding:clamp(24px,3.3vw,38px);
+ border:1px solid rgba(202,221,255,.22);border-radius:28px;
+ background:linear-gradient(145deg,rgba(27,42,73,.88),rgba(12,22,45,.88));
+ box-shadow:0 28px 90px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.1),0 0 0 1px rgba(111,211,239,.035);
+ backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px)
+}
+.card-head{align-items:center;margin-bottom:4px}
+.card h2{font-size:clamp(26px,3vw,32px);letter-spacing:-.8px}
+.sub{font-size:14px;color:#aebbd2}
+.lang{min-width:66px;height:44px;border-radius:12px;background:rgba(255,255,255,.065);border-color:rgba(197,216,255,.2);font-weight:650}
+.switch{margin:26px 0 22px;padding:5px;border-radius:15px;background:rgba(3,10,25,.62);border-color:rgba(197,216,255,.1)}
+.switch button{min-height:46px;border-radius:11px;font-size:13px;transition:background .2s,color .2s,box-shadow .2s}
+.switch button.active{background:linear-gradient(105deg,#55deeb,#a88cff);box-shadow:0 8px 24px rgba(82,210,231,.2);color:#071326}
+.field{margin:16px 0}
+.field label{font-size:13px;color:#d4def0;margin-bottom:9px}
+.field input{height:54px;padding:0 16px;border-radius:14px;background:rgba(5,13,30,.68);border-color:rgba(190,211,255,.2);font-size:15px}
+.field input:focus{border-color:#5bddeb;box-shadow:0 0 0 3px rgba(91,221,235,.13),0 0 25px rgba(91,221,235,.1)}
+.row{margin:14px 0 20px}
+.link{color:#7de5f0;font-size:12px}
+.primary{height:56px;border-radius:15px;font-size:15px;letter-spacing:.05px;background:linear-gradient(105deg,#51dce9 0%,#7dc6f2 48%,#a88cff 100%);box-shadow:0 12px 30px rgba(82,206,226,.2),inset 0 1px rgba(255,255,255,.35)}
+.or{margin:24px 0 18px;font-size:11px;letter-spacing:.65px}
+.providers{gap:10px}
+.provider{height:51px;border-radius:14px;background:rgba(255,255,255,.055);border-color:rgba(190,211,255,.2);font-size:12px}
+.provider:hover{background:rgba(255,255,255,.1);border-color:rgba(89,226,239,.55)}
+.fine{font-size:11px;line-height:1.7;color:#9aa9c3;margin-top:20px}
+.fine a{color:#9cecf3;text-underline-offset:3px}
+.bottom{font-size:12px;color:#a6b3cb;margin-top:23px}
+.message{border-radius:13px;padding:13px 15px;font-size:13px;line-height:1.55}
+.message.show{box-shadow:inset 0 1px rgba(255,255,255,.06)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #6be4ef;outline-offset:3px}
+@media(max-width:850px){
+ .layout{width:min(540px,100%);grid-template-columns:1fr;gap:18px;padding:18px 18px 28px}
+ .story{display:none}
+ .layout:before{content:"✦  EVENTHUB";font:700 18px "Space Grotesk",sans-serif;letter-spacing:1.7px;color:#e4fbff;padding:8px 4px 12px;text-shadow:0 0 22px rgba(82,221,240,.18)}
+ .card{justify-self:center;max-width:100%;padding:clamp(23px,6vw,34px);border-radius:25px}
+}
+@media(max-width:480px){
+ .layout{padding:12px 14px 24px;gap:13px}
+ .layout:before{font-size:16px;padding:7px 4px 10px}
+ .card{padding:23px 20px 25px;border-radius:23px}
+ .card h2{font-size:27px}
+ .switch{margin:22px 0 19px}
+ .field{margin:14px 0}
+ .field input{height:53px}
+ .providers{gap:8px}
+ .provider{height:49px;gap:6px;font-size:11px}
+ .or{margin:22px 0 16px}
+ .fine{margin-top:18px}
+}
+@media(max-width:360px){
+ .card{padding:20px 16px}
+ .provider{font-size:10px}
+ .card-head{gap:8px}
+ .lang{min-width:58px}
+}
+@media(prefers-reduced-motion:reduce){.scene:before,.scene:after,.ambient{animation:none!important}}
+
 </style></head>
 <body><div class="scene" aria-hidden="true"><div class="ambient a1"></div><div class="ambient a2"></div><div class="grain"></div></div>
 <main class="layout"><section class="story"><div class="brand"><div class="mark">✦</div>EventHub</div><div class="kicker" data-i18n="kicker">YOUR CAMPUS. YOUR MOMENTS.</div><h1 data-i18n-html="hero">Find your people.<br><span class="gradient">Make it happen.</span></h1><p data-i18n="intro">One place to discover events, save your spot, meet your community and keep every ticket close.</p><div class="features"><span class="feature">✧ Discover events</span><span class="feature">⌁ One QR wallet</span><span class="feature">◈ Your community</span></div></section>
