@@ -21,7 +21,7 @@ test("validates method, expiry and endpoint before signing", async () => {
     B2_KEY_ID: "test-key",
     B2_APPLICATION_KEY: "test-secret"
   };
-  await assert.rejects(() => createB2PresignedUrl(env, { method: "DELETE", key: "a" }), /Only GET and PUT/);
+  await assert.rejects(() => createB2PresignedUrl(env, { method: "POST", key: "a" }), /Unsupported S3 method/);
   await assert.rejects(() => createB2PresignedUrl(env, { method: "GET", key: "a", expiresIn: 3600 }), /expiry/);
   await assert.rejects(() => createB2PresignedUrl({ ...env, B2_ENDPOINT: "http://example.com" }, { method: "GET", key: "a" }), /HTTPS/);
 });
@@ -40,4 +40,20 @@ test("creates a short-lived signed URL without exposing the secret key", async (
   assert.equal(url.searchParams.get("X-Amz-Expires"), "300");
   assert.ok(url.searchParams.get("X-Amz-Signature"));
   assert.equal(url.href.includes("test-secret"), false);
+});
+
+test("supports signed HEAD and DELETE requests", async () => {
+  const env = {
+    B2_ENDPOINT: "https://s3.eu-central-003.backblazeb2.com",
+    B2_BUCKET: "eventhub-private",
+    B2_REGION: "eu-central-003",
+    B2_KEY_ID: "test-key",
+    B2_APPLICATION_KEY: "test-secret"
+  };
+  for (const method of ["HEAD", "DELETE"]) {
+    const url = new URL(await createB2PresignedUrl(env, { method, key: "eventhub/test.txt" }));
+    assert.equal(url.searchParams.get("X-Amz-SignedHeaders"), "host");
+    assert.ok(url.searchParams.get("X-Amz-Signature"));
+    assert.match(url.searchParams.get("X-Amz-Date"), /^\\d{8}T\\d{6}Z$/);
+  }
 });
