@@ -1,8 +1,22 @@
-# KSMU EventHub – VK Mini App
+# KSMU EventHub — Public Website & VK Mini App
 
-KSMU EventHub is a VK Mini App for managing event registration, guest QR passes, volunteer roles, checkpoint scanning, event operations and Google Sheets synchronization.
+KSMU EventHub provides a public event-registration website and a legacy VK Mini App codebase for event operations, guest QR passes, volunteer roles, checkpoint scanning and Google Sheets synchronization.
 
-> **Public EventHub website architecture:** the frontend is maintained in this GitHub repository and is intended to be hosted on **GitHub Pages**. The production backend and APIs run on **Cloudflare Workers**, with D1 as the database. Vercel is not the frontend hosting platform. See [`docs/README.md`](docs/README.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the website architecture and current deployment status.
+> **Production architecture:** the frontend is built from this repository and hosted on **GitHub Pages** at https://ksmuhostel5.cc.cd. The website API and account-auth service run on **Cloudflare Workers**, with Cloudflare D1 as the authoritative database. Backups and private objects use Backblaze B2; Cloudflare R2 is disabled. Vercel is not the frontend host or part of the current OAuth request path.
+
+## Verified production snapshot — 18 December 2026
+
+- **Frontend:** GitHub Pages; production domain https://ksmuhostel5.cc.cd.
+- **Website API:** Cloudflare Worker `eventhub-web-api`, backed by production D1.
+- **Account authentication:** Cloudflare Worker `eventhub-vk`, deployed as an auth-only `auth.js` entrypoint and reached through the API Worker's `AUTH` service binding.
+- **Deployment safety:** `cloudflare/wrangler.toml` targets `auth.js`; `cloudflare/worker.js` is legacy VK Mini App code and must not be deployed over the auth-only production Worker.
+- **Restore safety:** the API Worker's `DB_RESTORE_TEST` binding points to a separate D1 database. Restore rehearsals must never target production `DB`.
+- **Storage acceptance:** Backblaze B2 provider test, authenticated object lifecycle, AES-256-GCM backup creation/verification and isolated restore rehearsal all passed (4/4). R2 remains disabled.
+- **Release verification:** GitHub Pages deploy, responsive Chromium/WebKit smoke test, live API/OAuth/security smoke test and Worker CI are automated. See `docs/PRODUCTION_BACKEND_COMPATIBILITY.md` for current run IDs and limits.
+- **Current catalogue:** production D1 currently contains two archived events and no published events or drafts. No synthetic event, registration or account has been inserted to make the site look populated.
+- **Limitations:** online payments are not configured. OAuth start and provider authorization-page checks pass, but a real user-consent/token/session journey has not been run in this release. Real Maileroo delivery and physical-device camera acceptance also remain unverified.
+
+See [`docs/README.md`](docs/README.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/PRODUCTION_BACKEND_COMPATIBILITY.md`](docs/PRODUCTION_BACKEND_COMPATIBILITY.md) for implementation and verification details.
 
 ## Current production architecture
 
@@ -10,15 +24,15 @@ The live production runtime is **Cloudflare Workers + D1**, not the older Render
 
 | Component | Production configuration |
 |---|---|
-| Worker | `eventhub-vk` |
-| Worker URL | `https://eventhub-vk.ksmu.workers.dev` |
+| Frontend | GitHub Pages — https://ksmuhostel5.cc.cd |
+| Website API | `eventhub-web-api.ksmu.workers.dev` |
+| Account-auth service | `eventhub-vk.ksmu.workers.dev` — `auth.js` entrypoint |
 | D1 database | `eventhub-db` |
-| D1 binding | `DB` |
-| Workers AI binding | `AI` |
-| VK Mini App ID | `54902627` |
-| Scheduled sync | Every minute |
+| Restore rehearsal | Isolated D1 — `DB_RESTORE_TEST` |
+| Private storage | Backblaze B2 — `eventhub-private` |
+| Encryption | AES-256-GCM backup envelope |
 
-The current Worker source has been mirrored from the live Cloudflare deployment into [`cloudflare/`](cloudflare/). Treat the Worker deployed in Cloudflare as the production source of truth until a reviewed deployment process is agreed.
+The production `eventhub-vk` script currently serves account-auth through `auth.js`. The GitHub copy is the reviewed deployment source, but the currently uploaded production module is not byte-for-byte identical to it; do not redeploy the auth Worker until its planned source update has passed a real consent, callback, session and email acceptance test. `cloudflare/worker.js` is the legacy VK Mini App Worker source, not the current `eventhub-vk` production entrypoint.
 
 ## Repository layout
 
