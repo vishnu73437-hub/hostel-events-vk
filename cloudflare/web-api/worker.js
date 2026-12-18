@@ -1146,6 +1146,7 @@ async function handle(request,env){
    if(!stored.ok)return fail("Backup archive is unavailable.",502);
    const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the verification limit.",413);
    restoreStage="decrypt and parse archive";
+   restoreStage="decrypt and parse archive";
    const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
    if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
    const rowCount=archive.tables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
@@ -1221,19 +1222,25 @@ async function handle(request,env){
    };
    for(const table of archive.tables)await visitTable(table);
    let restoredRows=0;
+   restoreStage="restore rows";
    for(const table of restoreOrder){
-    for(const record of table.rows||[]){
-     const columns=Object.keys(record);
-     if(!columns.length)continue;
-     if(columns.some(column=>!/^[A-Za-z0-9_]+$/.test(column)))throw new Error("Backup contains an invalid column name");
-     const sql='INSERT INTO "'+table.name+'" ('+columns.map(column=>'"'+column+'"').join(",")+') VALUES ('+columns.map(()=>"?").join(",")+')';
+    const records=table.rows||[];
+    if(!records.length)continue;
+    const columns=Object.keys(records[0]);
+    if(!columns.length)continue;
+    if(columns.some(column=>!/^[A-Za-z0-9_]+$/.test(column)))throw new Error("Backup contains an invalid column name");
+    const sql='INSERT INTO "'+table.name+'" ('+columns.map(column=>'"'+column+'"').join(",")+') VALUES ('+columns.map(() => "?").join(",")+')';
+    const statements=[];
+    for(const record of records){
+     if(Object.keys(record).length!==columns.length||Object.keys(record).some(column=>!columns.includes(column)))throw new Error("Backup row has inconsistent columns");
      const values=columns.map(column=>{
       const value=record[column];
       return value&&typeof value==="object"&&typeof value.$eventhubBlob==="string"?backupBase64ToBytes(value.$eventhubBlob):value;
      });
-     await db.prepare(sql).bind(...values).run();
-     restoredRows++;
+     statements.push(db.prepare(sql).bind(...values));
     }
+    for(let offset=0;offset<statements.length;offset+=50)await db.batch(statements.slice(offset,offset+50));
+    restoredRows+=records.length;
    }
    restoreStage="restore indexes and schema objects";
    for(const object of archive.schemaObjects||[]){
