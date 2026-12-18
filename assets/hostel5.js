@@ -142,6 +142,7 @@ function renderAuth(kind){
  else if(isForgot) form='<form data-form="forgot"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("sendDemo")+'</button></form>';
  else if(isSignup) form='<form data-form="signup"><div class="field"><label>'+t("name")+'</label><input class="input" name="name" required autocomplete="name"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" minlength="8" required autocomplete="new-password"></div><div class="field"><label>'+t("confirmPassword")+'</label><input class="input" type="password" name="confirm" minlength="8" required></div><div class="field"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" required style="width:16px;min-height:16px;margin:0">'+t("acceptTerms")+'</label></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("createDemo")+'</button></form>';
  else form='<form data-form="login"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" required autocomplete="current-password"></div><div style="display:flex;justify-content:flex-end;margin:-3px 0 14px"><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("signIn")+' ↗</button></form><div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#7e92b0;font-size:9px"><span style="height:1px;background:var(--line);flex:1"></span>'+t("or")+'<span style="height:1px;background:var(--line);flex:1"></span></div><div class="provider-row"><button class="provider-btn" data-action="provider-demo">G&nbsp; '+t("continueGoogle")+'</button><button class="provider-btn telegram-provider" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button></div>';
+ if(isSignup) form += '<div style="display:flex;align-items:center;gap:12px;margin:18px 0;color:#7e92b0;font-size:9px"><span style="height:1px;background:var(--line);flex:1"></span>'+t("or")+'<span style="height:1px;background:var(--line);flex:1"></span></div><button class="provider-btn telegram-provider" style="width:100%" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button>';
  return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+t("demoOnly")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+'<div class="notice warning" style="margin-top:16px">'+t("authNote")+'</div><p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p></section></div>');
 }
 
@@ -254,7 +255,7 @@ function workspaceAdmin(path){
  if(path==="/admin/analytics"){
   return pageHead(t("analytics").toUpperCase(),t("analyticsTitle"),t("analyticsText"),'<button class="btn btn-ghost btn-small" data-action="fake-action">'+t("export")+'</button>')+'<div class="stats">'+statCard(t("registrationsCount"),"1,284","+18% this period","▤")+statCard(t("checkedIn"),"846","66% check-in rate","✓")+statCard(t("volunteersCount"),"46","Across events","♙")+statCard("Feedback rating","4.7 / 5","Based on sample data","★")+'</div><div class="split"><div class="glass panel"><h3>Registrations by week</h3><div class="chart">'+[26,45,38,64,52,80,93].map((v,i)=>'<div class="bar-col"><div class="bar" style="height:'+v+'%"></div><span>'+["W1","W2","W3","W4","W5","W6","W7"][i]+'</span></div>').join("")+'</div></div><div class="glass panel"><h3>Event category mix</h3>'+[['Social',42],['Learning',26],['Culture',18],['Sports',14]].map(x=>'<div style="margin:15px 0"><div style="display:flex;justify-content:space-between;font-size:10px;margin-bottom:7px"><span>'+x[0]+'</span><b>'+x[1]+'%</b></div><div class="progress"><span style="width:'+x[1]+'%"></span></div></div>').join("")+'</div></div>';
  }
- return pageHead(t("settings").toUpperCase(),t("settingTitle"),t("settingText"))+'<div class="split"><div class="glass panel"><h3>'+t("language")+' & '+t("theme")+'</h3><div class="field"><label>'+t("language")+'</label><select class="select" id="settings-language"><option value="en" '+(state.lang==="en"?"selected":"")+'>English</option><option value="ru" '+(state.lang==="ru"?"selected":"")+'>Русский</option></select></div><div class="field"><label>'+t("theme")+'</label><select class="select" id="settings-theme"><option value="system" '+(state.theme==="system"?"selected":"")+'>System</option><option value="dark" '+(state.theme==="dark"?"selected":"")+'>Dark</option><option value="light" '+(state.theme==="light"?"selected":"")+'>Light</option></select></div><button class="btn btn-primary" data-action="save-settings">'+t("save")+'</button></div><div class="glass panel"><h3>'+t("integrations")+'</h3>'+["VK Mini App","Google sign-in","Email delivery","Payment provider","Google Sheets","Telegram notifications","Media storage"].map(x=>'<div class="list-item"><div class="list-main"><b>'+x+'</b><span>'+t("notConnected")+'</span></div><span class="badge warning">'+t("notConnected")+'</span></div>').join("")+'</div></div><div class="notice warning" style="margin-top:15px">'+t("demoOnly")+'</div>';
+ return pageHead(t("settings").toUpperCase(),t("settingTitle"),t("settingText"))+'<div class="split"><div class="glass panel"><h3>'+t("language")+' & '+t("theme")+'</h3><div class="field"><label>'+t("language")+'</label><select class="select" id="settings-language"><option value="en" '+(state.lang==="en"?"selected":"")+'>English</option><option value="ru" '+(state.lang==="ru"?"selected":"")+'>Русский</option></select></div><div class="field"><label>'+t("theme")+'</label><select class="select" id="settings-theme"><option value="system" '+(state.theme==="system"?"selected":"")+'>System</option><option value="dark" '+(state.theme==="dark"?"selected":"")+'>Dark</option><option value="light" '+(state.theme==="light"?"selected":"")+'>Light</option></select></div><button class="btn btn-primary" data-action="save-settings">'+t("save")+'</button></div><div class="glass panel"><h3>'+t("integrations")+'</h3>'+["Legacy VK Mini App (separate runtime)","Telegram OIDC sign-in","Google sign-in","Email delivery","Payment provider","Google Sheets","Telegram notifications","Media storage"].map(x=>'<div class="list-item"><div class="list-main"><b>'+x+'</b><span>'+t("notConnected")+'</span></div><span class="badge warning">'+t("notConnected")+'</span></div>').join("")+'</div></div><div class="notice warning" style="margin-top:15px">'+t("demoOnly")+'</div>';
 }
 function renderWorkspace(path,role){
  const content=role==="participant"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):role==="organizer"?workspaceOrganizer(path):workspaceAdmin(path);
@@ -349,18 +350,29 @@ async function beginTelegramLogin(){
  }catch(error){toast(error.message||"Unable to start Telegram sign-in.");}
 }
 async function loadTelegramSession(){
- if(currentRoute()!=="/login"||!location.hash.includes("telegram=verified"))return;
+ if(currentRoute()!=="/login")return;
+ const query=location.hash.includes("?")?location.hash.slice(location.hash.indexOf("?")+1):"";
+ const status=new URLSearchParams(query).get("telegram");
+ if(!status)return;
+ const card=$(".auth-card");if(!card||card.querySelector("[data-telegram-session]"))return;
+ if(status!=="verified"){
+  const messages={cancelled:"Telegram sign-in was cancelled.", "state-error":"Telegram sign-in expired or failed its security check. Please try again.", "verification-failed":"Telegram identity verification failed. Please try again.", "not-configured":"Telegram sign-in is not configured for this preview."};
+  const banner=document.createElement("div");banner.className="notice warning";banner.dataset.telegramSession="true";banner.textContent=messages[status]||"Telegram sign-in could not be completed.";
+  card.insertBefore(banner,card.firstChild);return;
+ }
  try{
   const response=await fetch("/api/auth/telegram/session",{credentials:"same-origin",headers:{"Accept":"application/json"}});
-  if(!response.ok)return;
+  if(!response.ok)throw new Error("No verified Telegram session was found.");
   const session=await response.json();
-  const card=$(".auth-card");if(!card||card.querySelector("[data-telegram-session]"))return;
   const safeName=safeText(session.name||session.username||"Telegram user");
   const username=session.username?(" · @"+safeText(session.username)):"";
   const banner=document.createElement("div");banner.className="notice success";banner.dataset.telegramSession="true";
   banner.innerHTML="<strong>Telegram identity verified</strong><br>"+safeName+username+"<br><small>Account linking and application permissions are not enabled in this preview.</small>";
   card.insertBefore(banner,card.firstChild);
- }catch{}
+ }catch(error){
+  const banner=document.createElement("div");banner.className="notice warning";banner.dataset.telegramSession="true";banner.textContent=error.message;
+  card.insertBefore(banner,card.firstChild);
+ }
 }
 
 function render(){
