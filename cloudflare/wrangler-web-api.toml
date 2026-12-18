@@ -8,6 +8,12 @@ binding = "DB"
 database_name = "eventhub-db"
 database_id = "87928d1e-9bf6-49ee-9082-0631f9933333"
 
+# Isolated target for restore rehearsals only; never bind this name to production DB.
+[[d1_databases]]
+binding = "DB_RESTORE_TEST"
+database_name = "eventhub-restore-rehearsal-20261218"
+database_id = "5edd6b2e-158b-4758-97df-b4ea06b76a44"
+
 [[services]]
 binding = "AUTH"
 service = "eventhub-vk"
@@ -21,7 +27,8 @@ B2_REGION = "eu-central-003"
 # Required Cloudflare secrets:
 # B2_KEY_ID, B2_APPLICATION_KEY, BACKUP_ENCRYPTION_KEY,
 # EVENTHUB_INTERNAL_SECRET, PASS_SIGNING_SECRET.
-# Preserve the existing D1 and AUTH bindings and all secret bindings.
+# Preserve existing bindings and all secret values in Cloudflare.
+# R2 is intentionally not configured.
 
 [triggers]
 crons = ["*/15 * * * *"]
