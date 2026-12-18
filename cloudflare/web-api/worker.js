@@ -50,7 +50,13 @@ async function requireUser(request,env){const u=await account(request,env);retur
 async function requireAdmin(request,env){const u=await account(request,env);return isAdmin(u)?u:null;}
 async function audit(env,actor,action,type,target,details={}){await env.DB.prepare("INSERT INTO eventhub_web_audit(id,actor_account_id,action,target_type,target_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),actor,action,type,String(target),JSON.stringify(details),now()).run();}
 async function sendEventNotification(env,registrationId,recipientAccountId,notificationType,payload){
- if(!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
+ const preferences=await env.DB.prepare("SELECT email_enabled,inbox_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(recipientAccountId).first();
+ if(preferences?.inbox_enabled!==0){
+  const title=notificationType==="registration_confirmation"?"Registration received":notificationType==="registration_cancelled"?"Registration cancelled":notificationType==="event_reminder"?"Event reminder":notificationType.startsWith("registration_update")?"Registration update":notificationType==="admin_new_registration"?"New registration":"EventHub update";
+  const body=[payload.eventTitle,payload.status].filter(Boolean).join(" · ").slice(0,500);
+  await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?, ?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,"/me/notifications",now()).run();
+ }
+ if(preferences?.email_enabled===0||!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
  const stamp=now();
  try{
   let row=await env.DB.prepare("SELECT id,status,updated_at FROM eventhub_web_email_notifications WHERE registration_id=? AND recipient_account_id=? AND notification_type=?").bind(registrationId,recipientAccountId,notificationType).first();
@@ -530,6 +536,25 @@ async function handle(request,env){
  }
 
 
+
+ // --- Account session inventory and revocation ---
+ if(path==="/api/me/sessions"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT id,created_at,last_seen_at,expires_at,revoked_at FROM account_sessions WHERE account_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY last_seen_at DESC LIMIT 50").bind(u.id,Math.floor(Date.now()/1000)).all();
+  return json({ok:true,sessions:(rows.results||[]).map(s=>({...s,current:s.id===u.session_id}))});
+ }
+ const revokeSessionMatch=path.match(/^\/api\/me\/sessions\/([A-Za-z0-9_-]+)$/);
+ if(revokeSessionMatch&&method==="DELETE"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const result=await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE id=? AND account_id=? AND revoked_at IS NULL").bind(now(),revokeSessionMatch[1],u.id).run();
+  return json({ok:true,revoked:Number(result.meta?.changes||0)>0});
+ }
+ if(path==="/api/me/sessions/revoke-others"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE account_id=? AND id<>? AND revoked_at IS NULL").bind(now(),u.id,u.session_id).run();
+  await audit(env,u.id,"sessions_revoked","account",u.id,{scope:"other_sessions"});
+  return json({ok:true});
+ }
  // --- Event platform extensions: sessions and ticket inventory ---
  if(path.match(/^\/api\/public\/events\/\d+\/(sessions|tickets)$/)&&method==="GET"){
   const eventId=Number(path.split("/")[4]),e=await eventById(env,eventId,true);if(!e)return fail("Event not found.",404);
