@@ -201,3 +201,12 @@ This addendum supersedes earlier baseline statements in this document that descr
 - After restoring, the Worker runs `PRAGMA foreign_key_check` and verifies every restored table's row count against the encrypted backup manifest.
 - GitHub Worker syntax and contract tests passed for commit `6512dec9b2605f922ca8b576cadbab44d8f1dd54`.
 - These checks validate implementation and deployment, not a real authenticated B2 acceptance run. The remaining release gate is to run **Run all storage and backup checks** from the administrator's Storage & encrypted backups page using a real platform-admin session, then retain the returned provider, upload/download/delete, encrypted-backup, verification and isolated-restore results as evidence.
+
+
+## Mobile shell and storage CORS verification — 18 December 2026
+
+- GitHub Pages deployment `50333018963` (run #158) completed successfully, including custom-domain fetch, production API health/catalogue, anonymous authorization checks, Google and Telegram OAuth starts/callback relays, and Pages-origin auth CORS.
+- The mobile shell cache was advanced to `eventhub-shell-v2`; the homepage now prefers fresh network HTML and falls back to cached HTML only when offline. API/auth requests remain outside the service-worker cache.
+- Production API smoke run `50333255485` (run #71) passed, including a dedicated OPTIONS preflight for `POST /api/admin/storage/provider-check` from `https://ksmuhostel5.cc.cd`, with Authorization and Content-Type allowed.
+- Responsive browser tests passed on Chromium and WebKit in run #110.
+- The above are deployment, browser-layout, CORS and authorization-boundary checks. The authenticated B2 object round-trip and encrypted-backup/restore sequence still require a live platform-admin session; do not mark storage acceptance complete until its real operation results are recorded.
