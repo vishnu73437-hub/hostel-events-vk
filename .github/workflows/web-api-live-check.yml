@@ -32,8 +32,8 @@ jobs:
         run: |
           set -euo pipefail
           code=$(curl --silent --show-error -o legacy-auth.json -w '%{http_code}' -X POST -H 'Origin: https://eventhub-russia-preview.vercel.app' -H 'Content-Type: application/json' -d '{}' https://eventhub-vk.ksmu.workers.dev/auth/register)
-          echo "Existing auth endpoint HTTP status: $code"
-          cat legacy-auth.json
+          test "$code" = "403"
+          echo "Legacy Vercel frontend origin is correctly rejected by the Cloudflare auth Worker"
       - name: Check Maileroo-backed account-auth bridge without creating an account
         run: |
           set -euo pipefail
