@@ -26,7 +26,8 @@ async function digest(bytes) {
 async function encryptionKey(env) {
   const encoded = env?.BACKUP_ENCRYPTION_KEY;
   if (typeof encoded !== "string" || !encoded.trim()) throw new Error("Backup encryption key is not configured");
-  const raw = fromBase64(encoded.trim());
+  let raw;
+  try { raw = fromBase64(encoded.trim()); } catch { throw new Error("Backup encryption key must be valid base64"); }
   if (raw.length !== 32) throw new Error("Backup encryption key must be 32 bytes");
   return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
