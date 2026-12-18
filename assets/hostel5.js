@@ -353,7 +353,6 @@ function render(){
  document.documentElement.lang=state.lang;
  document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
  if(!path.startsWith("/volunteer/scan"))stopCamera();
- if(path==="/events"){$("#event-search")?.focus({preventScroll:true});}
 }
 function setLanguage(){
  state.lang=state.lang==="en"?"ru":"en";savePref("hostel5-lang",state.lang);render();
@@ -425,8 +424,8 @@ document.addEventListener("submit",ev=>{
  if(kind==="login"){toast(t("authNote"));return;}
  if(kind==="signup"){const fd=new FormData(form);if(fd.get("password")!==fd.get("confirm")){toast(state.lang==="en"?"Passwords do not match":"Пароли не совпадают");return;}toast(t("authNote"));go("/verify-email");return;}
  if(kind==="forgot"){toast(t("authNote"));return;}
- if(kind==="profile"){toast(t("savedLocally"));return;}
- if(kind==="event-editor"){toast(t("demoSaved"));closeModal();return;}
+ if(kind==="profile"){try{localStorage.setItem("hostel5-profile-demo",JSON.stringify(Object.fromEntries(new FormData(form).entries())));}catch{}toast(t("savedLocally"));return;}
+ if(kind==="event-editor"){try{localStorage.setItem("hostel5-event-draft-demo",JSON.stringify(Object.fromEntries(new FormData(form).entries())));}catch{}toast(t("demoSaved"));return;}
  if(kind==="announcement"){toast(t("demoOnly"));return;}
  if(kind==="invite"||kind==="station"){closeModal();toast(t("demoOnly"));return;}
 });
