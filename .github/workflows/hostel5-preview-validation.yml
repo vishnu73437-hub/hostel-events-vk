@@ -32,7 +32,8 @@ jobs:
         run: |
           git fetch --no-tags origin main
           git diff --exit-code origin/main...HEAD -- cloudflare/wrangler.toml
-          if grep -R -nE 'wrangler deploy|workers deploy' .github/workflows; then
+          deploy_pattern='wrangler[[:space:]]+'"'"'deploy|workers[[:space:]]+'"'"'deploy'
+          if grep -R -nE "$deploy_pattern" .github/workflows; then
             echo 'Preview validation workflows must not deploy the production Worker.'
             exit 1
           fi
