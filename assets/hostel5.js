@@ -99,12 +99,19 @@ function renderMiniCalendar(){
 function filteredPublicEvents(){
  const query=String(state.query||"").trim().toLowerCase();
  const category=String(state.category||"All").trim().toLowerCase();
+ const dateMode=String(state.eventDateFilter||"all");
+ const availability=String(state.eventAvailabilityFilter||"all");
+ const now=new Date();
+ const today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
  return events.filter(event=>{
   const haystack=[local(event.name),local(event.desc),event.venue,event.category].join(" ").toLowerCase();
   const matchesQuery=!query||haystack.includes(query);
   const eventCategory=String(event.category||"").trim().toLowerCase();
   const matchesCategory=category==="all"||eventCategory===category;
-  return matchesQuery&&matchesCategory;
+  const eventDate=String(event.event_date||"").slice(0,10);
+  const matchesDate=dateMode==="all"||(dateMode==="upcoming"&&!!eventDate&&eventDate>=today)||(dateMode==="past"&&!!eventDate&&eventDate<today);
+  const matchesAvailability=availability==="all"||(availability==="open"&&event.registration_open===true)||(availability==="closed"&&event.registration_open===false);
+  return matchesQuery&&matchesCategory&&matchesDate&&matchesAvailability;
  });
 }
 function eventResultsEmptyMessage(){
@@ -129,7 +136,7 @@ function renderEventsPage(){
  }).join("");
  const list=filteredPublicEvents();
  return pageShell(pageHead(t("events").toUpperCase(),t("pageEvents"),t("pageEventsText"),'<button class="btn btn-ghost btn-small" data-action="clear-filters">'+t("clear")+'</button>')+
- '<div class="glass panel" style="margin-bottom:14px"><div class="field"><label for="event-search">'+t("search")+'</label><input id="event-search" class="input" type="search" value="'+safeText(state.query)+'" placeholder="'+t("searchAll")+'"></div></div>'+
+ '<div class="glass panel" style="margin-bottom:14px"><div class="field"><label for="event-search">'+t("search")+'</label><input id="event-search" class="input" type="search" value="'+safeText(state.query)+'" placeholder="'+t("searchAll")+'"></div><div class="field-row"><div class="field"><label for="event-date-filter">'+t("date")+'</label><select class="select" id="event-date-filter"><option value="all" '+((state.eventDateFilter||"all")==="all"?"selected":"")+'>'+(state.lang==="en"?"Any date":"Любая дата")+'</option><option value="upcoming" '+(state.eventDateFilter==="upcoming"?"selected":"")+'>'+(state.lang==="en"?"Upcoming":"Предстоящие")+'</option><option value="past" '+(state.eventDateFilter==="past"?"selected":"")+'>'+(state.lang==="en"?"Past":"Прошедшие")+'</option></select></div><div class="field"><label for="event-availability-filter">'+t("availability")+'</label><select class="select" id="event-availability-filter"><option value="all" '+((state.eventAvailabilityFilter||"all")==="all"?"selected":"")+'>'+t("all")+'</option><option value="open" '+(state.eventAvailabilityFilter==="open"?"selected":"")+'>'+t("open")+'</option><option value="closed" '+(state.eventAvailabilityFilter==="closed"?"selected":"")+'>'+t("closed")+'</option></select></div></div></div>'+
  '<div class="category-row" role="group" aria-label="'+(state.lang==="en"?"Filter events by category":"Фильтр событий по категориям")+'">'+chips+'</div>'+
  '<div class="section-head"><div><div class="eyebrow">'+t("events")+'</div><p id="event-count">'+list.length+' '+t("results")+'</p></div></div><div class="event-grid" id="event-results">'+renderEventResults(list)+'</div>');
 }
@@ -478,7 +485,7 @@ document.addEventListener("click",async ev=>{
  if(action==="register-event"){const eventId=actionEl.dataset.id;if(!sessionToken()){try{sessionStorage.setItem("eventhub-return-to","/events/"+eventId+"/register");}catch{}go("/login");render();}else go("/events/"+eventId+"/register");return;}
  if(action==="category-go"){state.category=actionEl.dataset.category;state.query="";go("/events");return;}
  if(action==="filter-category"){state.category=actionEl.dataset.category;render();return;}
- if(action==="clear-filters"){state.category="All";state.query="";render();return;}
+ if(action==="clear-filters"){state.category="All";state.query="";state.eventDateFilter="all";state.eventAvailabilityFilter="all";render();return;}
  if(action==="share"){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(location.href).then(()=>toast(state.lang==="en"?"Link copied":"Ссылка скопирована")).catch(()=>toast(location.href));}else toast(location.href);return;}
  if(action==="calendar-prev"){state.calendarMonth=Math.max(0,state.calendarMonth-1);render();return;}
  if(action==="calendar-next"){state.calendarMonth=Math.min(2,state.calendarMonth+1);render();return;}
@@ -515,6 +522,8 @@ document.addEventListener("input",ev=>{
  }
 });
 document.addEventListener("change",ev=>{
+ if(ev.target.id==="event-date-filter"){state.eventDateFilter=ev.target.value;render();}
+ if(ev.target.id==="event-availability-filter"){state.eventAvailabilityFilter=ev.target.value;render();}
  if(ev.target.id==="settings-language"){state.lang=ev.target.value;savePref("hostel5-lang",state.lang);render();}
  if(ev.target.id==="settings-theme"){state.theme=ev.target.value;savePref("hostel5-theme",state.theme);render();}
 });
