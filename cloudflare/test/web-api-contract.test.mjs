@@ -592,6 +592,8 @@ test("backup restore rehearsal writes only to an isolated D1 binding and verifie
   assert.ok(api.includes('db.batch(statements.slice(offset,offset+50))'));
   assert.ok(api.includes("restoreStage"));
   assert.ok(api.includes("Isolated restore rehearsal failed during"));
+  assert.ok(api.includes("childrenByParent"));
+  assert.ok(api.includes("DROP TABLE IF EXISTS"));
   assert.ok(api.includes("archive.schemaObjects"));
 });
 
