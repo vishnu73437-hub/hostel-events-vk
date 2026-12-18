@@ -60,7 +60,7 @@ R2 remains disabled. EventHub uses a private Backblaze B2 bucket through the Clo
 - Endpoint: `https://s3.eu-central-003.backblazeb2.com`
 - Region: `eu-central-003`
 - API Worker: `eventhub-web-api`
-- Required secrets on `eventhub-web-api`: `B2_KEY_ID`, `B2_APPLICATION_KEY`.
+- Required secrets on `eventhub-web-api`: `B2_KEY_ID`, `B2_APPLICATION_KEY`, `BACKUP_ENCRYPTION_KEY`.
 - Public variables on `eventhub-web-api`: `B2_ENDPOINT`, `B2_BUCKET`, `B2_REGION`.
 - The same B2 secret names remain on `eventhub-vk` from the earlier setup. They are not used by the web API storage routes.
 - Never commit secret values to GitHub, frontend code, Wrangler config, logs or chat.
@@ -73,6 +73,8 @@ R2 remains disabled. EventHub uses a private Backblaze B2 bucket through the Clo
 - Objects remain private. Reads require the owning account or an authorized event/platform administrator.
 - Uploads are verified against B2 HEAD metadata before the D1 object status becomes active.
 - D1 migration `0006_eventhub_storage_metadata.sql` stores object metadata and lifecycle state only.
+- `backup-crypto.js` encrypts backup archives with AES-256-GCM and verifies their ciphertext SHA-256 before decryption.
+- Admin-only `POST /api/admin/storage/backups` exports application tables, encrypts the archive and stores it in B2; `GET /api/admin/storage/backups/:id/verify` decrypts and validates the manifest without exposing its contents.
 - The migration was executed successfully against a temporary isolated D1 database and that test database was deleted.
 - Unit and API contract tests cover signing and storage authorization contracts.
 
@@ -85,10 +87,10 @@ Before production activation:
 2. Review and deploy the API Worker source while preserving its existing `AUTH` service binding, D1 binding and all secret bindings.
 3. Apply migration 0006 as an additive migration to the production D1 database.
 4. Test a harmless upload, authenticated download, unauthorized cross-account access and delete using a dedicated test object, then remove the test object.
-5. Add a dedicated `BACKUP_ENCRYPTION_KEY` secret with a separately retained recovery copy before enabling encrypted database backups.
-6. Implement backup export and restore rehearsal against an isolated D1 database. Do not test restoration by overwriting production D1.
+5. Run the admin-only encrypted backup and verification endpoints against production, then confirm the recovery-key file is stored separately from Cloudflare.
+6. Complete a restore rehearsal against an isolated D1 database. Do not test restoration by overwriting production D1.
 
-The current implementation does not yet include encrypted full-database backup/restore. Do not describe backup or restore as production-ready until the key, encrypted archive, isolated restore and integrity checks have all been verified.
+Encrypted backup creation and integrity verification are implemented on the feature branch. An isolated restore rehearsal is still outstanding; do not describe restore as production-ready until the archive has been restored into a separate D1 database and the restored schema/data have been checked.
 
 ### Local checks
 
