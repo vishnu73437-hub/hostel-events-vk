@@ -15,7 +15,7 @@
 ### E00 — Baseline and integration strategy (P0)
 - [ ] E00.1 Inventory production D1 schema, indexes, triggers and migration history.
 - [ ] E00.2 Inventory live Worker routes, bindings, secrets by name, cron and deployed version.
-- [ ] E00.3 Confirm Vercel project build command, output directory, rewrites and canonical domain.
+- [ ] E00.3 Configure and verify GitHub Pages publishing, `_site` artifact, custom domain/DNS and canonical frontend URL; confirm Cloudflare Worker API origin and CORS.
 - [ ] E00.4 Reconcile PR #5 visual redesign and PR #6 auth branch against the selected integration base.
 - [ ] E00.5 Resolve OAuth provider matrix and verified VK account-linking flow.
 - [ ] E00.6 Consolidate duplicate migration numbering and define migration runner/order.
@@ -23,7 +23,7 @@
 - **Exit:** baseline is reproducible and no production assumption remains unverified.
 
 ### E01 — Frontend foundation and design system (P0)
-- [ ] E01.1 Establish canonical frontend entry point and preserve VK Mini App routing.
+- [ ] E01.1 Establish canonical GitHub Pages frontend entry point and preserve VK Mini App routing; keep all server-side API/auth logic on Cloudflare Workers.
 - [ ] E01.2 Create shared app shell, route guards and error/loading/empty states.
 - [ ] E01.3 Implement Premium Adaptive Liquid Glass tokens and component library.
 - [ ] E01.4 Implement EN/RU localization, browser detection and manual switch.
