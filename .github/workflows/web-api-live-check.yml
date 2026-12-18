@@ -2,6 +2,7 @@ name: EventHub web API live smoke test
 on:
   push:
     branches:
+      - main
       - redesign/hostel5-public-platform-preview
     paths:
       - "cloudflare/web-api/**"
@@ -57,3 +58,10 @@ jobs:
           cancel=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/api/me/registrations/00000000-0000-4000-8000-000000000000/cancel)
           test "$cancel" = "401"
           echo "anonymous profile, registration and cancellation requests correctly rejected"
+      - name: Confirm internal Maileroo notifications reject unsigned requests
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error -o internal-notify.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'X-EventHub-Signature: invalid' -d '{"type":"registration_confirmation","to":"nobody@example.invalid"}' https://eventhub-vk.ksmu.workers.dev/auth/internal/notify)
+          test "$code" = "401"
+          echo "unsigned internal notification rejected";
+
