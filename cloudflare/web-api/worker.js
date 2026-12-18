@@ -185,6 +185,17 @@ async function publicAnnouncements(env){
  return rows.results||[];
 }
 
+
+function backupBlobToBase64(value){
+ const bytes=value instanceof ArrayBuffer?new Uint8Array(value):ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):null;
+ if(!bytes)throw new Error("Unsupported binary value in D1 backup");
+ let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ return btoa(binary);
+}
+function backupBase64ToBytes(value){
+ const binary=atob(value);return Uint8Array.from(binary,char=>char.charCodeAt(0));
+}
+
 const STORAGE_MIME = new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"]);
 const STORAGE_PURPOSES = new Set(["profile_image","event_image","event_attachment"]);
 function storageFilename(value){
@@ -1078,12 +1089,19 @@ async function handle(request,env){
    for(const definition of tableDefinitions){
     const tableName=String(definition.name||"");
     if(!/^[A-Za-z0-9_]+$/.test(tableName))continue;
+    const columns=await env.DB.prepare("SELECT name,type FROM pragma_table_info(?)").bind(tableName).all();
+    const blobColumns=(columns.results||[]).filter(column=>/BLOB/i.test(column.type||"")).map(column=>column.name);
     const rows=await env.DB.prepare('SELECT * FROM "'+tableName+'"').all();
-    const records=rows.results||[];totalRows+=records.length;
-    tables.push({name:tableName,createSql:definition.sql||null,rows:records});
+    const records=(rows.results||[]).map(record=>{
+     const copy={...record};
+     for(const column of blobColumns)if(copy[column]!=null)copy[column]={$eventhubBlob:backupBlobToBase64(copy[column])};
+     return copy;
+    });
+    totalRows+=records.length;
+    tables.push({name:tableName,createSql:definition.sql||null,blobColumns,rows:records});
    }
-   const indexesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL ORDER BY name").all();
-   const archive={format:"eventhub-d1-backup",version:1,createdAt:now(),tableCount:tables.length,rowCount:totalRows,tables,indexes:indexesResult.results||[]};
+   const schemaResult=await env.DB.prepare("SELECT type,name,sql FROM sqlite_master WHERE type IN ('index','view','trigger') AND sql IS NOT NULL ORDER BY CASE type WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END,name").all();
+   const archive={format:"eventhub-d1-backup",version:1,createdAt:now(),tableCount:tables.length,rowCount:totalRows,tables,schemaObjects:schemaResult.results||[]};
    const plaintext=JSON.stringify(archive);
    if(encoder.encode(plaintext).byteLength>15*1024*1024)return fail("Database backup exceeds the safe 15 MB Worker export limit.",413);
    const envelope=await encryptBackup(env,plaintext),payload=JSON.stringify(envelope),payloadBytes=encoder.encode(payload),backupId=id();
@@ -1140,6 +1158,95 @@ async function handle(request,env){
     if(uploaded&&!deleted){const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120}).catch(()=>null);if(deleteUrl)await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});}
     console.error("B2 connectivity probe failed:",error?.message||"unknown");
     return fail("B2 connectivity probe failed.",502);
+   }
+  }
+
+
+  const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
+  if(backupRestoreMatch&&method==="POST"){
+   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   if(!env.DB_RESTORE_TEST)return fail("Isolated restore-test database is not configured.",503);
+   if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
+   const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
+   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+   if(!stored.ok)return fail("Backup archive is unavailable.",502);
+   const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the restore-test limit.",413);
+   const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
+   if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
+   const db=env.DB_RESTORE_TEST;
+   await db.prepare("PRAGMA foreign_keys=OFF").run();
+   for(const table of archive.tables){
+    if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
+    await db.prepare(table.createSql).run();
+   }
+   const restoreOrder=[],visiting=new Set(),visited=new Set(),tableNames=new Set(archive.tables.map(table=>table.name));
+   const visitTable=async table=>{
+    if(visited.has(table.name))return;
+    if(visiting.has(table.name))throw new Error("Restore schema contains a cyclic foreign-key dependency");
+    visiting.add(table.name);
+    const foreign=await db.prepare("SELECT \"table\" AS parent FROM pragma_foreign_key_list(?)").bind(table.name).all();
+    for(const relation of foreign.results||[])if(tableNames.has(relation.parent))await visitTable(archive.tables.find(item=>item.name===relation.parent));
+    visiting.delete(table.name);visited.add(table.name);restoreOrder.push(table);
+   };
+   for(const table of archive.tables)await visitTable(table);
+   let restoredRows=0;
+   for(const table of restoreOrder){
+    for(const record of table.rows||[]){
+     const columns=Object.keys(record);
+     if(!columns.length)continue;
+     if(columns.some(column=>!/^[A-Za-z0-9_]+$/.test(column)))throw new Error("Backup contains an invalid column name");
+     const sql='INSERT INTO "'+table.name+'" ('+columns.map(column=>'"'+column+'"').join(",")+') VALUES ('+columns.map(()=>"?").join(",")+')';
+     const values=columns.map(column=>{
+      const value=record[column];
+      return value&&typeof value==="object"&&typeof value.$eventhubBlob==="string"?backupBase64ToBytes(value.$eventhubBlob):value;
+     });
+     await db.prepare(sql).bind(...values).run();
+     restoredRows++;
+    }
+   }
+   for(const object of archive.schemaObjects||[]){
+    if(typeof object.sql==="string"&&/^(CREATE (UNIQUE )?INDEX|CREATE VIEW|CREATE TRIGGER)/i.test(object.sql))await db.prepare(object.sql).run();
+   }
+   await db.prepare("PRAGMA foreign_keys=ON").run();
+   let verifiedRows=0;
+   for(const table of archive.tables){
+    const count=await db.prepare('SELECT COUNT(*) AS n FROM "'+table.name+'"').first();
+    if(Number(count?.n)!==(table.rows||[]).length)throw new Error("Restore row-count verification failed for "+table.name);
+    verifiedRows+=Number(count.n);
+   }
+   if(verifiedRows!==Number(archive.rowCount)||restoredRows!==verifiedRows)throw new Error("Restored database totals do not match backup manifest");
+   await audit(env,u.id,"encrypted_database_restore_test_passed","storage_object",row.id,{tableCount:archive.tables.length,rowCount:verifiedRows});
+   return json({ok:true,restoreTest:true,verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true});
+  }
+
+
+  if(path==="/api/admin/storage/provider-check"&&method==="POST"){
+   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   const objectKey=safeObjectKey("eventhub-healthcheck/"+id()+".txt");
+   const payload="EventHub B2 provider check "+now(),bytes=encoder.encode(payload),contentType="text/plain";
+   let uploaded=false,headVerified=false,downloadVerified=false,deleted=false;
+   try{
+    const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:objectKey,contentType,expiresIn:120});
+    const put=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body:bytes});
+    if(!put.ok)throw new Error("B2 PUT failed with status "+put.status);
+    uploaded=true;
+    const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:objectKey,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+    if(!head.ok||Number(head.headers.get("Content-Length"))!==bytes.byteLength||String(head.headers.get("Content-Type")||"").split(";")[0].toLowerCase()!==contentType)throw new Error("B2 HEAD verification failed");
+    headVerified=true;
+    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:objectKey,expiresIn:120}),get=await fetch(getUrl);
+    if(!get.ok||await get.text()!==payload)throw new Error("B2 GET verification failed");
+    downloadVerified=true;
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120}),remove=await fetch(deleteUrl,{method:"DELETE"});
+    if(!remove.ok&&remove.status!==404)throw new Error("B2 DELETE failed with status "+remove.status);
+    deleted=true;
+    await audit(env,u.id,"b2_provider_check_passed","storage_provider",objectKey,{uploaded,headVerified,downloadVerified,deleted});
+    return json({ok:true,provider:"Backblaze B2",checks:{uploaded,headVerified,downloadVerified,deleted},cleanedUp:true});
+   }catch(error){
+    if(uploaded&&!deleted){
+     try{const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120});const remove=await fetch(deleteUrl,{method:"DELETE"});deleted=remove.ok||remove.status===404;}catch{}
+    }
+    await audit(env,u.id,"b2_provider_check_failed","storage_provider",objectKey,{uploaded,headVerified,downloadVerified,deleted,error:String(error?.message||"unknown").slice(0,160)});
+    return fail("B2 provider check failed; temporary object cleanup was attempted.",502);
    }
   }
 
