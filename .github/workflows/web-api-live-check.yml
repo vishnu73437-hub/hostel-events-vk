@@ -46,6 +46,7 @@ jobs:
           echo 'Checking OAuth redirects via the production Cloudflare API service binding'
           echo 'Account auth fetch entrypoint deployed as eventhub-vk v136'
           relay='https://eventhub-russia-preview.vercel.app'
+          oauth_failures=0
           for provider in google telegram; do
             code=$(curl --silent --show-error -D "${provider}.headers" -o "${provider}.body" -w '%{http_code}' "${worker}/auth/oauth/${provider}/start")
             echo "$provider OAuth start HTTP status: $code"
@@ -71,12 +72,17 @@ jobs:
             provider_page_code=$(curl --location --silent --show-error -o "${provider}-provider.html" -w '%{http_code}' "$(cat "${provider}.url")")
             echo "$provider provider authorization page HTTP status: $provider_page_code"
             test "$provider_page_code" = "200"
-            if grep -Eqi 'redirect_uri_mismatch|invalid_client|unauthorized_client' "${provider}-provider.html"; then echo "$provider provider rejected the OAuth client or callback URI"; exit 1; fi
+            if grep -Eqi 'redirect_uri_mismatch|invalid_client|unauthorized_client' "${provider}-provider.html"; then
+              marker=$(grep -Eio 'redirect_uri_mismatch|invalid_client|unauthorized_client' "${provider}-provider.html" | head -n 1)
+              echo "$provider provider error marker: $marker"
+              oauth_failures=1
+            fi
             callback_code=$(curl --silent --show-error -D "${provider}-callback.headers" -o /dev/null -w '%{http_code}' "${relay}/auth/oauth/${provider}/callback")
             test "$callback_code" = "303"
             grep -qi '^location: https://ksmuhostel5.cc.cd/.*oauth_error=cancelled' "${provider}-callback.headers"
             echo "$provider callback relay reaches Cloudflare and returns safely to EventHub"
           done
+          test "$oauth_failures" = "0"
       - name: Confirm protected endpoints reject anonymous requests
         run: |
           set -euo pipefail
