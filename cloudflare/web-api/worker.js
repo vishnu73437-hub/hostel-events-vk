@@ -740,6 +740,16 @@ async function handle(request,env){
   await audit(env,u.id,"volunteer_shift_created","shift",shiftId,{eventId,volunteerId});
   return json({ok:true,shift:{id:shiftId,eventId,volunteerAccountId:volunteerId,title,startsAt:starts,endsAt:ends}},201);
  }
+ if(path==="/api/organizer/shifts"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  if(eventId&&!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Organizer permission required.",403);
+  const sql="SELECT s.id,s.event_id,e.name AS event_name,s.volunteer_account_id,a.full_name,a.email,s.title,s.starts_at,s.ends_at,s.station,s.status,s.created_at FROM eventhub_web_volunteer_shifts s JOIN events e ON e.id=s.event_id JOIN accounts a ON a.id=s.volunteer_account_id WHERE EXISTS (SELECT 1 FROM eventhub_web_roles r WHERE r.account_id=? AND r.active=1 AND r.role IN ('organizer','admin','super_admin') AND (r.event_id IS NULL OR r.event_id=s.event_id))"+(eventId?" AND s.event_id=?":"")+" ORDER BY s.starts_at LIMIT 300";
+  const query=env.DB.prepare(sql);
+  const rows=eventId?await query.bind(u.id,eventId).all():await query.bind(u.id).all();
+  return json({ok:true,shifts:rows.results||[]});
+ }
  if(path==="/api/volunteer/shifts"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const rows=await env.DB.prepare("SELECT id,event_id,title,starts_at,ends_at,station,status FROM eventhub_web_volunteer_shifts WHERE volunteer_account_id=? AND status NOT IN ('cancelled') ORDER BY starts_at LIMIT 100").bind(u.id).all();
