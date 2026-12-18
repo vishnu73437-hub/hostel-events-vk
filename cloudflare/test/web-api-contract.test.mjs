@@ -15,10 +15,10 @@ const webApiWrangler = readFileSync(join(root, "wrangler-web-api.toml"), "utf8")
 const deployedWebApiWrangler = readFileSync(join(root, "web-api", "wrangler.toml"), "utf8");
 
 test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
-  assert.match(authWrangler, /^main = "auth\\.js"$/m);
+  assert.ok(authWrangler.split("\n").includes('main = "auth.js"'));
   assert.ok(authWrangler.includes('APP_ORIGINS = "https://ksmuhostel5.cc.cd"'));
   for (const config of [webApiWrangler, deployedWebApiWrangler]) {
-    assert.match(config, /^main = "web-api\\/worker\\.js"$/m);
+    assert.ok(config.split("\n").includes('main = "web-api/worker.js"'));
     assert.ok(config.includes('binding = "DB_RESTORE_TEST"'));
     assert.ok(config.includes('database_id = "5edd6b2e-158b-4758-97df-b4ea06b76a44"'));
     assert.ok(config.includes('service = "eventhub-vk"'));
