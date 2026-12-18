@@ -219,3 +219,11 @@ This addendum supersedes earlier baseline statements in this document that descr
 - Optional/normalized S3-compatible HEAD metadata no longer causes a false rejection when the actual object can be downloaded and cryptographically verified. Any reported mismatching metadata, missing object, byte mismatch or digest mismatch still fails closed, deletes the uploaded object where possible, and quarantines the D1 metadata row.
 - Contract tests now assert downloaded-byte and digest verification. Worker CI passed (run #72); production Worker version 34 is deployed at 100% traffic (deployment `03fba85e-bd6e-46f6-a716-c6cc48d000f7`).
 - A real authenticated profile-image upload and the complete backup/restore acceptance sequence still need to be rerun in a platform-admin session after this deployment.
+
+
+## B2 verification diagnostics — 18 December 2026
+
+- The next live acceptance attempt still returned the generic authenticated-upload verification failure after Worker version 34 was deployed. The provider-level B2 round-trip remained successful.
+- Deployed Worker version 35 with safe, non-secret diagnostics in the authenticated upload failure response: HEAD status and optional metadata, GET status, expected/actual byte count, checksum-match boolean and downloaded content type. No object contents, credentials, or signed URLs are exposed.
+- This diagnostic deployment is not proof that the upload is fixed. Rerun the authenticated acceptance sequence and use the returned `verification` object to identify whether HEAD, GET, byte count, checksum, or content type is failing.
+- Worker version 35 deployment ID: `47782605-2ad5-4c7f-bc02-83e21e73fe9c`, deployed at 100% traffic.
