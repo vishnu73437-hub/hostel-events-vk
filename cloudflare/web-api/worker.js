@@ -32,7 +32,7 @@ function cors(request,headers={}) {
   const origin=request.headers.get("Origin");
   const h=new Headers(headers);
   h.set("Vary","Origin");
-  if(origin===ORIGIN){h.set("Access-Control-Allow-Origin",ORIGIN);h.set("Access-Control-Allow-Headers","Accept, Content-Type, Authorization");h.set("Access-Control-Allow-Methods","GET, POST, PATCH, DELETE, OPTIONS");h.set("Access-Control-Max-Age","86400");}
+  if(origin===ORIGIN){h.set("Access-Control-Allow-Origin",ORIGIN);h.set("Access-Control-Allow-Headers","Accept, Content-Type, Authorization");h.set("Access-Control-Allow-Methods","GET, POST, PUT, PATCH, DELETE, OPTIONS");h.set("Access-Control-Max-Age","86400");}
   return h;
 }
 async function account(request,env){
