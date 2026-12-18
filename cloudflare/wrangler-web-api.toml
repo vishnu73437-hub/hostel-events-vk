@@ -22,3 +22,6 @@ B2_REGION = "eu-central-003"
 # B2_KEY_ID, B2_APPLICATION_KEY, BACKUP_ENCRYPTION_KEY,
 # EVENTHUB_INTERNAL_SECRET, PASS_SIGNING_SECRET.
 # Preserve the existing D1 and AUTH bindings and all secret bindings.
+
+[triggers]
+crons = ["*/15 * * * *"]
