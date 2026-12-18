@@ -1,0 +1,35 @@
+name: EventHub web API live smoke test
+on:
+  push:
+    branches:
+      - redesign/hostel5-public-platform-preview
+    paths:
+      - "cloudflare/web-api/**"
+      - ".github/workflows/web-api-live-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public health endpoint
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/health -o health.json
+          node -e "const x=require('./health.json'); if(!x.ok || x.service!=='eventhub-web-api') process.exit(1); console.log('health ok')"
+      - name: Check public event catalogue and CORS
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error -H 'Origin: https://ksmuhostel5.cc.cd' https://eventhub-web-api.ksmu.workers.dev/api/public/events -o events.json
+          node -e "const x=require('./events.json'); if(!x.ok || !Array.isArray(x.events)) process.exit(1); console.log('public catalogue ok; active events:',x.events.length)"
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://eventhub-web-api.ksmu.workers.dev/api/register)
+          test "$code" = "204"
+      - name: Confirm protected endpoints reject anonymous requests
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' https://eventhub-web-api.ksmu.workers.dev/api/me)
+          test "$code" = "401"
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"eventId":1,"formData":{}}' https://eventhub-web-api.ksmu.workers.dev/api/register)
+          test "$code" = "401"
+          echo "anonymous access correctly rejected"
