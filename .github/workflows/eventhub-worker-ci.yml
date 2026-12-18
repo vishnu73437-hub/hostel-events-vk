@@ -36,3 +36,14 @@ jobs:
         run: npm run check
       - name: Run Worker contract tests
         run: npm test
+      - name: Verify production login remains password-only
+        run: |
+          set -euo pipefail
+          origin='https://ksmuhostel5.cc.cd'
+          for path in otp/request otp/verify; do
+            code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' "https://eventhub-web-api.ksmu.workers.dev/auth/$path")
+            test "$code" = "404"
+            direct=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' "https://eventhub-vk.ksmu.workers.dev/auth/$path")
+            test "$direct" = "404"
+          done
+          echo "Signup verification stays enabled; sign-in OTP routes are unavailable through both production Workers."
