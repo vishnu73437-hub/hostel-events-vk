@@ -28,7 +28,17 @@ function originAllowed(request,env){
   const allowed=new Set(["https://eventhub-vk.ksmu.workers.dev",...configured.split(",").map(value=>value.trim()).filter(Boolean)]);
   return allowed.has(origin);
 }
-async function sendMail(env,to,subject,textBody){
+function escapeEmailHtml(value){
+ return String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function verificationEmailHtml(code,purpose){
+ const reset=purpose==="password_reset";
+ const title=reset?"Reset your EventHub password":"Verify your EventHub email";
+ const intro=reset?"Use this one-time code to reset your password.":"Use this one-time code to verify your email address and activate your EventHub account.";
+ const safeCode=escapeEmailHtml(code);
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#14243a"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden"><tr><td style="padding:28px 32px;background:#10243e;color:#ffffff"><div style="font-size:12px;letter-spacing:2px;font-weight:bold;color:#8ee8ee">KSMU HOSTEL 5</div><div style="font-size:26px;font-weight:bold;margin-top:8px">EventHub</div></td></tr><tr><td style="padding:32px"><h1 style="font-size:22px;line-height:1.3;margin:0 0 12px;color:#10243e">'+title+'</h1><p style="font-size:15px;line-height:1.65;color:#53657b;margin:0 0 24px">'+intro+'</p><div style="padding:20px;text-align:center;background:#f0f8fb;border:1px solid #d5edf0;border-radius:12px"><div style="font-size:11px;letter-spacing:1.5px;color:#567080;text-transform:uppercase">Your verification code</div><div style="font-size:34px;letter-spacing:8px;font-weight:bold;color:#087e91;margin-top:8px">'+safeCode+'</div></div><p style="font-size:13px;line-height:1.6;color:#53657b;margin:22px 0 0">This code expires in 10 minutes and can only be used once. If you did not request it, you can safely ignore this message.</p></td></tr><tr><td style="padding:18px 32px;background:#f8fafc;color:#8190a3;font-size:11px;line-height:1.5">KSMU Hostel 5 EventHub · Automated security message. Please do not reply.</td></tr></table></body></html>';
+}
+async function sendMail(env,to,subject,textBody,htmlBody){
   if(!env.MAILEROO_API_KEY||!env.AUTH_EMAIL_FROM)throw new Error("Email delivery is not configured.");
   const sender=String(env.AUTH_EMAIL_FROM);
   const match=sender.match(/^\s*(?:"?([^"<]*)"?\s*)<([^<>\s]+)>\s*$/);
@@ -42,6 +52,7 @@ async function sendMail(env,to,subject,textBody){
       to:[{address:to}],
       subject,
       plain:textBody,
+      html:htmlBody,
       tracking:false
     })
   });
@@ -74,7 +85,10 @@ async function issueChallenge(env,email,purpose,accountId=null){
   const id=crypto.randomUUID(), created=now(), expires=Math.floor(Date.now()/1000)+600;
   await env.DB.prepare("UPDATE account_challenges SET consumed_at=? WHERE email=? AND purpose=? AND consumed_at IS NULL").bind(created,email,purpose).run();
   await env.DB.prepare("INSERT INTO account_challenges(id,account_id,email,purpose,code_hash,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(id,accountId,email,purpose,await digest(id+":"+code),expires,created).run();
-  await sendMail(env,email,"Your EventHub verification code",`Your code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`);
+  const reset=purpose==="password_reset";
+  const subject=reset?"Reset your EventHub password":"Your EventHub verification code";
+  const plain=reset?`Your password reset code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`:`Your verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`;
+  await sendMail(env,email,subject,plain,verificationEmailHtml(code,purpose));
 }
 async function verifyChallenge(env,email,purpose,code){
   const row=await env.DB.prepare("SELECT * FROM account_challenges WHERE email=? AND purpose=? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(email,purpose).first();
