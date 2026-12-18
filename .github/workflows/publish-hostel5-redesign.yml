@@ -25,8 +25,12 @@ jobs:
           ref: redesign/hostel5-public-platform-preview
       - name: Configure Pages
         uses: actions/configure-pages@v5
-      - name: Validate frontend
-        run: node --check assets/hostel5.js
+      - name: Validate production frontend and API modules
+        run: |
+          node --check assets/hostel5.js
+          node --check assets/qrcode.mjs
+          node --check cloudflare/web-api/worker.js
+          grep -q 'https://eventhub-web-api.ksmu.workers.dev' assets/hostel5.js
       - name: Build static site
         run: |
           mkdir -p _site
