@@ -100,3 +100,25 @@ Use Node.js 22 or newer:
 npm run check
 npm test
 ```
+
+### Current deployment record (18 December 2026)
+
+- The live `eventhub-web-api` Worker now runs the feature-branch API module with B2 storage, encrypted backup, backup verification and isolated restore-test handlers.
+- Existing `AUTH`, production `DB`, and all existing `secret_text` bindings were preserved during deployment. A temporary EU D1 database is bound only as `DB_RESTORE_TEST`; it is separate from the production database.
+- Production D1 contains the storage metadata table and indexes from migration 0006.
+- B2 endpoint, bucket and region variables are configured on the live API Worker. The two B2 credential bindings are present. The backup encryption secret was rotated after a test fixture was found in the Git history; the new recovery key is held separately offline.
+- The production live-smoke workflow passed after the first deployment, including health, event catalogue, account-auth bridge, Google and Telegram OAuth redirects, protected endpoints, anonymous storage/backup rejection, and PUT CORS preflight.
+- Worker syntax and contract tests passed after the BLOB-safe backup and restore implementation.
+- **Not yet proven:** an authenticated B2 upload/download/delete cycle and a real encrypted production-D1 backup followed by isolated restore. Those actions require a live administrator session and a successful B2 object operation. Do not treat the storage/backup subsystem as fully acceptance-tested until both have passed.
+
+### API routes
+
+- `POST /api/storage/uploads` — authenticated upload intent. JSON: `{ "purpose": "event_image", "eventId": 123, "filename": "poster.png", "contentType": "image/png", "sizeBytes": 12345 }`.
+- `PUT /api/storage/objects/:id` — streams the file through the Worker to B2; content type and byte count must match the intent.
+- `GET /api/storage/objects/:id` — authenticated private download.
+- `DELETE /api/storage/objects/:id` — owner/admin-authorized delete.
+- `POST /api/admin/storage/backups` — administrator-only encrypted D1 export to B2 (15 MB plaintext safety cap).
+- `GET /api/admin/storage/backups/:id/verify` — decrypts and verifies checksum, envelope, manifest and row counts.
+- `POST /api/admin/storage/backups/:id/restore-test` — administrator-only restore rehearsal into the isolated `DB_RESTORE_TEST` database. It never writes to production D1.
+
+The upload API streams through the Worker rather than returning a direct B2 URL to the browser. Objects are private; D1 stores metadata and lifecycle state, not file contents.
