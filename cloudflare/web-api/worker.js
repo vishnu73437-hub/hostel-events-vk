@@ -117,6 +117,24 @@ async function sendEventReminders(env){
   await sendEventNotification(env,row.registration_id,row.account_id,"event_reminder",{type:"event_reminder",to:row.email,name:row.full_name||row.email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue});
  }
 }
+
+async function promoteWaitlist(env,eventId,actorId){
+ const cap=await env.DB.prepare("SELECT capacity FROM eventhub_web_event_content WHERE event_id=?").bind(eventId).first();
+ const capacity=cap?.capacity==null?null:Number(cap.capacity);
+ if(capacity===null||!Number.isInteger(capacity)||capacity<1)return 0;
+ let promotedCount=0;
+ for(let i=0;i<100;i++){
+  const stamp=now();
+  const promoted=await env.DB.prepare("UPDATE eventhub_web_registrations SET status='pending',updated_at=? WHERE id=(SELECT id FROM eventhub_web_registrations WHERE event_id=? AND status='waitlisted' ORDER BY created_at ASC,id ASC LIMIT 1) AND status='waitlisted' AND (SELECT COUNT(*) FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved'))<? RETURNING id").bind(stamp,eventId,eventId,capacity).first();
+  if(!promoted)break;
+  promotedCount++;
+  const details=await env.DB.prepare("SELECT r.id,r.account_id,r.status,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=?").bind(promoted.id).first();
+  await audit(env,actorId,"waitlist_promoted","registration",promoted.id,{eventId});
+  if(details)await sendEventNotification(env,details.id,details.account_id,"registration_update_pending",{type:"registration_update",to:details.email,name:details.full_name||details.email,eventTitle:details.event_title,eventDate:details.event_date,eventTime:details.event_time,venue:details.venue,status:"pending"});
+ }
+ return promotedCount;
+}
+
 function eventView(row){
  const c=row.title_en!==undefined?row:{};
  return {id:row.id,title_en:c.title_en||row.name||"",title_ru:c.title_ru||row.name||"",name:c.title_en||row.name||"",description_en:c.description_en||row.description||"",description_ru:c.description_ru||row.description||"",event_date:row.event_date||"",event_time:row.event_time||"",venue:row.venue||"",category:c.category||"community",status:row.status,active:!!row.active,registration_open:!!row.registration_open,registration_schema:parseJson(row.registration_schema,[]),capacity:c.capacity??null,payment_mode:c.payment_mode||"free",payment_instructions_en:c.payment_instructions_en||"",payment_instructions_ru:c.payment_instructions_ru||""};
@@ -312,7 +330,8 @@ async function handle(request,env){
   await audit(env,u.id,"registration_"+decision,"registration",r.id,{});
   const details=await env.DB.prepare("SELECT r.id,r.account_id,r.status,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=?").bind(r.id).first();
   if(details)await sendEventNotification(env,r.id,details.account_id,"registration_update_"+details.status,{type:"registration_update",to:details.email,name:details.full_name||details.email,eventTitle:details.event_title,eventDate:details.event_date,eventTime:details.event_time,venue:details.venue,status:details.status});
-  return json({ok:true,status:decision==="approve"?"approved":"rejected"});
+  const promoted=decision==="reject"?await promoteWaitlist(env,r.event_id,u.id):0;
+  return json({ok:true,status:decision==="approve"?"approved":"rejected",promoted});
  }
  const cancelMatch=path.match(/^\/api\/me\/registrations\/([0-9a-f-]+)\/cancel$/i);
  if(cancelMatch&&method==="POST"){
@@ -325,19 +344,34 @@ async function handle(request,env){
   await env.DB.prepare("UPDATE eventhub_web_registrations SET status='cancelled',pass_code=NULL,qr_token_hash=NULL,updated_at=? WHERE id=? AND account_id=?").bind(now(),r.id,u.id).run();
   await audit(env,u.id,"registration_cancelled","registration",r.id,{eventId:r.event_id});
   await sendEventNotification(env,r.id,u.id,"registration_cancelled",{type:"registration_cancelled",to:u.email,name:u.full_name||u.email,eventTitle:r.event_title,eventDate:r.event_date,eventTime:r.event_time,venue:r.venue,status:"cancelled"});
-  return json({ok:true,status:"cancelled",message:"Your registration was cancelled."});
+  const promoted=r.status==="waitlisted"?0:await promoteWaitlist(env,r.event_id,u.id);
+  return json({ok:true,status:"cancelled",promoted,message:"Your registration was cancelled."});
  }
  if(path==="/api/admin/roles"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
-  const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),eventId=b?.eventId==null?null:Number(b.eventId);
-  if(!email||!["admin","organizer","volunteer"].includes(role))return fail("Provide an account email and valid role.");
-  const target=await env.DB.prepare("SELECT id FROM accounts WHERE email=? AND status='active'").bind(email).first();if(!target)return fail("An active account with that email was not found.",404);
-  if(role!=="admin"&&!Number.isInteger(eventId))return fail("An event is required for this role.");
+  const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),requestedEventId=b?.eventId==null?null:Number(b.eventId);
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!["admin","organizer","volunteer"].includes(role))return fail("Provide an account email and valid role.");
+  if(role!=="admin"&&(!Number.isInteger(requestedEventId)||requestedEventId<1))return fail("An event is required for this role.");
+  const eventId=role==="admin"?null:requestedEventId;
+  if(eventId!==null){
+   const event=await env.DB.prepare("SELECT id FROM events WHERE id=? AND archived_at IS NULL").bind(eventId).first();
+   if(!event)return fail("The selected event does not exist or is archived.",404);
+  }
+  const target=await env.DB.prepare("SELECT id FROM accounts WHERE email=? AND status='active'").bind(email).first();
+  if(!target)return fail("An active account with that email was not found.",404);
+  const existing=await env.DB.prepare("SELECT id,active FROM eventhub_web_roles WHERE account_id=? AND role=? AND ((event_id IS NULL AND ? IS NULL) OR event_id=?) ORDER BY active DESC,created_at DESC LIMIT 1").bind(target.id,role,eventId,eventId).first();
   const stamp=now();
-  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_roles(id,account_id,role,event_id,active,assigned_by,created_at) VALUES(?,?,?,?,1,?,?)").bind(id(),target.id,role,role==="admin"?null:eventId,u.id,stamp).run();
-  if(role!=="admin")await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) VALUES(?,?,?,?,?,?)").bind(id(),eventId,target.id,role,u.id,stamp).run();
-  await audit(env,u.id,"role_assigned","account",target.id,{email,role,eventId});
-  return json({ok:true});
+  if(existing){
+   if(!existing.active)await env.DB.prepare("UPDATE eventhub_web_roles SET active=1,assigned_by=?,created_at=? WHERE id=?").bind(u.id,stamp,existing.id).run();
+  }else{
+   await env.DB.prepare("INSERT INTO eventhub_web_roles(id,account_id,role,event_id,active,assigned_by,created_at) VALUES(?,?,?,?,1,?,?)").bind(id(),target.id,role,eventId,u.id,stamp).run();
+  }
+  if(eventId!==null){
+   const staff=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role=?").bind(eventId,target.id,role).first();
+   if(!staff)await env.DB.prepare("INSERT INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) VALUES(?,?,?,?,?,?)").bind(id(),eventId,target.id,role,u.id,stamp).run();
+  }
+  await audit(env,u.id,"role_assigned","account",target.id,{email,role,eventId,reactivated:!!existing});
+  return json({ok:true,reactivated:!!existing});
  }
  if(path==="/api/admin/announcements"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
@@ -432,7 +466,8 @@ async function handle(request,env){
   await env.DB.prepare("UPDATE eventhub_web_registrations SET status='cancelled',pass_code=NULL,qr_token_hash=NULL,updated_at=? WHERE id=? AND status='approved'").bind(now(),r.id).run();
   await audit(env,u.id,"registration_pass_revoked","registration",r.id,{eventId:r.event_id});
   await sendEventNotification(env,r.id,r.account_id,"registration_cancelled",{type:"registration_cancelled",to:r.email,name:r.full_name||r.email,eventTitle:r.event_title,eventDate:r.event_date,eventTime:r.event_time,venue:r.venue,status:"cancelled"});
-  return json({ok:true,status:"cancelled",message:"The registration and QR pass have been revoked."});
+  const promoted=await promoteWaitlist(env,r.event_id,u.id);
+  return json({ok:true,status:"cancelled",promoted,message:"The registration and QR pass have been revoked."});
  }
  const revokeRoleMatch=path.match(/^\/api\/admin\/roles\/([0-9a-f-]+)$/i);
  if(revokeRoleMatch&&method==="DELETE"){
@@ -460,7 +495,7 @@ async function handle(request,env){
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId)||eventId<1)return fail("A valid event ID is required.");
   if(!isAdmin(u)){const assignment=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role='organizer'").bind(eventId,u.id).first();if(!assignment)return fail("Organizer permission required for this event.",403);}
   const rows=await env.DB.prepare("SELECT r.id,r.status,r.form_data_json,r.created_at,a.email,a.full_name,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.event_id=? ORDER BY r.created_at DESC LIMIT 1000").bind(eventId).all();
-  const cell=value=>'"'+String(value??"").replace(/[\r\n]+/g," ").replace(/"/g,'""')+'"';
+  const cell=value=>{const raw=String(value??"").replace(/[\r\n]+/g," ");const safe=/^[\t =+\-@]/.test(raw)?"\'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
   const lines=[["Registration ID","Event","Participant","Email","Status","Created","Form data"],...(rows.results||[]).map(r=>[r.id,r.event_title,r.full_name||"",r.email,r.status,r.created_at,JSON.stringify(parseJson(r.form_data_json,{}))])];
   return new Response("\uFEFF"+lines.map(row=>row.map(cell).join(",")).join("\r\n"),{status:200,headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="eventhub-event-'+eventId+'-registrations.csv"',"Cache-Control":"no-store"}});
  }
@@ -469,7 +504,7 @@ async function handle(request,env){
   const raw=url.searchParams.get("eventId"),eventId=raw?Number(raw):null;if(raw&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
   const sql="SELECT r.id,r.event_id,r.status,r.form_data_json,r.created_at,a.email,a.full_name,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id "+(eventId?"WHERE r.event_id=? ":"")+"ORDER BY r.created_at DESC LIMIT 5000";
   const rows=eventId?await env.DB.prepare(sql).bind(eventId).all():await env.DB.prepare(sql).all();
-  const cell=value=>'"'+String(value??"").replace(/[\r\n]+/g," ").replace(/"/g,'""')+'"';
+  const cell=value=>{const raw=String(value??"").replace(/[\r\n]+/g," ");const safe=/^[\t =+\-@]/.test(raw)?"\'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
   const lines=[["Registration ID","Event ID","Event","Participant","Email","Status","Created","Form data"],...(rows.results||[]).map(r=>[r.id,r.event_id,r.event_title,r.full_name||"",r.email,r.status,r.created_at,JSON.stringify(parseJson(r.form_data_json,{}))])];
   return new Response("\uFEFF"+lines.map(row=>row.map(cell).join(",")).join("\r\n"),{status:200,headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="eventhub-registrations.csv"',"Cache-Control":"no-store"}});
  }
