@@ -368,3 +368,22 @@ test("platform extension routes are backed by authorization, idempotency and uni
   assert.ok(worker.includes("hasRole(u,[\"organizer\",\"admin\",\"super_admin\"],eventId)"));
   assert.ok(worker.includes("UNIQUE(poll_id,account_id)"));
 });
+
+test("account session inventory only exposes and revokes sessions belonging to the current account", () => {
+  const start = worker.indexOf('if(path==="/api/me/sessions"&&method==="GET")');
+  const end = worker.indexOf("// --- Event platform extensions", start);
+  assert.ok(start >= 0 && end > start);
+  const block = worker.slice(start, end);
+  assert.ok(block.includes("WHERE account_id=?"));
+  assert.ok(block.includes("s.id===u.session_id"));
+  assert.ok(block.includes('path.match(/^\\/api\\/me\\/sessions\\/'));
+  assert.ok(block.includes("id<>?"));
+});
+test("registration email notifications create inbox entries and respect preferences", () => {
+  const start = worker.indexOf("async function sendEventNotification(");
+  const end = worker.indexOf("async function sendRegistrationEmails", start);
+  const block = worker.slice(start, end);
+  assert.ok(block.includes("eventhub_web_inbox"));
+  assert.ok(block.includes("eventhub_web_notification_preferences"));
+  assert.ok(block.includes("preferences?.email_enabled===0"));
+});
