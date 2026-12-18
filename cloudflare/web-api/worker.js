@@ -61,6 +61,7 @@ async function sendEventNotification(env,registrationId,recipientAccountId,notif
   }
   if(!row||row.status==="sent")return !!row;
   if(row.status==="sending"&&Date.now()-Date.parse(row.updated_at||"")<600000)return false;
+  if(row.status==="failed"&&Date.now()-Date.parse(row.updated_at||"")<900000)return false;
   if(row.status==="sending")await env.DB.prepare("UPDATE eventhub_web_email_notifications SET status='failed',updated_at=? WHERE id=? AND status='sending'").bind(stamp,row.id).run();
   const claimed=await env.DB.prepare("UPDATE eventhub_web_email_notifications SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND status IN ('pending','failed') RETURNING id").bind(stamp,row.id).first();
   if(!claimed)return false;
@@ -84,6 +85,24 @@ async function sendRegistrationEmails(env,registrationId,user,event,status){
  const admins=await env.DB.prepare("SELECT DISTINCT a.id,a.email FROM eventhub_web_roles r JOIN accounts a ON a.id=r.account_id WHERE r.role IN ('admin','super_admin') AND r.active=1 AND a.status='active' ORDER BY a.created_at LIMIT 10").all();
  for(const admin of admins.results||[]){
   await sendEventNotification(env,registrationId,admin.id,"admin_new_registration",{...payload,type:"admin_new_registration",to:admin.email,name:"EventHub administrator",participantName:user.full_name||user.email,participantEmail:user.email});
+ }
+}
+async function retryFailedNotifications(env){
+ const cutoff=new Date(Date.now()-15*60*1000).toISOString();
+ const rows=await env.DB.prepare("SELECT n.registration_id,n.recipient_account_id,n.notification_type,n.attempts,recipient.email AS recipient_email,recipient.full_name AS recipient_name,participant.email AS participant_email,participant.full_name AS participant_name,r.status,r.form_data_json,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_email_notifications n JOIN eventhub_web_registrations r ON r.id=n.registration_id JOIN accounts recipient ON recipient.id=n.recipient_account_id JOIN accounts participant ON participant.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE n.status='failed' AND n.attempts<5 AND n.updated_at<? ORDER BY n.updated_at LIMIT 100").bind(cutoff).all();
+ for(const row of rows.results||[]){
+  const original=String(row.notification_type||"");
+  let type=original,status=row.status;
+  if(original.startsWith("registration_update_")){type="registration_update";status=original.slice("registration_update_".length);}
+  if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","admin_new_registration"].includes(type))continue;
+  const payload={type,to:row.recipient_email,name:row.recipient_name||row.recipient_email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,status};
+  if(type==="admin_new_registration"){
+   const form=parseJson(row.form_data_json,{});
+   payload.name="EventHub administrator";
+   payload.participantName=String(form.full_name||row.participant_name||row.participant_email);
+   payload.participantEmail=row.participant_email;
+  }
+  await sendEventNotification(env,row.registration_id,row.recipient_account_id,original,payload);
  }
 }
 async function sendEventReminders(env){
@@ -337,5 +356,5 @@ export default {async fetch(request,env){
  try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
- try{await sendEventReminders(env);}catch(error){console.error("EventHub reminder job failed:",error?.message||"unknown");}
+ try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
 }};
