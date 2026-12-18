@@ -523,3 +523,24 @@ test("admin approval rechecks ticket and session capacity before issuing passes"
   assert.ok(block.includes("registration_ticket_id")===false || block.includes("registration_id"));
   assert.ok(block.includes("Update the ticket selection before approving."));
 });
+test("private B2 storage routes require account auth, event roles and verified object metadata", () => {
+  assert.ok(api.includes('if(path==="/api/storage/uploads"&&method==="POST")'));
+  assert.ok(api.includes('if(storageMatch&&method==="PUT")'));
+  assert.ok(api.includes('if(storageMatch&&method==="GET")'));
+  assert.ok(api.includes('if(storageMatch&&method==="DELETE")'));
+  assert.ok(api.includes('requireUser(request,env)'));
+  assert.ok(api.includes('hasRole(u,["organizer","admin","super_admin"],eventId)'));
+  assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
+  assert.ok(api.includes("actualType!==row.content_type"));
+  assert.ok(api.includes('status="active"') || api.includes("status='active'"));
+  assert.ok(api.includes('"Cache-Control":"private, no-store"'));
+  assert.ok(api.includes("B2_APPLICATION_KEY") === false);
+});
+
+test("storage uploads are restricted to allowlisted MIME types, purposes and size caps", () => {
+  assert.ok(api.includes('new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"])'));
+  assert.ok(api.includes('new Set(["profile_image","event_image","event_attachment"])'));
+  assert.ok(api.includes("5*1024*1024"));
+  assert.ok(api.includes("10*1024*1024"));
+  assert.ok(api.includes("20*1024*1024"));
+});
