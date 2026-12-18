@@ -67,3 +67,8 @@ npm test
 Do not use the legacy Render files to deploy the current production system. Do not recreate, reset or migrate the production D1 database as part of a Worker code update. Before any manual production deployment, compare all existing Worker bindings, secrets, database association and Cron schedules with the live Cloudflare settings.
 
 All production changes must preserve existing events, guest registrations, QR tokens, scan history, volunteer assignments, audit records and settings.
+
+
+## Public event catalogue API
+
+The redesign frontend reads the public, read-only event catalogue from `https://eventhub-public-api.ksmu.workers.dev/api/public/events`. The isolated Cloudflare Worker exposes only active, non-archived event fields and uses the existing `eventhub-db` D1 database. It does not modify the legacy VK event API.
