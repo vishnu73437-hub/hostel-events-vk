@@ -349,9 +349,14 @@ test("public event catalogue combines text search with category filters", () => 
   const filter = frontend.slice(filterStart, rendererStart);
   const renderer = frontend.slice(rendererStart, frontend.indexOf("function announcementCard", rendererStart));
   const input = frontend.slice(inputStart, frontend.indexOf('document.addEventListener("change",ev=>', inputStart));
-  assert.ok(filter.includes("matchesQuery&&matchesCategory"));
+  assert.ok(filter.includes("matchesQuery&&matchesCategory&&matchesDate&&matchesAvailability"));
+  assert.ok(filter.includes('dateMode==="upcoming"'));
+  assert.ok(filter.includes('availability==="open"'));
   assert.ok(filter.includes('category==="all"'));
   assert.ok(renderer.includes('data-action="filter-category"'));
+  assert.ok(renderer.includes('id="event-date-filter"'));
+  assert.ok(renderer.includes('id="event-availability-filter"'));
   assert.ok(renderer.includes('aria-pressed='));
   assert.ok(input.includes("filteredPublicEvents()"));
+  assert.ok(input.includes('event-date-filter') || frontend.includes('event-date-filter"){state.eventDateFilter'));
 });
