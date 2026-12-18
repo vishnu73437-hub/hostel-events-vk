@@ -529,6 +529,208 @@ async function handle(request,env){
   return new Response("\uFEFF"+lines.map(row=>row.map(cell).join(",")).join("\r\n"),{status:200,headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="eventhub-registrations.csv"',"Cache-Control":"no-store"}});
  }
 
+
+ // --- Event platform extensions: sessions and ticket inventory ---
+ if(path.match(/^\/api\/public\/events\/\d+\/(sessions|tickets)$/)&&method==="GET"){
+  const eventId=Number(path.split("/")[4]),e=await eventById(env,eventId,true);if(!e)return fail("Event not found.",404);
+  if(path.endsWith("/sessions")){
+   const rows=await env.DB.prepare("SELECT id,title,starts_at,ends_at,capacity FROM eventhub_web_sessions WHERE event_id=? AND status='active' ORDER BY starts_at").bind(eventId).all();
+   return json({ok:true,sessions:rows.results||[]});
+  }
+  const rows=await env.DB.prepare("SELECT id,session_id,name,description,price_minor,currency,quantity,sales_start,sales_end FROM eventhub_web_ticket_types WHERE event_id=? AND active=1 ORDER BY price_minor,name").bind(eventId).all();
+  return json({ok:true,tickets:rows.results||[]});
+ }
+ if(path==="/api/admin/sessions"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),title=String(b?.title||"").trim(),starts=String(b?.startsAt||""),ends=String(b?.endsAt||""),capacity=b?.capacity==null?null:Number(b.capacity);
+  if(!Number.isInteger(eventId)||title.length<2||title.length>120||!Number.isFinite(Date.parse(starts))||!Number.isFinite(Date.parse(ends))||Date.parse(ends)<=Date.parse(starts)||(capacity!==null&&(!Number.isInteger(capacity)||capacity<0)))return fail("Invalid session details.");
+  if(!await eventById(env,eventId))return fail("Event not found.",404);
+  const sessionId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_sessions(id,event_id,title,starts_at,ends_at,capacity,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(sessionId,eventId,title,starts,ends,capacity,stamp,stamp).run();
+  await audit(env,u.id,"session_created","session",sessionId,{eventId});
+  return json({ok:true,session:{id:sessionId,eventId,title,startsAt:starts,endsAt:ends,capacity}},201);
+ }
+ if(path==="/api/admin/ticket-types"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),name=String(b?.name||"").trim(),price=Number(b?.priceMinor??0),qty=b?.quantity==null?null:Number(b.quantity),currency=String(b?.currency||"RUB").toUpperCase();
+  if(!Number.isInteger(eventId)||name.length<2||name.length>100||!Number.isSafeInteger(price)||price<0||(qty!==null&&(!Number.isInteger(qty)||qty<0))||!/^[A-Z]{3}$/.test(currency))return fail("Invalid ticket type.");
+  if(!await eventById(env,eventId))return fail("Event not found.",404);
+  const ticketId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_ticket_types(id,event_id,session_id,name,description,price_minor,currency,quantity,sales_start,sales_end,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(ticketId,eventId,b.sessionId||null,name,String(b.description||"").slice(0,500),price,currency,qty,b.salesStart||null,b.salesEnd||null,stamp,stamp).run();
+  await audit(env,u.id,"ticket_type_created","ticket_type",ticketId,{eventId,priceMinor:price,currency});
+  return json({ok:true,ticketType:{id:ticketId,eventId,name,priceMinor:price,currency,quantity:qty}},201);
+ }
+ // --- Staff invitations and volunteer shifts ---
+ if(path==="/api/admin/staff/invitations"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||"");
+  if(!Number.isInteger(eventId)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["organizer","volunteer"].includes(role))return fail("Provide a valid email, event and staff role.");
+  if(!await eventById(env,eventId))return fail("Event not found.",404);
+  const raw=token(32),invitationId=id(),stamp=now(),expires=new Date(Date.now()+7*86400000).toISOString();
+  await env.DB.prepare("INSERT INTO eventhub_web_staff_invitations(id,event_id,invited_email,role,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(invitationId,eventId,email,role,await digest(raw),u.id,expires,stamp).run();
+  await audit(env,u.id,"staff_invited","staff_invitation",invitationId,{eventId,role,email});
+  return json({ok:true,invitation:{id:invitationId,email,role,eventId,expiresAt:expires,acceptanceToken:raw},message:"Invitation created. Deliver the one-time token to the invited staff member through a trusted channel."},201);
+ }
+ if(path==="/api/staff/invitations/accept"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),raw=String(b?.token||"");
+  if(!/^[A-Za-z0-9_-]{40,60}$/.test(raw))return fail("Invalid invitation token.");
+  const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(await digest(raw),now()).first();
+  if(!inv||String(inv.invited_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
+  const stamp=now();
+  const result=await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(u.id,stamp,inv.id).run();
+  if(!(result.meta?.changes>0))return fail("Invitation was already used.",409);
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO eventhub_web_roles(id,account_id,role,event_id,active,created_at) VALUES(?,?,?,?,1,?)").bind(id(),u.id,inv.role,inv.event_id,stamp),
+   env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,created_at) VALUES(?,?,?,?,?)").bind(id(),inv.event_id,u.id,inv.role,stamp)
+  ]);
+  await audit(env,u.id,"staff_invitation_accepted","staff_invitation",inv.id,{eventId:inv.event_id,role:inv.role});
+  return json({ok:true,eventId:inv.event_id,role:inv.role});
+ }
+ if(path==="/api/organizer/shifts"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),volunteerId=String(b?.volunteerAccountId||""),title=String(b?.title||"").trim(),starts=String(b?.startsAt||""),ends=String(b?.endsAt||"");
+  if(!Number.isInteger(eventId)||!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Organizer permission required.",403);
+  if(!volunteerId||title.length<2||title.length>120||!Number.isFinite(Date.parse(starts))||!Number.isFinite(Date.parse(ends))||Date.parse(ends)<=Date.parse(starts))return fail("Invalid volunteer shift.");
+  const assigned=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role='volunteer'").bind(eventId,volunteerId).first();
+  if(!assigned)return fail("Volunteer is not assigned to this event.",409);
+  const shiftId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_volunteer_shifts(id,event_id,volunteer_account_id,title,starts_at,ends_at,station,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(shiftId,eventId,volunteerId,title,starts,ends,String(b.station||"").slice(0,120),u.id,stamp,stamp).run();
+  await audit(env,u.id,"volunteer_shift_created","shift",shiftId,{eventId,volunteerId});
+  return json({ok:true,shift:{id:shiftId,eventId,volunteerAccountId:volunteerId,title,startsAt:starts,endsAt:ends}},201);
+ }
+ if(path==="/api/volunteer/shifts"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT id,event_id,title,starts_at,ends_at,station,status FROM eventhub_web_volunteer_shifts WHERE volunteer_account_id=? AND status NOT IN ('cancelled') ORDER BY starts_at LIMIT 100").bind(u.id).all();
+  return json({ok:true,shifts:rows.results||[]});
+ }
+ // --- In-app inbox and notification preferences ---
+ if(path==="/api/me/inbox"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT id,event_id,notification_type,title,body,target_url,read_at,created_at FROM eventhub_web_inbox WHERE account_id=? ORDER BY created_at DESC LIMIT 100").bind(u.id).all();
+  return json({ok:true,notifications:rows.results||[]});
+ }
+ if(path==="/api/me/inbox/read"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),notificationId=String(b?.id||"");
+  if(!notificationId)return fail("Notification ID is required.");
+  await env.DB.prepare("UPDATE eventhub_web_inbox SET read_at=? WHERE id=? AND account_id=? AND read_at IS NULL").bind(now(),notificationId,u.id).run();
+  return json({ok:true});
+ }
+ if(path==="/api/me/notification-preferences"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const p=await env.DB.prepare("SELECT email_enabled,inbox_enabled,reminders_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(u.id).first();
+  return json({ok:true,preferences:p||{email_enabled:1,inbox_enabled:1,reminders_enabled:1}});
+ }
+ if(path==="/api/me/notification-preferences"&&method==="PATCH"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null);if(!b)return fail("Invalid preferences.");
+  const current=await env.DB.prepare("SELECT email_enabled,inbox_enabled,reminders_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(u.id).first();
+  const val=(k)=>b[k]===undefined?Number(current?.[k]??1):(b[k]===true?1:b[k]===false?0:null);
+  const email=val("email_enabled"),inbox=val("inbox_enabled"),reminders=val("reminders_enabled");
+  if([email,inbox,reminders].some(x=>x===null))return fail("Notification preferences must be boolean.");
+  await env.DB.prepare("INSERT INTO eventhub_web_notification_preferences(account_id,email_enabled,inbox_enabled,reminders_enabled,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET email_enabled=excluded.email_enabled,inbox_enabled=excluded.inbox_enabled,reminders_enabled=excluded.reminders_enabled,updated_at=excluded.updated_at").bind(u.id,email,inbox,reminders,now()).run();
+  return json({ok:true,preferences:{email_enabled:email,inbox_enabled:inbox,reminders_enabled:reminders}});
+ }
+ // --- Discussions, polls and surveys ---
+ if(path==="/api/events/discussions"&&method==="GET"){
+  const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
+  const rows=await env.DB.prepare("SELECT d.id,d.title,d.body,d.created_at,a.full_name FROM eventhub_web_discussions d JOIN accounts a ON a.id=d.account_id WHERE d.event_id=? AND d.status='published' ORDER BY d.created_at DESC LIMIT 100").bind(eventId).all();
+  return json({ok:true,discussions:rows.results||[]});
+ }
+ if(path==="/api/events/discussions"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),title=String(b?.title||"").trim(),body=String(b?.body||"").trim();
+  if(!Number.isInteger(eventId)||title.length<3||title.length>160||body.length<2||body.length>5000)return fail("Invalid discussion post.");
+  if(!await eventById(env,eventId,true))return fail("Event not found.",404);
+  const postId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_discussions(id,event_id,account_id,title,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(postId,eventId,u.id,title,body,stamp,stamp).run();
+  return json({ok:true,discussion:{id:postId,eventId,title,body,createdAt:stamp}},201);
+ }
+ if(path==="/api/events/polls"&&method==="GET"){
+  const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
+  const rows=await env.DB.prepare("SELECT id,question,options_json,closes_at FROM eventhub_web_polls WHERE event_id=? AND active=1 ORDER BY created_at DESC LIMIT 50").bind(eventId).all();
+  return json({ok:true,polls:(rows.results||[]).map(p=>({...p,options:parseJson(p.options_json,[])}))});
+ }
+ if(path==="/api/events/polls/vote"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),pollId=String(b?.pollId||""),option=Number(b?.optionIndex);
+  const poll=await env.DB.prepare("SELECT * FROM eventhub_web_polls WHERE id=? AND active=1").bind(pollId).first();
+  const options=parseJson(poll?.options_json,[]);
+  if(!poll||!Number.isInteger(option)||option<0||option>=options.length||(poll.closes_at&&poll.closes_at<now()))return fail("Poll is closed or the selected option is invalid.",409);
+  try{await env.DB.prepare("INSERT INTO eventhub_web_poll_votes(id,poll_id,account_id,option_index,created_at) VALUES(?,?,?,?,?)").bind(id(),pollId,u.id,option,now()).run();}catch{return fail("You have already voted in this poll.",409);}
+  return json({ok:true});
+ }
+ if(path==="/api/events/surveys"&&method==="GET"){
+  const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
+  const rows=await env.DB.prepare("SELECT id,title,description,questions_json,opens_at,closes_at FROM eventhub_web_surveys WHERE event_id=? AND active=1 ORDER BY created_at DESC LIMIT 50").bind(eventId).all();
+  return json({ok:true,surveys:(rows.results||[]).map(s=>({...s,questions:parseJson(s.questions_json,[])}))});
+ }
+ if(path==="/api/events/surveys/respond"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),surveyId=String(b?.surveyId||""),answers=b?.answers;
+  const survey=await env.DB.prepare("SELECT * FROM eventhub_web_surveys WHERE id=? AND active=1").bind(surveyId).first();
+  if(!survey||!answers||typeof answers!=="object"||Array.isArray(answers)||(survey.opens_at&&survey.opens_at>now())||(survey.closes_at&&survey.closes_at<now()))return fail("Survey is not open or answers are invalid.",409);
+  if(JSON.stringify(answers).length>10000)return fail("Survey answers are too large.");
+  try{await env.DB.prepare("INSERT INTO eventhub_web_survey_responses(id,survey_id,account_id,answers_json,created_at) VALUES(?,?,?,?,?)").bind(id(),surveyId,u.id,JSON.stringify(answers),now()).run();}catch{return fail("You have already submitted this survey.",409);}
+  return json({ok:true});
+ }
+ if(path==="/api/admin/polls"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),question=String(b?.question||"").trim(),options=b?.options;
+  if(!Number.isInteger(eventId)||question.length<4||question.length>500||!Array.isArray(options)||options.length<2||options.length>10||options.some(x=>typeof x!=="string"||x.trim().length<1||x.length>120))return fail("Poll requires a question and 2–10 options.");
+  const pollId=id();await env.DB.prepare("INSERT INTO eventhub_web_polls(id,event_id,created_by,question,options_json,closes_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(pollId,eventId,u.id,question,JSON.stringify(options),b.closesAt||null,now()).run();
+  return json({ok:true,pollId},201);
+ }
+ if(path==="/api/admin/surveys"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),title=String(b?.title||"").trim(),questions=b?.questions;
+  if(!Number.isInteger(eventId)||title.length<3||title.length>160||!Array.isArray(questions)||questions.length<1||questions.length>30||questions.some(q=>!q||typeof q.label!=="string"||q.label.length>300))return fail("Survey requires a title and valid questions.");
+  const surveyId=id();await env.DB.prepare("INSERT INTO eventhub_web_surveys(id,event_id,created_by,title,description,questions_json,opens_at,closes_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(surveyId,eventId,u.id,title,String(b.description||"").slice(0,2000),JSON.stringify(questions),b.opensAt||null,b.closesAt||null,now()).run();
+  return json({ok:true,surveyId},201);
+ }
+ // --- Certificates: issue to approved registrations; public verification is privacy-minimal ---
+ if(path==="/api/admin/certificates/issue"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),registrationId=String(b?.registrationId||"");
+  const reg=await env.DB.prepare("SELECT id,event_id,account_id,status FROM eventhub_web_registrations WHERE id=?").bind(registrationId).first();
+  if(!reg||reg.status!=="approved")return fail("Only approved registrations can receive certificates.",409);
+  const code=token(18).toUpperCase(),certificateId=id(),stamp=now();
+  try{await env.DB.prepare("INSERT INTO eventhub_web_certificates(id,registration_id,event_id,account_id,verification_code,issued_by,issued_at) VALUES(?,?,?,?,?,?,?)").bind(certificateId,reg.id,reg.event_id,reg.account_id,code,u.id,stamp).run();}catch{return fail("A certificate has already been issued for this registration.",409);}
+  await audit(env,u.id,"certificate_issued","certificate",certificateId,{eventId:reg.event_id});
+  return json({ok:true,certificate:{id:certificateId,verificationCode:code,issuedAt:stamp}},201);
+ }
+ const certificateMatch=path.match(/^\/api\/public\/certificates\/([A-Z0-9_-]+)$/i);
+ if(certificateMatch&&method==="GET"){
+  const c=await env.DB.prepare("SELECT c.verification_code,c.issued_at,e.name AS event_name,a.full_name FROM eventhub_web_certificates c JOIN events e ON e.id=c.event_id JOIN accounts a ON a.id=c.account_id WHERE c.verification_code=? AND c.revoked_at IS NULL").bind(certificateMatch[1]).first();
+  return c?json({ok:true,certificate:{verificationCode:c.verification_code,event:c.event_name,participant:c.full_name,issuedAt:c.issued_at,valid:true}}):fail("Certificate not found or revoked.",404);
+ }
+ // --- Offline attendance sync: per-scan idempotency key and server-side pass verification ---
+ if(path==="/api/volunteer/scan/sync"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),scans=b?.scans;
+  if(!Array.isArray(scans)||scans.length<1||scans.length>100)return fail("Submit 1–100 offline scans.");
+  const results=[];
+  for(const s of scans){
+   const clientId=String(s?.clientScanId||""),eventId=Number(s?.eventId),checkpoint=String(s?.checkpoint||""),scannedAt=String(s?.scannedAt||""),verified=await verifyPass(s?.token,env);
+   if(!/^[A-Za-z0-9_-]{16,80}$/.test(clientId)||!Number.isInteger(eventId)||!["entry","proof","exit"].includes(checkpoint)||!Number.isFinite(Date.parse(scannedAt))||!verified||verified.eventId!==eventId){results.push({clientScanId:clientId,ok:false,error:"Invalid offline scan."});continue;}
+   const prior=await env.DB.prepare("SELECT server_attendance_id FROM eventhub_web_offline_scan_batches WHERE client_scan_id=?").bind(clientId).first();
+   if(prior){results.push({clientScanId:clientId,ok:true,attendanceId:prior.server_attendance_id,duplicate:true});continue;}
+   if(!hasRole(u,["volunteer","admin","super_admin"],eventId)){results.push({clientScanId:clientId,ok:false,error:"No volunteer access for this event."});continue;}
+   const pass=await env.DB.prepare("SELECT r.id,r.status,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id WHERE r.id=? AND r.event_id=?").bind(verified.registrationId,eventId).first();
+   if(!pass||pass.status!=="approved"||((checkpoint==="entry"&&pass.entry_enabled===0)||(checkpoint==="proof"&&pass.proof_storage_enabled===0)||(checkpoint==="exit"&&pass.exit_enabled===0))){results.push({clientScanId:clientId,ok:false,error:"Pass or checkpoint is not valid."});continue;}
+   const attendanceId=id(),stamp=now();
+   try{
+    await env.DB.batch([
+     env.DB.prepare("INSERT INTO eventhub_web_attendance(id,event_id,registration_id,checkpoint,scanned_by,scanned_at) VALUES(?,?,?,?,?,?)").bind(attendanceId,eventId,verified.registrationId,checkpoint,u.id,scannedAt),
+     env.DB.prepare("INSERT INTO eventhub_web_offline_scan_batches(client_scan_id,event_id,registration_id,volunteer_account_id,checkpoint,scanned_at,synced_at,server_attendance_id) VALUES(?,?,?,?,?,?,?,?)").bind(clientId,eventId,verified.registrationId,u.id,checkpoint,scannedAt,stamp,attendanceId)
+    ]);
+    results.push({clientScanId:clientId,ok:true,attendanceId});
+   }catch{results.push({clientScanId:clientId,ok:false,error:"This pass/checkpoint has already been recorded or the scan conflicts with another check-in."});}
+  }
+  return json({ok:true,results});
+ }
+
  return fail("Route not found.",404);
 }
 export default {async fetch(request,env){
