@@ -1,3 +1,5 @@
+import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
+import { encryptBackup, decryptBackup } from "../backup-crypto.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
@@ -31,7 +33,7 @@ function cors(request,headers={}) {
   const origin=request.headers.get("Origin");
   const h=new Headers(headers);
   h.set("Vary","Origin");
-  if(origin===ORIGIN){h.set("Access-Control-Allow-Origin",ORIGIN);h.set("Access-Control-Allow-Headers","Accept, Content-Type, Authorization");h.set("Access-Control-Allow-Methods","GET, POST, PATCH, DELETE, OPTIONS");h.set("Access-Control-Max-Age","86400");}
+  if(origin===ORIGIN){h.set("Access-Control-Allow-Origin",ORIGIN);h.set("Access-Control-Allow-Headers","Accept, Content-Type, Authorization");h.set("Access-Control-Allow-Methods","GET, POST, PUT, PATCH, DELETE, OPTIONS");h.set("Access-Control-Max-Age","86400");}
   return h;
 }
 async function account(request,env){
@@ -182,6 +184,43 @@ async function publicAnnouncements(env){
  const rows=await env.DB.prepare("SELECT a.*,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id WHERE a.active=1 ORDER BY a.created_at DESC LIMIT 50").all();
  return rows.results||[];
 }
+
+const STORAGE_MIME = new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"]);
+const STORAGE_PURPOSES = new Set(["profile_image","event_image","event_attachment"]);
+function storageFilename(value){
+ const name=String(value||"").normalize("NFKC").split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g,"_").replace(/\s+/g," ").trim().slice(0,120);
+ return name && name!=="." && name!==".." ? name : "upload";
+}
+
+async function readBoundedBody(request,limit){
+ const reader=request.body?.getReader();if(!reader)throw new Error("Upload body is required");
+ const chunks=[];let total=0;
+ try{
+  while(true){
+   const part=await reader.read();if(part.done)break;
+   total+=part.value.byteLength;if(total>limit){await reader.cancel();throw new Error("Upload exceeds declared size");}
+   chunks.push(part.value);
+  }
+ }finally{reader.releaseLock();}
+ if(total!==limit)throw new Error("Upload size does not match declaration");
+ const output=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength;}
+ return output;
+}
+
+
+const isGlobalAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null);
+async function requirePlatformAdmin(request,env){const u=await account(request,env);return isGlobalAdmin(u)?u:null;}
+
+async function storageAccess(user,row){
+ if(!user||!row)return false;
+ if(row.owner_account_id===user.id||isGlobalAdmin(user))return true;
+ return row.event_id!=null&&hasRole(user,["organizer","admin","super_admin"],Number(row.event_id));
+}
+async function storageObject(env,objectId){
+ return env.DB.prepare("SELECT id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at FROM eventhub_web_storage_objects WHERE id=?").bind(objectId).first();
+}
+
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
@@ -249,7 +288,7 @@ async function handle(request,env){
  }
  if(path==="/api/register"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const body=await request.json().catch(()=>null);const eventId=Number(body?.eventId);const formData=body?.formData;
+  const body=await request.json().catch(()=>null),eventId=Number(body?.eventId),formData=body?.formData;
   if(!Number.isInteger(eventId)||!formData||typeof formData!=="object"||Array.isArray(formData))return fail("Complete the registration form.");
   const e=await eventById(env,eventId,true);if(!e||!e.registration_open)return fail("Registration is closed for this event.",409);
   const schema=parseJson(e.registration_schema,[]);
@@ -263,9 +302,49 @@ async function handle(request,env){
    if(value!=null&&field.type==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value)))return fail("Enter a valid email address.");
    if(value!=null&&field.type==="number"&&!Number.isFinite(Number(value)))return fail("Enter a valid number for "+(field.label||field.key)+".");
   }
+  const rawSelections=Array.isArray(body?.ticketSelections)?body.ticketSelections:(body?.ticketTypeId?[{sessionId:body.sessionId||null,ticketTypeId:body.ticketTypeId}]:[]);
+  if(rawSelections.length>20)return fail("Select no more than 20 sessions per registration.");
+  const selections=[],seenSessions=new Set();
+  for(const raw of rawSelections){
+   const ticketTypeId=String(raw?.ticketTypeId||"").trim(),requestedSession=raw?.sessionId?String(raw.sessionId):null;
+   if(!ticketTypeId)return fail("Choose a ticket for every selected session.");
+   const type=await env.DB.prepare("SELECT id,event_id,session_id,name,price_minor,currency,quantity,sales_start,sales_end FROM eventhub_web_ticket_types WHERE id=? AND event_id=? AND active=1").bind(ticketTypeId,eventId).first();
+   if(!type)return fail("A selected ticket is no longer available.",409);
+   const sessionId=requestedSession||type.session_id||null;
+   if(type.session_id&&sessionId!==type.session_id)return fail("The selected ticket belongs to a different session.");
+   let session=null;
+   if(sessionId){
+    session=await env.DB.prepare("SELECT id,event_id,title,starts_at,ends_at,capacity FROM eventhub_web_sessions WHERE id=? AND event_id=? AND status='active'").bind(sessionId,eventId).first();
+    if(!session)return fail("A selected session is no longer available.",409);
+    if(seenSessions.has(sessionId))return fail("A session can only be selected once.");
+    seenSessions.add(sessionId);
+   }else if(seenSessions.has("__general__"))return fail("A general ticket can only be selected once.");
+   else seenSessions.add("__general__");
+   const time=Date.now();
+   if(type.sales_start&&Date.parse(type.sales_start)>time)return fail("Ticket sales have not opened yet.",409);
+   if(type.sales_end&&Date.parse(type.sales_end)<time)return fail("Ticket sales have closed.",409);
+   const sold=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=? AND r.status IN ('pending','approved')").bind(type.id).first();
+   if(type.quantity!==null&&Number(sold?.total||0)>=Number(type.quantity))return fail("That ticket type has sold out.",409);
+   if(session?.capacity!==null&&session?.capacity!==undefined){
+    const reserved=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.session_id=? AND r.status IN ('pending','approved')").bind(sessionId).first();
+    if(Number(reserved?.total||0)>=Number(session.capacity))return fail("That session is full.",409);
+   }
+   selections.push({type,sessionId,session});
+  }
   const regId=id(),stamp=now(),capacity=e.capacity==null?null:Number(e.capacity);
+  const statements=[env.DB.prepare("INSERT INTO eventhub_web_registrations(id,event_id,account_id,status,form_data_json,created_at,updated_at) SELECT ?,?,?,CASE WHEN ? IS NOT NULL AND (SELECT COUNT(*) FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved'))>=? THEN 'waitlisted' ELSE 'pending' END,?,?,?").bind(regId,eventId,u.id,capacity,eventId,capacity,JSON.stringify(formData),stamp,stamp)];
+  const issued=[];
+  for(const selection of selections){
+   const ticketId=id(),type=selection.type,sessionId=selection.sessionId,sessionCapacity=selection.session?.capacity??null;
+   statements.push(env.DB.prepare("INSERT INTO eventhub_web_registration_tickets(id,registration_id,ticket_type_id,session_id,quantity,unit_price_minor,currency,holder_account_id,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE (? IS NULL OR (SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=? AND r.status IN ('pending','approved')) < ?) AND (? IS NULL OR (SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.session_id=? AND r.status IN ('pending','approved')) < ?)").bind(ticketId,regId,type.id,sessionId,1,type.price_minor,type.currency,u.id,stamp,type.quantity,type.id,type.quantity,sessionCapacity,sessionId,sessionCapacity));
+   issued.push(ticketId);
+  }
   try{
-   await env.DB.prepare("INSERT INTO eventhub_web_registrations(id,event_id,account_id,status,form_data_json,created_at,updated_at) SELECT ?,?,?,CASE WHEN ? IS NOT NULL AND (SELECT COUNT(*) FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved'))>=? THEN 'waitlisted' ELSE 'pending' END,?,?,?").bind(regId,eventId,u.id,capacity,eventId,capacity,JSON.stringify(formData),stamp,stamp).run();
+   const results=await env.DB.batch(statements);
+   if(selections.some((_,index)=>Number(results?.[index+1]?.meta?.changes||0)!==1)){
+    await env.DB.prepare("DELETE FROM eventhub_web_registrations WHERE id=? AND account_id=?").bind(regId,u.id).run();
+    return fail("Ticket or session capacity was reached while completing your registration. Please review your selections.",409);
+   }
   }catch(error){
    const duplicate=await env.DB.prepare("SELECT id FROM eventhub_web_registrations WHERE event_id=? AND account_id=?").bind(eventId,u.id).first();
    if(duplicate)return fail("You already have a registration for this event.",409);
@@ -274,9 +353,9 @@ async function handle(request,env){
   const saved=await env.DB.prepare("SELECT status FROM eventhub_web_registrations WHERE id=? AND account_id=?").bind(regId,u.id).first();
   if(!saved)return fail("Your registration could not be saved. Please try again.",500);
   const status=saved.status;
-  await audit(env,u.id,"registration_created","registration",regId,{eventId,status});
+  await audit(env,u.id,"registration_created","registration",regId,{eventId,status,ticketCount:issued.length});
   await sendRegistrationEmails(env,regId,u,e,status);
-  return json({ok:true,registration:{id:regId,status,eventId},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
+  return json({ok:true,registration:{id:regId,status,eventId,ticketIds:issued},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
  }
  if(path==="/api/admin/events"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
@@ -330,6 +409,17 @@ async function handle(request,env){
   if(decision==="approve"){
     const capacityRow=await env.DB.prepare("SELECT capacity FROM eventhub_web_event_content WHERE event_id=?").bind(r.event_id).first();
     if(capacityRow?.capacity!==null&&capacityRow?.capacity!==undefined){const active=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_registrations WHERE event_id=? AND id<>? AND status IN ('pending','approved')").bind(r.event_id,r.id).first();if(Number(active?.n||0)>=Number(capacityRow.capacity))return fail("The event has no remaining places. Keep this registration waitlisted until capacity changes.",409);}
+    const reservedTickets=await env.DB.prepare("SELECT rt.ticket_type_id,rt.session_id,rt.quantity,tt.quantity AS ticket_capacity,ss.capacity AS session_capacity FROM eventhub_web_registration_tickets rt JOIN eventhub_web_ticket_types tt ON tt.id=rt.ticket_type_id LEFT JOIN eventhub_web_sessions ss ON ss.id=rt.session_id WHERE rt.registration_id=?").bind(r.id).all();
+    for(const ticket of reservedTickets.results||[]){
+     if(ticket.ticket_capacity!==null&&ticket.ticket_capacity!==undefined){
+      const other=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r2 ON r2.id=rt.registration_id WHERE rt.ticket_type_id=? AND rt.registration_id<>? AND r2.status IN ('pending','approved')").bind(ticket.ticket_type_id,r.id).first();
+      if(Number(other?.total||0)+Number(ticket.quantity)>Number(ticket.ticket_capacity))return fail("A selected ticket type no longer has enough inventory. Update the ticket selection before approving.",409);
+     }
+     if(ticket.session_id&&ticket.session_capacity!==null&&ticket.session_capacity!==undefined){
+      const other=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r2 ON r2.id=rt.registration_id WHERE rt.session_id=? AND rt.registration_id<>? AND r2.status IN ('pending','approved')").bind(ticket.session_id,r.id).first();
+      if(Number(other?.total||0)+Number(ticket.quantity)>Number(ticket.session_capacity))return fail("A selected session no longer has enough capacity. Update the ticket selection before approving.",409);
+     }
+    }
     const qr=await passToken(r.id,r.event_id,env),hash=await digest(qr),pass="H5-"+token(9).toUpperCase();
     await env.DB.prepare("UPDATE eventhub_web_registrations SET status='approved',pass_code=?,qr_token_hash=?,approved_at=?,updated_at=? WHERE id=?").bind(pass,hash,now(),now(),r.id).run();
   }else await env.DB.prepare("UPDATE eventhub_web_registrations SET status='rejected',updated_at=? WHERE id=?").bind(now(),r.id).run();
@@ -562,7 +652,7 @@ async function handle(request,env){
    const rows=await env.DB.prepare("SELECT id,title,starts_at,ends_at,capacity FROM eventhub_web_sessions WHERE event_id=? AND status='active' ORDER BY starts_at").bind(eventId).all();
    return json({ok:true,sessions:rows.results||[]});
   }
-  const rows=await env.DB.prepare("SELECT id,session_id,name,description,price_minor,currency,quantity,sales_start,sales_end FROM eventhub_web_ticket_types WHERE event_id=? AND active=1 ORDER BY price_minor,name").bind(eventId).all();
+  const rows=await env.DB.prepare("SELECT t.id,t.session_id,t.name,t.description,t.price_minor,t.currency,t.quantity,t.sales_start,t.sales_end,(SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=t.id AND r.status IN ('pending','approved')) AS sold,CASE WHEN t.quantity IS NULL THEN NULL ELSE MAX(0,t.quantity-(SELECT COALESCE(SUM(rt.quantity),0) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r ON r.id=rt.registration_id WHERE rt.ticket_type_id=t.id AND r.status IN ('pending','approved'))) END AS quantity_remaining FROM eventhub_web_ticket_types t WHERE t.event_id=? AND t.active=1 ORDER BY t.price_minor,t.name").bind(eventId).all();
   return json({ok:true,tickets:rows.results||[]});
  }
  if(path==="/api/admin/sessions"&&method==="POST"){
@@ -598,12 +688,17 @@ async function handle(request,env){
   const rows=await env.DB.prepare("SELECT * FROM eventhub_web_ticket_types WHERE event_id=? ORDER BY name").bind(eventId).all();
   return json({ok:true,ticketTypes:rows.results||[]});
  }
+ if(path==="/api/me/tickets"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT t.id,t.registration_id,t.session_id,t.quantity,t.unit_price_minor,t.currency,COALESCE(t.holder_account_id,r.account_id) AS holder_account_id,r.account_id AS registration_owner_id,r.status AS registration_status,e.id AS event_id,e.name AS event_name,e.event_date,e.event_time,e.venue,tt.name AS ticket_type_name,s.title AS session_title,s.starts_at,s.ends_at,(SELECT tr.status FROM eventhub_web_ticket_transfers tr WHERE tr.registration_ticket_id=t.id AND tr.status='pending' ORDER BY tr.created_at DESC LIMIT 1) AS transfer_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id JOIN eventhub_web_ticket_types tt ON tt.id=t.ticket_type_id LEFT JOIN eventhub_web_sessions s ON s.id=t.session_id WHERE COALESCE(t.holder_account_id,r.account_id)=? AND r.status NOT IN ('cancelled','rejected') ORDER BY e.event_date,s.starts_at,tt.name").bind(u.id).all();
+  return json({ok:true,tickets:(rows.results||[]).map(t=>({...t,is_holder:t.holder_account_id===u.id}))});
+ }
  if(path==="/api/me/tickets/transfer"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),ticketId=String(b?.ticketId||""),email=String(b?.toEmail||"").trim().toLowerCase();
   if(!ticketId||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email===String(u.email).toLowerCase())return fail("Provide a different valid recipient email.");
-  const ticket=await env.DB.prepare("SELECT t.id,t.holder_account_id,r.id AS registration_id,r.account_id,r.status,e.status AS event_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id WHERE t.id=? AND COALESCE(t.holder_account_id,r.account_id)=?").bind(ticketId,u.id).first();
-  if(!ticket||ticket.status!=="approved"||ticket.event_status!=="active")return fail("Only active tickets from approved registrations can be transferred.",409);
+  const ticket=await env.DB.prepare("SELECT t.id,t.holder_account_id,r.id AS registration_id,r.account_id,r.status AS registration_status,e.status AS event_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id WHERE t.id=? AND COALESCE(t.holder_account_id,r.account_id)=?").bind(ticketId,u.id).first();
+  if(!ticket||ticket.registration_status!=="approved"||ticket.event_status!=="active")return fail("Only active tickets from approved registrations can be transferred.",409);
   const raw=token(32),transferId=id(),expires=new Date(Date.now()+48*3600000).toISOString();
   await env.DB.prepare("INSERT INTO eventhub_web_ticket_transfers(id,registration_ticket_id,from_account_id,to_email,token_hash,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(transferId,ticketId,u.id,email,await digest(raw),expires,now()).run();
   await audit(env,u.id,"ticket_transfer_created","ticket_transfer",transferId,{ticketId,toEmail:email});
@@ -684,6 +779,16 @@ async function handle(request,env){
   await audit(env,u.id,"volunteer_shift_created","shift",shiftId,{eventId,volunteerId});
   return json({ok:true,shift:{id:shiftId,eventId,volunteerAccountId:volunteerId,title,startsAt:starts,endsAt:ends}},201);
  }
+ if(path==="/api/organizer/shifts"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  if(eventId&&!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Organizer permission required.",403);
+  const sql="SELECT s.id,s.event_id,e.name AS event_name,s.volunteer_account_id,a.full_name,a.email,s.title,s.starts_at,s.ends_at,s.station,s.status,s.created_at FROM eventhub_web_volunteer_shifts s JOIN events e ON e.id=s.event_id JOIN accounts a ON a.id=s.volunteer_account_id WHERE EXISTS (SELECT 1 FROM eventhub_web_roles r WHERE r.account_id=? AND r.active=1 AND r.role IN ('organizer','admin','super_admin') AND (r.event_id IS NULL OR r.event_id=s.event_id))"+(eventId?" AND s.event_id=?":"")+" ORDER BY s.starts_at LIMIT 300";
+  const query=env.DB.prepare(sql);
+  const rows=eventId?await query.bind(u.id,eventId).all():await query.bind(u.id).all();
+  return json({ok:true,shifts:rows.results||[]});
+ }
  if(path==="/api/volunteer/shifts"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const rows=await env.DB.prepare("SELECT id,event_id,title,starts_at,ends_at,station,status FROM eventhub_web_volunteer_shifts WHERE volunteer_account_id=? AND status NOT IN ('cancelled') ORDER BY starts_at LIMIT 100").bind(u.id).all();
@@ -751,6 +856,31 @@ async function handle(request,env){
   await env.DB.prepare("INSERT INTO eventhub_web_discussions(id,event_id,account_id,title,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(postId,eventId,u.id,title,body,stamp,stamp).run();
   return json({ok:true,discussion:{id:postId,eventId,title,body,createdAt:stamp}},201);
  }
+ if(path==="/api/events/discussion-comments"&&method==="GET"){
+  const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
+  const rows=await env.DB.prepare("SELECT c.id,c.discussion_id,c.body,c.created_at,a.full_name FROM eventhub_web_discussion_comments c JOIN eventhub_web_discussions d ON d.id=c.discussion_id JOIN accounts a ON a.id=c.account_id WHERE d.event_id=? AND d.status='published' AND c.status='published' ORDER BY c.created_at ASC LIMIT 500").bind(eventId).all();
+  return json({ok:true,comments:rows.results||[]});
+ }
+ if(path==="/api/events/discussion-comments"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),discussionId=String(b?.discussionId||""),body=String(b?.body||"").trim();
+  if(!discussionId||body.length<2||body.length>2000)return fail("Enter a comment between 2 and 2,000 characters.");
+  const discussion=await env.DB.prepare("SELECT d.id,d.event_id FROM eventhub_web_discussions d JOIN events e ON e.id=d.event_id WHERE d.id=? AND d.status='published' AND e.status='active' AND e.active=1").bind(discussionId).first();
+  if(!discussion)return fail("Discussion is no longer available.",404);
+  const commentId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_discussion_comments(id,discussion_id,account_id,body,created_at) VALUES(?,?,?,?,?)").bind(commentId,discussionId,u.id,body,stamp).run();
+  await audit(env,u.id,"community_comment_created","discussion_comment",commentId,{eventId:discussion.event_id,discussionId});
+  return json({ok:true,comment:{id:commentId,discussionId,body,createdAt:stamp}},201);
+ }
+ if(path==="/api/events/poll-results"&&method==="GET"){
+  const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
+  const [polls,votes]=await Promise.all([
+   env.DB.prepare("SELECT id,event_id,question,options_json,closes_at FROM eventhub_web_polls WHERE event_id=? AND active=1 ORDER BY created_at DESC LIMIT 50").bind(eventId).all(),
+   env.DB.prepare("SELECT v.poll_id,v.option_index,COUNT(*) AS votes FROM eventhub_web_poll_votes v JOIN eventhub_web_polls p ON p.id=v.poll_id WHERE p.event_id=? AND p.active=1 GROUP BY v.poll_id,v.option_index").bind(eventId).all()
+  ]);
+  const totals=new Map((votes.results||[]).map(v=>[v.poll_id+":"+v.option_index,Number(v.votes||0)]));
+  return json({ok:true,polls:(polls.results||[]).map(p=>{const options=parseJson(p.options_json,[]).map((label,index)=>({label,votes:totals.get(p.id+":"+index)||0}));return {...p,options,totalVotes:options.reduce((n,x)=>n+x.votes,0)};})});
+ }
  if(path==="/api/events/polls"&&method==="GET"){
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId))return fail("Event ID is required.");
   const rows=await env.DB.prepare("SELECT id,question,options_json,closes_at FROM eventhub_web_polls WHERE event_id=? AND active=1 ORDER BY created_at DESC LIMIT 50").bind(eventId).all();
@@ -775,6 +905,9 @@ async function handle(request,env){
   const b=await request.json().catch(()=>null),surveyId=String(b?.surveyId||""),answers=b?.answers;
   const survey=await env.DB.prepare("SELECT * FROM eventhub_web_surveys WHERE id=? AND active=1").bind(surveyId).first();
   if(!survey||!answers||typeof answers!=="object"||Array.isArray(answers)||(survey.opens_at&&survey.opens_at>now())||(survey.closes_at&&survey.closes_at<now()))return fail("Survey is not open or answers are invalid.",409);
+  const questions=parseJson(survey.questions_json,[]),keys=new Set(questions.map(q=>String(q.key||"")));
+  if(Object.keys(answers).length>questions.length||Object.keys(answers).some(key=>!keys.has(key)))return fail("Survey answers do not match the published questions.");
+  for(const question of questions){const value=answers[question.key];if(question.required&&!String(value??"").trim())return fail("Required survey question: "+(question.label||question.key));if(value!=null&&String(value).length>2000)return fail("A survey answer is too long.");if(question.options&&value!=null&&!question.options.includes(value))return fail("Invalid selection for "+question.key);}
   if(JSON.stringify(answers).length>10000)return fail("Survey answers are too large.");
   try{await env.DB.prepare("INSERT INTO eventhub_web_survey_responses(id,survey_id,account_id,answers_json,created_at) VALUES(?,?,?,?,?)").bind(id(),surveyId,u.id,JSON.stringify(answers),now()).run();}catch{return fail("You have already submitted this survey.",409);}
   return json({ok:true});
@@ -793,7 +926,47 @@ async function handle(request,env){
   const surveyId=id();await env.DB.prepare("INSERT INTO eventhub_web_surveys(id,event_id,created_by,title,description,questions_json,opens_at,closes_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(surveyId,eventId,u.id,title,String(b.description||"").slice(0,2000),JSON.stringify(questions),b.opensAt||null,b.closesAt||null,now()).run();
   return json({ok:true,surveyId},201);
  }
+ if(path==="/api/admin/community"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  const discussionSql="SELECT d.id,d.event_id,d.title,d.body,d.status,d.created_at,a.full_name,a.email,(SELECT COUNT(*) FROM eventhub_web_discussion_comments c WHERE c.discussion_id=d.id AND c.status='published') AS comment_count FROM eventhub_web_discussions d JOIN accounts a ON a.id=d.account_id"+(eventId?" WHERE d.event_id=?":"")+" ORDER BY d.created_at DESC LIMIT 300";
+  const commentSql="SELECT c.id,c.discussion_id,d.event_id,c.body,c.status,c.created_at,a.full_name,a.email FROM eventhub_web_discussion_comments c JOIN eventhub_web_discussions d ON d.id=c.discussion_id JOIN accounts a ON a.id=c.account_id"+(eventId?" WHERE d.event_id=?":"")+" ORDER BY c.created_at DESC LIMIT 500";
+  const [discussions,comments]=await Promise.all([eventId?env.DB.prepare(discussionSql).bind(eventId).all():env.DB.prepare(discussionSql).all(),eventId?env.DB.prepare(commentSql).bind(eventId).all():env.DB.prepare(commentSql).all()]);
+  return json({ok:true,discussions:discussions.results||[],comments:comments.results||[]});
+ }
+ if(path==="/api/admin/community/moderate"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),type=String(b?.itemType||""),itemId=String(b?.itemId||""),status=String(b?.status||"");
+  if(!itemId||!["discussion","comment"].includes(type)||!["published","hidden","deleted"].includes(status))return fail("Invalid moderation action.");
+  const table=type==="discussion"?"eventhub_web_discussions":"eventhub_web_discussion_comments";
+  const result=await env.DB.prepare("UPDATE "+table+" SET status=? WHERE id=? AND status<>?").bind(status,itemId,status).run();
+  if(!(result.meta?.changes>0))return fail("Community item was not found or already has that status.",404);
+  await audit(env,u.id,"community_item_moderated",type,itemId,{status});
+  return json({ok:true,itemType:type,itemId,status});
+ }
+ if(path==="/api/admin/community/results"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  const pollSql="SELECT id,event_id,question,options_json,closes_at,active,created_at FROM eventhub_web_polls"+(eventId?" WHERE event_id=?":"")+" ORDER BY created_at DESC LIMIT 200";
+  const voteSql="SELECT v.poll_id,v.option_index,COUNT(*) AS votes FROM eventhub_web_poll_votes v JOIN eventhub_web_polls p ON p.id=v.poll_id"+(eventId?" WHERE p.event_id=?":"")+" GROUP BY v.poll_id,v.option_index";
+  const surveySql="SELECT s.id,s.event_id,s.title,s.description,s.questions_json,s.opens_at,s.closes_at,s.active,s.created_at,COUNT(r.id) AS responses FROM eventhub_web_surveys s LEFT JOIN eventhub_web_survey_responses r ON r.survey_id=s.id"+(eventId?" WHERE s.event_id=?":"")+" GROUP BY s.id ORDER BY s.created_at DESC LIMIT 200";
+  const [polls,votes,surveys]=await Promise.all([
+   eventId?env.DB.prepare(pollSql).bind(eventId).all():env.DB.prepare(pollSql).all(),
+   eventId?env.DB.prepare(voteSql).bind(eventId).all():env.DB.prepare(voteSql).all(),
+   eventId?env.DB.prepare(surveySql).bind(eventId).all():env.DB.prepare(surveySql).all()
+  ]);
+  const voteMap=new Map();
+  for(const row of votes.results||[])voteMap.set(row.poll_id+":"+row.option_index,Number(row.votes||0));
+  return json({ok:true,polls:(polls.results||[]).map(p=>{const options=parseJson(p.options_json,[]).map((label,index)=>({label,votes:voteMap.get(p.id+":"+index)||0}));return {...p,options,totalVotes:options.reduce((n,x)=>n+x.votes,0)};}),surveys:(surveys.results||[]).map(x=>({...x,questions:parseJson(x.questions_json,[])}))});
+ }
  // --- Certificates: issue to approved registrations; public verification is privacy-minimal ---
+ if(path==="/api/me/certificates"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT c.id,c.verification_code,c.issued_at,c.revoked_at,e.id AS event_id,e.name AS event_name,e.event_date,e.venue FROM eventhub_web_certificates c JOIN events e ON e.id=c.event_id WHERE c.account_id=? ORDER BY c.issued_at DESC").bind(u.id).all();
+  return json({ok:true,certificates:rows.results||[]});
+ }
  if(path==="/api/admin/certificates/issue"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),registrationId=String(b?.registrationId||"");
@@ -834,6 +1007,141 @@ async function handle(request,env){
   }
   return json({ok:true,results});
  }
+
+
+  if(path==="/api/storage/uploads"&&method==="POST"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const b=await request.json().catch(()=>null),purpose=String(b?.purpose||""),contentType=String(b?.contentType||"").toLowerCase(),sizeBytes=Number(b?.sizeBytes),eventId=b?.eventId==null?null:Number(b.eventId);
+   if(!STORAGE_PURPOSES.has(purpose)||!STORAGE_MIME.has(contentType)||!Number.isSafeInteger(sizeBytes)||sizeBytes<1)return fail("Invalid upload details.");
+   const limit=purpose==="profile_image"?5*1024*1024:purpose==="event_image"?10*1024*1024:20*1024*1024;
+   if(sizeBytes>limit)return fail("The file exceeds the upload limit.",413);
+   if((purpose==="event_image"||purpose==="event_attachment")&&(!Number.isInteger(eventId)||eventId<1))return fail("An event is required for this file.");
+   if(purpose==="profile_image"&&eventId!==null)return fail("Profile images cannot be attached to an event.");
+   if(eventId!==null){
+    if(!await eventById(env,eventId,false))return fail("Event not found.",404);
+    if(!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Event organizer permission required.",403);
+   }
+   const objectId=id(),filename=storageFilename(b?.filename),key=safeObjectKey("eventhub/"+purpose+"/"+(eventId??("accounts/"+u.id))+"/"+objectId+"/"+filename),stamp=now();
+   await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)").bind(objectId,key,u.id,eventId,purpose,filename,contentType,sizeBytes,"private",stamp,stamp).run();
+   await audit(env,u.id,"storage_upload_created","storage_object",objectId,{purpose,eventId,sizeBytes,contentType});
+   return json({ok:true,upload:{id:objectId,method:"PUT",url:"/api/storage/objects/"+objectId,contentType,expiresIn:1800,maxBytes:limit}},201);
+  }
+  const storageMatch=path.match(/^\/api\/storage\/objects\/([0-9a-f-]{36})$/i);
+  if(storageMatch&&method==="PUT"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const row=await storageObject(env,storageMatch[1]);if(!row||row.status!=="pending"||row.owner_account_id!==u.id)return fail("Upload not found or no longer available.",404);
+   if(Date.now()-Date.parse(row.created_at)>30*60*1000)return fail("Upload request expired. Start a new upload.",410);
+   const contentType=String(request.headers.get("Content-Type")||"").toLowerCase(),length=Number(request.headers.get("Content-Length"));
+   if(contentType!==row.content_type||!Number.isSafeInteger(length)||length!==Number(row.size_bytes))return fail("Content type or file size does not match the upload request.",400);
+   let fileBytes;try{fileBytes=await readBoundedBody(request,Number(row.size_bytes));}catch{return fail("Upload body size is invalid.",400);}
+   const checksum=[...new Uint8Array(await crypto.subtle.digest("SHA-256",fileBytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+   const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:row.object_key,contentType:row.content_type,expiresIn:300});
+   const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":row.content_type},body:fileBytes});
+   if(!uploaded.ok){await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=? AND status='pending'").bind(now(),row.id).run();return fail("Storage provider rejected the upload.",502);}
+   const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:row.object_key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+   const actualSize=Number(head.headers.get("Content-Length")),actualType=String(head.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
+   if(!head.ok||actualSize!==Number(row.size_bytes)||actualType!==row.content_type){
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});
+    await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=?").bind(now(),row.id).run();
+    return fail("Uploaded file did not pass storage verification.",422);
+   }
+   const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='active',checksum_sha256=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(checksum,stamp,row.id,u.id).run();
+   await audit(env,u.id,"storage_upload_completed","storage_object",row.id,{sizeBytes:actualSize,contentType:actualType});
+   return json({ok:true,object:{id:row.id,status:"active",sizeBytes:actualSize,contentType:actualType}});
+  }
+  if(storageMatch&&method==="GET"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const row=await storageObject(env,storageMatch[1]);if(!row||row.status!=="active")return fail("File not found.",404);
+   if(!await storageAccess(u,row))return fail("You do not have access to this file.",403);
+   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+   if(!stored.ok)return fail("Stored file is temporarily unavailable.",502);
+   const filename=String(row.original_filename||"download").replace(/["\\r\\n]/g,"_");
+   return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Content-Disposition":'attachment; filename="'+filename+'"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
+  if(storageMatch&&method==="DELETE"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const row=await storageObject(env,storageMatch[1]);if(!row||row.status==="deleted")return fail("File not found.",404);
+   if(!await storageAccess(u,row))return fail("You do not have permission to delete this file.",403);
+   const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120}),removed=await fetch(deleteUrl,{method:"DELETE"});
+   if(!removed.ok&&removed.status!==404)return fail("Storage provider could not delete the file.",502);
+   const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='deleted',deleted_at=?,updated_at=? WHERE id=? AND status<>'deleted'").bind(stamp,stamp,row.id).run();
+   await audit(env,u.id,"storage_object_deleted","storage_object",row.id,{purpose:row.purpose,eventId:row.event_id});
+   return json({ok:true,id:row.id,status:"deleted"});
+  }
+
+
+  if(path==="/api/admin/storage/backups"&&method==="POST"){
+   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
+   if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
+   const tablesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
+   const tableDefinitions=tablesResult.results||[],tables=[];let totalRows=0;
+   for(const definition of tableDefinitions){
+    const tableName=String(definition.name||"");
+    if(!/^[A-Za-z0-9_]+$/.test(tableName))continue;
+    const rows=await env.DB.prepare('SELECT * FROM "'+tableName+'"').all();
+    const records=rows.results||[];totalRows+=records.length;
+    tables.push({name:tableName,createSql:definition.sql||null,rows:records});
+   }
+   const indexesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL ORDER BY name").all();
+   const archive={format:"eventhub-d1-backup",version:1,createdAt:now(),tableCount:tables.length,rowCount:totalRows,tables,indexes:indexesResult.results||[]};
+   const plaintext=JSON.stringify(archive);
+   if(encoder.encode(plaintext).byteLength>15*1024*1024)return fail("Database backup exceeds the safe 15 MB Worker export limit.",413);
+   const envelope=await encryptBackup(env,plaintext),payload=JSON.stringify(envelope),payloadBytes=encoder.encode(payload),backupId=id();
+   const date=now().slice(0,10),key=safeObjectKey("backups/"+date+"/"+backupId+".ehb"),contentType="application/vnd.eventhub.backup+json";
+   const putUrl=await createB2PresignedUrl(env,{method:"PUT",key,contentType,expiresIn:300});
+   const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body:payloadBytes});
+   if(!uploaded.ok)return fail("Backblaze rejected the encrypted backup.",502);
+   const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+   if(!head.ok||Number(head.headers.get("Content-Length"))!==payloadBytes.byteLength){
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});
+    return fail("Encrypted backup did not pass storage verification.",502);
+   }
+   const checksum=await digest(payload),stamp=now();
+   await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,checksum_sha256,visibility,status,created_at,updated_at) VALUES(?,?,?,NULL,'backup',?,?,?,?,'private','active',?,?)").bind(backupId,key,u.id,"eventhub-backup-"+date+".ehb",contentType,payloadBytes.byteLength,checksum,stamp,stamp).run();
+   await audit(env,u.id,"encrypted_database_backup_created","storage_object",backupId,{tableCount:tables.length,rowCount:totalRows,sizeBytes:payloadBytes.byteLength,keyVersion:envelope.keyVersion});
+   return json({ok:true,backup:{id:backupId,status:"active",createdAt:stamp,tableCount:tables.length,rowCount:totalRows,sizeBytes:payloadBytes.byteLength,encrypted:true,algorithm:envelope.algorithm,keyVersion:envelope.keyVersion}},201);
+  }
+  const backupVerifyMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/verify$/i);
+  if(backupVerifyMatch&&method==="GET"){
+   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
+   if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
+   const row=await storageObject(env,backupVerifyMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
+   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+   if(!stored.ok)return fail("Backup archive is unavailable.",502);
+   const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the verification limit.",413);
+   const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
+   if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
+   const rowCount=archive.tables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
+   if(rowCount!==Number(archive.rowCount)||archive.tables.length!==Number(archive.tableCount))return fail("Backup manifest counts do not match.",422);
+   return json({ok:true,verified:true,backup:{id:row.id,algorithm:envelope.algorithm,keyVersion:envelope.keyVersion,tableCount:archive.tables.length,rowCount,createdAt:archive.createdAt}});
+  }
+
+
+  if(path==="/api/internal/storage/probe"&&method==="GET"){
+   const supplied=url.searchParams.get("token")||"",configured=env.B2_HEALTHCHECK_SECRET||"";
+   if(!configured||!supplied||await digest(supplied)!==await digest(configured))return fail("Not found.",404);
+   const objectKey=safeObjectKey("healthcheck/"+id()+".txt"),body="EventHub private B2 connectivity probe",contentType="text/plain";
+   let uploaded=false,downloaded=false,deleted=false;
+   try{
+    const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:objectKey,contentType,expiresIn:120});
+    const put=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body});
+    if(!put.ok)throw new Error("B2 PUT failed");
+    uploaded=true;
+    const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:objectKey,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+    if(!head.ok||Number(head.headers.get("Content-Length"))!==encoder.encode(body).byteLength)throw new Error("B2 HEAD verification failed");
+    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:objectKey,expiresIn:120}),get=await fetch(getUrl);
+    if(!get.ok||await get.text()!==body)throw new Error("B2 GET verification failed");
+    downloaded=true;
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120}),remove=await fetch(deleteUrl,{method:"DELETE"});
+    if(!remove.ok)throw new Error("B2 DELETE failed");
+    deleted=true;
+    return json({ok:true,checks:{put:uploaded,head:true,get:downloaded,delete:deleted}});
+   }catch(error){
+    if(uploaded&&!deleted){const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:120}).catch(()=>null);if(deleteUrl)await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});}
+    console.error("B2 connectivity probe failed:",error?.message||"unknown");
+    return fail("B2 connectivity probe failed.",502);
+   }
+  }
 
  return fail("Route not found.",404);
 }

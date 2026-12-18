@@ -158,3 +158,18 @@ Public visitors / Participants / Volunteers / Organizers / Admins
 - **Production:** existing Worker/D1 and approved public domain; release only after approval and rollback rehearsal.
 
 Never let a preview build accidentally send email, charge cards, message real VK users or mutate production attendance.
+
+
+## 8. Media and backup object storage (R2 excluded)
+
+Cloudflare R2 is explicitly excluded from this project. The selected storage direction is a private Backblaze B2 bucket accessed through the existing Cloudflare Worker using B2's S3-compatible API. This gives one object store for event images, documents and encrypted backup archives without changing the GitHub Pages + Workers + D1 application architecture.
+
+- GitHub Pages remains the static frontend; it never receives B2 credentials.
+- Cloudflare Worker authenticates and authorizes every upload/download request, validates event and account ownership, checks MIME type and size, and signs short-lived object upload/download requests or proxies the stream.
+- D1 stores object key, owner/account ID, event ID, original filename, MIME type, byte size, checksum, visibility, created/deleted timestamps and audit records. Binary file contents do not go into D1.
+- B2 bucket must remain private. Use separate least-privilege application keys for production and test environments. Store endpoint, bucket, key ID and application key as Cloudflare Worker secrets; never commit them to GitHub or return them to browsers.
+- Backup archives must be encrypted before upload (authenticated encryption such as AES-256-GCM, with key material held only as a Worker secret or separate key-management system). Record encryption/key version, checksum and restore metadata in D1. Test restore into an isolated environment before calling backups production-ready.
+- Configure lifecycle/retention and versioning only after the retention policy is agreed; avoid automatic deletion of the only restorable backup.
+- No bucket, credentials or uploads have been created yet. Implementation is blocked until a Backblaze B2 account/bucket and scoped application key are provisioned by the account owner.
+
+Cloudflare Images is not selected because the account's Images API check returned 403 and it is an image-only product, whereas B2 covers both media and backup objects.

@@ -438,3 +438,142 @@ test("participant notification preferences are connected to the active inbox UI"
   assert.ok(frontend.includes('"/api/me/notification-preferences"'));
   assert.ok(frontend.includes('"/api/me/inbox"'));
 });
+
+
+test("multi-session registration validates live ticket inventory and atomically creates participant-owned tickets", () => {
+  const start = api.indexOf('if(path==="/api/register"&&method==="POST")');
+  const end = api.indexOf("const decisionMatch", start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes("body?.ticketSelections"));
+  assert.ok(handler.includes("eventhub_web_ticket_types"));
+  assert.ok(handler.includes("eventhub_web_sessions"));
+  assert.ok(handler.includes("sales_start"));
+  assert.ok(handler.includes("sales_end"));
+  assert.ok(handler.includes("INSERT INTO eventhub_web_registration_tickets"));
+  assert.ok(handler.includes("holder_account_id"));
+  assert.ok(handler.includes("env.DB.batch(statements)"));
+  assert.ok(handler.includes("quantity"));
+  assert.ok(handler.includes("Please review your selections."));
+});
+
+test("participants can list only tickets they currently hold and their issued certificates", () => {
+  const ticketsStart = api.indexOf('if(path==="/api/me/tickets"&&method==="GET")');
+  const transferStart = api.indexOf('if(path==="/api/me/tickets/transfer"&&method==="POST")', ticketsStart);
+  assert.ok(ticketsStart >= 0 && transferStart > ticketsStart);
+  const tickets = api.slice(ticketsStart, transferStart);
+  assert.ok(tickets.includes("requireUser(request,env)"));
+  assert.ok(tickets.includes("holder_account_id"));
+  assert.ok(tickets.includes("COALESCE(t.holder_account_id,r.account_id)=?"));
+  const certificatesStart = api.indexOf('if(path==="/api/me/certificates"&&method==="GET")');
+  const issueStart = api.indexOf('if(path==="/api/admin/certificates/issue"&&method==="POST")', certificatesStart);
+  assert.ok(certificatesStart >= 0 && issueStart > certificatesStart);
+  assert.ok(api.slice(certificatesStart, issueStart).includes("WHERE c.account_id=?"));
+});
+
+test("public registration UI loads sessions and ticket inventory, and submits ticket selections", () => {
+  const catalogStart = frontend.lastIndexOf("function loadRegistrationCatalog(eventId){");
+  const catalogEnd = frontend.indexOf("function registrationTicketPrice", catalogStart);
+  assert.ok(catalogStart >= 0 && catalogEnd > catalogStart);
+  const catalog = frontend.slice(catalogStart, catalogEnd);
+  assert.ok(catalog.includes("/api/public/events/"));
+  assert.ok(catalog.includes("/sessions"));
+  assert.ok(catalog.includes("/tickets"));
+  const start = frontend.lastIndexOf("function renderRegistration(id){");
+  const end = frontend.indexOf("function renderAuth(kind){", start);
+  assert.ok(start >= 0 && end > start);
+  const screen = frontend.slice(start, end);
+  assert.ok(screen.includes("data-session-select"));
+  assert.ok(screen.includes("data-ticket-for"));
+  assert.ok(frontend.includes("ticketSelections=ticketSelections"));
+  assert.ok(frontend.includes("Choose a ticket for each selected session."));
+});
+
+test("participant ticket transfers, staff invitations, shifts and certificate controls call live API routes", () => {
+  assert.ok(frontend.includes('data-form="ticket-transfer"'));
+  assert.ok(frontend.includes('data-form="ticket-transfer-accept"'));
+  assert.ok(frontend.includes('data-form="staff-invitation"'));
+  assert.ok(frontend.includes('data-form="staff-invitation-accept"'));
+  assert.ok(frontend.includes('data-form="volunteer-shift"'));
+  assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer"'));
+  assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer/accept"'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/staff/invitations"'));
+  assert.ok(frontend.includes('apiRequest("/api/staff/invitations/accept"'));
+  assert.ok(frontend.includes('apiRequest("/api/organizer/shifts"'));
+  assert.ok(frontend.includes('apiRequest("/api/volunteer/shifts/respond"'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/certificates/issue"'));
+});
+
+test("analytics dashboard and exports use aggregate API data rather than sample metrics", () => {
+  assert.ok(frontend.includes('apiRequest("/api/admin/analytics")'));
+  assert.ok(frontend.includes('data-action="export-analytics"'));
+  assert.ok(frontend.includes('data-action="print-analytics"'));
+  assert.ok(frontend.includes("state.adminAnalytics"));
+  assert.ok(frontend.includes("eventhub-analytics.csv"));
+});
+
+
+test("admin approval rechecks ticket and session capacity before issuing passes", () => {
+  const start = api.indexOf("const decisionMatch");
+  const end = api.indexOf("const cancelMatch", start);
+  assert.ok(start >= 0 && end > start);
+  const block = api.slice(start, end);
+  assert.ok(block.includes("reservedTickets"));
+  assert.ok(block.includes("ticket_capacity"));
+  assert.ok(block.includes("session_capacity"));
+  assert.ok(block.includes("registration_ticket_id")===false || block.includes("registration_id"));
+  assert.ok(block.includes("Update the ticket selection before approving."));
+});
+test("private B2 storage routes require account auth, event roles and verified object metadata", () => {
+  assert.ok(api.includes('if(path==="/api/storage/uploads"&&method==="POST")'));
+  assert.ok(api.includes('if(storageMatch&&method==="PUT")'));
+  assert.ok(api.includes('if(storageMatch&&method==="GET")'));
+  assert.ok(api.includes('if(storageMatch&&method==="DELETE")'));
+  assert.ok(api.includes('requireUser(request,env)'));
+  assert.ok(api.includes('hasRole(u,["organizer","admin","super_admin"],eventId)'));
+  assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
+  assert.ok(api.includes("actualType!==row.content_type"));
+  assert.ok(api.includes('status="active"') || api.includes("status='active'"));
+  assert.ok(api.includes('"Cache-Control":"private, no-store"'));
+  assert.ok(api.includes("B2_APPLICATION_KEY") === false);
+});
+
+test("storage uploads are restricted to allowlisted MIME types, purposes and size caps", () => {
+  assert.ok(api.includes('new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"])'));
+  assert.ok(api.includes('new Set(["profile_image","event_image","event_attachment"])'));
+  assert.ok(api.includes("5*1024*1024"));
+  assert.ok(api.includes("10*1024*1024"));
+  assert.ok(api.includes("20*1024*1024"));
+});
+
+test("encrypted backup endpoints are admin-only and verify AES-GCM integrity", () => {
+  assert.ok(api.includes('if(path==="/api/admin/storage/backups"&&method==="POST")'));
+  assert.ok(api.includes('const backupVerifyMatch=path.match'));
+  assert.ok(api.includes("requireAdmin(request,env)"));
+  assert.ok(api.includes("encryptBackup(env,plaintext)"));
+  assert.ok(api.includes("decryptBackup(env,envelope)"));
+  assert.ok(api.includes("eventhub-d1-backup"));
+  assert.ok(api.includes("BACKUP_ENCRYPTION_KEY"));
+  assert.ok(api.includes("eventhub_web_storage_objects"));
+});
+
+test("temporary B2 connectivity probe is disabled unless its one-time secret is configured", () => {
+  assert.ok(api.includes('if(path==="/api/internal/storage/probe"&&method==="GET")'));
+  assert.ok(api.includes("B2_HEALTHCHECK_SECRET"));
+  assert.ok(api.includes('method:"PUT"'));
+  assert.ok(api.includes('method:"HEAD"'));
+  assert.ok(api.includes('method:"GET"'));
+  assert.ok(api.includes('method:"DELETE"'));
+});
+
+test("storage uploads are streamed with a hard size bound and a persisted SHA-256 checksum", () => {
+  assert.ok(api.includes("async function readBoundedBody(request,limit)"));
+  assert.ok(api.includes("readBoundedBody(request,Number(row.size_bytes))"));
+  assert.ok(api.includes('checksum_sha256=?,updated_at=?'));
+  assert.ok(api.includes('crypto.subtle.digest("SHA-256",fileBytes)'));
+});
+
+test("global database backups cannot be accessed by event-scoped administrators", () => {
+  assert.ok(api.includes('const isGlobalAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null)'));
+  assert.ok(api.includes("async function requirePlatformAdmin(request,env)"));
+  assert.ok(api.includes("if(row.owner_account_id===user.id||isGlobalAdmin(user))return true"));
+});
