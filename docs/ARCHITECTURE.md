@@ -246,3 +246,18 @@ This addendum supersedes earlier baseline statements in this document that descr
 - Worker version 37 is deployed at 100% traffic (deployment `c6e9c27f-c361-488f-88f0-181b4d8d50e6`). The next acceptance run will reveal the GET status and actual byte count instead of stopping at HEAD 403.
 - CI test expectations were updated to cover GET verification regardless of HEAD status; the obsolete HEAD-gating assertion was removed. Final CI run after that test cleanup is pending.
 - Encrypted backup verification and isolated restore have not yet passed the complete production acceptance sequence.
+
+
+## Production storage acceptance completed — 18 December 2026
+
+The platform administrator completed the full production storage acceptance sequence for EventHub. Recorded results:
+
+- Backblaze B2 provider diagnostic: upload, HEAD, download and delete all passed; temporary object cleanup confirmed.
+- Authenticated storage object lifecycle: upload, download, byte-for-byte match and delete passed; 68-byte temporary object removed.
+- Encrypted backup creation: passed; backup ID `255f31d0-c9ca-4220-9143-87f6932aaad3`; AES-256-GCM; key version `v1`; 64 tables; 568 rows; 468,887 bytes.
+- Backup verification: passed; integrity verified.
+- Isolated restore rehearsal: passed; `ok=true`, `restoreTest=true`, `verified=true`, `isolated=true`; 64 tables and 568 rows restored and verified.
+- The restore rehearsal used the isolated `DB_RESTORE_TEST` binding. Production `env.DB` was not restored or overwritten.
+- R2 remains disabled. The existing verified backup is retained in B2.
+
+Storage acceptance is complete for this recorded run. Continue normal backup scheduling and periodically repeat restore rehearsals to validate recoverability.
