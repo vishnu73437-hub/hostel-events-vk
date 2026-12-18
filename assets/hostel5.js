@@ -51,7 +51,7 @@ function header(){
  return '<div class="demo-ribbon"><strong>✦ '+t("sample")+' MODE</strong>'+t("sampleData")+'</div><header class="topbar"><div class="topbar-inner">'+
  '<a class="brand" href="#/" data-route="/" aria-label="'+t("brand")+'"><span class="brand-mark">05</span><span><span class="brand-title">'+t("brand")+'</span><span class="brand-sub">'+t("sub")+'</span></span></a>'+
  '<nav class="topnav" aria-label="Main navigation">'+links.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(p===x[0]?'active':'')+'">'+t(x[1])+'</a>').join("")+'</nav>'+
- '<div class="header-actions"><button class="lang-btn" data-action="language" aria-label="Change language">'+(state.lang==="en"?"EN":"RU")+'</button><button class="theme-btn" data-action="theme" aria-label="Change theme">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button><button class="btn btn-ghost btn-small" data-action="role-modal">'+t("preview")+'</button><a class="btn btn-primary btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a></div>'+
+ '<div class="header-actions"><button class="lang-btn" data-action="language" aria-label="Change language">'+(state.lang==="en"?"EN":"RU")+'</button><button class="theme-btn" data-action="theme" aria-label="Change theme">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button><button class="btn btn-ghost btn-small" href="#/me" data-route="/me">'+t("myHub")+'</a><a class="btn btn-primary btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a></div>'+
  '</div></header>';
 }
 function mobileNav(){
@@ -435,7 +435,7 @@ document.addEventListener("click",async ev=>{
  const action=actionEl.dataset.action;
  if(action==="language"){setLanguage();return;}
  if(action==="theme"){setTheme();return;}
- if(action==="role-modal"){showRoleModal();return;}
+
  if(action==="close-modal"){closeModal();return;}
  if(action==="role-choice"){const role=actionEl.dataset.role;state.role=role;closeModal();go(roleHome[role]||"/me");return;}
  if(action==="set-role"){const role=actionEl.dataset.role;state.role=role;go(roleHome[role]||"/me");return;}
