@@ -41,8 +41,8 @@ function safeObjectKey(key) {
  * B2_BUCKET, B2_REGION, B2_KEY_ID and B2_APPLICATION_KEY as Worker secrets/vars.
  */
 export async function createB2PresignedUrl(env, { method, key, expiresIn = 300, contentType } = {}) {
-  const allowedMethod = method === "GET" || method === "PUT";
-  if (!allowedMethod) throw new Error("Only GET and PUT are supported");
+  const allowedMethod = ["GET", "PUT", "HEAD", "DELETE"].includes(method);
+  if (!allowedMethod) throw new Error("Unsupported S3 method");
   if (!Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > 900) throw new Error("URL expiry must be between 1 and 900 seconds");
   const objectKey = safeObjectKey(key);
   const endpoint = new URL(required(env, "B2_ENDPOINT"));
