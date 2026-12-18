@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS eventhub_web_registration_tickets (
   quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity > 0),
   unit_price_minor INTEGER NOT NULL DEFAULT 0 CHECK(unit_price_minor >= 0),
   currency TEXT NOT NULL DEFAULT 'RUB',
+  holder_account_id TEXT REFERENCES accounts(id),
   created_at TEXT NOT NULL,
   UNIQUE(registration_id,session_id)
 );
