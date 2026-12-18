@@ -421,3 +421,20 @@ test("offline volunteer scans remain pending locally until server verification",
   assert.ok(block.includes("filter(x=>x.ok)"));
   assert.ok(block.includes("Saved offline on this device. This is not recorded attendance"));
 });
+
+test("targeted announcements are administrator-only, audience-scoped and recorded in the inbox", () => {
+  const start = api.indexOf('if(path==="/api/admin/announcements/targeted"&&method==="POST")');
+  const end = api.indexOf("// --- Discussions, polls and surveys ---", start);
+  assert.ok(start >= 0 && end > start);
+  const block = api.slice(start, end);
+  assert.ok(block.includes("requireAdmin(request,env)"));
+  assert.ok(block.includes("eventhub_web_staff"));
+  assert.ok(block.includes("eventhub_web_registrations"));
+  assert.ok(block.includes("eventhub_web_inbox"));
+  assert.ok(block.includes("slice(0,500)"));
+});
+test("participant notification preferences are connected to the active inbox UI", () => {
+  assert.ok(frontend.includes('data-form="notification-preferences"'));
+  assert.ok(frontend.includes('"/api/me/notification-preferences"'));
+  assert.ok(frontend.includes('"/api/me/inbox"'));
+});
