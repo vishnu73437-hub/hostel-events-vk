@@ -1,0 +1,23 @@
+name = "eventhub-web-api"
+main = "worker.js"
+compatibility_date = "2026-11-17"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "eventhub-db"
+database_id = "87928d1e-9bf6-49ee-9082-0631f9933333"
+
+[[services]]
+binding = "AUTH"
+service = "eventhub-vk"
+environment = "production"
+
+[vars]
+B2_ENDPOINT = "https://s3.eu-central-003.backblazeb2.com"
+B2_BUCKET = "eventhub-private"
+B2_REGION = "eu-central-003"
+
+# Required secrets are configured separately in Cloudflare:
+# B2_KEY_ID, B2_APPLICATION_KEY, EVENTHUB_INTERNAL_SECRET, PASS_SIGNING_SECRET.
+# Do not deploy this Worker without preserving those existing bindings.
