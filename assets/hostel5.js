@@ -860,6 +860,11 @@ function refreshWorkspaceCache(){state.workspaceLoaded={};state.workspaceLoading
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
  const action=b.dataset.action;
+ if(action==="notification-read"){
+  ev.preventDefault();ev.stopImmediatePropagation();b.disabled=true;
+  try{await apiRequest("/api/me/inbox/read",{method:"POST",body:{id:b.dataset.id}});refreshWorkspaceCache();render();}
+  catch(error){toast(error.message);b.disabled=false;}return;
+ }
  if(action==="logout"){
   ev.preventDefault();ev.stopImmediatePropagation();
   try{await apiRequest("/api/logout",{method:"POST",body:{}});}catch{}
@@ -899,6 +904,10 @@ document.addEventListener("submit",async ev=>{
  }
  const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
  try{
+  if(kind==="notification-preferences"){
+   await apiRequest("/api/me/notification-preferences",{method:"PATCH",body:{email_enabled:fd.has("email_enabled"),inbox_enabled:fd.has("inbox_enabled"),reminders_enabled:fd.has("reminders_enabled")}});
+   refreshWorkspaceCache();render();toast("Notification preferences saved.");return;
+  }
   if(kind==="profile"){
    await apiRequest("/api/me/profile",{method:"PATCH",body:{fullName:String(fd.get("fullName")||""),phone:String(fd.get("phone")||"")}});
    const ok=await refreshSession();if(!ok)throw new Error("The updated profile could not be reloaded.");
@@ -1024,6 +1033,10 @@ function loadWorkspaceData(path){
   key="participant";
   job=async()=>{
    const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];
+   if(path==="/me/notifications"){
+    const [inbox,prefs]=await Promise.all([apiRequest("/api/me/inbox"),apiRequest("/api/me/notification-preferences")]);
+    state.inbox=inbox.notifications||[];state.notificationPreferences=prefs.preferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
+   }
    if(path==="/me/pass"){
     const rows=[];
     for(const reg of state.registrations.filter(x=>x.status==="approved")){
@@ -1111,8 +1124,10 @@ function workspaceParticipant(path){
   return pageHead(t("profile").toUpperCase(),t("profile"),"Update the name and phone number attached to your account.")+'<form class="glass panel" data-form="profile" style="max-width:760px"><div class="field"><label>'+t("fullName")+'</label><input class="input" name="fullName" required minlength="2" maxlength="100" value="'+safeText(account.fullName||"")+'"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" value="'+safeText(account.email||"")+'" readonly></div><div class="field"><label>'+t("phone")+' (+country code)</label><input class="input" name="phone" type="tel" value="'+safeText(account.phone||"")+'" placeholder="+7 900 000 00 00"></div><button class="btn btn-primary" type="submit">'+t("save")+'</button></form>';
  }
  if(path==="/me/notifications"){
-  const rows=(announcements||[]).map(announcementCard).join("");
-  return pageHead(t("notifications").toUpperCase(),t("notifications"),"Current public EventHub announcements.")+'<div class="stack">'+(rows||emptyPanel("No announcements have been published."))+'</div>';
+  const rows=(state.inbox||[]).map(n=>'<article class="glass panel"><div class="panel-head"><div><span class="badge '+(n.read_at?"":"success")+'">'+safeText(n.read_at?"Read":"New")+'</span><h3 style="margin-top:9px">'+safeText(n.title)+'</h3></div><span class="tiny">'+displayDateTime(n.created_at)+'</span></div><p class="muted">'+safeText(n.body||"")+'</p>'+(n.read_at?"":'<button class="action-link" data-action="notification-read" data-id="'+safeText(n.id)+'">Mark as read</button>')+'</article>').join("");
+  const pref=state.notificationPreferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
+  const prefs='<form class="glass panel" data-form="notification-preferences"><h3>Notification preferences</h3>'+[["email_enabled","Email notifications"],["inbox_enabled","In-app inbox"],["reminders_enabled","Event reminders"]].map(([key,label])=>'<div class="field"><label><input type="checkbox" name="'+key+'" value="true" '+(Number(pref[key])===1?"checked":"")+'> '+label+'</label></div>').join("")+'<button class="btn btn-primary" type="submit">Save preferences</button></form>';
+  return pageHead(t("notifications").toUpperCase(),t("notifications"),"Personal notifications and delivery preferences.")+'<div class="split"><div class="stack">'+(rows||emptyPanel("Your inbox is empty. Event updates will appear here."))+'</div>'+prefs+'</div>';
  }
  if(path==="/me/payments"||path==="/me/feedback"){
   return pageHead(t(path==="/me/payments"?"payments":"feedback").toUpperCase(),t(path==="/me/payments"?"payments":"feedback"),"This feature is not enabled for production accounts.")+'<div class="notice warning">Online payment processing and participant feedback collection are not configured. No payment or survey data is simulated.</div>';
