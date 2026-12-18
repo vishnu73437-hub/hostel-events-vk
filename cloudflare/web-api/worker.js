@@ -370,6 +370,17 @@ async function handle(request,env){
   if(decision==="approve"){
     const capacityRow=await env.DB.prepare("SELECT capacity FROM eventhub_web_event_content WHERE event_id=?").bind(r.event_id).first();
     if(capacityRow?.capacity!==null&&capacityRow?.capacity!==undefined){const active=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_registrations WHERE event_id=? AND id<>? AND status IN ('pending','approved')").bind(r.event_id,r.id).first();if(Number(active?.n||0)>=Number(capacityRow.capacity))return fail("The event has no remaining places. Keep this registration waitlisted until capacity changes.",409);}
+    const reservedTickets=await env.DB.prepare("SELECT rt.ticket_type_id,rt.session_id,rt.quantity,tt.quantity AS ticket_capacity,ss.capacity AS session_capacity FROM eventhub_web_registration_tickets rt JOIN eventhub_web_ticket_types tt ON tt.id=rt.ticket_type_id LEFT JOIN eventhub_web_sessions ss ON ss.id=rt.session_id WHERE rt.registration_id=?").bind(r.id).all();
+    for(const ticket of reservedTickets.results||[]){
+     if(ticket.ticket_capacity!==null&&ticket.ticket_capacity!==undefined){
+      const other=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r2 ON r2.id=rt.registration_id WHERE rt.ticket_type_id=? AND rt.registration_id<>? AND r2.status IN ('pending','approved')").bind(ticket.ticket_type_id,r.id).first();
+      if(Number(other?.total||0)+Number(ticket.quantity)>Number(ticket.ticket_capacity))return fail("A selected ticket type no longer has enough inventory. Update the ticket selection before approving.",409);
+     }
+     if(ticket.session_id&&ticket.session_capacity!==null&&ticket.session_capacity!==undefined){
+      const other=await env.DB.prepare("SELECT COALESCE(SUM(rt.quantity),0) AS total FROM eventhub_web_registration_tickets rt JOIN eventhub_web_registrations r2 ON r2.id=rt.registration_id WHERE rt.session_id=? AND rt.registration_id<>? AND r2.status IN ('pending','approved')").bind(ticket.session_id,r.id).first();
+      if(Number(other?.total||0)+Number(ticket.quantity)>Number(ticket.session_capacity))return fail("A selected session no longer has enough capacity. Update the ticket selection before approving.",409);
+     }
+    }
     const qr=await passToken(r.id,r.event_id,env),hash=await digest(qr),pass="H5-"+token(9).toUpperCase();
     await env.DB.prepare("UPDATE eventhub_web_registrations SET status='approved',pass_code=?,qr_token_hash=?,approved_at=?,updated_at=? WHERE id=?").bind(pass,hash,now(),now(),r.id).run();
   }else await env.DB.prepare("UPDATE eventhub_web_registrations SET status='rejected',updated_at=? WHERE id=?").bind(now(),r.id).run();
