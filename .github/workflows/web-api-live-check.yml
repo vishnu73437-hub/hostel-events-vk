@@ -32,6 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           worker='https://eventhub-web-api.ksmu.workers.dev'
+          echo 'Checking OAuth redirects via the production Cloudflare API service binding'
           relay='https://eventhub-russia-preview.vercel.app'
           for provider in google telegram; do
             code=$(curl --silent --show-error -D "${provider}.headers" -o "${provider}.body" -w '%{http_code}' "${worker}/auth/oauth/${provider}/start")
