@@ -458,9 +458,9 @@ document.addEventListener("click",async ev=>{
  if(action==="cancel-registration"){
   ev.preventDefault();ev.stopImmediatePropagation();
   if(!window.confirm(state.lang==="en"?"Cancel this event registration?":"Отменить эту регистрацию?"))return;
-  b.disabled=true;
-  try{await apiRequest("/api/me/registrations/"+encodeURIComponent(b.dataset.id)+"/cancel",{method:"POST",body:{}});refreshWorkspaceCache();await refreshSession();render();toast(state.lang==="en"?"Registration cancelled.":"Регистрация отменена.");}
-  catch(error){toast(error.message);b.disabled=false;}return;
+  actionEl.disabled=true;
+  try{await apiRequest("/api/me/registrations/"+encodeURIComponent(actionEl.dataset.id)+"/cancel",{method:"POST",body:{}});refreshWorkspaceCache();await refreshSession();render();toast(state.lang==="en"?"Registration cancelled.":"Регистрация отменена.");}
+  catch(error){toast(error.message);actionEl.disabled=false;}return;
  }
  if(action==="request-recovery"){const form=actionEl.closest("form");const email=form?.elements.email?.value?.trim();if(!email){toast(state.lang==="en"?"Enter your email first.":"Сначала укажите электронную почту.");return;}try{await accountRequest("recovery/request",{email});authNotice(state.lang==="en"?"If the address belongs to an account, recovery instructions will be sent. Check your inbox.":"Если аккаунт существует, инструкция отправлена на почту. Проверьте входящие.");}catch(error){authNotice(error.message,"error");}return;}
  if(action==="camera-start"){startCamera();return;}
