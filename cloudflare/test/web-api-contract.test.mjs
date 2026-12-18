@@ -208,3 +208,46 @@ test("production workspaces display account-backed data rather than demo metrics
   assert.ok(frontend.includes('apiRequest("/api/me/pass/"'));
   assert.ok(frontend.includes('apiRequest("/api/volunteer/scan"'));
 });
+
+
+test("waitlist promotion is FIFO, capacity-aware and uses one conditional update", () => {
+  const start = api.indexOf("async function promoteWaitlist");
+  const end = api.indexOf("function eventView", start);
+  assert.ok(start >= 0 && end > start);
+  const helper = api.slice(start, end);
+  assert.ok(helper.includes("ORDER BY created_at ASC,id ASC"));
+  assert.ok(helper.includes("status IN ('pending','approved')"));
+  assert.ok(helper.includes("RETURNING id"));
+  assert.ok(helper.includes("registration_update_pending"));
+  const cancel = api.slice(api.indexOf("const cancelMatch="), api.indexOf('if(path==="/api/admin/roles"', api.indexOf("const cancelMatch=")));
+  assert.ok(cancel.includes("await promoteWaitlist(env,r.event_id,u.id)"));
+  const revoke = api.slice(api.indexOf("const revokeRegistrationMatch="), api.indexOf("const revokeRoleMatch="));
+  assert.ok(revoke.includes("await promoteWaitlist(env,r.event_id,u.id)"));
+});
+
+test("volunteer scanning enforces enabled event checkpoints and active event status", () => {
+  const start = api.indexOf('if(path==="/api/volunteer/scan"');
+  const end = api.indexOf('return fail("Route not found.",404)', start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes('["entry","proof","exit"].includes(checkpoint)'));
+  assert.ok(handler.includes("entry_enabled,proof_storage_enabled,exit_enabled,status,active,archived_at"));
+  assert.ok(handler.includes('eventFlags.status!=="active"'));
+  assert.ok(handler.includes("if(!enabled)"));
+});
+
+test("CSV downloads neutralize spreadsheet formulas in participant-supplied values", () => {
+  const exports = api.slice(api.indexOf('if(path==="/api/organizer/export/registrations.csv"'), api.indexOf('return fail("Route not found.",404)'));
+  assert.equal((exports.match(/const cell=value=>/g)||[]).length,2);
+  assert.ok(exports.includes('/^[\\\\t =+\\\\-@]/.test(raw)'));
+  assert.ok(exports.includes('return \'"\' + safe.replace'));
+});
+
+test("role assignment reactivates existing unique grants and validates event scope", () => {
+  const start = api.indexOf('if(path==="/api/admin/roles"&&method==="POST")');
+  const end = api.indexOf('if(path==="/api/admin/announcements"&&method==="POST")', start);
+  const handler = api.slice(start,end);
+  assert.ok(handler.includes("SELECT id,active FROM eventhub_web_roles"));
+  assert.ok(handler.includes("UPDATE eventhub_web_roles SET active=1"));
+  assert.ok(handler.includes("eventhub_web_staff"));
+  assert.ok(handler.includes("event.archived_at IS NULL"));
+});
