@@ -790,6 +790,55 @@ function syncVolunteerCheckpointOptions(eventId){
  if(choices.some(([value])=>value===previous))select.value=previous;
  else if(choices.length)select.value=choices[0][0];
 }
+const OFFLINE_SCAN_DB="eventhub-offline-scans-v1";
+function offlineScanStore(){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open(OFFLINE_SCAN_DB,1);
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("scans"))db.createObjectStore("scans",{keyPath:"clientScanId"});};
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ });
+}
+async function queueOfflineScan(scan){
+ const db=await offlineScanStore();
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction("scans","readwrite");
+  tx.objectStore("scans").put(scan);
+  tx.oncomplete=resolve;
+  tx.onerror=()=>reject(tx.error);
+ });
+ db.close();
+}
+async function flushOfflineScans(){
+ if(!navigator.onLine||!state.account)return;
+ let db,scans;
+ try{
+  db=await offlineScanStore();
+  scans=await new Promise((resolve,reject)=>{
+   const tx=db.transaction("scans","readonly"),req=tx.objectStore("scans").getAll();
+   req.onsuccess=()=>resolve(req.result||[]);
+   req.onerror=()=>reject(req.error);
+  });
+  db.close();
+ }catch{return;}
+ if(!scans.length)return;
+ try{
+  const result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans}});
+  const accepted=(result.results||[]).filter(x=>x.ok).map(x=>x.clientScanId);
+  if(!accepted.length)return;
+  db=await offlineScanStore();
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans");
+   accepted.forEach(scanId=>store.delete(scanId));
+   tx.oncomplete=resolve;
+   tx.onerror=()=>reject(tx.error);
+  });
+  db.close();
+  const remaining=scans.length-accepted.length,n=$("#scan-result");
+  if(n)n.innerHTML='<div class="notice '+(remaining?"warning":"success")+'">'+safeText(remaining+" offline scans still need server review.")+'</div>';
+ }catch(error){console.warn("Offline scan sync deferred",error?.message||"");}
+}
+window.addEventListener("online",()=>flushOfflineScans());
 async function submitScannedPass(raw){
  const eventId=Number($("#scan-event")?.value||$("#manual-scan input[name='eventId']")?.value);
  const checkpoint=$("#scan-checkpoint")?.value||"";
@@ -798,6 +847,10 @@ async function submitScannedPass(raw){
  if(!Number.isInteger(eventId)||eventId<=0){if(n)n.innerHTML='<div class="notice error">Select an assigned event before scanning.</div>';return;}
  if(!token){if(n)n.innerHTML='<div class="notice error">Enter or scan a QR pass token.</div>';return;}
  if(!["entry","proof","exit"].includes(checkpoint)){if(n)n.innerHTML='<div class="notice error">This event has no enabled checkpoint available for scanning.</div>';return;}
+ if(!navigator.onLine){
+  try{const clientScanId=crypto.randomUUID();await queueOfflineScan({clientScanId,eventId,token,checkpoint,scannedAt:new Date().toISOString()});if(n)n.innerHTML='<div class="notice warning">Saved offline on this device. This is not recorded attendance until server verification.</div>';return;}
+  catch{if(n)n.innerHTML='<div class="notice error">Offline storage is unavailable. No attendance was recorded.</div>';return;}
+ }
  try{const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token,checkpoint}});if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode)+'</div>';toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");}
  catch(error){if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}
 }
