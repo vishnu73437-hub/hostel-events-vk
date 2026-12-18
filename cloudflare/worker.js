@@ -1154,6 +1154,28 @@ async function serveQrDecoder(request,ctx) {
   return response;
 }
 
+async function publicEventsApi(request, env) {
+  if (request.method !== "GET") return fail("Method not allowed.", 405);
+  try {
+    const result = await env.DB.prepare(
+      "SELECT id,name,description,event_date,event_time,venue,status,registration_open FROM events WHERE status='active' ORDER BY event_date ASC,id DESC LIMIT 100"
+    ).all();
+    return json({ ok: true, events: (result.results || []).map(event => ({
+      id: event.id,
+      name: event.name,
+      description: event.description || "",
+      event_date: event.event_date || "",
+      event_time: event.event_time || "",
+      venue: event.venue || "",
+      status: "active",
+      registration_open: asBool(event.registration_open)
+    })) });
+  } catch (error) {
+    console.error("Public event catalogue query failed:", error);
+    return fail("The public event catalogue is temporarily unavailable.", 503);
+  }
+}
+
 async function api(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -1161,6 +1183,7 @@ async function api(request, env) {
 
   if (path === "/api/pass_download_prepare" && method === "POST") return preparePassDownloadApi(request, env);
   if (path === "/api/health" && method === "GET") return json({ ok: true, service: "vk-eventhub-cloudflare" });
+  if (path === "/api/public/events" && method === "GET") return publicEventsApi(request, env);
   if (path === "/api/platform_status" && method === "POST") return platformStatusApi(request, env);
   if (path === "/api/role" && method === "POST") return roleApi(request, env);
   if (path === "/api/admin" && method === "POST") return adminApi(request, env);

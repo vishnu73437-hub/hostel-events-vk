@@ -1,0 +1,109 @@
+name: Build and deploy EventHub to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "cloudflare/**"
+      - "docs/**"
+      - ".github/workflows/hostel5-preview-validation.yml"
+      - ".github/workflows/web-api-live-check.yml"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Inspect existing custom-domain DNS without changing it
+        run: |
+          echo "CNAME records:"
+          dig +short CNAME ksmuhostel5.cc.cd || true
+          echo "A records:"
+          dig +short A ksmuhostel5.cc.cd || true
+          echo "AAAA records:"
+          dig +short AAAA ksmuhostel5.cc.cd || true
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Validate frontend modules
+        run: |
+          node --check assets/hostel5.js
+          node --check assets/qrcode.mjs
+
+      - name: Build static site
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp index.html _site/
+          cp -R assets _site/assets
+          if [ -d images ]; then cp -R images _site/images; fi
+          if [ -f site.webmanifest ]; then cp site.webmanifest _site/; fi
+          if [ -f CNAME ]; then cp CNAME _site/; fi
+          touch _site/.nojekyll
+          test -s _site/index.html
+          test -s _site/assets/hostel5.js
+          test -s _site/assets/hostel5.css
+          test -s _site/assets/qrcode.mjs
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify-production:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the deployed custom-domain frontend
+        run: |
+          curl --fail --silent --show-error --retry 8 --retry-delay 10 https://ksmuhostel5.cc.cd/ -o /tmp/eventhub.html
+          grep -q 'assets/hostel5.js' /tmp/eventhub.html
+          grep -q 'assets/hostel5.css' /tmp/eventhub.html
+      - name: Verify the production Cloudflare API and public catalogue
+        run: |
+          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/health | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j.ok!==true)process.exit(1);console.log(j)})'
+          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/api/public/events | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j.ok!==true||!Array.isArray(j.events))process.exit(1);console.log("public events:",j.events.length)})'
+      - name: Verify protected APIs reject anonymous requests
+        run: |
+          origin='https://ksmuhostel5.cc.cd'
+          profile=$(curl --silent --output /tmp/profile.json --write-out '%{http_code}' -X PATCH https://eventhub-web-api.ksmu.workers.dev/api/me/profile -H "Origin: $origin" -H 'Content-Type: application/json' --data '{"fullName":"Test User","phone":""}')
+          test "$profile" = "401"
+          registration=$(curl --silent --output /tmp/registration.json --write-out '%{http_code}' -X POST https://eventhub-web-api.ksmu.workers.dev/api/register -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
+          test "$registration" = "401"
+      - name: Verify Google and Telegram OAuth starts
+        run: |
+          for provider in google telegram; do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://eventhub-vk.ksmu.workers.dev/auth/oauth/$provider/start")
+            test "$code" = "302"
+          done

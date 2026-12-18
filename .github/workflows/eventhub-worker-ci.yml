@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - complete-eventhub-cloudflare-ci
+      - redesign/hostel5-public-platform-preview
     paths:
       - "cloudflare/**"
       - ".github/workflows/eventhub-worker-ci.yml"

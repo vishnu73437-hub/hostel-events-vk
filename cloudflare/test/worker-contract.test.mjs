@@ -24,6 +24,20 @@ test("production API routes are registered", () => {
   }
 });
 
+test("public event catalogue is read-only and exposes active events only", () => {
+  assert.ok(source.includes('path === "/api/public/events" && method === "GET"'), "public GET route must be registered");
+  const start = source.indexOf("async function publicEventsApi");
+  const end = source.indexOf("async function api(request, env)", start);
+  assert.ok(start >= 0 && end > start, "public event catalogue handler not found");
+  const handler = source.slice(start, end);
+  assert.ok(handler.includes("WHERE status='active'"));
+  assert.ok(handler.includes("LIMIT 100"));
+  assert.ok(handler.includes("SELECT id,name,description,event_date,event_time,venue,status,registration_open"));
+  assert.ok(!handler.includes("registration_schema"));
+  assert.ok(!handler.includes("sheets_url"));
+  assert.ok(!handler.includes("requireUser"));
+});
+
 test("VK launch authentication validates app ID, signature and timestamp", () => {
   assert.match(source, /function verifyLaunchParams\(raw, env\)/);
   assert.ok(source.includes("VK_APP_SECRET"));

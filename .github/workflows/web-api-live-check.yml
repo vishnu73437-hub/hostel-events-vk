@@ -1,0 +1,59 @@
+name: EventHub web API live smoke test
+on:
+  push:
+    branches:
+      - redesign/hostel5-public-platform-preview
+    paths:
+      - "cloudflare/web-api/**"
+      - ".github/workflows/web-api-live-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public health endpoint
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/health -o health.json
+          node -e "const x=require('./health.json'); if(!x.ok || x.service!=='eventhub-web-api') process.exit(1); console.log('health ok')"
+      - name: Check public event catalogue and CORS
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error -H 'Origin: https://ksmuhostel5.cc.cd' https://eventhub-web-api.ksmu.workers.dev/api/public/events -o events.json
+          node -e "const x=require('./events.json'); if(!x.ok || !Array.isArray(x.events)) process.exit(1); console.log('public catalogue ok; active events:',x.events.length)"
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://eventhub-web-api.ksmu.workers.dev/api/register)
+          test "$code" = "204"
+          auth_code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' https://eventhub-web-api.ksmu.workers.dev/auth/register)
+          test "$auth_code" = "204"
+      - name: Probe existing production email-auth endpoint directly
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error -o legacy-auth.json -w '%{http_code}' -X POST -H 'Origin: https://eventhub-russia-preview.vercel.app' -H 'Content-Type: application/json' -d '{}' https://eventhub-vk.ksmu.workers.dev/auth/register)
+          echo "Existing auth endpoint HTTP status: $code"
+          cat legacy-auth.json
+      - name: Check Maileroo-backed account-auth bridge without creating an account
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --show-error -o auth.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/register)
+          echo "Account-auth HTTP status: $code"
+          cat auth.json
+          test "$code" = "400"
+          node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth service binding reachable; validation rejected empty registration as expected')"
+          login_code=$(curl --silent --show-error -o login.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/login)
+          test "$login_code" = "401"
+          node -e "const x=require('./login.json'); if(x.ok!==false) process.exit(1); console.log('login route reaches existing account service; empty credentials are rejected')"
+      - name: Confirm protected endpoints reject anonymous requests
+        run: |
+          set -euo pipefail
+          origin='https://ksmuhostel5.cc.cd'
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -H "Origin: $origin" https://eventhub-web-api.ksmu.workers.dev/api/me)
+          test "$code" = "401"
+          profile=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X PATCH -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"fullName":"Test User","phone":""}' https://eventhub-web-api.ksmu.workers.dev/api/me/profile)
+          test "$profile" = "401"
+          registration=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"eventId":1,"formData":{}}' https://eventhub-web-api.ksmu.workers.dev/api/register)
+          test "$registration" = "401"
+          cancel=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/api/me/registrations/00000000-0000-4000-8000-000000000000/cancel)
+          test "$cancel" = "401"
+          echo "anonymous profile, registration and cancellation requests correctly rejected"

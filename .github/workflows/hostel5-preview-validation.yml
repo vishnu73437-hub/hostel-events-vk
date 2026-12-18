@@ -1,0 +1,48 @@
+name: Hostel 5 preview validation
+on:
+  push:
+    branches:
+      - redesign/hostel5-public-platform-preview
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  validate-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
+        with:
+          node-version: 22
+      - name: Check preview and authentication proxy JavaScript syntax
+        run: |
+          node --check assets/hostel5.js
+          node --check api/account-auth.js
+      - name: Guard against duplicate demo form handlers
+        run: |
+          test "$(grep -o 'document.addEventListener("submit"' assets/hostel5.js | wc -l)" -eq 1
+          grep -q 'eventhub-vk.ksmu.workers.dev/auth/oauth/google/start' assets/hostel5.js
+          grep -q 'eventhub-vk.ksmu.workers.dev/auth/oauth/telegram/start' assets/hostel5.js
+          grep -q 'async function restoreOAuthSession' assets/hostel5.js
+          grep -q 'oauth/exchange' cloudflare/web-api/worker.js
+      - name: Check Telegram API function syntax
+        run: |
+          for file in api/auth/telegram/*.js; do node --check "$file"; done
+      - name: Validate page catalogue, mobile layout and Telegram OIDC
+        run: node scripts/validate-hostel5-preview.mjs
+      - name: Confirm production deployment configuration is untouched
+        run: |
+          git fetch --no-tags origin main
+          git diff --exit-code origin/main...HEAD -- cloudflare/wrangler.toml
+          deploy_pattern='wrangler[[:space:]]+'"'"'deploy|workers[[:space:]]+'"'"'deploy'
+          if grep -R -nE "$deploy_pattern" .github/workflows; then
+            echo 'Preview validation workflows must not deploy the production Worker.'
+            exit 1
+          fi

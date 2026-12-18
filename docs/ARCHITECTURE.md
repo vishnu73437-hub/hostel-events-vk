@@ -51,17 +51,18 @@
 
 The current event/registration API is VK-authenticated. Do not assume it is already compatible with email-account sessions.
 
-### Current frontend and routing observations
-- `cloudflare/worker.js` embeds an `INDEX_HTML` interface and serves it at the Worker root.
-- The repository also has a separate root `index.html` with a different event registration/guest/administration/scanner interface.
-- `cloudflare/login.js` exports a separate login HTML page served at `/login`.
-- `cloudflare/auth.js` handles account-auth routes before the Worker serves the login page.
-- `vercel.json` rewrites `/auth/*`, `/login` and `/login/` to the Worker origin.
-- `scripts/build-vercel-staging.mjs` writes the maintained login page to `dist/index.html`. If configured as the Vercel build, the root output can be the login page rather than the public event homepage.
-- The exact Vercel project build command/output directory and canonical production domain were not available from repository source. Verify them in the hosting dashboard before any routing or deployment changes.
+### Frontend hosting and routing decision
 
-**Architecture risk:** there are multiple frontend entry points with overlapping but non-identical experiences. The redesign must establish one canonical public frontend and explicitly preserve the VK Mini App entry route. Do not simply replace the Worker root or point all traffic at the legacy static page.
+- **Frontend source of truth:** this GitHub repository (`vishnu73437-hub/hostel-events-vk`).
+- **Frontend hosting target:** GitHub Pages, serving the static site built from the repository's `index.html` and `assets/`.
+- **Backend/API hosting:** Cloudflare Workers, with D1 as the authoritative database. The public website calls the documented Cloudflare API origin.
+- **Vercel is not part of the production frontend architecture.** Old Vercel projects, preview URLs, rewrites and Vercel-specific API routes are legacy/temporary tooling and must not be runtime dependencies for the GitHub Pages site.
+- GitHub Pages serves static files only; it does not execute Node.js functions in `api/`. Files under `api/` and Vercel rewrites cannot be assumed to run on GitHub Pages.
+- The checked-in `.github/workflows/deploy-github-pages.yml` currently validates the JavaScript and assembles `_site`; despite its name, its current contents do not publish the artifact to GitHub Pages. A Pages deployment step and the actual Pages custom-domain/DNS configuration must be verified before claiming that a new commit is live.
+- Use Cloudflare Worker routes for server-side authentication callbacks, token exchange and API operations. Browser-to-Worker calls need explicit CORS/origin policy and a secure session design; do not rely on a Vercel proxy or serverless cookie bridge.
+- Preserve the existing VK Mini App entry route and production Worker behavior while the public GitHub Pages frontend is introduced.
 
+**Architecture risk:** GitHub Pages and Cloudflare Workers have separate responsibilities. A static frontend can be published successfully while its API/authentication workflows remain incomplete. Validate both deployment surfaces and real browser journeys independently.
 ## 3. Account-auth status and constraints
 
 The inspected staging branch adds:
@@ -116,7 +117,7 @@ Public visitors / Participants / Volunteers / Organizers / Admins
 
 ### Recommended implementation boundary
 - Keep the Worker as the authoritative API and business-rule layer unless repository inspection proves a safer alternative.
-- The public site can be deployed independently (e.g. Vercel) and call the Worker through explicit same-origin rewrites or a documented API origin.
+- The public site is deployed from GitHub Pages and calls Cloudflare Workers through the documented API origin.
 - VK Mini App continues using VK launch verification and its existing routes during the identity transition.
 - Introduce a stable internal account identity and link VK provider subjects to it only through a verified linking flow.
 - Avoid duplicating business rules in the browser or in the VK client.
