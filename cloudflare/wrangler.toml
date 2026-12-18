@@ -19,9 +19,6 @@ EVENT_VENUE = "Set event venue"
 FOOD_COLLECTION_ENABLED = "true"
 VK_ADMIN_IDS = "716722419"
 VK_APP_ID = "54902627"
-B2_ENDPOINT = "https://s3.eu-central-003.backblazeb2.com"
-B2_BUCKET = "eventhub-private"
-B2_REGION = "eu-central-003"
 
 [triggers]
 crons = ["* * * * *"]
