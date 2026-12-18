@@ -101,11 +101,15 @@ test("the Cloudflare auth proxy forwards the GitHub Pages origin, not the legacy
   assert.ok(!api.includes('const AUTH_ORIGIN = "https://eventhub-russia-preview.vercel.app"'));
 });
 
-test("Google and Telegram OAuth use Cloudflare start routes and a one-time GitHub Pages handoff", () => {
-  assert.ok(frontend.includes("eventhub-vk.ksmu.workers.dev/auth/oauth/google/start"));
-  assert.ok(frontend.includes("eventhub-vk.ksmu.workers.dev/auth/oauth/telegram/start"));
+test("Google and Telegram OAuth starts and callbacks are proxied through the Cloudflare web API", () => {
+  assert.ok(frontend.includes("eventhub-web-api.ksmu.workers.dev/auth/oauth/google/start"));
+  assert.ok(frontend.includes("eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/start"));
+  assert.ok(!frontend.includes("eventhub-vk.ksmu.workers.dev/auth/oauth/"));
+  assert.ok(api.includes('const oauthRedirect=/^oauth\\\\/(google|telegram)\\\\/(start|callback)$/.test(path)'));
+  assert.ok(api.includes('const expectedMethod=oauthRedirect?"GET":"POST"'));
+  assert.ok(api.includes('const target="https://auth.internal/auth/"+path+url.search'));
+  assert.ok(api.includes('responseHeaders.Location=location'));
   assert.ok(frontend.includes('accountRequest("oauth/exchange",{code})'));
-  assert.ok(!frontend.includes('/api/account-auth?path=token'));
   assert.ok(auth.includes("account_oauth_handoffs"));
   assert.ok(auth.includes("consumed_at IS NULL AND expires_at>? RETURNING account_id"));
   assert.ok(auth.includes('APP_URL+"/?oauth_code="'));
