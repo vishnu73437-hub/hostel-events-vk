@@ -166,4 +166,4 @@ jobs:
           test "$restore" = "403"
           put_options=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: PUT' -H 'Access-Control-Request-Headers: content-type' "$api/api/storage/objects/00000000-0000-4000-8000-000000000000")
           test "$put_options" = "204"
-          echo "Storage and backup routes reject anonymous access; CORS permits authenticated PUT uploads."
+          echo "Storage upload, backup, restore-test endpoints reject anonymous access; CORS permits authenticated PUT uploads."
