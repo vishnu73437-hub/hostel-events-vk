@@ -1,7 +1,2 @@
-const { json, clearCookie } = require("../../../lib/telegram-auth.js");
-
-module.exports = async function handler(req, res) {
-  if (req.method !== "POST") { res.setHeader("Allow", "POST"); return json(res, 405, { error: "Method not allowed" }); }
-  clearCookie(res, "h5_session", "/");
-  return json(res, 200, { authenticated: false });
-};
+const proxy = require("../../../lib/telegram-proxy.js");
+module.exports = (req, res) => proxy(req, res, "/auth/telegram/logout", "POST");
