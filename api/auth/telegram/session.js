@@ -1,4 +1,4 @@
-const { cookies, json, unsign } = require("./_shared.js");
+const { cookies, json, unsign } = require("../../../lib/telegram-auth.js");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return json(res, 405, { error: "Method not allowed" }); }
