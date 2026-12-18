@@ -239,6 +239,11 @@ function workspaceAdmin(path){
  if(path==="/admin/stations"){
   return pageHead(t("stations").toUpperCase(),t("stationTitle"),t("stationText"),'<button class="btn btn-primary btn-small" data-action="add-station">＋ '+t("addStation")+'</button>')+'<div class="stats">'+statCard(t("station"),"04","Across 2 sample events","▦")+statCard(t("volunteersCount"),"12","Assigned to stations","♙")+statCard(t("checkedIn"),"846","Sample scans","✓")+statCard(t("pendingSync"),"03","Offline demo captures","⌁")+'</div><div class="glass panel">'+table([t("tableName"),t("event"),t("tableStation"),t("tableRole"),t("tableState"),t("action")],[["Main entrance","Winter Social","Station 1","Entry volunteers",'<span class="badge success">Ready</span>','<button class="action-link" data-action="fake-action">'+t("manage")+'</button>'],["Side entrance","Winter Social","Station 2","2 assigned",'<span class="badge success">Ready</span>','<button class="action-link" data-action="fake-action">'+t("manage")+'</button>'],["Skills Lab","MedQuest","Station 1","1 assigned",'<span class="badge warning">'+t("pending")+'</span>','<button class="action-link" data-action="fake-action">'+t("manage")+'</button>']])+'</div>';
  }
+
+ if(path==="/admin/audit"){
+  const rows=(state.adminAudit||[]).map(a=>[safeText(a.full_name||a.email||"Administrator"),safeText(a.action),safeText((a.target_type||"")+" #"+(a.target_id||"")),safeText(JSON.stringify(a.details||{})),displayDateTime(a.created_at)]);
+  return pageHead("ADMINISTRATION","Audit log","Recent administrator and system actions recorded by the production API.")+'<div class="glass panel">'+(rows.length?table(["Actor","Action","Target","Details","Date"],rows):emptyPanel("No audit entries have been recorded yet."))+'</div>';
+ }
  if(path==="/admin/payments"){
   return pageHead(t("adminPayments").toUpperCase(),t("paymentTitle"),t("paymentTitle"))+'<div class="stats">'+statCard("Gross sample","₽ 42,800","Illustrative only","◈")+statCard(t("paid"),"124","Sample transactions","✓")+statCard(t("pending"),"09","Need review","◷")+statCard("Refunds","02","Demo requests","↶")+'</div><div class="glass panel">'+table([t("tableName"),t("event"),t("tableAmount"),t("payment"),t("status"),t("action")],[["Jamie K.","Cuisine Night","₽ 250","In person",'<span class="badge warning">'+t("pending")+'</span>','<button class="action-link" data-action="fake-action">'+t("review")+'</button>'],["Sam R.","Workshop","₽ 0",t("free"),'<span class="badge success">'+t("paid")+'</span>','<button class="action-link" data-action="fake-action">'+t("view")+'</button>']])+'</div><div class="notice warning" style="margin-top:14px">Payment provider is intentionally not selected or connected in this preview.</div>';
  }
@@ -880,7 +885,7 @@ function roleSidebar(role,path){
   participant:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▦","scanner"],["/volunteer/attendance","▤","attendance"]],
   organizer:[["/organizer","⌂","organizerHome"],["/organizer/events","◫","myEvents"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/attendance","✓","attendance"],["/admin/communications","✉","communications"],["/admin/payments","◈","adminPayments"]]
+  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/payments","◈","adminPayments"]]
  };
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+(groups[role]||groups.participant).map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
@@ -917,7 +922,7 @@ function loadWorkspaceData(path){
   key="organizer";
   job=async()=>{const p=await apiRequest("/api/organizer/events");state.organizerEvents=p.events||[];};
  }else if(path.startsWith("/admin")){
-  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":"";
+  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
@@ -932,7 +937,8 @@ function loadWorkspaceData(path){
     const eventId=q.get("eventId");
     const p=await apiRequest("/api/admin/attendance"+(eventId?"?eventId="+encodeURIComponent(eventId):""));
     state.adminAttendance=p.attendance||[];
-   }
+   },
+   adminAudit:async()=>{const p=await apiRequest("/api/admin/audit");state.adminAudit=p.audit||[];}
   };
   job=jobs[key];
  }
@@ -949,7 +955,7 @@ function renderWorkspace(path,role){
  if(role==="organizer"&&!hasWebRole("organizer")&&!hasWebRole("admin"))return noPermission();
  if(role==="admin"&&!hasWebRole("admin"))return noPermission();
  loadWorkspaceData(path);
- const key=role==="participant"?"participant":role==="volunteer"?"volunteer":role==="organizer"?"organizer":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":"";
+ const key=role==="participant"?"participant":role==="volunteer"?"volunteer":role==="organizer"?"organizer":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
  const content=loading?loadingPanel():dataError(key)+(role==="participant"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):role==="organizer"?workspaceOrganizer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
@@ -1073,7 +1079,7 @@ function workspaceAdmin(path){
  }
  if(path==="/admin/attendance"){
   const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.checkpoint),displayDateTime(a.scanned_at)]);
-  return pageHead(t("attendance").toUpperCase(),t("attendance"),"All server-verified attendance records.")+'<div class="glass panel">'+(rows.length?table([t("tableName"),t("event"),"Checkpoint","Scanned at"],rows):emptyPanel("No check-ins have been recorded."))+'</div>';
+  return pageHead(t("attendance").toUpperCase(),t("attendance"),"All server-verified attendance records.",'<button class="btn btn-ghost btn-small" data-action="export-attendance">Export CSV</button>')+'<div class="glass panel">'+(rows.length?table([t("tableName"),t("event"),"Checkpoint","Scanned at"],rows):emptyPanel("No check-ins have been recorded."))+'</div>';
  }
  if(path==="/admin/payments"){
   return pageHead(t("adminPayments").toUpperCase(),t("adminPayments"),"Payment processing is not currently configured.")+'<div class="notice warning">No payment provider credentials or webhook configuration are installed. Online payments, refunds and transaction records are disabled; the website will not claim a payment succeeded.</div>';
@@ -1170,6 +1176,9 @@ document.addEventListener("click",async ev=>{
  if(action==="revoke-pass"){
   if(!window.confirm("Revoke this approved registration and its QR pass?"))return;
   b.disabled=true;try{await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:{}});refreshWorkspaceCache();render();toast("Pass revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="export-attendance"){
+  b.disabled=true;try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/export/attendance.csv",{headers:{Authorization:"Bearer "+sessionToken()}});if(!response.ok)throw new Error("Attendance CSV export failed.");const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="eventhub-attendance.csv";link.click();URL.revokeObjectURL(url);}catch(error){toast(error.message);}finally{b.disabled=false;}return;
  }
  if(action==="export-admin"){
   b.disabled=true;try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/export/registrations.csv",{headers:{Authorization:"Bearer "+sessionToken()}});if(!response.ok)throw new Error("CSV export failed.");const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="eventhub-registrations.csv";link.click();URL.revokeObjectURL(url);}catch(error){toast(error.message);}finally{b.disabled=false;}return;
