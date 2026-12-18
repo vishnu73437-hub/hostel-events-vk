@@ -27,3 +27,6 @@ B2_REGION = "eu-central-003"
 # B2_KEY_ID, B2_APPLICATION_KEY, BACKUP_ENCRYPTION_KEY,
 # EVENTHUB_INTERNAL_SECRET, PASS_SIGNING_SECRET.
 # Keep secret values out of GitHub.
+
+[triggers]
+crons = ["*/15 * * * *"]
