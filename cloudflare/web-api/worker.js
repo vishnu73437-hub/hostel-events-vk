@@ -658,8 +658,8 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),ticketId=String(b?.ticketId||""),email=String(b?.toEmail||"").trim().toLowerCase();
   if(!ticketId||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email===String(u.email).toLowerCase())return fail("Provide a different valid recipient email.");
-  const ticket=await env.DB.prepare("SELECT t.id,t.holder_account_id,r.id AS registration_id,r.account_id,r.status,e.status AS event_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id WHERE t.id=? AND COALESCE(t.holder_account_id,r.account_id)=?").bind(ticketId,u.id).first();
-  if(!ticket||ticket.status!=="approved"||ticket.event_status!=="active")return fail("Only active tickets from approved registrations can be transferred.",409);
+  const ticket=await env.DB.prepare("SELECT t.id,t.holder_account_id,r.id AS registration_id,r.account_id,r.status AS registration_status,e.status AS event_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id WHERE t.id=? AND COALESCE(t.holder_account_id,r.account_id)=?").bind(ticketId,u.id).first();
+  if(!ticket||ticket.registration_status!=="approved"||ticket.event_status!=="active")return fail("Only active tickets from approved registrations can be transferred.",409);
   const raw=token(32),transferId=id(),expires=new Date(Date.now()+48*3600000).toISOString();
   await env.DB.prepare("INSERT INTO eventhub_web_ticket_transfers(id,registration_ticket_id,from_account_id,to_email,token_hash,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(transferId,ticketId,u.id,email,await digest(raw),expires,now()).run();
   await audit(env,u.id,"ticket_transfer_created","ticket_transfer",transferId,{ticketId,toEmail:email});
