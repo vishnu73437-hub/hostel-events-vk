@@ -17,14 +17,14 @@ const deployedWebApiWrangler = readFileSync(join(root, "web-api", "wrangler.toml
 test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
   assert.ok(authWrangler.split("\n").includes('main = "auth.js"'));
   assert.ok(authWrangler.includes('APP_ORIGINS = "https://ksmuhostel5.cc.cd"'));
+  assert.ok(webApiWrangler.split("\n").includes('main = "web-api/worker.js"'));
+  assert.ok(deployedWebApiWrangler.split("\n").includes('main = "worker.js"'));
   for (const config of [webApiWrangler, deployedWebApiWrangler]) {
-    assert.ok(config.split("\n").includes('main = "web-api/worker.js"'));
     assert.ok(config.includes('binding = "DB_RESTORE_TEST"'));
     assert.ok(config.includes('database_id = "5edd6b2e-158b-4758-97df-b4ea06b76a44"'));
     assert.ok(config.includes('service = "eventhub-vk"'));
+    assert.ok(config.includes('binding = "DB"'));
   }
-  assert.ok(webApiWrangler.includes('binding = "DB"'));
-  assert.ok(deployedWebApiWrangler.includes('binding = "DB"'));
 });
 
 test("email verification is required once at signup; normal login uses password without sign-in OTP", () => {
