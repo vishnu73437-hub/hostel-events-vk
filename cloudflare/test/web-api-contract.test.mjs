@@ -289,6 +289,7 @@ test("administrator attendance CSV export is authenticated and contains no QR to
   assert.ok(handler.includes("requireAdmin(request,env)"));
   assert.ok(handler.includes("Content-Type"));
   assert.ok(handler.includes("eventhub_web_attendance"));
+  assert.ok(handler.includes("const safe=/^[\\t =+\\-@]/.test(raw)"));
   assert.ok(!handler.includes("qr_token_hash"));
 });
 
