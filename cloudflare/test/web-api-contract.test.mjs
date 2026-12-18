@@ -22,7 +22,7 @@ test("profile updates require an authenticated account and re-verify changed pho
 
 test("registration writes enforce field schemas, atomic capacity and duplicate protection", () => {
   const start = api.indexOf('if(path==="/api/register"&&method==="POST")');
-  const end = api.indexOf('if(path==="/api/admin/summary"', start);
+  const end = api.indexOf("const decisionMatch", start);
   assert.ok(start >= 0 && end > start, "registration endpoint must exist");
   const handler = api.slice(start, end);
   assert.ok(handler.includes("registration_schema"));
