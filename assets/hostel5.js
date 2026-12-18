@@ -837,7 +837,7 @@ async function restoreOAuthSession(){
  const oauthError=params.get("oauth_error");
  if(oauthError){
   history.replaceState(null,"",location.pathname+"#/login");
-  state.oauthError=oauthError==="cancelled"?"Sign-in was cancelled.":oauthError==="not_configured"?"This sign-in provider is not configured.":"Sign-in could not be completed. Please try again.";
+  state.oauthError=oauthError==="cancelled"?"Sign-in was cancelled.":oauthError==="not_configured"?"This sign-in provider is not configured.":oauthError==="link_required"?"This email already has an EventHub account that is not verified yet. Sign in with email and password, verify your email, then try Google again.":oauthError==="inactive"?"This EventHub account is not active. Please contact the event team.":"Sign-in could not be completed. Please try again.";
   return false;
  }
  if(!code)return false;
