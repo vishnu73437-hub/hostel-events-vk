@@ -14,7 +14,7 @@ test("AES-256-GCM backup round-trips and does not expose plaintext", async () =>
 
 test("backup encryption rejects missing or invalid keys", async () => {
   await assert.rejects(() => encryptBackup({}, "payload"), /not configured/);
-  await assert.rejects(() => encryptBackup({ BACKUP_ENCRYPTION_KEY: "short" }, "payload"), /32 bytes/);
+  await assert.rejects(() => encryptBackup({ BACKUP_ENCRYPTION_KEY: "c2hvcnQ=" }, "payload"), /32 bytes/);
 });
 
 test("backup decryption rejects tampered ciphertext and wrong keys", async () => {
