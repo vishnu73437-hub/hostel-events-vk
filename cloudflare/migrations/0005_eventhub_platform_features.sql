@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS eventhub_web_inbox (
   title TEXT NOT NULL,
   body TEXT NOT NULL,
   target_url TEXT,
+  dedupe_key TEXT UNIQUE,
   read_at TEXT,
   created_at TEXT NOT NULL
 );
