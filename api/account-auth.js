@@ -10,6 +10,41 @@ const ALLOWED_PATHS = new Set([
 module.exports = async function accountAuth(req, res) {
   const rawPath = Array.isArray(req.query?.path) ? req.query.path.join("/") : String(req.query?.path || "");
   const path = rawPath.replace(/^\/+|\/+$/g, "");
+  if (path === "token") {
+    const method = String(req.method || "GET").toUpperCase();
+    const host = String(req.headers?.host || "").split(":")[0].toLowerCase();
+    const allowedHosts = new Set([
+      "ksmuhostel5.cc.cd",
+      "preview.ksmuhostel5.cc.cd",
+      "eventhub-russia-preview.vercel.app",
+      "eventhub-staging-git-redesign-hostel5-pu-1cea62-vishnu73437-hub.vercel.app",
+      "eventhub-staging-vishnu73437-hub.vercel.app"
+    ]);
+    if (method !== "POST") {
+      res.statusCode = 405;
+      res.setHeader("Allow", "POST");
+      res.setHeader("Cache-Control", "no-store");
+      res.end(JSON.stringify({ ok: false, message: "Method not allowed." }));
+      return;
+    }
+    if (!allowedHosts.has(host) || String(req.headers?.origin || "") !== "https://" + host) {
+      res.statusCode = 403;
+      res.setHeader("Cache-Control", "no-store");
+      res.end(JSON.stringify({ ok: false, message: "Request origin not allowed." }));
+      return;
+    }
+    const match = String(req.headers?.cookie || "").match(/(?:^|;\\s*)eh_session=([^;]+)/);
+    let accessToken = null;
+    if (match) {
+      try { accessToken = decodeURIComponent(match[1]); } catch { accessToken = match[1]; }
+    }
+    res.statusCode = 200;
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.end(JSON.stringify({ ok: true, accessToken }));
+    return;
+  }
+
   if (!ALLOWED_PATHS.has(path)) {
     res.statusCode = 404;
     res.setHeader("Cache-Control", "no-store");
