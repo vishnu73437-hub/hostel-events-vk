@@ -602,7 +602,7 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),ticketId=String(b?.ticketId||""),email=String(b?.toEmail||"").trim().toLowerCase();
   if(!ticketId||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email===String(u.email).toLowerCase())return fail("Provide a different valid recipient email.");
-  const ticket=await env.DB.prepare("SELECT t.id,r.id AS registration_id,r.status,e.status AS event_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id WHERE t.id=? AND r.account_id=?").bind(ticketId,u.id).first();
+  const ticket=await env.DB.prepare("SELECT t.id,t.holder_account_id,r.id AS registration_id,r.account_id,r.status,e.status AS event_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id WHERE t.id=? AND COALESCE(t.holder_account_id,r.account_id)=?").bind(ticketId,u.id).first();
   if(!ticket||ticket.status!=="approved"||ticket.event_status!=="active")return fail("Only active tickets from approved registrations can be transferred.",409);
   const raw=token(32),transferId=id(),expires=new Date(Date.now()+48*3600000).toISOString();
   await env.DB.prepare("INSERT INTO eventhub_web_ticket_transfers(id,registration_ticket_id,from_account_id,to_email,token_hash,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(transferId,ticketId,u.id,email,await digest(raw),expires,now()).run();
@@ -618,7 +618,7 @@ async function handle(request,env){
   const claimed=await env.DB.prepare("UPDATE eventhub_web_ticket_transfers SET status='accepted',to_account_id=?,accepted_at=? WHERE id=? AND status='pending' AND expires_at>?").bind(u.id,stamp,transfer.id,stamp).run();
   if(!(claimed.meta?.changes>0))return fail("Transfer has already been accepted.",409);
   await env.DB.batch([
-   env.DB.prepare("UPDATE eventhub_web_registrations SET account_id=?,updated_at=? WHERE id=? AND account_id=?").bind(u.id,stamp,transfer.registration_id,transfer.from_account_id),
+   env.DB.prepare("UPDATE eventhub_web_registration_tickets SET holder_account_id=? WHERE id=? AND COALESCE(holder_account_id,(SELECT account_id FROM eventhub_web_registrations WHERE id=registration_id))=?").bind(u.id,transfer.registration_ticket_id,transfer.from_account_id),
    env.DB.prepare("UPDATE eventhub_web_ticket_transfers SET status='expired' WHERE registration_ticket_id=? AND id<>? AND status='pending'").bind(transfer.registration_ticket_id,transfer.id)
   ]);
   await audit(env,u.id,"ticket_transfer_accepted","ticket_transfer",transfer.id,{eventId:transfer.event_id});
