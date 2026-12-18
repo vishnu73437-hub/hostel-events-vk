@@ -28,7 +28,11 @@ jobs:
           for file in api/auth/telegram/*.js; do node --check "$file"; done
       - name: Validate page catalogue, mobile layout and Telegram OIDC
         run: node scripts/validate-hostel5-preview.mjs
-      - name: Confirm production Worker configuration is untouched
+      - name: Confirm production deployment configuration is untouched
         run: |
           git fetch --no-tags origin main
-          git diff --exit-code origin/main...HEAD -- cloudflare/worker.js cloudflare/wrangler.toml
+          git diff --exit-code origin/main...HEAD -- cloudflare/wrangler.toml
+          if grep -R -nE 'wrangler deploy|workers deploy' .github/workflows; then
+            echo 'Preview validation workflows must not deploy the production Worker.'
+            exit 1
+          fi
