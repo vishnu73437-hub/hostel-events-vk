@@ -229,8 +229,10 @@ function workspaceParticipant(path){
   return pageHead(t("myPass").toUpperCase(),t("myPass"),"Only approved registrations have active passes.")+(cards||'<div class="glass panel"><p class="muted">You have no approved passes yet. A pass will appear here after an event organiser approves your registration.</p></div>');
  }
  if(path==="/me/notifications"){
-  const items=state.inbox||[];
-  return pageHead(t("notifications").toUpperCase(),t("notifications"),"Your account notification inbox.")+'<div class="glass panel">'+(items.length?items.map(n=>'<div class="list-item"><div class="avatar">♧</div><div class="list-main"><b>'+safeText(n.title)+'</b><span>'+safeText(n.body)+'</span><span class="tiny">'+safeText(n.created_at)+'</span></div>'+(n.read_at?'<span class="badge">Read</span>':'<button class="btn btn-ghost btn-small" data-action="mark-notification-read" data-id="'+safeText(n.id)+'">Mark read</button>')+'</div>').join(""):'<p class="muted">Your inbox is empty. Registration updates and event reminders will appear here.</p>')+'</div>';
+  const items=state.inbox||[],pref=state.notificationPreferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
+  const inbox='<div class="glass panel">'+(items.length?items.map(n=>'<div class="list-item"><div class="avatar">♧</div><div class="list-main"><b>'+safeText(n.title)+'</b><span>'+safeText(n.body)+'</span><span class="tiny">'+displayDateTime(n.created_at)+'</span></div>'+(n.read_at?'<span class="badge">Read</span>':'<button class="btn btn-ghost btn-small" data-action="mark-notification-read" data-id="'+safeText(n.id)+'">Mark read</button>')+'</div>').join(""):'<p class="muted">Your inbox is empty. Registration updates and event reminders will appear here.</p>')+'</div>';
+  const prefs='<form class="glass panel" data-form="notification-preferences"><h3>Delivery preferences</h3>'+[["email_enabled","Email notifications"],["inbox_enabled","In-app inbox"],["reminders_enabled","Event reminders"]].map(([key,label])=>'<div class="field"><label><input type="checkbox" name="'+key+'" value="true" '+(Number(pref[key])===1?"checked":"")+'> '+label+'</label></div>').join("")+'<button class="btn btn-primary" type="submit">Save preferences</button></form>';
+  return pageHead(t("notifications").toUpperCase(),t("notifications"),"Your account notification inbox and delivery settings.")+'<div class="split"><div>'+inbox+'</div>'+prefs+'</div>';
  }
  if(path==="/me/sessions"){
   const sessions=state.sessions||[];
