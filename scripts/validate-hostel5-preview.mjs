@@ -38,7 +38,7 @@ assert.ok(css.includes("env(safe-area-inset-bottom)"), "Safe-area mobile navigat
 assert.ok(css.includes("prefers-reduced-motion"), "Reduced-motion support is missing");
 assert.ok(css.includes("prefers-reduced-transparency"), "Reduced-transparency fallback is missing");
 for (const file of [
-  "api/auth/telegram/_shared.js",
+  "lib/telegram-auth.js",
   "api/auth/telegram/start.js",
   "api/auth/telegram/callback.js",
   "api/auth/telegram/session.js",
