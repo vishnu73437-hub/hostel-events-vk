@@ -75,7 +75,7 @@ All production changes must preserve existing events, guest registrations, QR to
 
 The redesign frontend reads the public, read-only event catalogue from `https://eventhub-public-api.ksmu.workers.dev/api/public/events`. The isolated Cloudflare Worker exposes only active, non-archived event fields and uses the existing `eventhub-db` D1 database. It does not modify the legacy VK event API.
 
-The redesign account email flows now use the same-site Vercel auth gateway at `preview.ksmuhostel5.cc.cd` so its HttpOnly session cookie can be used from the GitHub Pages apex domain. Google/Telegram OAuth callback-domain alignment and account-role authorization remain separate integration tasks.
+The production website uses the Cloudflare `eventhub-web-api` Worker as its public API and OAuth callback relay. Google and Telegram callback URIs are documented in `docs/IDENTITY_PROVIDER_DECISION.md`; the relay forwards callbacks to the existing `eventhub-vk` authentication Worker. Vercel is not part of the production frontend or authentication request path.
 
 
 Frontend hosting is GitHub Pages. The redesign frontend now calls the Cloudflare authentication Workers directly; Vercel API proxy routes are not part of the frontend runtime.
