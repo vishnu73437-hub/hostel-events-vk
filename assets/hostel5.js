@@ -906,6 +906,11 @@ document.addEventListener("submit",async ev=>{
  }
  const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
  try{
+  if(kind==="targeted-announcement"){
+   const eventId=String(fd.get("eventId")||"");
+   const result=await apiRequest("/api/admin/announcements/targeted",{method:"POST",body:{eventId?eventId:Number(eventId):null,audience:String(fd.get("audience")||""),title:String(fd.get("title")||""),body:String(fd.get("body")||"")}});
+   refreshWorkspaceCache();render();toast("Announcement delivered to "+String(result.delivered||0)+" inboxes.");return;
+  }
   if(kind==="notification-preferences"){
    await apiRequest("/api/me/notification-preferences",{method:"PATCH",body:{email_enabled:fd.has("email_enabled"),inbox_enabled:fd.has("inbox_enabled"),reminders_enabled:fd.has("reminders_enabled")}});
    refreshWorkspaceCache();render();toast("Notification preferences saved.");return;
@@ -1216,8 +1221,9 @@ function workspaceAdmin(path){
  if(path==="/admin/communications"){
   const eventOptions=(state.adminEvents||[]).map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.title_en||e.name)+'</option>').join("");
   const form='<form class="glass panel" data-form="announcement"><h3>Public announcement</h3><div class="field"><label>Event (optional)</label><select class="select" name="eventId"><option value="">All visitors</option>'+eventOptions+'</select></div><div class="field-row"><div class="field"><label>Title (English)</label><input class="input" name="title_en" required maxlength="160"></div><div class="field"><label>Title (Russian)</label><input class="input" name="title_ru" maxlength="160"></div></div><div class="field-row"><div class="field"><label>Message (English)</label><textarea class="textarea" name="body_en" required maxlength="5000"></textarea></div><div class="field"><label>Message (Russian)</label><textarea class="textarea" name="body_ru" maxlength="5000"></textarea></div></div><button class="btn btn-primary" type="submit">Publish announcement</button><p class="tiny">This publishes a public announcement. Targeted participant/volunteer messages and bulk messaging are not enabled.</p></form>';
+  const targeted='<form class="glass panel" data-form="targeted-announcement"><h3>Targeted community announcement</h3><div class="field"><label>Audience</label><select class="select" name="audience"><option value="participants">Registered participants</option><option value="volunteers">Event volunteers</option><option value="organizers">Event organizers</option><option value="all">All active accounts</option></select></div><div class="field"><label>Event scope (optional)</label><select class="select" name="eventId"><option value="">All matching events</option>'+eventOptions+'</select></div><div class="field"><label>Title</label><input class="input" name="title" required maxlength="160"></div><div class="field"><label>Message</label><textarea class="textarea" name="body" required maxlength="3000"></textarea></div><button class="btn btn-primary" type="submit">Send to in-app inbox</button><p class="tiny">This sends an in-app notification to up to 500 matching accounts. It does not send bulk email.</p></form>';
   const notices=(state.adminAnnouncements||[]).map(a=>'<article class="list-item"><div class="list-main"><b>'+safeText(a.title_en)+'</b><span>'+displayDateTime(a.created_at)+' · '+safeText(a.event_name||"Public")+'</span></div></article>').join("");
-  return pageHead(t("communications").toUpperCase(),t("communications"),"Publish public event announcements and review published posts.")+'<div class="split"><div>'+form+'</div><div class="glass panel"><h3>Published announcements</h3>'+(notices||emptyPanel("No announcements have been published."))+'</div></div>';
+  return pageHead(t("communications").toUpperCase(),t("communications"),"Publish public updates or notify a specific event audience.")+'<div class="stack"><div class="split"><div>'+form+targeted+'</div><div class="glass panel"><h3>Published announcements</h3>'+(notices||emptyPanel("No announcements have been published."))+'</div></div></div>';
  }
  if(path==="/admin/attendance"){
   const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.checkpoint),displayDateTime(a.scanned_at)]);
