@@ -33,7 +33,7 @@ module.exports = async function accountAuth(req, res) {
       res.end(JSON.stringify({ ok: false, message: "Request origin not allowed." }));
       return;
     }
-    const match = String(req.headers?.cookie || "").match(/(?:^|;\\s*)eh_session=([^;]+)/);
+    const match = String(req.headers?.cookie || "").match(/(?:^|;\s*)eh_session=([^;]+)/);
     let accessToken = null;
     if (match) {
       try { accessToken = decodeURIComponent(match[1]); } catch { accessToken = match[1]; }
