@@ -34,7 +34,7 @@
 
 ### E02 — Public event discovery (P1)
 - [x] E02.1 Homepage and featured event components. (Live catalogue data; honest empty/error states when no published event exists.)
-- [ ] E02.2 Event catalogue, filters and search.
+- [x] E02.2 Event catalogue, filters and search. (Production catalogue now combines text, category, upcoming/past and registration-open/closed filters; contract test added.)
 - [ ] E02.3 Calendar and category discovery.
 - [ ] E02.4 Event detail with sessions, tickets and media.
 - [ ] E02.5 Public announcements and metadata/SEO.
