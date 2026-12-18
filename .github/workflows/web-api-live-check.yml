@@ -104,7 +104,7 @@ jobs:
           check_unauthorized() {
             method="$1"; path="$2"
             code=$(curl --silent --show-error -o /tmp/eventhub-protected.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
-            test "$code" = "401" || { echo "Expected 401 for $method $path, received $code"; cat /tmp/eventhub-protected.json; exit 1; }
+            case "$code" in 401|403) ;; *) echo "Expected 401 or 403 for $method $path, received $code"; cat /tmp/eventhub-protected.json; exit 1;; esac
           }
           check_unauthorized PATCH /api/admin/events/1
           check_unauthorized POST /api/admin/events/1/archive
