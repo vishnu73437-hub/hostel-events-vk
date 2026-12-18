@@ -109,6 +109,7 @@ jobs:
           check_unauthorized PATCH /api/admin/events/1
           check_unauthorized POST /api/admin/events/1/archive
           check_unauthorized GET /api/admin/announcements
+          check_unauthorized POST /api/admin/announcements/targeted
           check_unauthorized GET /api/admin/attendance
           check_unauthorized GET /api/admin/audit
           check_unauthorized GET /api/admin/export/attendance.csv
