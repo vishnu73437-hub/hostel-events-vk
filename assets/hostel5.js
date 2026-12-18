@@ -908,7 +908,7 @@ document.addEventListener("submit",async ev=>{
  try{
   if(kind==="targeted-announcement"){
    const eventId=String(fd.get("eventId")||"");
-   const result=await apiRequest("/api/admin/announcements/targeted",{method:"POST",body:{eventId?eventId:Number(eventId):null,audience:String(fd.get("audience")||""),title:String(fd.get("title")||""),body:String(fd.get("body")||"")}});
+   const result=await apiRequest("/api/admin/announcements/targeted",{method:"POST",body:{eventId:eventId?Number(eventId):null,audience:String(fd.get("audience")||""),title:String(fd.get("title")||""),body:String(fd.get("body")||"")}});
    refreshWorkspaceCache();render();toast("Announcement delivered to "+String(result.delivered||0)+" inboxes.");return;
   }
   if(kind==="notification-preferences"){
