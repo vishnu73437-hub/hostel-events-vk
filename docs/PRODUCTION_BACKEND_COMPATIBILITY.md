@@ -49,3 +49,30 @@ The existing API also does not currently implement the full target product surfa
 - Existing production records and the legacy VK Mini App remain compatible.
 - Every page has loading, empty, error, unauthorized and offline states; EN/RU and mobile checks pass.
 - A release candidate is tested end-to-end before any production deployment.
+
+
+## Live production deployment verification — 2026-12-18
+
+A read-only inspection of the deployed Cloudflare Worker and D1 database found that the live Worker bundle is newer and materially different from the repository's `cloudflare/worker.js`:
+
+- The live bundle imports a separate account-auth module and login page.
+- Live account endpoints include Google and Telegram OIDC, email/password registration, email verification, OTP, password recovery, logout and session introspection under `/auth/*`.
+- Mail delivery is implemented through Maileroo using the Worker's `MAILEROO_API_KEY` and `AUTH_EMAIL_FROM` secret bindings.
+- D1 already contains `accounts`, `account_identities`, `account_sessions`, OAuth state/pending tables, challenge/rate-limit tables and Telegram email-verification challenges.
+- Existing legacy event operations remain protected by VK launch authentication.
+- The deployed Worker does **not** currently register `GET /api/public/events`. The redesigned frontend's catalogue proxy therefore cannot be treated as live until that route is added to the deployed Worker.
+- The live Worker source is a multi-module bundle and is not equivalent to the smaller Worker source in this repository. Deploying the repository's Worker entrypoint as-is would risk replacing the deployed auth, Maileroo and operational code.
+
+The redesigned branch now routes its email/password registration, email verification, login and password recovery UI to the existing `/auth/*` endpoints. Google and Telegram buttons start the deployed OIDC routes; Telegram's pending-email verification is also connected. These frontend changes have passed the branch preview validation workflow, but have not yet been deployed to Vercel or exercised end-to-end against the production domain.
+
+## Updated release blockers
+
+1. Reconcile and bring the full live multi-module Worker source under version control before any Worker deployment. Do not deploy the repository's older `cloudflare/worker.js` over the live bundle.
+2. Add and test the public event catalogue route in the live Worker using a strict public-field projection. The current live Worker returns no route for `/api/public/events`.
+3. Configure and verify the exact production and preview origins for the account-auth POST endpoints. The live `APP_ORIGINS` list must include the final production origin before browser sign-in is enabled there.
+4. Test Google and Telegram callbacks, including Telegram's pending-email verification, on the actual Vercel deployment. Do not infer success from syntax or CI alone.
+5. Keep account login separate from role authorization until the account session is securely mapped to the existing event roles and every private API enforces that mapping.
+6. Implement and verify account-backed event registration, participant passes, organizer/admin actions, volunteer assignments and attendance. Existing VK-only endpoints do not automatically accept an account cookie.
+7. Deploy the redesigned Vercel frontend to a preview and run full browser/mobile tests before assigning the production domain.
+
+No production Worker code, D1 data, secrets, or custom-domain routing was changed during this audit.
