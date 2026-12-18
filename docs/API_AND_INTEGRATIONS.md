@@ -86,7 +86,8 @@ Proposed domains (route names are not final):
 | VK Mini App | Preserve current launch auth and client | Existing |
 | VK account sign-in | Link verified VK identity to one internal account | Not selected for standalone website; preserve legacy VK Mini App auth/identity data |
 | Google sign-in | OIDC with verified identity and account linking | Production configuration/callback relay and verified-email linking code deployed; real consent round-trip pending |
-| Telegram sign-in | OIDC through Cloudflare callback relay | Production start/relay configured and tested; real consent round-trip pending |\n| Telegram notifications | Notification adapter, user consent and delivery status | Target; separate from Telegram login |
+| Telegram sign-in | OIDC through Cloudflare callback relay | Production start/relay configured and tested; real consent round-trip pending |
+| Telegram notifications | Notification adapter, user consent and delivery status | Target; separate from Telegram login |
 | Email | Verification, recovery, notifications and reminders | Maileroo-backed auth bridge exists; real inbox delivery and broader event notifications need verification |
 | Google Sheets | Continue existing outbox synchronization | Existing; preserve queue semantics |
 | Calendar | Export/add event schedules where provider APIs permit | Target |
