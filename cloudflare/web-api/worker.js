@@ -1,3 +1,4 @@
+import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
@@ -182,6 +183,22 @@ async function publicAnnouncements(env){
  const rows=await env.DB.prepare("SELECT a.*,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id WHERE a.active=1 ORDER BY a.created_at DESC LIMIT 50").all();
  return rows.results||[];
 }
+
+const STORAGE_MIME = new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"]);
+const STORAGE_PURPOSES = new Set(["profile_image","event_image","event_attachment"]);
+function storageFilename(value){
+ const name=String(value||"").normalize("NFKC").split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g,"_").replace(/\\s+/g," ").trim().slice(0,120);
+ return name && name!=="." && name!==".." ? name : "upload";
+}
+async function storageAccess(user,row){
+ if(!user||!row)return false;
+ if(row.owner_account_id===user.id||isAdmin(user))return true;
+ return row.event_id!=null&&hasRole(user,["organizer","admin","super_admin"],Number(row.event_id));
+}
+async function storageObject(env,objectId){
+ return env.DB.prepare("SELECT id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at FROM eventhub_web_storage_objects WHERE id=?").bind(objectId).first();
+}
+
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
@@ -968,6 +985,65 @@ async function handle(request,env){
   }
   return json({ok:true,results});
  }
+
+
+  if(path==="/api/storage/uploads"&&method==="POST"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const b=await request.json().catch(()=>null),purpose=String(b?.purpose||""),contentType=String(b?.contentType||"").toLowerCase(),sizeBytes=Number(b?.sizeBytes),eventId=b?.eventId==null?null:Number(b.eventId);
+   if(!STORAGE_PURPOSES.has(purpose)||!STORAGE_MIME.has(contentType)||!Number.isSafeInteger(sizeBytes)||sizeBytes<1)return fail("Invalid upload details.");
+   const limit=purpose==="profile_image"?5*1024*1024:purpose==="event_image"?10*1024*1024:20*1024*1024;
+   if(sizeBytes>limit)return fail("The file exceeds the upload limit.",413);
+   if((purpose==="event_image"||purpose==="event_attachment")&&(!Number.isInteger(eventId)||eventId<1))return fail("An event is required for this file.");
+   if(purpose==="profile_image"&&eventId!==null)return fail("Profile images cannot be attached to an event.");
+   if(eventId!==null){
+    if(!await eventById(env,eventId,false))return fail("Event not found.",404);
+    if(!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Event organizer permission required.",403);
+   }
+   const objectId=id(),filename=storageFilename(b?.filename),key=safeObjectKey("eventhub/"+purpose+"/"+(eventId??("accounts/"+u.id))+"/"+objectId+"/"+filename),stamp=now();
+   await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)").bind(objectId,key,u.id,eventId,purpose,filename,contentType,sizeBytes,"private",stamp,stamp).run();
+   await audit(env,u.id,"storage_upload_created","storage_object",objectId,{purpose,eventId,sizeBytes,contentType});
+   return json({ok:true,upload:{id:objectId,method:"PUT",url:"/api/storage/objects/"+objectId,contentType,expiresIn:1800,maxBytes:limit}},201);
+  }
+  const storageMatch=path.match(/^\\/api\\/storage\\/objects\\/([0-9a-f-]{36})$/i);
+  if(storageMatch&&method==="PUT"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const row=await storageObject(env,storageMatch[1]);if(!row||row.status!=="pending"||row.owner_account_id!==u.id)return fail("Upload not found or no longer available.",404);
+   if(Date.now()-Date.parse(row.created_at)>30*60*1000)return fail("Upload request expired. Start a new upload.",410);
+   const contentType=String(request.headers.get("Content-Type")||"").toLowerCase(),length=Number(request.headers.get("Content-Length"));
+   if(contentType!==row.content_type||!Number.isSafeInteger(length)||length!==Number(row.size_bytes))return fail("Content type or file size does not match the upload request.",400);
+   const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:row.object_key,contentType:row.content_type,expiresIn:300});
+   const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":row.content_type},body:request.body});
+   if(!uploaded.ok){await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=? AND status='pending'").bind(now(),row.id).run();return fail("Storage provider rejected the upload.",502);}
+   const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key:row.object_key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+   const actualSize=Number(head.headers.get("Content-Length")),actualType=String(head.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
+   if(!head.ok||actualSize!==Number(row.size_bytes)||actualType!==row.content_type){
+    const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});
+    await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=?").bind(now(),row.id).run();
+    return fail("Uploaded file did not pass storage verification.",422);
+   }
+   const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='active',updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(stamp,row.id,u.id).run();
+   await audit(env,u.id,"storage_upload_completed","storage_object",row.id,{sizeBytes:actualSize,contentType:actualType});
+   return json({ok:true,object:{id:row.id,status:"active",sizeBytes:actualSize,contentType:actualType}});
+  }
+  if(storageMatch&&method==="GET"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const row=await storageObject(env,storageMatch[1]);if(!row||row.status!=="active")return fail("File not found.",404);
+   if(!await storageAccess(u,row))return fail("You do not have access to this file.",403);
+   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+   if(!stored.ok)return fail("Stored file is temporarily unavailable.",502);
+   const filename=String(row.original_filename||"download").replace(/["\\\\\\r\\n]/g,"_");
+   return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Content-Disposition":'attachment; filename="'+filename+'"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
+  if(storageMatch&&method==="DELETE"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const row=await storageObject(env,storageMatch[1]);if(!row||row.status==="deleted")return fail("File not found.",404);
+   if(!await storageAccess(u,row))return fail("You do not have permission to delete this file.",403);
+   const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120}),removed=await fetch(deleteUrl,{method:"DELETE"});
+   if(!removed.ok&&removed.status!==404)return fail("Storage provider could not delete the file.",502);
+   const stamp=now();await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='deleted',deleted_at=?,updated_at=? WHERE id=? AND status<>'deleted'").bind(stamp,stamp,row.id).run();
+   await audit(env,u.id,"storage_object_deleted","storage_object",row.id,{purpose:row.purpose,eventId:row.event_id});
+   return json({ok:true,id:row.id,status:"deleted"});
+  }
 
  return fail("Route not found.",404);
 }
