@@ -2,7 +2,7 @@
 
 **Product name:** KSMU Hostel 5 — Events & Community  
 **Russian name:** Общежитие № 5 КГМУ — События и сообщество  
-**Documentation status:** Requirements baseline and architecture discovery  
+**Documentation status:** Requirements baseline, hosting decision and architecture discovery  
 **Baseline inspected:** `staging/hostel5-liquid-glass` at `ffb3106e4a32dcb93497fa8fa73360c06d5e5c2b`  
 **Production runtime:** Cloudflare Workers + D1 (existing EventHub Worker)
 
@@ -33,9 +33,9 @@ The visual direction is **Premium Adaptive Liquid Glass**: strong atmospheric gl
 
 ## Critical baseline facts
 
-- The repository's default branch is `main`; the documentation branch is based on the inspected `staging/hostel5-liquid-glass` branch to keep the reviewed glass/auth work in context.
+- The repository's default branch is `main`; the current public-site redesign is maintained on `redesign/hostel5-public-platform-preview` pending review and integration.
 - The production Worker is `eventhub-vk` at `https://eventhub-vk.ksmu.workers.dev`, with D1 database `eventhub-db`, binding `DB`, Workers AI binding `AI`, and a one-minute Cron trigger.
-- The Worker currently embeds a legacy single-event/VK-oriented interface and API. The repository also contains a separate static `index.html`, a login module, and Vercel rewrite/build scripts. The exact deployed Vercel build settings and canonical public root must be verified before routing changes.
+- The Worker currently embeds a legacy single-event/VK-oriented interface and API. The public website frontend is maintained in this GitHub repository and GitHub Pages is the frontend hosting target. Cloudflare Workers provide the backend/API. Vercel is not the frontend host or deployment target. The checked-in `.github/workflows/deploy-github-pages.yml` currently validates/builds `_site`; it does not yet publish a GitHub Pages deployment, so Pages publishing, custom-domain mapping and canonical root still need verification.
 - Existing Worker APIs use VK launch authentication. The account-auth scaffold is separate and is not yet a production-ready unified identity system.
 - The staging branch contains account-auth SQL migrations and auth code, but the setup documentation explicitly says migrations, provider setup, security hardening and end-to-end testing remain release blockers.
 - The current Worker contract tests are source-contract tests, not full browser, security, payment or end-to-end tests.
@@ -50,7 +50,8 @@ The visual direction is **Premium Adaptive Liquid Glass**: strong atmospheric gl
 
 ## Non-negotiable safeguards
 
-1. Do not deploy to production or change production Worker bindings/secrets without explicit approval.
+1. Frontend hosting is GitHub Pages (static frontend); backend/API hosting is Cloudflare Workers. Do not introduce Vercel as a required frontend runtime.
+2. Do not deploy to production or change production Worker bindings/secrets without explicit approval.
 2. Do not apply a D1 migration to production until the live schema is inventoried, backed up and the migration is reviewed against the actual database.
 3. Do not replace the VK Mini App or its authentication flow as a side effect of building the public website.
 4. Offline scan captures remain **pending/unverified** until the server verifies and records them.
