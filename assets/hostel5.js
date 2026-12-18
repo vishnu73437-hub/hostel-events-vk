@@ -355,8 +355,8 @@ async function loadTelegramSession(){
  const status=new URLSearchParams(query).get("telegram");
  if(!status)return;
  const card=$(".auth-card");if(!card||card.querySelector("[data-telegram-session]"))return;
+ const messages={cancelled:"Telegram sign-in was cancelled.", "state-error":"Telegram sign-in expired or failed its security check. Please try again.", "verification-failed":"Telegram identity verification failed. Please try again.", "not-configured":"Telegram sign-in is not configured for this preview."};
  if(status!=="verified"){
-  const messages={cancelled:"Telegram sign-in was cancelled.", "state-error":"Telegram sign-in expired or failed its security check. Please try again.", "verification-failed":"Telegram identity verification failed. Please try again.", "not-configured":"Telegram sign-in is not configured for this preview."};
   const banner=document.createElement("div");banner.className="notice warning";banner.dataset.telegramSession="true";banner.textContent=messages[status]||"Telegram sign-in could not be completed.";
   card.insertBefore(banner,card.firstChild);return;
  }
