@@ -1,0 +1,108 @@
+name: AI Agent Task
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Describe the task for the AI coding agent"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ai-agent-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  agent:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Aider
+        run: python -m pip install --upgrade aider-chat
+
+      - name: Create isolated task branch
+        id: branch
+        shell: bash
+        run: |
+          BRANCH="agent/task-${GITHUB_RUN_ID}"
+          git switch -c "$BRANCH"
+          echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Run AI coding agent
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TASK: ${{ inputs.task }}
+        shell: bash
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Missing OPENROUTER_API_KEY repository secret. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          aider --model openrouter/openrouter/free --yes --no-auto-commits --read AGENTS.md --message "$TASK"
+
+      - name: Block protected infrastructure and data changes
+        shell: bash
+        run: |
+          CHANGED="$(git diff --name-only)"
+          if echo "$CHANGED" | grep -E '(^\.github/workflows/|(^|/)(migrations?|.*\.sql$)|(^|/)wrangler[^/]*$|(^|/)\.env($|\.)|(^|/)(secrets?|production-config)(/|$))'; then
+            echo "::error::Agent touched protected workflow, migration, infrastructure, or secret configuration files. Human review is required."
+            exit 1
+          fi
+
+      - name: Verify repository changes
+        id: changed
+        shell: bash
+        run: |
+          git diff --check
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Agent produced no changes."
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run project checks
+        if: steps.changed.outputs.has_changes == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd cloudflare
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run check
+          npm test
+
+      - name: Commit and push agent branch
+        if: steps.changed.outputs.has_changes == 'true'
+        env:
+          BRANCH: ${{ steps.branch.outputs.name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "agent: implement requested task"
+          git push --set-upstream origin "$BRANCH"
+
+      - name: Open draft pull request
+        if: steps.changed.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.name }}
+        run: |
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "AI agent implementation" \
+            --body "Automated implementation proposal. Project checks ran in this workflow. Review the diff and CI results before merging. This workflow never deploys to production."
