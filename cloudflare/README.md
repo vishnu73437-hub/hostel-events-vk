@@ -100,3 +100,17 @@ Use Node.js 22 or newer:
 npm run check
 npm test
 ```
+
+
+## Production deployment addendum — 18 December 2026
+
+This addendum supersedes the earlier feature-branch deployment-gate wording above where it conflicts with the live deployment record.
+
+- The production `eventhub-web-api` Worker is deployed with the B2 storage, encrypted backup, backup verification and isolated restore-test handlers. Its deployed version is at 100% traffic.
+- Production D1 migration `0006_eventhub_storage_metadata.sql` has been applied additively. The production database is the `DB` binding; the separate `DB_RESTORE_TEST` binding points to an isolated restore-rehearsal database. Never restore into production as a test.
+- The private Backblaze B2 bucket and Cloudflare Worker configuration are in place. R2 remains disabled. B2 credentials and the backup encryption key remain Cloudflare secrets and must never be copied into source control.
+- The GitHub Actions live smoke test has passed for public health/catalogue, account-auth bridge, Google/Telegram OAuth start and callback relay, protected API rejection for anonymous requests, and anonymous storage/backup rejection. Worker syntax and contract tests have passed.
+- **Acceptance still outstanding:** a real administrator-authenticated B2 PUT/HEAD/GET/DELETE provider check, followed by a production-D1 encrypted backup, integrity verification and isolated restore rehearsal. Anonymous smoke tests do not prove B2 credentials or object permissions work. Do not mark storage/backup fully accepted until these authenticated operations pass.
+- The offline recovery-key file must be stored separately from Cloudflare and the B2 backup bucket. The recovery key is not recorded in this repository.
+
+The GitHub Pages workflow `.github/workflows/deploy-github-pages.yml` builds and publishes the static frontend on pushes to `main`, then verifies the custom domain and production API. Cloudflare Worker deployment remains a separate release operation.
