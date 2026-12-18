@@ -480,6 +480,9 @@ Object.assign(state, {
   workspaceLoaded: {}, workspaceLoading: {}, workspaceErrors: {}
 });
 function sessionToken(){ try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";} }
+function consumeReturnTo(){
+ try{const path=sessionStorage.getItem("eventhub-return-to")||"";sessionStorage.removeItem("eventhub-return-to");return /^\/events\/[^/]+\/register$/.test(path)?path:"/me";}catch{return "/me";}
+}
 function saveSessionToken(value){try{if(value)sessionStorage.setItem("eventhub-access-token",value);else sessionStorage.removeItem("eventhub-access-token");}catch{}}
 async function accountRequest(path,data){
  const endpoint=EVENTHUB_WEB_API+"/auth/"+String(path||"").replace(/^\/+|\/+$/g,"");
@@ -566,7 +569,7 @@ function renderRoute(path){
  if(path==="/verify-email")return renderAuth("verify");
  if(path==="/terms")return renderTerms();
  if(path.startsWith("/verify/"))return renderCertificate(decodeURIComponent(path.split("/")[2]||""));
- if(path.startsWith("/events/")&&path.endsWith("/register"))return state.account?renderRegistration(path.split("/")[2]):authGate();
+ if(path.startsWith("/events/")&&path.endsWith("/register")){if(!state.account){try{sessionStorage.setItem("eventhub-return-to",path);}catch{}return authGate();}return renderRegistration(path.split("/")[2]);}
  if(path.startsWith("/events/"))return renderEventDetail(path.split("/")[2]);
  if(path.startsWith("/system/"))return renderSystem(path);
  if(path.startsWith("/me")){if(!state.account)return authGate();state.role="participant";return renderWorkspace(path,"participant");}
@@ -616,14 +619,19 @@ function renderEventDetail(id){
  return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div><div class="hero" style="padding:0 0 28px;grid-template-columns:1fr .8fr"><div><span class="badge '+(canRegister?"success":"warning")+'">● '+(canRegister?t("open"):t("closed"))+'</span><div class="eyebrow" style="margin-top:16px">'+t("events")+'</div><h1>'+safeText(local(e.name))+'</h1><p class="lead">'+safeText(local(e.desc))+'</p><div class="hero-actions"><a class="btn btn-primary" href="#/events/'+safeText(e.id)+'/register" data-route="/events/'+safeText(e.id)+'/register" '+(canRegister?"":"aria-disabled=\"true\"")+'>'+t("register")+' ↗</a></div></div><div class="featured-card glass" style="transform:none;width:100%"><div class="featured-cover cover-2" style="height:250px"><span class="cover-label">'+t("featured")+'</span></div><div class="featured-info"><div class="featured-topline"><span>'+safeText(e.event_date)+'</span><span>'+safeText(e.time||"")+'</span></div><h3>'+safeText(local(e.name))+'</h3></div></div></div><div class="split"><div class="stack"><article class="glass panel"><h3>'+t("eventAbout")+'</h3><p class="muted" style="font-size:12px;line-height:1.8">'+safeText(local(e.desc))+'</p></article></div><aside class="glass panel"><h3>'+t("whatToKnow")+'</h3>'+detailRow("◷",t("date"),e.event_date+" · "+e.time)+detailRow("⌖",t("venue"),e.venue)+detailRow("♧",t("status"),canRegister?t("open"):t("closed"))+'</aside></div>');
 }
 function renderRegistration(id){
- const e=eventById(id);if(!e)return pageShell('<div class="empty">'+t("notFound")+'</div>');
- const schema=Array.isArray(e.registration_schema)&&e.registration_schema.length?e.registration_schema:[{key:"full_name",label:t("fullName"),type:"text",required:true},{key:"phone",label:t("phone"),type:"tel",required:true},{key:"hostel",label:t("hostel"),type:"text",required:false}];
- const fields=schema.map(field=>{const key=safeText(field.key||"field"),label=safeText(field.label||field.key||"Field"),required=field.required?"required":"";
- if(field.type==="select")return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><select class="select" name="'+key+'" '+required+'><option value="">—</option>'+(field.options||[]).map(v=>'<option>'+safeText(v)+'</option>').join("")+'</select></div>';
- if(field.type==="textarea")return '<div class="field"><label>'+label+'</label><textarea class="textarea" name="'+key+'" '+required+'></textarea></div>';
- return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><input class="input" name="'+key+'" type="'+(field.type==="tel"?"tel":field.type==="email"?"email":"text")+'" '+required+'></div>';
+ const e=eventById(id||state.selectedEvent);
+ if(!e)return pageShell('<div class="empty">'+t("notFound")+'</div>');
+ if(!state.account)return authGate();
+ if(e.registration_open!==true)return pageShell('<div class="glass panel" style="max-width:680px;margin:34px auto"><div class="notice warning">'+(state.lang==="en"?"Registration is closed for this event.":"Регистрация на это событие закрыта.")+'</div><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("backEvents")+'</a></div>');
+ const schema=Array.isArray(e.registration_schema)&&e.registration_schema.length?e.registration_schema:[{key:"full_name",label:t("fullName"),type:"text",required:true,maxLength:100},{key:"phone",label:t("phone"),type:"tel",required:true,maxLength:30}];
+ const fields=schema.map(field=>{
+  const key=safeText(field.key||"field"),label=safeText(field.label||field.key||"Field"),required=field.required?"required":"",maxLength=Number.isInteger(field.maxLength)&&field.maxLength>0?' maxlength="'+field.maxLength+'"':"";
+  if(field.type==="select")return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><select class="select" name="'+key+'" '+required+'><option value="">—</option>'+(Array.isArray(field.options)?field.options:[]).map(v=>'<option value="'+safeText(v)+'">'+safeText(v)+'</option>').join("")+'</select></div>';
+  if(field.type==="textarea")return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><textarea class="textarea" name="'+key+'" '+required+maxLength+'></textarea></div>';
+  const type=["text","tel","email","number","date"].includes(field.type)?field.type:"text";
+  return '<div class="field"><label>'+label+(field.required?" *":"")+'</label><input class="input" name="'+key+'" type="'+type+'" '+required+maxLength+'></div>';
  }).join("");
- return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),t("registerTitle"),state.lang==="en"?"Submit your details to request a place. The organiser will review your registration.":"Укажите данные для регистрации. Организатор проверит заявку.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+safeText(e.event_date+" · "+e.time+" · "+e.venue)+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+fields+'<div class="field"><label><input type="checkbox" name="consent" required> '+t("consent")+'</label></div><button class="btn btn-primary" type="submit">'+t("register")+' ↗</button><div id="registration-result"></div></form></section><aside class="glass panel"><h3>'+t("registrationSteps")+'</h3><p class="muted">'+(state.lang==="en"?"An application is submitted to the event team. Approved registrations receive a secure QR pass in My Hub.":"Заявка поступит организаторам. После одобрения QR-пропуск появится в личном кабинете.")+'</p></aside></div>');
+ return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),t("registerTitle"),state.lang==="en"?"Submit your details to request a place. The organiser will review your registration.":"Укажите данные для регистрации. Организатор проверит заявку.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+safeText(e.event_date+" · "+e.time+" · "+e.venue)+'</p><p class="muted">'+safeText(state.account.email)+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+fields+'<div class="field"><label><input type="checkbox" name="consent" value="accepted" required> '+t("consent")+'</label></div><button class="btn btn-primary" type="submit">'+(state.lang==="en"?"Submit registration":"Отправить заявку")+' ↗</button><div id="registration-result" aria-live="polite"></div></form></section><aside class="glass panel"><h3>'+t("registrationSteps")+'</h3><p class="muted">'+(state.lang==="en"?"Your registration is saved in EventHub. The organiser will review it. Approved registrations receive a secure QR pass in My Hub.":"Заявка будет сохранена в EventHub. Организатор проверит её. После одобрения QR-пропуск появится в личном кабинете.")+'</p></aside></div>');
 }
 function publicStatus(status){return '<span class="badge '+(status==="approved"?"success":status==="rejected"?"warning":"")+'">'+safeText(statusLabel(status))+'</span>';}
 function workspaceParticipant(path){
@@ -743,8 +751,9 @@ document.addEventListener("submit",async ev=>{
  if(form.id==="registration-form"){
   if(!form.reportValidity())return;
   const data=Object.fromEntries(new FormData(form).entries());delete data.consent;
-  try{const p=await apiRequest("/api/register",{method:"POST",body:{eventId:Number(form.dataset.eventId),formData:data}});$("#registration-result").innerHTML='<div class="notice success">'+safeText(p.message)+'</div>';form.querySelector("button[type=submit]").disabled=true;toast(state.lang==="en"?"Registration submitted.":"Заявка отправлена.");}
-  catch(error){$("#registration-result").innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}return;
+  const button=form.querySelector("button[type=submit]");if(button)button.disabled=true;
+  try{const p=await apiRequest("/api/register",{method:"POST",body:{eventId:Number(form.dataset.eventId),formData:data}});$("#registration-result").innerHTML='<div class="notice success">'+safeText(p.message||"Registration submitted.")+'<br><a class="text-link" href="#/me/registrations" data-route="/me/registrations">'+(state.lang==="en"?"View registration status":"Посмотреть статус заявки")+' →</a></div>';toast(state.lang==="en"?"Registration submitted.":"Заявка отправлена.");}
+  catch(error){$("#registration-result").innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';if(button)button.disabled=false;}return;
  }
  if(form.id==="manual-scan"){
   const data=new FormData(form);const eventId=$("#scan-event")?.value||data.get("eventId");await submitScannedPass(String(data.get("token")||""));return;
@@ -754,7 +763,7 @@ document.addEventListener("submit",async ev=>{
   if(kind==="login"){
    await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
    const ok=await refreshSession();if(!ok)throw new Error("The session could not be verified.");
-   refreshWorkspaceCache();go("/me");render();toast(state.lang==="en"?"Signed in securely.":"Вход выполнен.");return;
+   refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"Signed in securely.":"Вход выполнен.");return;
   }
   if(kind==="signup"){
    if(fd.get("password")!==fd.get("confirm"))throw new Error(state.lang==="en"?"Passwords do not match.":"Пароли не совпадают.");
@@ -777,7 +786,7 @@ document.addEventListener("submit",async ev=>{
    await accountRequest("oauth/telegram/verify",{pendingToken,email,code:String(fd.get("code")||"")});
    const ok=await refreshSession();if(!ok)throw new Error("The Telegram session could not be verified.");
    state.telegramEmailRequested=false;history.replaceState(null,"",location.pathname);
-   refreshWorkspaceCache();go("/me");render();toast(state.lang==="en"?"Telegram sign-in complete.":"Вход через Telegram выполнен.");return;
+   refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"Telegram sign-in complete.":"Вход через Telegram выполнен.");return;
   }
   if(kind==="forgot"){
    await accountRequest("recovery/complete",{email,code:String(fd.get("code")||""),password:String(fd.get("password")||"")});go("/login");render();authNotice(state.lang==="en"?"Password updated. Sign in with your new password.":"Пароль обновлён. Войдите с новым паролем.");return;
@@ -828,7 +837,7 @@ async function restoreOAuthSession(){
 async function bootEventHub(){
  const oauthRestored=await restoreOAuthSession();
  await refreshSession();
- if(oauthRestored&&state.account)go("/me");
+ if(oauthRestored&&state.account)go(consumeReturnTo());
  await Promise.all([loadPublicEvents(),loadPublicAnnouncements()]);
  const path=currentRoute();
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
