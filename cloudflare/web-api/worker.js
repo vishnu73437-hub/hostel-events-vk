@@ -1,0 +1,197 @@
+const ORIGIN = "https://ksmuhostel5.cc.cd";
+const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
+const AUTH_ORIGIN = "https://eventhub-russia-preview.vercel.app";
+const encoder = new TextEncoder();
+const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
+const fail = (message,status=400) => json({ok:false,message},status);
+const now = () => new Date().toISOString();
+const id = () => crypto.randomUUID();
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+const token = (n=32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+async function digest(value){const bytes=await crypto.subtle.digest("SHA-256",encoder.encode(value));return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function cors(request,headers={}) {
+  const origin=request.headers.get("Origin");
+  const h=new Headers(headers);
+  h.set("Vary","Origin");
+  if(origin===ORIGIN){h.set("Access-Control-Allow-Origin",ORIGIN);h.set("Access-Control-Allow-Headers","Accept, Content-Type, Authorization");h.set("Access-Control-Allow-Methods","GET, POST, PATCH, DELETE, OPTIONS");h.set("Access-Control-Max-Age","86400");}
+  return h;
+}
+async function account(request,env){
+  const bearer=(request.headers.get("Authorization")||"").match(/^Bearer\s+([A-Za-z0-9_-]{30,})$/i)?.[1];
+  const cookie=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith("eh_session="))?.slice(11);
+  const raw=bearer||cookie;if(!raw)return null;
+  const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.preferred_language,s.id AS session_id FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),Math.floor(Date.now()/1000)).first();
+  if(!row)return null;
+  await env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run();
+  const roles=await env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(row.id).all();
+  return {...row,roles:roles.results||[]};
+}
+const hasRole=(user,roles,eventId=null)=>!!user?.roles?.some(r=>roles.includes(r.role)&&(r.event_id==null||Number(r.event_id)===Number(eventId)));
+const isAdmin=user=>hasRole(user,["super_admin","admin"]);
+async function requireUser(request,env){const u=await account(request,env);return u||null;}
+async function requireAdmin(request,env){const u=await account(request,env);return isAdmin(u)?u:null;}
+async function audit(env,actor,action,type,target,details={}){await env.DB.prepare("INSERT INTO eventhub_web_audit(id,actor_account_id,action,target_type,target_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),actor,action,type,String(target),JSON.stringify(details),now()).run();}
+function eventView(row){
+ const c=row.title_en!==undefined?row:{};
+ return {id:row.id,title_en:c.title_en||row.name||"",title_ru:c.title_ru||row.name||"",name:c.title_en||row.name||"",description_en:c.description_en||row.description||"",description_ru:c.description_ru||row.description||"",event_date:row.event_date||"",event_time:row.event_time||"",venue:row.venue||"",category:c.category||"community",status:row.status,active:!!row.active,registration_open:!!row.registration_open,registration_schema:parseJson(row.registration_schema,[]),capacity:c.capacity??null,payment_mode:c.payment_mode||"free",payment_instructions_en:c.payment_instructions_en||"",payment_instructions_ru:c.payment_instructions_ru||""};
+}
+function parseJson(raw,fallback){try{return JSON.parse(raw);}catch{return fallback;}}
+async function eventById(env,eventId,activeOnly=false){
+ const sql="SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode,c.payment_instructions_en,c.payment_instructions_ru FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.id=?"+(activeOnly?" AND e.status='active' AND e.active=1 AND e.archived_at IS NULL":"");
+ return await env.DB.prepare(sql).bind(eventId).first();
+}
+async function authProxy(request,env,url){
+ const path=url.pathname.slice("/auth/".length);
+ const allowed=new Set(["register","verify-email","login","otp/request","otp/verify","recovery/request","recovery/complete","oauth/telegram/email","oauth/telegram/verify"]);
+ if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
+ if(request.method!=="POST")return fail("Method not allowed.",405);
+ const body=await request.text();
+ const upstream=await fetch(AUTH_UPSTREAM+"/auth/"+path,{method:"POST",headers:{"Origin":AUTH_ORIGIN,"Content-Type":"application/json","Accept":"application/json"},body,redirect:"manual"});
+ const text=await upstream.text();let payload={};try{payload=JSON.parse(text);}catch{payload={ok:false,message:"Authentication response was invalid."};}
+ const cookies=upstream.headers.get("set-cookie")||"";
+ const session=cookies.match(/(?:^|[,;]\s*)eh_session=([^;,\s]+)/)?.[1];
+ if(session&&payload.ok!==false)payload.accessToken=decodeURIComponent(session);
+ return json(payload,upstream.status);
+}
+async function publicEvents(env){
+ const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time").all();
+ return (rows.results||[]).map(eventView);
+}
+async function publicAnnouncements(env){
+ const rows=await env.DB.prepare("SELECT a.*,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id WHERE a.active=1 ORDER BY a.created_at DESC LIMIT 50").all();
+ return rows.results||[];
+}
+async function handle(request,env){
+ const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
+ if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
+ if(path.startsWith("/auth/"))return authProxy(request,env,url);
+ if(path==="/api/public/events"&&method==="GET")return json({ok:true,events:await publicEvents(env)});
+ if(path==="/api/public/announcements"&&method==="GET")return json({ok:true,announcements:await publicAnnouncements(env)});
+ if(path==="/api/me"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  return json({ok:true,account:{id:u.id,email:u.email,fullName:u.full_name||"",language:u.preferred_language},roles:u.roles});
+ }
+ if(path==="/api/logout"&&method==="POST"){
+  const u=await requireUser(request,env);if(u)await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE id=?").bind(now(),u.session_id).run();
+  return json({ok:true});
+ }
+ if(path==="/api/me/registrations"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT r.*,e.event_date,e.event_time,e.venue,c.title_en,c.title_ru FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.account_id=? ORDER BY r.created_at DESC").bind(u.id).all();
+  return json({ok:true,registrations:(rows.results||[]).map(r=>({...r,form_data:parseJson(r.form_data_json,[]),title_en:r.title_en||"",title_ru:r.title_ru||""}))});
+ }
+ if(path==="/api/register"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const body=await request.json().catch(()=>null);const eventId=Number(body?.eventId);const formData=body?.formData;
+  if(!Number.isInteger(eventId)||!formData||typeof formData!=="object"||Array.isArray(formData))return fail("Complete the registration form.");
+  const e=await eventById(env,eventId,true);if(!e||!e.registration_open)return fail("Registration is closed for this event.",409);
+  const schema=parseJson(e.registration_schema,[]);
+  for(const field of schema){if(field.required&&!String(formData[field.key]??"").trim())return fail("Required field: "+(field.label||field.key));if(field.maxLength&&String(formData[field.key]||"").length>field.maxLength)return fail("A field is too long.");if(field.options&&!field.options.includes(formData[field.key]))return fail("Invalid selection for "+field.key);}
+  const existing=await env.DB.prepare("SELECT id,status FROM eventhub_web_registrations WHERE event_id=? AND account_id=?").bind(eventId,u.id).first();
+  if(existing)return fail("You already have a registration for this event.",409);
+  const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_registrations WHERE event_id=? AND status IN ('pending','approved')").bind(eventId).first();
+  const capacity=e.capacity==null?null:Number(e.capacity);
+  const status=capacity&&Number(count?.n||0)>=capacity?"waitlisted":"pending";
+  const regId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_registrations(id,event_id,account_id,status,form_data_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(regId,eventId,u.id,status,JSON.stringify(formData),stamp,stamp).run();
+  await audit(env,u.id,"registration_created","registration",regId,{eventId,status});
+  return json({ok:true,registration:{id:regId,status,eventId},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
+ }
+ if(path==="/api/admin/events"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ORDER BY e.id DESC").all();
+  return json({ok:true,events:(rows.results||[]).map(eventView)});
+ }
+ if(path==="/api/admin/events"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null);if(!b)return fail("Invalid event details.");
+  const titleEn=String(b.title_en||"").trim(),titleRu=String(b.title_ru||"").trim(),date=String(b.event_date||"").trim(),time=String(b.event_time||"").trim(),venue=String(b.venue||"").trim();
+  if(titleEn.length<3||titleEn.length>160||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!time||venue.length<2)return fail("Provide an English title, valid date, time and venue.");
+  if(Date.parse(date+"T"+time)>0&&Date.parse(date+"T"+time)<=Date.now())return fail("Event date and time must be in the future.");
+  const schema=Array.isArray(b.registration_schema)?b.registration_schema:[];if(schema.length>30)return fail("Too many registration fields.");
+  const paymentMode=["free","manual"].includes(b.payment_mode)?b.payment_mode:"free";
+  const stamp=now();
+  const result=await env.DB.prepare("INSERT INTO events(name,description,event_date,event_time,venue,registration_schema,status,active,registration_open,created_by,created_at) VALUES(?,?,?,?,?,?,'draft',0,1,?,?)").bind(titleEn,String(b.description_en||""),date,time,venue,JSON.stringify(schema),u.email,stamp).run();
+  const eventId=result.meta.last_row_id;
+  await env.DB.prepare("INSERT INTO eventhub_web_event_content(event_id,title_en,title_ru,description_en,description_ru,category,capacity,payment_mode,payment_instructions_en,payment_instructions_ru,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(eventId,titleEn,titleRu,String(b.description_en||""),String(b.description_ru||""),String(b.category||"community"),b.capacity?Number(b.capacity):null,paymentMode,String(b.payment_instructions_en||""),String(b.payment_instructions_ru||""),stamp).run();
+  await audit(env,u.id,"event_created","event",eventId,{titleEn});
+  return json({ok:true,eventId,status:"draft"},201);
+ }
+ const publishMatch=path.match(/^\/api\/admin\/events\/(\d+)\/publish$/);
+ if(publishMatch&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const eventId=Number(publishMatch[1]),e=await eventById(env,eventId,false);if(!e)return fail("Event not found.",404);
+  if(!e.name||!e.event_date||!e.event_time||!e.venue)return fail("Complete the event details before publishing.");
+  if(Date.parse(e.event_date+"T"+e.event_time)<=Date.now())return fail("Only future events can be published.");
+  await env.DB.prepare("UPDATE events SET status='active',active=1 WHERE id=?").bind(eventId).run();
+  await audit(env,u.id,"event_published","event",eventId);
+  return json({ok:true,status:"active"});
+ }
+ if(path==="/api/admin/registrations"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rows=await env.DB.prepare("SELECT r.id,r.event_id,r.account_id,r.status,r.form_data_json,r.created_at,e.name,e.event_date,a.email,a.full_name FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN accounts a ON a.id=r.account_id ORDER BY r.created_at DESC LIMIT 500").all();
+  return json({ok:true,registrations:(rows.results||[]).map(r=>({...r,form_data:parseJson(r.form_data_json,{})}))});
+ }
+ const decisionMatch=path.match(/^\/api\/admin\/registrations\/([0-9a-f-]+)\/decision$/i);
+ if(decisionMatch&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),decision=b?.decision;if(!["approve","reject"].includes(decision))return fail("Invalid decision.");
+  const r=await env.DB.prepare("SELECT id,event_id,status FROM eventhub_web_registrations WHERE id=?").bind(decisionMatch[1]).first();if(!r)return fail("Registration not found.",404);
+  if(decision==="approve"){
+    const raw=token(32),hash=await digest(raw),pass="H5-"+token(9).toUpperCase();
+    await env.DB.prepare("UPDATE eventhub_web_registrations SET status='approved',pass_code=?,qr_token_hash=?,approved_at=?,updated_at=? WHERE id=?").bind(pass,hash,now(),now(),r.id).run();
+    await env.DB.prepare("UPDATE eventhub_web_registrations SET form_data_json=json_set(form_data_json,'$.qr_token',?) WHERE id=?").bind(raw,r.id).run();
+  }else await env.DB.prepare("UPDATE eventhub_web_registrations SET status='rejected',updated_at=? WHERE id=?").bind(now(),r.id).run();
+  await audit(env,u.id,"registration_"+decision,"registration",r.id,{});
+  return json({ok:true,status:decision==="approve"?"approved":"rejected"});
+ }
+ if(path==="/api/admin/roles"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),eventId=b?.eventId==null?null:Number(b.eventId);
+  if(!email||!["admin","organizer","volunteer"].includes(role))return fail("Provide an account email and valid role.");
+  const target=await env.DB.prepare("SELECT id FROM accounts WHERE email=? AND status='active'").bind(email).first();if(!target)return fail("An active account with that email was not found.",404);
+  if(role!=="admin"&&!Number.isInteger(eventId))return fail("An event is required for this role.");
+  const stamp=now();
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_roles(id,account_id,role,event_id,active,assigned_by,created_at) VALUES(?,?,?,?,1,?,?)").bind(id(),target.id,role,role==="admin"?null:eventId,u.id,stamp).run();
+  if(role!=="admin")await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) VALUES(?,?,?,?,?,?)").bind(id(),eventId,target.id,role,u.id,stamp).run();
+  await audit(env,u.id,"role_assigned","account",target.id,{email,role,eventId});
+  return json({ok:true});
+ }
+ if(path==="/api/admin/announcements"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null);if(!b||String(b.title_en||"").trim().length<3||String(b.body_en||"").trim().length<3)return fail("Provide an English title and message.");
+  const aId=id();await env.DB.prepare("INSERT INTO eventhub_web_announcements(id,event_id,created_by,title_en,title_ru,body_en,body_ru,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(aId,b.eventId?Number(b.eventId):null,u.id,String(b.title_en),String(b.title_ru||""),String(b.body_en),String(b.body_ru||""),now()).run();
+  await audit(env,u.id,"announcement_created","announcement",aId);
+  return json({ok:true,id:aId},201);
+ }
+ if(path==="/api/organizer/events"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  if(!hasRole(u,["organizer","admin","super_admin"]))return fail("Organizer permission required.",403);
+  const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='organizer' ORDER BY e.event_date").bind(u.id).all();
+  return json({ok:true,events:(rows.results||[]).map(eventView)});
+ }
+ if(path==="/api/volunteer/events"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  if(!hasRole(u,["volunteer","admin","super_admin"]))return fail("Volunteer permission required.",403);
+  const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,c.title_en,c.title_ru FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' ORDER BY e.event_date").bind(u.id).all();
+  return json({ok:true,events:rows.results||[]});
+ }
+ if(path==="/api/volunteer/scan"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),raw=String(b?.token||""),checkpoint=String(b?.checkpoint||"entry");if(raw.length<20||raw.length>200)return fail("Invalid QR token.");
+  const eventId=Number(b?.eventId);if(!Number.isInteger(eventId)||!hasRole(u,["volunteer","admin","super_admin"],eventId))return fail("Volunteer permission required for this event.",403);
+  const hash=await digest(raw),r=await env.DB.prepare("SELECT id,event_id,account_id,status,pass_code FROM eventhub_web_registrations WHERE event_id=? AND qr_token_hash=?").bind(eventId,hash).first();
+  if(!r||r.status!=="approved")return fail("This pass is invalid or not approved.",404);
+  try{await env.DB.prepare("INSERT INTO eventhub_web_attendance(id,registration_id,event_id,checkpoint,scanned_by,scanned_at) VALUES(?,?,?,?,?,?)").bind(id(),r.id,eventId,checkpoint,u.id,now()).run();}catch{return fail("This pass has already been scanned at this checkpoint.",409);}
+  await audit(env,u.id,"attendance_scanned","registration",r.id,{eventId,checkpoint});
+  return json({ok:true,passCode:r.pass_code,checkedIn:true});
+ }
+ return fail("Route not found.",404);
+}
+export default {async fetch(request,env){
+ const origin=request.headers.get("Origin");
+ if(origin&&origin!==ORIGIN)return fail("Origin not allowed.",403);
+ if(request.method==="OPTIONS"){if(origin!==ORIGIN)return fail("Origin not allowed.",403);return new Response(null,{status:204,headers:cors(request,{"Cache-Control":"no-store"})});}
+ try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
+ catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
+}};
