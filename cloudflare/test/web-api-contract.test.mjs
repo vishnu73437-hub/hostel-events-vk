@@ -388,3 +388,16 @@ test("registration email notifications create inbox entries and respect preferen
   assert.ok(block.includes("eventhub_web_notification_preferences"));
   assert.ok(block.includes("preferences?.email_enabled===0"));
 });
+
+test("participant workspace registrations, passes, inbox and sessions render real API data rather than sample identities", () => {
+  const start = frontend.indexOf("function workspaceParticipant(path){");
+  const end = frontend.indexOf("\nfunction workspaceVolunteer(path){", start);
+  const block = frontend.slice(start, end);
+  assert.ok(block.includes("state.registrations"));
+  assert.ok(block.includes("state.passes"));
+  assert.ok(block.includes("state.inbox"));
+  assert.ok(block.includes("state.sessions"));
+  assert.ok(!block.includes("Alex Morgan"));
+  assert.ok(!block.includes("23 Jan 2027"));
+  assert.ok(!block.includes("fake-action"));
+});
