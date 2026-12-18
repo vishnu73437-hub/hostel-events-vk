@@ -59,6 +59,13 @@ test("transactional email delivery is signed, idempotent and uses the existing M
   }
 });
 
+test("failed Maileroo deliveries retry with bounded exponential-safe backoff", () => {
+  assert.ok(api.includes("async function retryFailedNotifications(env)"));
+  assert.ok(api.includes("n.status='failed' AND n.attempts<5"));
+  assert.ok(api.includes("Date.now()-Date.parse(row.updated_at||\"\")<900000"));
+  assert.ok(api.includes("await retryFailedNotifications(env)"));
+});
+
 test("scheduled reminder delivery is idempotent and uses event local time", () => {
   assert.ok(api.includes("async function sendEventReminders(env)"));
   assert.ok(api.includes('hours<23||hours>25'));
