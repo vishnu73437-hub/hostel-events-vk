@@ -60,9 +60,11 @@ async function audit(env,actor,action,type,target,details={}){await env.DB.prepa
 async function sendEventNotification(env,registrationId,recipientAccountId,notificationType,payload){
  const preferences=await env.DB.prepare("SELECT email_enabled,inbox_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(recipientAccountId).first();
  if(preferences?.inbox_enabled!==0){
-  const title=notificationType==="registration_confirmation"?"Registration received":notificationType==="registration_cancelled"?"Registration cancelled":notificationType==="event_reminder"?"Event reminder":notificationType.startsWith("registration_update")?"Registration update":notificationType==="admin_new_registration"?"New registration":"EventHub update";
-  const body=[payload.eventTitle,payload.status].filter(Boolean).join(" · ").slice(0,500);
-  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?,?,?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,"/me/notifications",registrationId+":"+recipientAccountId+":"+notificationType,now()).run();
+  const ru=String(payload.language||"").toLowerCase().startsWith("ru");
+  const title=notificationType==="registration_confirmation"?"Registration received":notificationType==="registration_cancelled"?"Registration cancelled":notificationType==="event_reminder"?"Event reminder":notificationType==="feedback_invite"?(ru?"Оставьте отзыв о мероприятии":"Share your event feedback"):notificationType==="feedback_reminder"?(ru?"Напоминание: отзыв о мероприятии":"Reminder: share your event feedback"):notificationType.startsWith("registration_update")?"Registration update":notificationType==="admin_new_registration"?"New registration":"EventHub update";
+  const body=[payload.eventTitle,notificationType.startsWith("feedback_")?(ru?"Расскажите о вашем опыте":"Tell us about your experience"):payload.status].filter(Boolean).join(" · ").slice(0,500);
+  const targetUrl=notificationType.startsWith("feedback_")?"/me/feedback":"/me/notifications";
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?,?,?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,targetUrl,registrationId+":"+recipientAccountId+":"+notificationType,now()).run();
  }
  if(preferences?.email_enabled===0||!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
  const stamp=now();
@@ -108,7 +110,7 @@ async function retryFailedNotifications(env){
   const original=String(row.notification_type||"");
   let type=original,status=row.status;
   if(original.startsWith("registration_update_")){type="registration_update";status=original.slice("registration_update_".length);}
-  if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","admin_new_registration"].includes(type))continue;
+  if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","admin_new_registration"].includes(type))continue;
   const payload={type,to:row.recipient_email,name:row.recipient_name||row.recipient_email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,status};
   if(type==="admin_new_registration"){
    const form=parseJson(row.form_data_json,{});
@@ -129,6 +131,31 @@ async function sendEventReminders(env){
   const hours=(eventMs-nowMs)/3600000;
   if(hours<23||hours>25)continue;
   await sendEventNotification(env,row.registration_id,row.account_id,"event_reminder",{type:"event_reminder",to:row.email,name:row.full_name||row.email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue});
+ }
+}
+
+async function processFeedbackInvitations(env){
+ const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
+ const stamp=now(),nowMs=Date.now();
+ for(const row of rows.results||[]){
+  if(Number(row.reminders_enabled)===0||!eventHasEnded(row))continue;
+  const eventEndMs=Date.parse(String(row.event_date||"")+"T"+String(row.event_time||"23:59").slice(0,5)+":00+03:00");
+  if(!Number.isFinite(eventEndMs))continue;
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_feedback_schedule(id,event_id,registration_id,account_id,created_at,updated_at) VALUES(?,?,?,?,?,?)").bind(id(),row.event_id,row.registration_id,row.account_id,stamp,stamp).run();
+  const schedule=await env.DB.prepare("SELECT id,invite_sent_at,reminder_sent_at FROM eventhub_web_feedback_schedule WHERE event_id=? AND account_id=?").bind(row.event_id,row.account_id).first();
+  if(!schedule)continue;
+  const feedback=await env.DB.prepare("SELECT id FROM eventhub_web_event_feedback WHERE event_id=? AND account_id=?").bind(row.event_id,row.account_id).first();
+  if(feedback)continue;
+  const payload={to:row.email,name:row.full_name||row.email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,language:row.preferred_language||"en"};
+  if(!schedule.invite_sent_at){
+   await sendEventNotification(env,row.registration_id,row.account_id,"feedback_invite",{...payload,type:"feedback_invite"});
+   await env.DB.prepare("UPDATE eventhub_web_feedback_schedule SET invite_sent_at=?,updated_at=? WHERE id=? AND invite_sent_at IS NULL").bind(stamp,stamp,schedule.id).run();
+   continue;
+  }
+  if(!schedule.reminder_sent_at&&nowMs-eventEndMs>=24*60*60*1000){
+   await sendEventNotification(env,row.registration_id,row.account_id,"feedback_reminder",{...payload,type:"feedback_reminder"});
+   await env.DB.prepare("UPDATE eventhub_web_feedback_schedule SET reminder_sent_at=?,updated_at=? WHERE id=? AND reminder_sent_at IS NULL").bind(stamp,stamp,schedule.id).run();
+  }
  }
 }
 
@@ -1630,13 +1657,36 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   await audit(env,u.id,"event_feedback_submitted","event",eventId,{rating,visibility,anonymous:!!anonymous});
   return json({ok:true,feedback:{id:feedbackId,eventId,rating,visibility,anonymous:!!anonymous,status}},201);
  }
+ const myFeedbackMatch=path.match(/^\/api\/me\/feedback\/([0-9a-f-]{36})$/i);
+ if(myFeedbackMatch&&method==="PUT"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const feedbackId=myFeedbackMatch[1],b=await request.json().catch(()=>null),rating=Number(b?.rating),comment=String(b?.comment||"").trim(),suggestion=String(b?.suggestion||"").trim(),visibility=b?.visibility==="public"?"public":"private",anonymous=b?.anonymous===true?1:0;
+  if(!Number.isInteger(rating)||rating<1||rating>5||comment.length>2000||suggestion.length>2000||(!comment&&!suggestion))return fail("Choose a rating and provide a comment or suggestion.");
+  const row=await env.DB.prepare("SELECT f.id,f.event_id,f.registration_id,e.event_date,e.event_time FROM eventhub_web_event_feedback f JOIN events e ON e.id=f.event_id JOIN eventhub_web_attendance a ON a.registration_id=f.registration_id AND a.event_id=f.event_id JOIN eventhub_web_registrations r ON r.id=f.registration_id WHERE f.id=? AND f.account_id=? AND r.status='approved' LIMIT 1").bind(feedbackId,u.id).first();
+  if(!row)return fail("Feedback was not found or attendance is no longer eligible.",404);
+  if(!eventHasEnded(row))return fail("Feedback can only be edited after the event has ended.",409);
+  const status=visibility==="public"?"pending":"private";
+  await env.DB.prepare("UPDATE eventhub_web_event_feedback SET rating=?,comment=?,suggestion=?,visibility=?,anonymous=?,status=?,updated_at=? WHERE id=? AND account_id=?").bind(rating,comment,suggestion,visibility,anonymous,status,now(),feedbackId,u.id).run();
+  await audit(env,u.id,"event_feedback_updated","event_feedback",feedbackId,{eventId:row.event_id,rating,visibility,anonymous:!!anonymous});
+  return json({ok:true,feedback:{id:feedbackId,eventId:row.event_id,rating,visibility,anonymous:!!anonymous,status}});
+ }
+ if(myFeedbackMatch&&method==="DELETE"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const feedbackId=myFeedbackMatch[1],row=await env.DB.prepare("SELECT id,event_id FROM eventhub_web_event_feedback WHERE id=? AND account_id=?").bind(feedbackId,u.id).first();
+  if(!row)return fail("Feedback was not found.",404);
+  if(row.status==="withdrawn")return json({ok:true,feedbackId,withdrawn:true,unchanged:true});
+  await env.DB.prepare("UPDATE eventhub_web_event_feedback SET status='withdrawn',visibility='private',updated_at=? WHERE id=? AND account_id=?").bind(now(),feedbackId,u.id).run();
+  await audit(env,u.id,"event_feedback_withdrawn","event_feedback",feedbackId,{eventId:row.event_id});
+  return json({ok:true,feedbackId,withdrawn:true});
+ }
  if(path==="/api/admin/feedback"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
   if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
   const where=eventId?" WHERE f.event_id=?":"",bindings=eventId?[eventId]:[];
   const rows=await env.DB.prepare("SELECT f.id,f.event_id,e.name AS event_name,e.event_date,f.rating,f.comment,f.suggestion,f.visibility,f.anonymous,f.status,f.created_at,CASE WHEN f.anonymous=1 THEN NULL ELSE a.full_name END AS participant_name,CASE WHEN f.anonymous=1 THEN NULL ELSE a.email END AS participant_email FROM eventhub_web_event_feedback f JOIN events e ON e.id=f.event_id JOIN accounts a ON a.id=f.account_id"+where+" ORDER BY f.created_at DESC LIMIT 500").bind(...bindings).all();
-  const summaries=await env.DB.prepare("SELECT event_id,COUNT(*) AS responses,ROUND(AVG(rating),2) AS average_rating FROM eventhub_web_event_feedback"+(eventId?" WHERE event_id=?":"")+" GROUP BY event_id ORDER BY event_id DESC").bind(...bindings).all();
+  const summarySql="SELECT event_id,COUNT(*) AS responses,ROUND(AVG(rating),2) AS average_rating FROM eventhub_web_event_feedback WHERE status<>'withdrawn'"+(eventId?" AND event_id=?":"")+" GROUP BY event_id ORDER BY event_id DESC";
+  const summaries=await env.DB.prepare(summarySql).bind(...bindings).all();
   return json({ok:true,feedback:rows.results||[],summaries:summaries.results||[]});
  }
  if(path==="/api/admin/feedback/moderate"&&method==="POST"){
@@ -2026,7 +2076,7 @@ export default {async fetch(request,env){
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
   try{await runScheduledBackup(env,scheduledAt);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
  }
- try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+ try{await retryFailedNotifications(env);await sendEventReminders(env);await processFeedbackInvitations(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
  try{await processSupportSlaAlerts(env);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
  try{await processSupportEmailOutbox(env,100);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
 }};
