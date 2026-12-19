@@ -74,6 +74,44 @@ function eventNotificationEmail(type,payload){
  const plain='Hello '+name+',\n\n'+intro+'\n\n'+details.map(([k,v])=>k+": "+v).join("\n")+'\n\nSign in to EventHub to view your registration status.';
  return {subject,plain,html};
 }
+
+function supportNotificationEmail(payload){
+ const ru=String(payload.language||"").toLowerCase().startsWith("ru");
+ const audience=payload.audience==="admin"?"admin":"guest";
+ const kind=String(payload.notification_type||"");
+ const name=String(payload.name||(audience==="admin"?"EventHub administrator":"EventHub participant")).slice(0,100);
+ const reference=String(payload.reference_code||"").slice(0,32);
+ const requestSubject=String(payload.thread_subject||"Support request").slice(0,160);
+ const message=String(payload.message||"").slice(0,5000);
+ const priority=String(payload.priority||"normal");
+ const status=String(payload.status||"open");
+ const threadId=String(payload.thread_id||"");
+ if(!/^[0-9a-f-]{36}$/i.test(threadId))throw new Error("Invalid support thread reference.");
+ const targetPath=(audience==="admin"?"/admin/support/":"/me/support/")+threadId;
+ const link="https://ksmuhostel5.cc.cd/#"+targetPath;
+ let title,intro,subject;
+ if(ru){
+  const guestTitles={request_received:"Обращение получено",admin_reply:"Ответ службы поддержки",status_changed:"Статус обращения изменён"};
+  const adminTitles={new_request:"Новое обращение поддержки",guest_reply:"Гость ответил",assigned:"Обращение назначено вам"};
+  title=(audience==="admin"?adminTitles[kind]:guestTitles[kind])||"Обновление обращения";
+  intro=audience==="admin"?(kind==="new_request"?"Поступило новое обращение от участника.":kind==="guest_reply"?"Участник ответил в обращении.":"Обращение назначено вам."):(kind==="request_received"?"Мы получили ваше обращение и сохранили переписку в EventHub.":kind==="admin_reply"?"Служба поддержки ответила на ваше обращение.":"Статус вашего обращения изменён.");
+  subject="EventHub · "+title;
+ }else{
+  const guestTitles={request_received:"Support request received",admin_reply:"Support replied to your request",status_changed:"Support request status updated"};
+  const adminTitles={new_request:"New Support request",guest_reply:"Guest replied to Support",assigned:"Support request assigned to you"};
+  title=(audience==="admin"?adminTitles[kind]:guestTitles[kind])||"Support request update";
+  intro=audience==="admin"?(kind==="new_request"?"A participant has submitted a new Support request.":kind==="guest_reply"?"A participant replied to a Support request.":"A Support request has been assigned to you."):(kind==="request_received"?"We received your request. You can follow the conversation securely in EventHub.":kind==="admin_reply"?"KSMU Hostel 5 Support has replied to your request.":"The status of your Support request has changed.");
+  subject="EventHub · "+title;
+ }
+ const labels=ru?{reference:"Номер",request:"Тема",priority:"Приоритет",status:"Статус",link:"Открыть обращение"}:{reference:"Reference",request:"Subject",priority:"Priority",status:"Status",link:"Open support request"};
+ const details=[[labels.reference,reference],[labels.request,requestSubject],[labels.priority,priority],[labels.status,status]];
+ const rows=details.map(([label,value])=>'<tr><td style="padding:8px 0;color:#6b7b90;font-size:12px;border-bottom:1px solid #e8eef5">'+escapeEmailHtml(label)+'</td><td style="padding:8px 0;color:#14243a;font-size:13px;font-weight:600;text-align:right;border-bottom:1px solid #e8eef5">'+escapeEmailHtml(value)+'</td></tr>').join("");
+ const messageBlock=message?'<div style="margin-top:20px;padding:14px 16px;background:#f8fafc;border:1px solid #e8eef5;border-radius:12px"><div style="font-size:11px;font-weight:700;color:#6b7b90;margin-bottom:8px">'+(ru?"СООБЩЕНИЕ":"MESSAGE")+'</div><p style="font-size:13px;line-height:1.6;color:#14243a;white-space:pre-wrap;margin:0">'+escapeEmailHtml(message)+'</p></div>':"";
+ const html='<!doctype html><html lang="'+(ru?"ru":"en")+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#14243a"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden"><tr><td style="padding:26px 30px;background:#101015;color:#fff"><div style="font-size:12px;letter-spacing:2px;font-weight:bold;color:#B8B8C2">KSMU HOSTEL 5</div><div style="font-size:25px;font-weight:bold;margin-top:8px">EventHub · Support</div></td></tr><tr><td style="padding:30px"><h1 style="font-size:22px;margin:0 0 12px;color:#101015">'+escapeEmailHtml(title)+'</h1><p style="font-size:14px;line-height:1.65;color:#53657b;margin:0 0 18px">'+escapeEmailHtml((ru?"Здравствуйте, ":"Hello ")+name+". "+intro)+'</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">'+rows+'</table>'+messageBlock+'<p style="margin:24px 0 0"><a href="'+escapeEmailHtml(link)+'" style="display:inline-block;padding:12px 18px;border-radius:10px;background:#B8B8C2;color:#101015;text-decoration:none;font-weight:700">'+escapeEmailHtml(labels.link)+'</a></p></td></tr><tr><td style="padding:18px 30px;background:#f8fafc;color:#8190a3;font-size:11px;line-height:1.5">KSMU Hostel 5 EventHub · '+(ru?"Автоматическое уведомление о поддержке.":"Automated Support notification.")+'</td></tr></table></body></html>';
+ const plain=(ru?"Здравствуйте, ":"Hello ")+name+".\n\n"+intro+"\n\n"+details.map(([k,v])=>k+": "+v).join("\n")+(message?"\n\n"+(ru?"Сообщение":"Message")+":\n"+message:"")+"\n\n"+labels.link+": "+link;
+ return {subject,plain,html};
+}
+
 async function verifyInternalSignature(env,raw,signature){
  if(!env.EVENTHUB_INTERNAL_SECRET||!signature)return false;
  try{
@@ -88,9 +126,9 @@ async function handleInternalNotification(request,env){
  if(!await verifyInternalSignature(env,raw,request.headers.get("x-eventhub-signature")||""))return fail("Unauthorized internal notification.",401);
  let payload;try{payload=JSON.parse(raw);}catch{return fail("Invalid notification payload.");}
  const type=String(payload.type||"");
- if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","admin_new_registration"].includes(type))return fail("Unsupported notification type.");
+ if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","admin_new_registration","support_notification"].includes(type))return fail("Unsupported notification type.");
  const to=String(payload.to||"").trim().toLowerCase();if(!validEmail(to))return fail("Invalid notification recipient.");
- const mail=eventNotificationEmail(type,payload);
+ const mail=type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload);
  await sendMail(env,to,mail.subject,mail.plain,mail.html);
  return json({ok:true});
 }
