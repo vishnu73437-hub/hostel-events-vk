@@ -211,13 +211,9 @@ function roleTitle(role,path){
  const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/community":"community","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
 }
-function roleDemoBar(role){
- const roles=["guest","volunteer","admin"];
- return '<div class="role-switch glass"><span>✦ '+t("previewMode")+'</span>'+roles.map(r=>'<button class="'+(role===r?"active":"")+'" data-action="set-role" data-role="'+r+'">'+t(r)+'</button>').join("")+'</div>';
-}
 function workspaceLayout(role,path,content){
  const desc=role==="participant"?(state.lang==="en"?"Your events, tickets and updates.":"Ваши события, билеты и новости."):role==="volunteer"?t("volunteerText"):role==="organizer"?t("organizerText"):t("adminText");
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+roleDemoBar(role)+'<div class="workspace-head"><div><div class="eyebrow">'+t("demoRole")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div><div class="toolbar"><span class="badge">'+t("sampleOnly")+'</span></div></div>'+content+'</div></div></div>'+footer();
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+t("demoRole")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div><div class="toolbar"><span class="badge">'+t("sampleOnly")+'</span></div></div>'+content+'</div></div></div>'+footer();
 }
 function statCard(label,value,foot,icon){
  return '<article class="stat glass"><div style="display:flex;justify-content:space-between;align-items:center"><span class="stat-label">'+label+'</span><span class="stat-icon">'+icon+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></article>';
@@ -608,7 +604,6 @@ document.addEventListener("click",async ev=>{
 
  if(action==="close-modal"){closeModal();return;}
  if(action==="role-choice"){const role=actionEl.dataset.role;state.role=role;closeModal();go(roleHome[role]||"/me");return;}
- if(action==="set-role"){const role=actionEl.dataset.role;state.role=role;go(roleHome[role]||"/me");return;}
  if(action==="open-event"){state.selectedEvent=actionEl.dataset.id;go("/events/"+state.selectedEvent);return;}
  if(action==="register-event"){const eventId=actionEl.dataset.id;if(!sessionToken()){try{sessionStorage.setItem("eventhub-return-to","/events/"+eventId+"/register");}catch{}go("/login");render();}else go("/events/"+eventId+"/register");return;}
  if(action==="category-go"){state.category=actionEl.dataset.category;state.query="";go("/events");return;}
