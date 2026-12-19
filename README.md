@@ -29,7 +29,7 @@ Vercel is not the frontend host and is not part of the current OAuth request pat
 - Live Web API/OAuth/CORS/authorization smoke tests passed.
 - Cloudflare Worker syntax, source-contract tests and the deployment-config parity guard passed in GitHub Actions run #341.
 - Storage acceptance is complete (4/4): B2 provider round trip, authenticated object lifecycle, AES-256-GCM backup creation/verification, and isolated D1 restore rehearsal.
-- Production D1 currently contains two archived events, zero published events and zero drafts. No fake events, registrations or test accounts were inserted. The public catalogue therefore correctly shows no upcoming published events until a real administrator-created event is published.
+- Production D1 read-only inventory on 19 December 2026 found one active published event (Christmas party, scheduled 3 January 2027 at 19:00, registration open), two archived events, zero registrations and zero issued tickets. No fake events, registrations or test accounts were inserted; no production records were changed by the audit.
 - A global super-administrator role is present in production.
 
 The latest 19 December audit and open acceptance gaps are in [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md). The 18 December compatibility document is retained as historical release evidence.
@@ -40,7 +40,7 @@ The production website and Worker source include the following account and event
 
 - Public event catalogue, event detail pages, search/category filters, calendar links and announcements.
 - Email/password account flows, email verification, password recovery, Google and Telegram OAuth routing.
-- Participant profiles, registrations, registration status, cancellation, notification inbox and preferences.
+- Guest profiles, registrations, registration status, cancellation, notification inbox and preferences.
 - Event sessions and ticket types, capacity checks, waitlist handling, participant ticket ownership and transfers.
 - Admin event creation/editing/publishing/archival, role assignment, registration decisions, audit history and exports.
 - Guest, Admin and volunteer workspaces with server-side permissions and server-verified QR/attendance APIs.
