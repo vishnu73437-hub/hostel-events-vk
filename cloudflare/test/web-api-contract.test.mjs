@@ -23,10 +23,14 @@ test("Guest registration event labels resolve localized event-name objects safel
   const end = frontend.indexOf("function registrationEventName", start);
   assert.ok(start >= 0 && end > start);
   const renderer = frontend.slice(start, end);
-  assert.ok(renderer.includes('typeof value==="object"'));
-  assert.ok(renderer.includes("value[state.lang]"));
-  assert.ok(renderer.includes('typeof value==="string"'));
-  assert.ok(renderer.includes('return title||"Event"'));
+  const createRenderer = new Function("state", renderer + "; return eventRecordName;");
+  const english = createRenderer({ lang: "en" });
+  const russian = createRenderer({ lang: "ru" });
+  const localized = { en: "Hostel Five Party", ru: "Вечеринка общежития № 5" };
+  assert.equal(english({ name: localized }), "Hostel Five Party");
+  assert.equal(russian({ name: localized }), "Вечеринка общежития № 5");
+  assert.equal(english({ title_en: "Winter Social", name: localized }), "Winter Social");
+  assert.equal(english({ name: {} }), "Event");
 });
 
 test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
