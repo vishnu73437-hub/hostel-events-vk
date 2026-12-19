@@ -97,3 +97,21 @@ Affected route areas found in source include Admin overview/reporting, Admin reg
 - Frontend source contains 113 `data-action` occurrences across 52 distinct action names. Every distinct action string had an explicit handler branch in the static scan; this is only a syntax-level mapping, not proof the underlying action works.
 - Frontend source contains 20 distinct `data-form` names; each has a submit-handler path in the static scan, again not proof of successful backend completion.
 - A full per-control inventory and runtime test of every handler remains outstanding. The fake-action controls are known exceptions: their handler is explicitly nonfunctional by design.
+
+
+## Live Admin workspace correction — 19 December 2026
+
+### Changes committed
+
+- Commit `0a0a61284bf1c28d31d22595f0ea5b3789279cbf` replaces fabricated Admin overview, event list, registration list, team/role list and analytics charts with values loaded from the production Cloudflare APIs.
+- The Admin overview now reads `/api/admin/summary`, `/api/admin/events` and `/api/admin/registrations`; it renders real event and pending-registration records and genuine summary counts, including truthful empty states.
+- Event management now lists production event records. Registration management lists real registrations and exposes approve/reject actions only for pending/waitlisted records, using the existing backend decision endpoint.
+- Team/roles displays active role grants from `/api/admin/roles`; volunteer invitation form uses the existing real staff-invitation endpoint.
+- Analytics now uses `/api/admin/analytics` and renders actual registrations, distinct participants, attendance scans, daily activity and status breakdown. No illustrative totals or chart percentages remain.
+- Sections without verified production endpoints now show an explicit unavailable state rather than invented rows or clickable demo actions.
+- Commit `638e430cc8c56b1cb394a97e764db524c5b0265d` aligns the new-event form with the existing Worker contract: datetime-local field, ISO date/time split, valid empty registration schema, free/manual payment policy field, and default entry settings. Online payment is not offered as active.
+- GitHub Actions for commit `638e430cc8c56b1cb394a97e764db524c5b0265d`: Pages run #237 (ID `50508463468`) build passed and deployment was queued/in progress at the last observation; responsive browser run #179 (ID `50508463430`) was still executing browser installation at the last observation. Do not mark production deployment/browser acceptance passed until final run conclusions are successful.
+
+### Remaining Admin workspace gaps
+
+Stations, payment review, media library, certificates, feedback moderation, platform-wide settings/integration health, complete Support Inbox and several emergency controls do not yet have end-to-end verified production workflows. They are no longer populated with fabricated sample data in the Admin renderer. Their APIs and controls still need implementation/reconciliation; the unavailable-state display is a safety measure, not completion.
