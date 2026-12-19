@@ -1221,7 +1221,7 @@ test("Guest feedback requires a verified attendance record and supports private/
   assert.ok(migration.includes("CHECK(rating BETWEEN 1 AND 5)"));
   assert.ok(migration.includes("CHECK(visibility IN ('private','public'))"));
   assert.ok(migration.includes("CHECK(status IN ('private','pending','published','hidden'))"));
-  assert.ok(!/\\bDROP\\s+TABLE\\b/i.test(migration));
+  assert.ok(!migration.toUpperCase().includes("DROP TABLE"));
   const surveyStart = api.indexOf('if(path==="/api/events/surveys/respond"&&method==="POST")');
   const surveyEnd = api.indexOf('if(path==="/api/admin/polls"&&method==="POST")', surveyStart);
   const surveyRoute = api.slice(surveyStart, surveyEnd);
@@ -1247,4 +1247,33 @@ test("Guest feedback requires a verified attendance record and supports private/
   const publicRoute = api.slice(publicStart, publicEnd);
   assert.ok(publicRoute.includes("visibility='public' AND status='published'"));
   assert.ok(!publicRoute.includes("suggestion"));
+});
+
+test("Guest feedback screens, Admin moderation and public event reviews use the active production routes", () => {
+  const guestStart = frontend.lastIndexOf("function workspaceParticipant(path){");
+  const guestEnd = frontend.indexOf("function workspaceVolunteer(path)", guestStart);
+  const guest = frontend.slice(guestStart, guestEnd);
+  assert.ok(guest.includes('if(path==="/me/feedback"){'));
+  assert.ok(guest.includes('data-form="event-feedback"'));
+  assert.ok(guest.includes('/api/me/feedback'));
+  assert.ok(guest.includes('value="private"'));
+  assert.ok(guest.includes('value="public"'));
+  const sidebarStart = frontend.lastIndexOf("function roleSidebar(role,path){");
+  const sidebarEnd = frontend.indexOf("function workspaceLayout(role,path,content){", sidebarStart);
+  const sidebar = frontend.slice(sidebarStart, sidebarEnd);
+  assert.ok(sidebar.includes('["/me/feedback","✧","feedback"]'));
+  assert.ok(sidebar.includes('["/admin/feedback","✧","feedback"]'));
+  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  const adminStart = frontend.lastIndexOf("function workspaceAdmin(path){");
+  const adminEnd = frontend.indexOf("function renderEventDetail(id){", adminStart);
+  const admin = frontend.slice(adminStart, adminEnd);
+  assert.ok(admin.includes('if(path==="/admin/feedback"){'));
+  assert.ok(admin.includes('data-action="feedback-moderate"'));
+  assert.ok(admin.includes("Private — not publishable"));
+  assert.ok(frontend.includes('apiRequest("/api/admin/feedback")'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/feedback/moderate"'));
+  assert.ok(frontend.includes('data-form==="event-feedback"') || frontend.includes('kind==="event-feedback"'));
+  assert.ok(frontend.includes('publicFeedbackSection(e.id)'));
+  const activeEventDetail = frontend.slice(frontend.lastIndexOf("function renderEventDetail(id){"), frontend.indexOf("function loadRegistrationCatalog(eventId){", frontend.lastIndexOf("function renderEventDetail(id){")));
+  assert.ok(activeEventDetail.includes("publicFeedbackSection(e.id)"));
 });
