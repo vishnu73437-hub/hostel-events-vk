@@ -254,3 +254,16 @@ Aggregate-only D1 query results at this checkpoint:
 8. Re-audit remaining sample/demo/legacy copy and operational controls; never represent a hidden/unavailable control as implemented.
 
 **Acceptance decision:** EventHub is deployed and the current audited releases passed their automated checks, but the project is **not fully accepted against the master specification**. Preserve all existing production registrations, pass credentials and audit history. No production reset, fake account, fake registration or fabricated Support conversation was created.
+
+
+## Volunteer operations and offline-scan hardening — 19 December 2026, 22:52 UTC+3
+
+This update records the verified GitHub Pages frontend commit `936d0fbff4aa837f8a0fb445c63fcd1a8aad075b` and the matching final contract-test commit `34a50702c8d76b8e9bea4c4efc64ca0e62667013`.
+
+- The active Volunteer dashboard now uses the signed-in account’s live event assignments and real Cloudflare shift list/count; the previous hard-coded sample assignment, date and statistic cards are not used in the active workspace.
+- The dashboard exposes the QR scanner, attendance log and My Shifts, with accept/decline actions still handled by the real shift API.
+- Each newly queued offline scan is tagged locally with the capturing account ID. On reconnection and when that Volunteer opens their workspace, only records owned by that signed-in Volunteer are submitted to `/api/volunteer/scan/sync`. The account ID is stripped from the API payload; server authorization remains authoritative.
+- Captures with no owner (legacy local records) or belonging to another account are retained on-device and are not submitted. Only scan IDs returned as accepted by the server are removed from IndexedDB. Unaccepted records remain pending; a queued capture is never displayed as attendance before server confirmation.
+- Worker CI run [#431](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532239100) passed syntax, the full Worker/contract suite and the password-only login invariant. Pages run [#256](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532037776) passed build, deployment and production checks. Responsive browser run [#196](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532037833) passed phone/tablet/desktop routes using Chromium and WebKit.
+
+**Acceptance boundary:** production still has only one active Super Admin grant, and no Volunteer account or real offline check-in was created for testing. The owner-isolation and queue lifecycle are contract-tested, and the frontend is deployed, but authenticated Volunteer shift acceptance, physical camera QR scanning, and a real offline→online scan round-trip still require a real authorized Volunteer on venue hardware. No production attendance record was written during this implementation.
