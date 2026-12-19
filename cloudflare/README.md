@@ -99,9 +99,9 @@ Do not deploy the API Worker with an incomplete binding set. Preserve production
 - `PUT /api/storage/objects/:id` — streams the file through the Worker to B2.
 - `GET /api/storage/objects/:id` — authenticated private download.
 - `DELETE /api/storage/objects/:id` — owner/admin-authorized delete.
-- `POST /api/admin/storage/provider-check` — administrator-only B2 PUT/HEAD/GET/DELETE round-trip test; removes its temporary object.
+- `POST /api/admin/storage/provider-check` — Super Admin-only B2 PUT/HEAD/GET/DELETE round-trip test in the review branch; removes its temporary object.
 - `POST /api/admin/storage/backups` — platform-administrator-authenticated encrypted D1 export to B2 (15 MB plaintext safety cap) in the currently deployed Worker; the review branch tightens this to Super Admin-only.
-- `GET /api/admin/storage/backups/:id/verify` — decrypts and verifies checksum, envelope, manifest and row counts.
-- `POST /api/admin/storage/backups/:id/restore-test` — administrator-only restore rehearsal into the isolated `DB_RESTORE_TEST` database.
+- `GET /api/admin/storage/backups/:id/verify` — Super Admin-only decrypt and verification of checksum, envelope, manifest and row counts in the review branch.
+- `POST /api/admin/storage/backups/:id/restore-test` — Super Admin-only restore rehearsal into the isolated `DB_RESTORE_TEST` database in the review branch.
 
 The upload API streams through the Worker rather than returning a direct B2 URL to the browser. Objects are private; D1 stores metadata and lifecycle state, not file contents.
