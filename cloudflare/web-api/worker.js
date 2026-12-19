@@ -315,7 +315,76 @@ function supportPriorityHours(priority,settings){
  return Number.isInteger(value)&&value>=1&&value<=720?value:(fallback[priority]||24);
 }
 async function supportSettings(env){
- return env.DB.prepare("SELECT normal_sla_hours,important_sla_hours,urgent_sla_hours,support_timezone FROM eventhub_support_settings WHERE id='default'").first();
+ return env.DB.prepare("SELECT normal_sla_hours,important_sla_hours,urgent_sla_hours,support_timezone,business_hours_json,closures_json FROM eventhub_support_settings WHERE id='default'").first();
+}
+const SUPPORT_DEFAULT_HOURS={1:{open:"09:00",close:"18:00"},2:{open:"09:00",close:"18:00"},3:{open:"09:00",close:"18:00"},4:{open:"09:00",close:"18:00"},5:{open:"09:00",close:"18:00"},6:null,7:null};
+function supportCalendar(settings){
+ let hours=settings?.business_hours_json,closures=settings?.closures_json;
+ try{hours=typeof hours==="string"?JSON.parse(hours):hours;}catch{hours=null;}
+ try{closures=typeof closures==="string"?JSON.parse(closures):closures;}catch{closures=[];}
+ if(!hours||typeof hours!=="object"||Array.isArray(hours))hours=SUPPORT_DEFAULT_HOURS;
+ if(!Array.isArray(closures))closures=[];
+ return {timezone:String(settings?.support_timezone||"Europe/Moscow"),hours,closures:new Set(closures.filter(x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)))};
+}
+function supportZonedParts(timestamp,timeZone){
+ const raw=new Intl.DateTimeFormat("en-US",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(timestamp));
+ const out={};for(const part of raw)if(part.type!=="literal")out[part.type]=part.value;
+ const weekdayMap={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7};
+ return {year:Number(out.year),month:Number(out.month),day:Number(out.day),hour:Number(out.hour),minute:Number(out.minute),weekday:weekdayMap[out.weekday]||1};
+}
+function supportLocalDateTimeToUtc(year,month,day,hour,minute,timeZone){
+ const target=Date.UTC(year,month-1,day,hour,minute);let guess=target;
+ for(let i=0;i<5;i++){
+  const p=supportZonedParts(guess,timeZone),represented=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute),delta=target-represented;
+  if(delta===0)return guess;
+  guess+=delta;
+ }
+ return guess;
+}
+function supportAddLocalDays(parts,days){
+ const d=new Date(Date.UTC(parts.year,parts.month-1,parts.day+days));
+ return {year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate()};
+}
+function supportDateKey(parts){
+ return String(parts.year).padStart(4,"0")+"-"+String(parts.month).padStart(2,"0")+"-"+String(parts.day).padStart(2,"0");
+}
+function supportBusinessWindow(parts,calendar){
+ if(calendar.closures.has(supportDateKey(parts)))return null;
+ const slot=calendar.hours[String(parts.weekday)];
+ if(!slot||typeof slot!=="object")return null;
+ const openMatch=String(slot.open||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/),closeMatch=String(slot.close||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+ if(!openMatch||!closeMatch)return null;
+ const open=Number(openMatch[1])*60+Number(openMatch[2]),close=Number(closeMatch[1])*60+Number(closeMatch[2]);
+ if(close<=open)return null;
+ return {start:supportLocalDateTimeToUtc(parts.year,parts.month,parts.day,Math.floor(open/60),open%60,calendar.timezone),end:supportLocalDateTimeToUtc(parts.year,parts.month,parts.day,Math.floor(close/60),close%60,calendar.timezone)};
+}
+function supportBusinessDeadline(startMs,hours,settings){
+ const duration=Number(hours)*3600000;
+ if(!Number.isFinite(startMs)||!Number.isFinite(duration)||duration<0)throw new Error("Invalid support response deadline.");
+ if(duration===0)return new Date(startMs).toISOString();
+ const calendar=supportCalendar(settings);let remaining=duration,cursor=startMs;
+ for(let day=0;day<1100&&remaining>0;day++){
+  const parts=supportZonedParts(cursor,calendar.timezone),window=supportBusinessWindow(parts,calendar);
+  if(window){
+   const segmentStart=Math.max(cursor,window.start),available=Math.max(0,window.end-segmentStart);
+   if(available>=remaining)return new Date(segmentStart+remaining).toISOString();
+   remaining-=available;
+  }
+  const next=supportAddLocalDays(parts,1);
+  cursor=supportLocalDateTimeToUtc(next.year,next.month,next.day,0,0,calendar.timezone);
+ }
+ throw new Error("Support business calendar has no available time within the scheduling horizon.");
+}
+function supportBusinessMillisecondsBetween(startMs,endMs,settings){
+ if(!Number.isFinite(startMs)||!Number.isFinite(endMs)||endMs<=startMs)return 0;
+ const calendar=supportCalendar(settings);let total=0,cursor=startMs;
+ for(let day=0;day<1100&&cursor<endMs;day++){
+  const parts=supportZonedParts(cursor,calendar.timezone),window=supportBusinessWindow(parts,calendar);
+  if(window){const start=Math.max(cursor,window.start),end=Math.min(endMs,window.end);if(end>start)total+=end-start;}
+  const next=supportAddLocalDays(parts,1);
+  cursor=supportLocalDateTimeToUtc(next.year,next.month,next.day,0,0,calendar.timezone);
+ }
+ return total;
 }
 async function supportInbox(env,accountId,type,title,body,targetUrl,dedupeKey){
  await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,?,?,?,?,?,?)")
@@ -332,12 +401,20 @@ async function supportNotifyAdmins(env,thread,type,title,body,dedupeKey,superOnl
 }
 async function processSupportSlaAlerts(env){
  const stamp=now(),hourKey=stamp.slice(0,13);
+ const approaching=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND ((priority='urgent' AND sla_due_at>? AND sla_due_at<=?) OR (priority='important' AND sla_due_at>? AND sla_due_at<=?)) ORDER BY sla_due_at LIMIT 100").bind(stamp,new Date(Date.now()+30*60000).toISOString(),stamp,new Date(Date.now()+2*3600000).toISOString()).all();
+ for(const thread of approaching.results||[]){
+  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_prealerts(id,thread_id,alert_type,due_at,created_at) VALUES(?,?,'due_soon',?,?)").bind(id(),thread.id,thread.sla_due_at,stamp).run();
+  if(Number(inserted?.meta?.changes||0)!==1)continue;
+  await supportNotifyAdmins(env,thread,"support_sla_due_soon",thread.priority==="urgent"?"Urgent support response due within 30 minutes":"Important support response due within 2 hours",thread.reference_code+" · "+thread.subject+" · response due "+thread.sla_due_at,"support-prealert:"+thread.id+":"+thread.sla_due_at,thread.priority==="urgent");
+ }
  const overdue=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND sla_due_at<=? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END,sla_due_at LIMIT 100").bind(stamp).all();
  for(const thread of overdue.results||[]){
   const type=thread.priority==="urgent"?"urgent_escalation":"sla_overdue",windowKey=type+":"+hourKey;
   const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_alerts(id,thread_id,alert_type,window_key,created_at) VALUES(?,?,?,?,?)").bind(id(),thread.id,type,windowKey,stamp).run();
   if(Number(inserted?.meta?.changes||0)!==1)continue;
-  await supportNotifyAdmins(env,thread,"support_sla_alert",thread.priority==="urgent"?"Urgent support request overdue":"Support response SLA overdue",thread.reference_code+" · "+thread.subject+" · "+thread.priority+" priority","support-sla:"+thread.id+":"+windowKey,thread.priority==="urgent");
+  const superOnly=thread.priority==="urgent"||thread.priority==="important";
+  const title=thread.priority==="urgent"?"Urgent support request overdue":thread.priority==="important"?"Important support request missed its SLA":"Support response SLA overdue";
+  await supportNotifyAdmins(env,thread,"support_sla_alert",title,thread.reference_code+" · "+thread.subject+" · "+thread.priority+" priority","support-sla:"+thread.id+":"+windowKey,superOnly);
  }
  const cutoff=new Date(Date.now()-15*60*1000).toISOString();
  const unassigned=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE assigned_to IS NULL AND status NOT IN ('resolved','closed') AND created_at<=? ORDER BY created_at LIMIT 100").bind(cutoff).all();
@@ -778,13 +855,15 @@ async function handle(request,env){
   if(!thread)return fail("Support request not found.",404);
   if(thread.status==="closed")return fail("This support request is closed. Reopen it before replying.",409);
   const stamp=now(),messageId=id();
+  const slaSettings=await supportSettings(env);
   const pausedAt=internalOnly?thread.sla_paused_at:(thread.sla_paused_at||stamp);
-  const remaining=internalOnly?thread.sla_remaining_ms:(thread.sla_paused_at?thread.sla_remaining_ms:Math.max(0,Date.parse(thread.sla_due_at)-Date.now()));
+  const remaining=internalOnly?thread.sla_remaining_ms:(thread.sla_paused_at?thread.sla_remaining_ms:await supportBusinessMillisecondsBetween(Date.now(),Date.parse(thread.sla_due_at),slaSettings));
   await env.DB.batch([
    env.DB.prepare("INSERT INTO eventhub_support_messages(id,thread_id,sender_account_id,sender_kind,body,internal_only,channel,created_at) VALUES(?,?,?,'admin',?,?,'web',?)").bind(messageId,thread.id,u.id,body,internalOnly?1:0,stamp),
    env.DB.prepare("UPDATE eventhub_support_threads SET first_response_at=CASE WHEN ?=0 THEN COALESCE(first_response_at,?) ELSE first_response_at END,status=CASE WHEN ?=0 THEN 'waiting_guest' ELSE status END,sla_paused_at=?,sla_remaining_ms=?,last_message_at=?,updated_at=? WHERE id=?").bind(internalOnly?1:0,stamp,internalOnly?1:0,pausedAt,remaining,stamp,stamp,thread.id)
   ]);
   if(!internalOnly)await supportInbox(env,thread.account_id,"support_reply","KSMU Hostel 5 Support replied",thread.reference_code+" · "+thread.subject,"/me/support/"+thread.id,"support-reply:"+messageId);
+  if(!internalOnly&&!thread.sla_paused_at)await audit(env,u.id,"support_sla_paused","support_thread",thread.id,{remainingBusinessMs:remaining,reason:"public_admin_reply_waiting_for_guest"});
   await audit(env,u.id,internalOnly?"support_internal_note_added":"support_admin_replied","support_thread",thread.id,{messageId});
   return json({ok:true,internalOnly});
  }
@@ -797,11 +876,17 @@ async function handle(request,env){
   const thread=await env.DB.prepare("SELECT id,reference_code,subject,account_id,priority,status,assigned_to,sla_due_at,sla_paused_at,sla_remaining_ms FROM eventhub_support_threads WHERE id=?").bind(adminSupportStatusMatch[1]).first();
   if(!thread)return fail("Support request not found.",404);
   const stamp=now(),nextPriority=requestedPriority||thread.priority,settings=await supportSettings(env);
-  let due=thread.sla_due_at,pausedAt=thread.sla_paused_at,remaining=thread.sla_remaining_ms;
-  if(status==="waiting_guest"&&!pausedAt){remaining=Math.max(0,Date.parse(due)-Date.now());pausedAt=stamp;}
-  else if(status!=="waiting_guest"&&pausedAt){due=new Date(Date.now()+Math.max(0,Number(remaining||0))).toISOString();pausedAt=null;remaining=null;}
-  if(requestedPriority&&requestedPriority!==thread.priority&&!pausedAt)due=new Date(Date.now()+supportPriorityHours(nextPriority,settings)*3600000).toISOString();
+  let due=thread.sla_due_at,pausedAt=thread.sla_paused_at,remaining=thread.sla_remaining_ms,resumedBusinessMs=0,pausedBusinessMs=0;
+  if(status==="waiting_guest"&&!pausedAt){
+   const last=await env.DB.prepare("SELECT sender_kind,internal_only FROM eventhub_support_messages WHERE thread_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(thread.id).first();
+   if(last?.sender_kind!=="admin"||Number(last?.internal_only)!==0)return fail("SLA can pause only after a public Admin reply that is waiting for the Guest.",409);
+   pausedBusinessMs=await supportBusinessMillisecondsBetween(Date.now(),Date.parse(due),settings);remaining=pausedBusinessMs;pausedAt=stamp;
+  }
+  else if(status!=="waiting_guest"&&pausedAt){resumedBusinessMs=Math.max(0,Number(remaining||0));due=await supportBusinessDeadline(Date.now(),resumedBusinessMs/3600000,settings);pausedAt=null;remaining=null;}
+  if(requestedPriority&&requestedPriority!==thread.priority&&!pausedAt)due=await supportBusinessDeadline(Date.now(),supportPriorityHours(nextPriority,settings),settings);
   await env.DB.prepare("UPDATE eventhub_support_threads SET status=?,priority=?,sla_due_at=?,sla_paused_at=?,sla_remaining_ms=?,resolved_at=CASE WHEN ?='resolved' THEN COALESCE(resolved_at,?) ELSE NULL END,closed_at=CASE WHEN ?='closed' THEN COALESCE(closed_at,?) ELSE NULL END,updated_at=? WHERE id=?").bind(status,nextPriority,due,pausedAt,remaining,status,stamp,status,stamp,stamp,thread.id).run();
+  if(pausedBusinessMs>0)await audit(env,u.id,"support_sla_paused","support_thread",thread.id,{remainingBusinessMs:pausedBusinessMs,reason:"admin_marked_waiting_guest"});
+  if(resumedBusinessMs>0)await audit(env,u.id,"support_sla_resumed","support_thread",thread.id,{remainingBusinessMs:resumedBusinessMs,reason:"admin_reopened_or_guest_follow_up"});
   await audit(env,u.id,"support_status_changed","support_thread",thread.id,{previousStatus:thread.status,status,previousPriority:thread.priority,priority:nextPriority});
   if(status!==thread.status)await supportInbox(env,thread.account_id,"support_status","Support request status updated",thread.reference_code+" · "+status,"/me/support/"+thread.id,"support-status:"+thread.id+":"+stamp);
   return json({ok:true,status,priority:nextPriority,sla_due_at:due,sla_paused_at:pausedAt});
@@ -1084,7 +1169,7 @@ async function handle(request,env){
   const cutoff=new Date(Date.now()-60*60*1000).toISOString();
   const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_support_threads WHERE account_id=? AND created_at>=?").bind(u.id,cutoff).first();
   if(Number(recent?.n||0)>=5)return fail("You have reached the hourly support-request limit. Please update an existing request or try later.",429);
-  const settings=await supportSettings(env),hours=supportPriorityHours(priority,settings),stamp=now(),due=new Date(Date.now()+hours*3600000).toISOString();
+  const settings=await supportSettings(env),hours=supportPriorityHours(priority,settings),stamp=now(),due=await supportBusinessDeadline(Date.now(),hours,settings);
   const threadId=id(),messageId=id(),reference="H5-"+token(8).replace(/[-_]/g,"").toUpperCase(),admins=await supportAdminAccounts(env);
   const statements=[
    env.DB.prepare("INSERT INTO eventhub_support_threads(id,reference_code,account_id,channel,subject,category,priority,status,sla_due_at,last_message_at,created_at,updated_at) VALUES(?,?,?,'web',?,?,?,'open',?,?,?,?)").bind(threadId,reference,u.id,subject,category,priority,due,stamp,stamp,stamp),
@@ -1113,8 +1198,9 @@ async function handle(request,env){
   if(!thread)return fail("Support request not found.",404);
   if(thread.status==="closed")return fail("This support request is closed. Create a new request to continue.",409);
   const stamp=now(),messageId=id();let due=thread.sla_due_at,pausedAt=thread.sla_paused_at,remaining=thread.sla_remaining_ms;
-  if(pausedAt){due=new Date(Date.now()+Math.max(0,Number(remaining||0))).toISOString();pausedAt=null;remaining=null;}
-  else if(thread.status==="resolved"){const settings=await supportSettings(env);due=new Date(Date.now()+supportPriorityHours(thread.priority,settings)*3600000).toISOString();}
+  let resumedBusinessMs=0;
+  if(pausedAt){const settings=await supportSettings(env);resumedBusinessMs=Math.max(0,Number(remaining||0));due=await supportBusinessDeadline(Date.now(),resumedBusinessMs/3600000,settings);pausedAt=null;remaining=null;}
+  else if(thread.status==="resolved"){const settings=await supportSettings(env);due=await supportBusinessDeadline(Date.now(),supportPriorityHours(thread.priority,settings),settings);}
   await env.DB.batch([
    env.DB.prepare("INSERT INTO eventhub_support_messages(id,thread_id,sender_account_id,sender_kind,body,internal_only,channel,created_at) VALUES(?,?,?,'guest',?,0,'web',?)").bind(messageId,thread.id,u.id,body,stamp),
    env.DB.prepare("UPDATE eventhub_support_threads SET status='open',sla_due_at=?,sla_paused_at=?,sla_remaining_ms=?,resolved_at=NULL,closed_at=NULL,last_message_at=?,updated_at=? WHERE id=? AND account_id=?").bind(due,pausedAt,remaining,stamp,stamp,thread.id,u.id)
