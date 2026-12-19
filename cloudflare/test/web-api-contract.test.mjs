@@ -973,3 +973,58 @@ test("Registration UI blocks submission when ticket inventory is not configured"
   assert.ok(frontend.includes('name="ticketTypeId" required'));
   assert.ok(frontend.includes('catalog.loading||catalog.error||!catalog.tickets.length'));
 });
+
+
+
+test("Support email outbox is durable, deduplicated and uses the signed Maileroo auth bridge", () => {
+  const supportStart=api.indexOf("async function queueSupportEmail");
+  const supportEnd=api.indexOf("async function processSupportSlaAlerts",supportStart);
+  const helpers=api.slice(supportStart,supportEnd);
+  assert.ok(helpers.includes("eventhub_support_email_deliveries"));
+  assert.ok(helpers.includes("INSERT OR IGNORE"));
+  assert.ok(helpers.includes("account.email_enabled===0"));
+  assert.ok(helpers.includes("status='sending'"));
+  assert.ok(helpers.includes("X-EventHub-Signature"));
+  assert.ok(helpers.includes("/auth/internal/notify"));
+  assert.ok(helpers.includes("support_notification"));
+  assert.ok(helpers.includes("Math.min(6*60*60*1000"));
+  assert.ok(api.includes("processSupportEmailOutbox(env,100)"));
+  assert.ok(api.includes("processSupportEmailOutbox(env,20)"));
+});
+
+test("Support email is sent only for public Guest/Admin messages, never private notes", () => {
+  const guestCreateStart=api.indexOf('if(path==="/api/me/support"&&method==="POST")');
+  const guestCreateEnd=api.indexOf("const guestSupportThreadMatch=path.match",guestCreateStart);
+  const guestCreate=api.slice(guestCreateStart,guestCreateEnd);
+  assert.ok(guestCreate.includes('notificationType:"request_received"'));
+  assert.ok(guestCreate.includes('notificationType:"new_request"'));
+  const guestReplyStart=api.indexOf("const guestSupportReplyMatch=path.match");
+  const guestReplyEnd=api.indexOf("const guestSupportRatingMatch=path.match",guestReplyStart);
+  assert.ok(api.slice(guestReplyStart,guestReplyEnd).includes('notificationType:"guest_reply"'));
+  const adminReplyStart=api.indexOf("const adminSupportReplyMatch=path.match");
+  const adminReplyEnd=api.indexOf("const adminSupportStatusMatch=path.match",adminReplyStart);
+  const adminReply=api.slice(adminReplyStart,adminReplyEnd);
+  assert.ok(adminReply.includes("if(!internalOnly)"));
+  assert.ok(adminReply.includes('notificationType:"admin_reply"'));
+  assert.ok(!adminReply.includes("queueSupportEmail(env,{threadId:thread.id,messageId,recipientAccountId:thread.account_id") || adminReply.indexOf("if(!internalOnly)")<adminReply.indexOf('notificationType:"admin_reply"'));
+});
+
+test("Auth Worker renders bilingual escaped Support Maileroo notifications on the signed route", () => {
+  assert.ok(auth.includes("function supportNotificationEmail(payload)"));
+  assert.ok(auth.includes("escapeEmailHtml(message)"));
+  assert.ok(auth.includes("https://ksmuhostel5.cc.cd/#"));
+  assert.ok(auth.includes('"support_notification"'));
+  assert.ok(auth.includes('type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload)'));
+  assert.ok(auth.includes("await sendMail(env,to,mail.subject,mail.plain,mail.html)"));
+  assert.ok(!auth.includes("https://resend.com") && !auth.includes("api.resend.com"));
+});
+
+test("Support Maileroo outbox schema keeps delivery state separate from registration emails", () => {
+  const mailMigration=readFileSync(join(root,"migrations","0011_support_maileroo_outbox.sql"),"utf8");
+  assert.ok(mailMigration.includes("CREATE TABLE IF NOT EXISTS eventhub_support_email_deliveries"));
+  assert.ok(mailMigration.includes("dedupe_key TEXT NOT NULL UNIQUE"));
+  assert.ok(mailMigration.includes("status TEXT NOT NULL DEFAULT 'pending'"));
+  assert.ok(mailMigration.includes("next_attempt_at TEXT NOT NULL"));
+  assert.ok(!/\\bDROP\\s+TABLE\\b/i.test(mailMigration));
+  assert.ok(!/\\bDELETE\\s+FROM\\b/i.test(mailMigration));
+});
