@@ -1255,7 +1255,7 @@ test("Guest feedback screens, Admin moderation and public event reviews use the 
   const guest = frontend.slice(guestStart, guestEnd);
   assert.ok(guest.includes('if(path==="/me/feedback"){'));
   assert.ok(guest.includes('data-form="event-feedback"'));
-  assert.ok(guest.includes('/api/me/feedback'));
+  assert.ok(frontend.includes('apiRequest("/api/me/feedback")'));
   assert.ok(guest.includes('value="private"'));
   assert.ok(guest.includes('value="public"'));
   const sidebarStart = frontend.lastIndexOf("function roleSidebar(role,path){");
