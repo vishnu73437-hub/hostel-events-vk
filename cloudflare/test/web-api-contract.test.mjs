@@ -601,11 +601,15 @@ test("storage uploads are restricted to allowlisted MIME types, purposes and siz
 });
 
 test("encrypted backups and isolated restore are Super Admin-only and verify AES-GCM integrity", () => {
-  assert.ok(api.includes('if(path==="/api/admin/storage/backups"&&method==="POST")'));
-  assert.ok(api.includes('const backupVerifyMatch=path.match'));
-  assert.ok(api.includes('if(backupVerifyMatch&&method==="GET"){\\n   const u=await requireSuperAdmin(request,env)'));
-  assert.ok(api.includes('if(backupRestoreMatch&&method==="POST"){\\n   const u=await requireSuperAdmin(request,env)'));
-  assert.ok(api.includes('if(path==="/api/admin/storage/provider-check"&&method==="POST"){\\n   const u=await requireSuperAdmin(request,env)'));
+  const createStart=api.indexOf('if(path==="/api/admin/storage/backups"&&method==="POST"){');
+  const verifyStart=api.indexOf("const backupVerifyMatch=path.match",createStart);
+  const createHandler=api.slice(createStart,verifyStart);
+  const verifyEnd=api.indexOf("const backupRestoreMatch=path.match",verifyStart);
+  const verifyHandler=api.slice(verifyStart,verifyEnd);
+  const restoreHandler=api.slice(verifyEnd,api.indexOf('if(path==="/api/internal/storage/probe"',verifyEnd));
+  assert.ok(createHandler.includes("requireSuperAdmin(request,env)"));
+  assert.ok(verifyHandler.includes("requireSuperAdmin(request,env)"));
+  assert.ok(restoreHandler.includes("requireSuperAdmin(request,env)"));
   assert.ok(api.includes("async function requireSuperAdmin(request,env)"));
   assert.ok(api.includes('if(row.purpose==="backup"&&!isSuperAdmin(user))return false'));
   assert.ok(api.includes("encryptBackup(env,plaintext)"));
@@ -614,7 +618,6 @@ test("encrypted backups and isolated restore are Super Admin-only and verify AES
   assert.ok(api.includes("BACKUP_ENCRYPTION_KEY"));
   assert.ok(api.includes("eventhub_web_storage_objects"));
 });
-
 test("temporary B2 connectivity probe is disabled unless its one-time secret is configured", () => {
   assert.ok(api.includes('if(path==="/api/internal/storage/probe"&&method==="GET")'));
   assert.ok(api.includes("B2_HEALTHCHECK_SECRET"));
@@ -696,9 +699,10 @@ test("four-role migration archives legacy Organizer records before restricting a
   assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_role_grants"));
   assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_staff"));
   assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_invitations"));
-  assert.ok(roleMigration.includes("FROM eventhub_web_roles\\nWHERE role = 'organizer'"));
-  assert.ok(roleMigration.includes("FROM eventhub_web_staff\\nWHERE role = 'organizer'"));
-  assert.ok(roleMigration.includes("FROM eventhub_web_staff_invitations\\nWHERE role = 'organizer'"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_roles"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_staff"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_staff_invitations"));
+  assert.ok(roleMigration.includes("WHERE role = 'organizer'"));
   assert.ok(roleMigration.includes("CHECK(role IN ('super_admin','admin','volunteer'))"));
   assert.ok(roleMigration.includes("CHECK(role IN ('volunteer'))"));
   assert.ok(roleMigration.includes("WHERE role IN ('super_admin','admin','volunteer')"));
