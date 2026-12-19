@@ -145,8 +145,9 @@ async function promoteWaitlist(env,eventId,actorId){
 }
 
 function eventView(row){
- const c=row.title_en!==undefined?row:{};
- return {id:row.id,title_en:c.title_en||row.name||"",title_ru:c.title_ru||row.name||"",name:c.title_en||row.name||"",description_en:c.description_en||row.description||"",description_ru:c.description_ru||row.description||"",event_date:row.event_date||"",event_time:row.event_time||"",venue:row.venue||"",category:c.category||"community",status:row.status,active:!!row.active,registration_open:!!row.registration_open,registration_schema:parseJson(row.registration_schema,[]),capacity:c.capacity??null,payment_mode:c.payment_mode||"free",payment_instructions_en:c.payment_instructions_en||"",payment_instructions_ru:c.payment_instructions_ru||"",entry_enabled:row.entry_enabled!==0,proof_storage_enabled:row.proof_storage_enabled!==0,exit_enabled:row.exit_enabled!==0,timezone:row.timezone||"Europe/Moscow"};
+ const c=row.title_en!==undefined?row:{},action=row.approval_action||"";
+ const approvalStatus=action==="event_submitted_for_approval"?"submitted":action==="event_approved"?"approved":action==="event_rejected"?"rejected":action==="event_published"?"published":action==="event_updated"?(row.status==="active"?"reapproval_required":"draft"):(row.status==="active"?"published":row.status==="archived"?"archived":"draft");
+ return {id:row.id,title_en:c.title_en||row.name||"",title_ru:c.title_ru||row.name||"",name:c.title_en||row.name||"",description_en:c.description_en||row.description||"",description_ru:c.description_ru||row.description||"",event_date:row.event_date||"",event_time:row.event_time||"",venue:row.venue||"",category:c.category||"other",status:row.status,approval_status:approvalStatus,active:!!row.active,registration_open:!!row.registration_open,registration_schema:parseJson(row.registration_schema,[]),capacity:c.capacity??null,payment_mode:c.payment_mode||"free",payment_instructions_en:c.payment_instructions_en||"",payment_instructions_ru:c.payment_instructions_ru||"",entry_enabled:row.entry_enabled!==0,proof_storage_enabled:row.proof_storage_enabled!==0,exit_enabled:row.exit_enabled!==0,timezone:row.timezone||"Europe/Moscow"};
 }
 function parseJson(raw,fallback){try{return JSON.parse(raw);}catch{return fallback;}}
 async function eventById(env,eventId,activeOnly=false){
@@ -445,7 +446,7 @@ async function handle(request,env){
  }
  if(path==="/api/admin/events"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
-  const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ORDER BY e.id DESC").all();
+  const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode,(SELECT a.action FROM eventhub_web_audit a WHERE a.target_type='event' AND a.target_id=CAST(e.id AS TEXT) AND a.action IN ('event_submitted_for_approval','event_approved','event_rejected','event_published','event_updated') ORDER BY a.created_at DESC LIMIT 1) AS approval_action FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ORDER BY e.id DESC").all();
   return json({ok:true,events:(rows.results||[]).map(eventView)});
  }
  if(path==="/api/admin/events"&&method==="POST"){
@@ -472,12 +473,45 @@ async function handle(request,env){
   await audit(env,u.id,"event_created","event",eventId,{titleEn});
   return json({ok:true,eventId,status:"draft"},201);
  }
+ const submitApprovalMatch=path.match(/^\/api\/admin\/events\/(\d+)\/submit-for-approval$/);
+ if(submitApprovalMatch&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const eventId=Number(submitApprovalMatch[1]),event=await eventById(env,eventId,false);
+  if(!event||event.archived_at)return fail("Event not found or archived.",404);
+  if(event.status!=="draft")return fail("Only draft events can be submitted for publication approval.",409);
+  if(!event.name||!event.event_date||!event.event_time||!event.venue)return fail("Complete the event details before requesting approval.");
+  if(Date.parse(event.event_date+"T"+event.event_time)<=Date.now())return fail("Only future events can be submitted for approval.");
+  const latest=await env.DB.prepare("SELECT action FROM eventhub_web_audit WHERE target_type='event' AND target_id=? AND action IN ('event_submitted_for_approval','event_approved','event_rejected','event_updated') ORDER BY created_at DESC LIMIT 1").bind(String(eventId)).first();
+  if(latest?.action==="event_submitted_for_approval")return fail("This event is already awaiting Super Admin approval.",409);
+  if(latest?.action==="event_approved")return fail("This event has already been approved. Publish it to make it public.",409);
+  await audit(env,u.id,"event_submitted_for_approval","event",eventId,{title:event.name});
+  return json({ok:true,eventId,approval_status:"submitted"});
+ }
+ const eventApprovalMatch=path.match(/^\/api\/admin\/events\/(\d+)\/approval$/);
+ if(eventApprovalMatch&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  if(!isSuperAdmin(u))return fail("Only a Super Admin can approve or reject event publication.",403);
+  const eventId=Number(eventApprovalMatch[1]),event=await eventById(env,eventId,false);
+  if(!event||event.archived_at)return fail("Event not found or archived.",404);
+  if(event.status!=="draft")return fail("Only draft events can be approved for publication.",409);
+  const b=await request.json().catch(()=>null),decision=String(b?.decision||"");
+  if(!["approve","reject"].includes(decision))return fail("Choose approve or reject.",400);
+  const reason=String(b?.reason||"").trim();
+  if(decision==="reject"&&(reason.length<5||reason.length>1000))return fail("A rejection reason of 5 to 1,000 characters is required.",400);
+  const latest=await env.DB.prepare("SELECT action FROM eventhub_web_audit WHERE target_type='event' AND target_id=? AND action IN ('event_submitted_for_approval','event_approved','event_rejected','event_updated') ORDER BY created_at DESC LIMIT 1").bind(String(eventId)).first();
+  if(latest?.action!=="event_submitted_for_approval")return fail("This event has not been submitted for approval or has changed since submission.",409);
+  await audit(env,u.id,decision==="approve"?"event_approved":"event_rejected","event",eventId,decision==="reject"?{reason}:{});
+  return json({ok:true,eventId,approval_status:decision==="approve"?"approved":"rejected",reason:decision==="reject"?reason:undefined});
+ }
  const publishMatch=path.match(/^\/api\/admin\/events\/(\d+)\/publish$/);
  if(publishMatch&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const eventId=Number(publishMatch[1]),e=await eventById(env,eventId,false);if(!e)return fail("Event not found.",404);
+  if(e.status!=="draft")return fail("Only draft events can be published.",409);
   if(!e.name||!e.event_date||!e.event_time||!e.venue)return fail("Complete the event details before publishing.");
   if(Date.parse(e.event_date+"T"+e.event_time)<=Date.now())return fail("Only future events can be published.");
+  const approval=await env.DB.prepare("SELECT action FROM eventhub_web_audit WHERE target_type='event' AND target_id=? AND action IN ('event_submitted_for_approval','event_approved','event_rejected','event_updated') ORDER BY created_at DESC LIMIT 1").bind(String(eventId)).first();
+  if(approval?.action!=="event_approved")return fail("Super Admin approval is required before an event can be published.",409);
   await env.DB.prepare("UPDATE events SET status='active',active=1 WHERE id=?").bind(eventId).run();
   await audit(env,u.id,"event_published","event",eventId);
   return json({ok:true,status:"active"});
