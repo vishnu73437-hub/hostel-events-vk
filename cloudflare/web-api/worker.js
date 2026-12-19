@@ -713,6 +713,97 @@ async function handle(request,env){
   const rows=await env.DB.prepare("SELECT a.id,a.event_id,a.title_en,a.title_ru,a.body_en,a.body_ru,a.active,a.created_at,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id ORDER BY a.created_at DESC LIMIT 200").all();
   return json({ok:true,announcements:rows.results||[]});
  }
+
+ // --- Admin Support Inbox: global Admin/Super Admin access only ---
+ if(path==="/api/admin/support"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const status=url.searchParams.get("status")||"",priority=url.searchParams.get("priority")||"";
+  if(status&&!["open","in_progress","waiting_guest","resolved","closed"].includes(status))return fail("Invalid support status.");
+  if(priority&&!["normal","important","urgent"].includes(priority))return fail("Invalid support priority.");
+  const clauses=[],params=[];if(status){clauses.push("t.status=?");params.push(status);}if(priority){clauses.push("t.priority=?");params.push(priority);}
+  const where=clauses.length?"WHERE "+clauses.join(" AND "):"";
+  const rows=await env.DB.prepare("SELECT t.id,t.reference_code,t.subject,t.category,t.priority,t.status,t.assigned_to,t.created_at,t.updated_at,t.last_message_at,t.sla_due_at,t.sla_paused_at,t.first_response_at,t.resolved_at,t.closed_at,t.guest_rating,a.full_name AS guest_name,a.email AS guest_email,assignee.full_name AS assignee_name,assignee.email AS assignee_email FROM eventhub_support_threads t JOIN accounts a ON a.id=t.account_id LEFT JOIN accounts assignee ON assignee.id=t.assigned_to "+where+" ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'waiting_guest' THEN 2 ELSE 3 END,CASE t.priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END,t.created_at ASC LIMIT 500").bind(...params).all();
+  return json({ok:true,threads:rows.results||[]});
+ }
+ if(path==="/api/admin/support/settings"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const settings=await supportSettings(env);return json({ok:true,settings});
+ }
+ if(path==="/api/admin/support/settings"&&method==="PATCH"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
+  const b=await request.json().catch(()=>null);if(!b)return fail("Invalid support settings.");
+  const hours={normal:Number(b.normal_sla_hours),important:Number(b.important_sla_hours),urgent:Number(b.urgent_sla_hours)};
+  if(Object.values(hours).some(v=>!Number.isInteger(v)||v<1||v>720))return fail("Each SLA target must be an integer from 1 to 720 hours.");
+  const timezone=String(b.support_timezone||"Europe/Moscow").trim();
+  try{new Intl.DateTimeFormat("en-US",{timeZone:timezone}).format(new Date());}catch{return fail("Choose a valid IANA timezone.");}
+  const stamp=now();
+  await env.DB.prepare("UPDATE eventhub_support_settings SET normal_sla_hours=?,important_sla_hours=?,urgent_sla_hours=?,support_timezone=?,updated_by=?,updated_at=? WHERE id='default'").bind(hours.normal,hours.important,hours.urgent,timezone,u.id,stamp).run();
+  await audit(env,u.id,"support_settings_updated","support_settings","default",{...hours,timezone});
+  return json({ok:true,settings:await supportSettings(env)});
+ }
+ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})$/i);
+ if(adminSupportThreadMatch&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const thread=await env.DB.prepare("SELECT t.*,a.full_name AS guest_name,a.email AS guest_email,assignee.full_name AS assignee_name,assignee.email AS assignee_email FROM eventhub_support_threads t JOIN accounts a ON a.id=t.account_id LEFT JOIN accounts assignee ON assignee.id=t.assigned_to WHERE t.id=?").bind(adminSupportThreadMatch[1]).first();
+  if(!thread)return fail("Support request not found.",404);
+  const rows=await env.DB.prepare("SELECT m.id,m.sender_kind,m.sender_account_id,m.body,m.internal_only,m.created_at,a.full_name AS sender_name,a.email AS sender_email FROM eventhub_support_messages m LEFT JOIN accounts a ON a.id=m.sender_account_id WHERE m.thread_id=? ORDER BY m.created_at,m.id").bind(thread.id).all();
+  const history=await env.DB.prepare("SELECT h.previous_assignee,h.new_assignee,h.reason,h.created_at,actor.full_name AS changed_by_name,old.email AS previous_email,new.email AS new_email FROM eventhub_support_assignment_history h JOIN accounts actor ON actor.id=h.changed_by LEFT JOIN accounts old ON old.id=h.previous_assignee LEFT JOIN accounts new ON new.id=h.new_assignee WHERE h.thread_id=? ORDER BY h.created_at DESC LIMIT 50").bind(thread.id).all();
+  return json({ok:true,thread,messages:rows.results||[],assignmentHistory:history.results||[]});
+ }
+ const adminSupportAssignMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/assign$/i);
+ if(adminSupportAssignMatch&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),targetId=String(b?.accountId||u.id),reason=String(b?.reason||"").trim().slice(0,300);
+  if(targetId!==u.id&&!isSuperAdmin(u))return fail("Only a Super Admin can assign a support request to another administrator.",403);
+  const target=await env.DB.prepare("SELECT a.id FROM accounts a JOIN eventhub_web_roles r ON r.account_id=a.id WHERE a.id=? AND a.status='active' AND r.active=1 AND r.event_id IS NULL AND r.role IN ('admin','super_admin') LIMIT 1").bind(targetId).first();
+  if(!target)return fail("The selected assignee is not an active platform administrator.",400);
+  const thread=await env.DB.prepare("SELECT id,reference_code,subject,assigned_to,status FROM eventhub_support_threads WHERE id=?").bind(adminSupportAssignMatch[1]).first();
+  if(!thread)return fail("Support request not found.",404);
+  const stamp=now();
+  await env.DB.batch([
+   env.DB.prepare("UPDATE eventhub_support_threads SET assigned_to=?,status=CASE WHEN status='open' THEN 'in_progress' ELSE status END,updated_at=? WHERE id=?").bind(targetId,stamp,thread.id),
+   env.DB.prepare("INSERT INTO eventhub_support_assignment_history(id,thread_id,previous_assignee,new_assignee,changed_by,reason,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),thread.id,thread.assigned_to,targetId,u.id,reason,stamp)
+  ]);
+  await audit(env,u.id,"support_request_assigned","support_thread",thread.id,{previousAssignee:thread.assigned_to||null,newAssignee:targetId,reason});
+  if(targetId!==u.id)await supportInbox(env,targetId,"support_assigned","Support request assigned to you",thread.reference_code+" · "+thread.subject,"/admin/support/"+thread.id,"support-assigned:"+thread.id+":"+stamp);
+  return json({ok:true,assignedTo:targetId});
+ }
+ const adminSupportReplyMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/reply$/i);
+ if(adminSupportReplyMatch&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),body=String(b?.message||"").trim(),internalOnly=b?.internalOnly===true;
+  if(body.length<1||body.length>5000)return fail("Enter a reply of 1 to 5,000 characters.");
+  const thread=await env.DB.prepare("SELECT id,reference_code,subject,account_id,status,first_response_at FROM eventhub_support_threads WHERE id=?").bind(adminSupportReplyMatch[1]).first();
+  if(!thread)return fail("Support request not found.",404);
+  if(thread.status==="closed")return fail("This support request is closed. Reopen it before replying.",409);
+  const stamp=now(),messageId=id();
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO eventhub_support_messages(id,thread_id,sender_account_id,sender_kind,body,internal_only,channel,created_at) VALUES(?,?,?,'admin',?,?,'web',?)").bind(messageId,thread.id,u.id,body,internalOnly?1:0,stamp),
+   env.DB.prepare("UPDATE eventhub_support_threads SET first_response_at=CASE WHEN ?=0 THEN COALESCE(first_response_at,?) ELSE first_response_at END,status=CASE WHEN ?=0 THEN 'waiting_guest' ELSE status END,last_message_at=?,updated_at=? WHERE id=?").bind(internalOnly?1:0,stamp,internalOnly?1:0,stamp,stamp,thread.id)
+  ]);
+  if(!internalOnly)await supportInbox(env,thread.account_id,"support_reply","KSMU Hostel 5 Support replied",thread.reference_code+" · "+thread.subject,"/me/support/"+thread.id,"support-reply:"+messageId);
+  await audit(env,u.id,internalOnly?"support_internal_note_added":"support_admin_replied","support_thread",thread.id,{messageId});
+  return json({ok:true,internalOnly});
+ }
+ const adminSupportStatusMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/status$/i);
+ if(adminSupportStatusMatch&&method==="PATCH"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),status=String(b?.status||""),requestedPriority=b?.priority===undefined?null:String(b.priority);
+  if(!["open","in_progress","waiting_guest","resolved","closed"].includes(status))return fail("Invalid support status.");
+  if(requestedPriority!==null&&!["normal","important","urgent"].includes(requestedPriority))return fail("Invalid support priority.");
+  const thread=await env.DB.prepare("SELECT id,reference_code,subject,account_id,priority,status,assigned_to,sla_due_at,sla_paused_at,sla_remaining_ms FROM eventhub_support_threads WHERE id=?").bind(adminSupportStatusMatch[1]).first();
+  if(!thread)return fail("Support request not found.",404);
+  const stamp=now(),nextPriority=requestedPriority||thread.priority,settings=await supportSettings(env);
+  let due=thread.sla_due_at,pausedAt=thread.sla_paused_at,remaining=thread.sla_remaining_ms;
+  if(status==="waiting_guest"&&!pausedAt){remaining=Math.max(0,Date.parse(due)-Date.now());pausedAt=stamp;}
+  else if(status!=="waiting_guest"&&pausedAt){due=new Date(Date.now()+Math.max(0,Number(remaining||0))).toISOString();pausedAt=null;remaining=null;}
+  if(requestedPriority&&requestedPriority!==thread.priority&&!pausedAt)due=new Date(Date.now()+supportPriorityHours(nextPriority,settings)*3600000).toISOString();
+  await env.DB.prepare("UPDATE eventhub_support_threads SET status=?,priority=?,sla_due_at=?,sla_paused_at=?,sla_remaining_ms=?,resolved_at=CASE WHEN ?='resolved' THEN COALESCE(resolved_at,?) ELSE NULL END,closed_at=CASE WHEN ?='closed' THEN COALESCE(closed_at,?) ELSE NULL END,updated_at=? WHERE id=?").bind(status,nextPriority,due,pausedAt,remaining,status,stamp,status,stamp,stamp,thread.id).run();
+  await audit(env,u.id,"support_status_changed","support_thread",thread.id,{previousStatus:thread.status,status,previousPriority:thread.priority,priority:nextPriority});
+  if(status!==thread.status)await supportInbox(env,thread.account_id,"support_status","Support request status updated",thread.reference_code+" · "+status,"/me/support/"+thread.id,"support-status:"+thread.id+":"+stamp);
+  return json({ok:true,status,priority:nextPriority,sla_due_at:due,sla_paused_at:pausedAt});
+ }
+
  if(path==="/api/admin/audit"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const rows=await env.DB.prepare("SELECT l.id,l.action,l.target_type,l.target_id,l.details_json,l.created_at,a.email,a.full_name FROM eventhub_web_audit l LEFT JOIN accounts a ON a.id=l.actor_account_id ORDER BY l.created_at DESC LIMIT 500").all();
@@ -1563,4 +1654,5 @@ export default {async fetch(request,env){
   try{await runScheduledBackup(env,scheduledAt);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
  }
  try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+ try{await processSupportSlaAlerts(env);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
 }};
