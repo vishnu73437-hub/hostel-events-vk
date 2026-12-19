@@ -36,6 +36,7 @@ const state = {
   feedbackEditId: "",
   adminFeedback: [],
   adminFeedbackSummaries: [],
+  targetedAnnouncements: [],
   publicFeedback: {}
 };
 const copy = {
@@ -1186,8 +1187,8 @@ if(form.id==="manual-scan"){
   }
   if(kind==="targeted-announcement"){
    const eventId=String(fd.get("eventId")||"");
-   const result=await apiRequest("/api/admin/announcements/targeted",{method:"POST",body:{eventId:eventId?Number(eventId):null,audience:String(fd.get("audience")||""),title:String(fd.get("title")||""),body:String(fd.get("body")||"")}});
-   refreshWorkspaceCache();render();toast("Announcement delivered to "+String(result.delivered||0)+" inboxes.");return;
+   const result=await apiRequest("/api/admin/announcements/targeted",{method:"POST",body:{eventId:eventId?Number(eventId):null,audience:String(fd.get("audience")||""),title_en:String(fd.get("title_en")||""),title_ru:String(fd.get("title_ru")||""),body_en:String(fd.get("body_en")||""),body_ru:String(fd.get("body_ru")||"")}});
+   refreshWorkspaceCache();render();toast("Queued "+String(result.inboxDelivered||0)+" inbox messages and "+String(result.emailQueued||0)+" emails.");return;
   }
   if(kind==="notification-preferences"){
    await apiRequest("/api/me/notification-preferences",{method:"PATCH",body:{email_enabled:fd.has("email_enabled"),inbox_enabled:fd.has("inbox_enabled"),reminders_enabled:fd.has("reminders_enabled")}});
@@ -1419,7 +1420,7 @@ function loadWorkspaceData(path){
    adminRoles:async()=>{const [r,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
    adminShifts:async()=>{const [r,e,sh]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events"),apiRequest("/api/admin/shifts")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];state.volunteerShifts=sh.shifts||[];},
    adminAnalytics:async()=>{const p=await apiRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
-   announcements:async()=>{const p=await apiRequest("/api/admin/announcements");state.adminAnnouncements=p.announcements||[];},
+   announcements:async()=>{const [p,t]=await Promise.all([apiRequest("/api/admin/announcements"),apiRequest("/api/admin/announcements/targeted")]);state.adminAnnouncements=p.announcements||[];state.targetedAnnouncements=t.announcements||[];},
    adminAttendance:async()=>{
     const q=new URLSearchParams(location.hash.split("?")[1]||"");
     const eventId=q.get("eventId");
@@ -1719,9 +1720,10 @@ function workspaceAdmin(path){
  if(path==="/admin/communications"){
   const eventOptions=(state.adminEvents||[]).map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.title_en||e.name)+'</option>').join("");
   const form='<form class="glass panel" data-form="announcement"><h3>Public announcement</h3><div class="field"><label>Event (optional)</label><select class="select" name="eventId"><option value="">All visitors</option>'+eventOptions+'</select></div><div class="field-row"><div class="field"><label>Title (English)</label><input class="input" name="title_en" required maxlength="160"></div><div class="field"><label>Title (Russian)</label><input class="input" name="title_ru" maxlength="160"></div></div><div class="field-row"><div class="field"><label>Message (English)</label><textarea class="textarea" name="body_en" required maxlength="5000"></textarea></div><div class="field"><label>Message (Russian)</label><textarea class="textarea" name="body_ru" maxlength="5000"></textarea></div></div><button class="btn btn-primary" type="submit">Publish announcement</button><p class="tiny">This publishes a public announcement. Targeted participant/volunteer messages and bulk messaging are not enabled.</p></form>';
-  const targeted='<form class="glass panel" data-form="targeted-announcement"><h3>Targeted community announcement</h3><div class="field"><label>Audience</label><select class="select" name="audience"><option value="participants">Registered participants</option><option value="volunteers">Event volunteers</option><option value="all">All active accounts</option></select></div><div class="field"><label>Event scope (optional)</label><select class="select" name="eventId"><option value="">All matching events</option>'+eventOptions+'</select></div><div class="field"><label>Title</label><input class="input" name="title" required maxlength="160"></div><div class="field"><label>Message</label><textarea class="textarea" name="body" required maxlength="3000"></textarea></div><button class="btn btn-primary" type="submit">Send to in-app inbox</button><p class="tiny">This sends an in-app notification to up to 500 matching accounts. It does not send bulk email.</p></form>';
+  const targeted='<form class="glass panel" data-form="targeted-announcement"><h3>Targeted community announcement</h3><div class="field"><label>Audience</label><select class="select" name="audience"><option value="participants">Registered participants</option><option value="volunteers">Event volunteers</option><option value="all">All active accounts</option></select></div><div class="field"><label>Event scope (optional)</label><select class="select" name="eventId"><option value="">All matching events</option>'+eventOptions+'</select></div><div class="field-row"><div class="field"><label>Title (English)</label><input class="input" name="title_en" required maxlength="160"></div><div class="field"><label>Title (Russian)</label><input class="input" name="title_ru" required maxlength="160"></div></div><div class="field-row"><div class="field"><label>Message (English)</label><textarea class="textarea" name="body_en" required maxlength="3000"></textarea></div><div class="field"><label>Message (Russian)</label><textarea class="textarea" name="body_ru" required maxlength="3000"></textarea></div></div><button class="btn btn-primary" type="submit">Queue in-app + email</button><p class="tiny">Sends localized in-app notifications and queues Maileroo email for up to 500 matching accounts. Recipient notification preferences are respected; email delivery is retried automatically.</p></form>';
   const notices=(state.adminAnnouncements||[]).map(a=>'<article class="list-item"><div class="list-main"><b>'+safeText(a.title_en)+'</b><span>'+displayDateTime(a.created_at)+' · '+safeText(a.event_name||"Public")+'</span></div></article>').join("");
-  return pageHead(t("communications").toUpperCase(),t("communications"),"Publish public updates or notify a specific event audience.")+'<div class="stack"><div class="split"><div>'+form+targeted+'</div><div class="glass panel"><h3>Published announcements</h3>'+(notices||emptyPanel("No announcements have been published."))+'</div></div></div>';
+  const campaignHistory=(state.targetedAnnouncements||[]).map(a=>'<article class="list-item"><div class="list-main"><b>'+safeText(a.title_en||"Targeted announcement")+'</b><span>'+safeText(a.audience)+' · '+displayDateTime(a.created_at)+' · '+safeText(a.recipient_count)+' recipients</span><span>Email: '+safeText(a.email_sent||0)+' sent · '+safeText(a.email_pending||0)+' queued · '+safeText(a.email_failed||0)+' failed · '+safeText(a.email_skipped||0)+' skipped</span></div></article>').join("");
+  return pageHead(t("communications").toUpperCase(),t("communications"),"Publish public updates or targeted bilingual campaigns with delivery tracking.")+'<div class="stack"><div class="split"><div>'+form+targeted+'</div><div class="glass panel"><h3>Published announcements</h3>'+(notices||emptyPanel("No announcements have been published."))+'</div></div><section class="glass panel"><h3>Targeted campaign delivery history</h3>'+(campaignHistory||emptyPanel("No targeted campaigns have been sent."))+'</section></div>';
  }
  if(path==="/admin/attendance"){
   const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.checkpoint),displayDateTime(a.scanned_at)]);
