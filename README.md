@@ -2,9 +2,21 @@
 
 EventHub is the public event-registration platform for KSMU Hostel 5. The frontend source and production hosting are GitHub and GitHub Pages. Backend services, account authentication and persistence run on Cloudflare Workers and D1.
 
-## Current audit checkpoint — 19 December 2026
+## Current verified production state — 19 December 2026
 
-The latest evidence-based full reconciliation is recorded in [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md) and [docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md). The fixed architecture remains GitHub Pages + Cloudflare Workers/D1 + private Backblaze B2. The latest GitHub Pages release is run [#244](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525846874). The Cloudflare Web API is Worker version 42 at 100% traffic; the Auth Worker remains version 142. EventHub is live, but the latest reconciliation explicitly records unresolved acceptance gaps; do not treat deployment as full product completion. The canonical roles remain **Super Admin, Admin, Volunteer and Guest**; Organizer is not an active role.
+The latest verified release baseline is recorded in the [production checkpoint](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md) and [master traceability ledger](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md). The older v42/v142 notes later in this file are historical and are superseded by this current section.
+
+- Frontend: GitHub Pages, custom domain [ksmuhostel5.cc.cd](https://ksmuhostel5.cc.cd/). Pages run [#251](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839815) succeeded. Responsive Chromium/WebKit run [#192](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839800) passed phone/tablet/desktop layouts.
+- Web API: Cloudflare Worker `eventhub-web-api` v47, ID `fb3e877a-1248-4bec-831a-b824e5388870`, 100% traffic.
+- Auth: Cloudflare Worker `eventhub-vk` v143, ID `1f2b3f0e-8b3f-4b65-8a53-9e203dcafe83`, 100% traffic.
+- Worker CI [#426](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50531069270) passed; post-v47 live smoke [#98](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50531230284) passed, including anonymous rejection for Support and private-attachment routes.
+- Production D1: `eventhub-db`, ID `87928d1e-9bf6-49ee-9082-0631f9933333`; isolated restore D1 `5edd6b2e-158b-4758-97df-b4ea06b76a44`. Existing DB, AUTH service, B2, and secret binding names were retained during deployment.
+- Event 3 has one free, unlimited General Admission ticket type and one matching line item on the existing approved registration. The registration status, pass code and QR-token hash were preserved. New registrations without a valid ticket selection are rejected.
+- A dedicated Support Inbox is deployed for Guest requests and Admin operations. It includes audited replies/private notes, assignment, configurable business-hour SLAs, deduplicated alerts, a signed Maileroo outbox and private B2 file attachments. Allowed files are PDF/JPEG/PNG/WebP/plain text, 10 MB max each, 20 per thread. Files are **not antivirus-scanned**. Inbound email/Telegram bot and managed KB editor are not yet connected.
+- Current production Support counts are zero threads, messages, attachments and queued Support emails; no real user conversation or email has been sent during implementation. Live smoke proves anonymous access is denied, not end-to-end authenticated file delivery.
+- Production currently has one active Super Admin grant only; Admin, Volunteer and Guest full role journeys still need controlled acceptance. Scheduled backup job records remain at zero. Physical QR/offline, provider receipts/DNS, accessibility, localization, performance, SEO, legal and complete control-inventory testing remain open.
+
+**Release decision:** deployed and automated checks passed, but EventHub is not yet fully accepted against the master specification. Do not describe the website as fully complete until the open acceptance evidence is recorded.
 
 ## Production addresses and services
 
@@ -88,10 +100,8 @@ npm test
 GitHub Pages is the frontend production target. Cloudflare Workers are the backend. Do not use the legacy Render/FastAPI files or Vercel configuration as production deployment targets.
 
 
-## Latest reconciliation release
+## Release history and current acceptance boundary
 
-- Main branch HEAD: `efbbd0ac3a6d5e24ae76df5e57b86034eb10b978`.
-- GitHub Pages deployment: [run #244](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525846874) succeeded.
-- Cloudflare Web API `eventhub-web-api`: v42, deployment `a2b268f9-645c-41f8-b035-73ec78e9a9d5`, 100% traffic. Auth Worker `eventhub-vk` v142 unchanged.
-- Category validation is server-side and covered by Worker CI [run #399](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525407959).
-- This is not a full acceptance declaration. See the traceability ledger and checkpoint for the missing Support Inbox, event approval workflow, ticket line-items, role journeys, scheduled-backup proof, physical QR/PWA testing and other remaining gates.
+Older notes in this file describe earlier releases and are retained as historical context. The current verified release is the v47/v143 baseline above. See the production checkpoint and traceability ledger for the latest evidence, migrations, Support feature details and outstanding acceptance requirements.
+
+EventHub is deployed, but not fully accepted against the master specification. Do not remove historical database records or claim full completion based only on deployment checks.
