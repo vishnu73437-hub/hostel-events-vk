@@ -68,3 +68,17 @@ This addendum supersedes the earlier statement that PR #17 is awaiting merge: **
 The frontend is published through the GitHub Pages workflow on `main`; Cloudflare Workers + D1 remain the backend. Vercel is not used as the frontend host.
 
 Backblaze B2 is provisioned as the private object store, its configuration is deployed on `eventhub-web-api`, and migration 0006 is applied to production D1. R2 remains disabled. Encrypted backup, verification and isolated restore-test handlers are deployed. **Still not accepted end-to-end:** administrator-authenticated B2 object round-trip and a real encrypted production-D1 backup followed by verification and restore into the isolated D1 database. Do not equate anonymous route-denial checks with successful storage/restore acceptance.
+
+
+## Current audit correction — 19 December 2026
+
+This dated addendum supersedes the older role catalog and legacy Organizer feature references above where they conflict with the current authoritative Production Implementation Master Prompt. Historical source notes are retained for audit history; they do not authorize an Organizer role in the current product.
+
+- Exactly four roles are approved: **Super Admin, Admin, Volunteer and Guest**. Organizer, Custom Admin, Event Manager and Participant are not separate current application roles.
+- The production/rbac-four-roles review branch updates server-side global Admin scoping, Super Admin-only Admin privilege changes, last-Super-Admin protection, Volunteer-only staff invitations, Organizer API retirement, event storage authorization and the matching frontend workspaces. These changes have **not** been merged or deployed at the time of this addendum.
+- The production D1 read-only inventory on 19 December 2026 found one account with one active Super Admin grant, zero Organizer role grants, zero staff assignments, zero pending staff invitations, zero registrations and zero issued tickets. No role migration or D1 write was performed.
+- The current production D1 inventory found one active event, two archived events, two active backup-purpose storage-object metadata records, zero rows in eventhub_web_backup_jobs and zero legacy backup snapshots. The isolated DB_RESTORE_TEST D1 currently lists zero tables. The successful 18 December B2/restore record above is historical evidence, not proof that a scheduled backup job is currently running or that the isolated database is presently populated.
+- The latest auth Worker settings readback (19 December 2026) confirms observability and invocation logs enabled, query-string redaction enabled, traces disabled, and the existing binding names retained. No secret values were read.
+- Current production acceptance remains open for real OAuth consent/token/session journeys, actual Maileroo inbox receipt, real guest registration/ticket/QR journeys, mobile camera/offline scanner acceptance, a fresh verified B2 backup plus isolated restore, and the full support/notification/administration requirements in the master prompt.
+
+See docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md for the complete current inventory, feature classifications, release blockers and priority plan.
