@@ -235,6 +235,71 @@ async function storageObject(env,objectId){
  return env.DB.prepare("SELECT id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at FROM eventhub_web_storage_objects WHERE id=?").bind(objectId).first();
 }
 
+// Daily encrypted backup. The cron is UTC and retries failed/stale runs in the
+// 02:15–02:45 UTC window. A deterministic job ID makes repeated scheduler
+// deliveries idempotent and keeps run history in D1.
+async function runDailyBackup(env,scheduledTime){
+ const scheduledDate=new Date(Number(scheduledTime)||Date.now());
+ const date=scheduledDate.toISOString().slice(0,10);
+ const stamp=scheduledDate.toISOString();
+ const jobId="daily-"+date;
+ const superAdmin=await env.DB.prepare("SELECT account_id FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1 ORDER BY created_at LIMIT 1").first();
+ if(!superAdmin?.account_id)throw new Error("No active platform Super Admin is available as the scheduled backup audit actor.");
+ const existing=await env.DB.prepare("SELECT id,status,created_at FROM eventhub_web_backup_jobs WHERE id=?").bind(jobId).first();
+ if(existing?.status==="completed")return {status:"already_completed",jobId};
+ if(existing?.status==="running"&&Date.parse(existing.created_at||"")>Date.now()-20*60*1000)return {status:"already_running",jobId};
+ if(existing){
+  await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='running',created_at=?,completed_at=NULL,error_message=NULL WHERE id=? AND status<>'completed'").bind(stamp,jobId).run();
+ }else{
+  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_backup_jobs(id,requested_by,status,created_at) VALUES(?,?,'running',?)").bind(jobId,superAdmin.account_id,stamp).run();
+  if(Number(inserted?.meta?.changes||0)!==1)return {status:"already_running",jobId};
+ }
+ try{
+  if(!env.BACKUP_ENCRYPTION_KEY)throw new Error("Encrypted backup key is not configured.");
+  const tablesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
+  const tableDefinitions=tablesResult.results||[],tables=[];let totalRows=0;
+  for(const definition of tableDefinitions){
+   const tableName=String(definition.name||"");
+   if(!/^[A-Za-z0-9_]+$/.test(tableName))continue;
+   const columns=await env.DB.prepare("SELECT name,type FROM pragma_table_info(?)").bind(tableName).all();
+   const blobColumns=(columns.results||[]).filter(column=>/BLOB/i.test(column.type||"")).map(column=>column.name);
+   const rows=await env.DB.prepare('SELECT * FROM "'+tableName+'"').all();
+   const records=(rows.results||[]).map(record=>{
+    const copy={...record};
+    for(const column of blobColumns)if(copy[column]!=null)copy[column]={$eventhubBlob:backupBlobToBase64(copy[column])};
+    return copy;
+   });
+   totalRows+=records.length;
+   tables.push({name:tableName,createSql:definition.sql||null,blobColumns,rows:records});
+  }
+  const schemaResult=await env.DB.prepare("SELECT type,name,sql FROM sqlite_master WHERE type IN ('index','view','trigger') AND sql IS NOT NULL ORDER BY CASE type WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END,name").all();
+  const archive={format:"eventhub-d1-backup",version:1,createdAt:stamp,tableCount:tables.length,rowCount:totalRows,tables,schemaObjects:schemaResult.results||[]};
+  const plaintext=JSON.stringify(archive);
+  if(encoder.encode(plaintext).byteLength>15*1024*1024)throw new Error("Database backup exceeds the safe 15 MB Worker export limit.");
+  const envelope=await encryptBackup(env,plaintext),payload=JSON.stringify(envelope),payloadBytes=encoder.encode(payload),backupId=id();
+  const key=safeObjectKey("backups/"+date+"/"+backupId+".ehb"),contentType="application/vnd.eventhub.backup+json";
+  const putUrl=await createB2PresignedUrl(env,{method:"PUT",key,contentType,expiresIn:300});
+  const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body:payloadBytes});
+  if(!uploaded.ok)throw new Error("Backblaze rejected the scheduled encrypted backup.");
+  const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+  if(!head.ok||Number(head.headers.get("Content-Length"))!==payloadBytes.byteLength){
+   const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key,expiresIn:120});
+   await fetch(deleteUrl,{method:"DELETE"}).catch(()=>{});
+   throw new Error("Scheduled encrypted backup did not pass storage verification.");
+  }
+  const checksum=await digest(payload),completed=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,checksum_sha256,visibility,status,created_at,updated_at) VALUES(?,?,?,NULL,'backup',?,?,?,?,'private','active',?,?)").bind(backupId,key,superAdmin.account_id,"eventhub-backup-"+date+".ehb",contentType,payloadBytes.byteLength,checksum,completed,completed).run();
+  await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='completed',object_key=?,checksum_sha256=?,size_bytes=?,completed_at=?,error_message=NULL WHERE id=?").bind(key,checksum,payloadBytes.byteLength,completed,jobId).run();
+  await audit(env,superAdmin.account_id,"scheduled_encrypted_database_backup_created","storage_object",backupId,{jobId,tableCount:tables.length,rowCount:totalRows,sizeBytes:payloadBytes.byteLength,keyVersion:envelope.keyVersion});
+  return {status:"completed",jobId,backupId,tableCount:tables.length,rowCount:totalRows,sizeBytes:payloadBytes.byteLength};
+ }catch(error){
+  const message=String(error?.message||"Scheduled backup failed").slice(0,500);
+  await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='failed',completed_at=?,error_message=? WHERE id=?").bind(now(),message,jobId).run().catch(()=>{});
+  console.error("EventHub scheduled backup failed:",message);
+  throw error;
+ }
+}
+
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
@@ -1336,5 +1401,10 @@ export default {async fetch(request,env){
  try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
+ const scheduledAt=Number(controller?.scheduledTime)||Date.now();
+ const scheduledDate=new Date(scheduledAt);
+ if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
+  try{await runDailyBackup(env,scheduledAt);}catch(error){console.error("EventHub scheduled backup run failed:",error?.message||"unknown");}
+ }
  try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
 }};
