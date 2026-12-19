@@ -456,6 +456,88 @@ async function processSupportEmailOutbox(env,limit=20){
  return {attempted,sent,failed};
 }
 
+
+const SUPPORT_ATTACHMENT_MAX_BYTES=10*1024*1024;
+const SUPPORT_ATTACHMENT_MAX_COUNT=20;
+const SUPPORT_ATTACHMENT_TYPES={
+ "application/pdf":{extension:"pdf"},
+ "image/jpeg":{extension:"jpg"},
+ "image/png":{extension:"png"},
+ "image/webp":{extension:"webp"},
+ "text/plain":{extension:"txt"}
+};
+function supportAttachmentFilename(value,extension){
+ let name=String(value||"attachment").normalize("NFKC").replace(/[\/\\\u0000-\u001f\u007f<>:"|?*]/g,"_").replace(/\s+/g," ").trim().slice(0,140);
+ name=name.replace(/\.[^.]*$/,"").replace(/[. ]+$/g,"");
+ if(!name||name==="."||name==="..")name="support-attachment";
+ return name+"."+extension;
+}
+function supportAttachmentBytesMatch(mime,bytes){
+ const b=bytes;
+ if(mime==="application/pdf")return b.length>=5&&b[0]===0x25&&b[1]===0x50&&b[2]===0x44&&b[3]===0x46&&b[4]===0x2d;
+ if(mime==="image/jpeg")return b.length>=3&&b[0]===0xff&&b[1]===0xd8&&b[2]===0xff;
+ if(mime==="image/png")return b.length>=8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47&&b[4]===0x0d&&b[5]===0x0a&&b[6]===0x1a&&b[7]===0x0a;
+ if(mime==="image/webp")return b.length>=12&&String.fromCharCode(...b.slice(0,4))==="RIFF"&&String.fromCharCode(...b.slice(8,12))==="WEBP";
+ if(mime==="text/plain"){
+  if(b.includes(0))return false;
+  try{
+   const sample=new TextDecoder("utf-8",{fatal:true}).decode(b);
+   return !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(sample);
+  }catch{return false;}
+ }
+ return false;
+}
+async function uploadSupportAttachment(request,env,thread,actor,internalOnly=false){
+ const declared=Number(request.headers.get("Content-Length")||0);
+ if(declared>SUPPORT_ATTACHMENT_MAX_BYTES+128*1024)return fail("Attachments are limited to 10 MB.",413);
+ let form;
+ try{form=await request.formData();}catch{return fail("Choose a supported file to upload.");}
+ const file=form.get("file");
+ if(!file||typeof file.arrayBuffer!=="function"||!Number.isInteger(Number(file.size)))return fail("Choose a file to upload.");
+ const size=Number(file.size);
+ if(size<1||size>SUPPORT_ATTACHMENT_MAX_BYTES)return fail("Attachments must be between 1 byte and 10 MB.",413);
+ const mime=String(file.type||"").toLowerCase(),definition=SUPPORT_ATTACHMENT_TYPES[mime];
+ if(!definition)return fail("Allowed files: PDF, JPEG, PNG, WebP or plain text.");
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ if(bytes.byteLength!==size||!supportAttachmentBytesMatch(mime,bytes))return fail("The file content does not match an allowed file type.",415);
+ const total=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_support_attachments WHERE thread_id=?").bind(thread.id).first();
+ if(Number(total?.n||0)>=SUPPORT_ATTACHMENT_MAX_COUNT)return fail("This request has reached the 20-attachment limit.",409);
+ const attachmentId=id(),fileName=supportAttachmentFilename(file.name,definition.extension);
+ const objectKey=safeObjectKey("support/"+thread.id+"/"+attachmentId+"."+definition.extension);
+ const uploadUrl=await createB2PresignedUrl(env,{method:"PUT",key:objectKey,expiresIn:300,contentType:mime});
+ const uploaded=await fetch(uploadUrl,{method:"PUT",headers:{"Content-Type":mime},body:bytes});
+ if(!uploaded.ok)throw new Error("Private attachment storage did not accept the upload.");
+ const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+ const sha256=[...hash].map(x=>x.toString(16).padStart(2,"0")).join("");
+ const stamp=now();
+ try{
+  await env.DB.prepare("INSERT INTO eventhub_support_attachments(id,thread_id,message_id,uploaded_by_account_id,file_name,mime_type,size_bytes,sha256,object_key,internal_only,scan_status,created_at) VALUES(?,?,NULL,?,?,?,?,?,?,?,'not_scanned',?)")
+   .bind(attachmentId,thread.id,actor.id,fileName,mime,size,sha256,objectKey,internalOnly?1:0,stamp).run();
+ }catch(error){
+  try{const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:60});await fetch(deleteUrl,{method:"DELETE"});}catch{}
+  throw error;
+ }
+ await env.DB.prepare("UPDATE eventhub_support_threads SET updated_at=? WHERE id=?").bind(stamp,thread.id).run();
+ await audit(env,actor.id,"support_attachment_uploaded","support_attachment",attachmentId,{threadId:thread.id,mimeType:mime,sizeBytes:size,internalOnly,scanStatus:"not_scanned"});
+ return json({ok:true,attachment:{id:attachmentId,file_name:fileName,mime_type:mime,size_bytes:size,internal_only:!!internalOnly,scan_status:"not_scanned",created_at:stamp}},201);
+}
+async function downloadSupportAttachment(request,env,attachment,internalAccess){
+ if(!attachment||attachment.status==="deleted"||(Number(attachment.internal_only)===1&&!internalAccess))return fail("Attachment not found.",404);
+ const url=await createB2PresignedUrl(env,{method:"GET",key:attachment.object_key,expiresIn:60});
+ const stored=await fetch(url);
+ if(!stored.ok)return fail("The private attachment is temporarily unavailable.",502);
+ const asciiName=String(attachment.file_name||"attachment").replace(/[^A-Za-z0-9._-]/g,"_").replace(/[.]{2,}/g,"_").slice(0,150)||"attachment";
+ const disposition="attachment; filename=\""+asciiName+"\"; filename*=UTF-8''"+encodeURIComponent(String(attachment.file_name||"attachment"));
+ const headers=cors(request,{
+  "Content-Type":"application/octet-stream",
+  "Content-Disposition":disposition,
+  "Cache-Control":"private, no-store",
+  "X-Content-Type-Options":"nosniff",
+  "Content-Length":String(attachment.size_bytes)
+ });
+ return new Response(stored.body,{status:200,headers});
+}
+
 async function processSupportSlaAlerts(env){
  const stamp=now(),hourKey=stamp.slice(0,13);
  const approaching=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND ((priority='urgent' AND sla_due_at>? AND sla_due_at<=?) OR (priority='important' AND sla_due_at>? AND sla_due_at<=?)) ORDER BY sla_due_at LIMIT 100").bind(stamp,new Date(Date.now()+30*60000).toISOString(),stamp,new Date(Date.now()+2*3600000).toISOString()).all();
@@ -907,7 +989,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   if(!thread)return fail("Support request not found.",404);
   const rows=await env.DB.prepare("SELECT m.id,m.sender_kind,m.sender_account_id,m.body,m.internal_only,m.created_at,a.full_name AS sender_name,a.email AS sender_email FROM eventhub_support_messages m LEFT JOIN accounts a ON a.id=m.sender_account_id WHERE m.thread_id=? ORDER BY m.created_at,m.id").bind(thread.id).all();
   const history=await env.DB.prepare("SELECT h.previous_assignee,h.new_assignee,h.reason,h.created_at,actor.full_name AS changed_by_name,old.email AS previous_email,new.email AS new_email FROM eventhub_support_assignment_history h JOIN accounts actor ON actor.id=h.changed_by LEFT JOIN accounts old ON old.id=h.previous_assignee LEFT JOIN accounts new ON new.id=h.new_assignee WHERE h.thread_id=? ORDER BY h.created_at DESC LIMIT 50").bind(thread.id).all();
-  return json({ok:true,thread,messages:rows.results||[],assignmentHistory:history.results||[]});
+  const attachments=await env.DB.prepare("SELECT x.id,x.file_name,x.mime_type,x.size_bytes,x.internal_only,x.scan_status,x.created_at,u.full_name AS uploaded_by_name FROM eventhub_support_attachments x JOIN accounts u ON u.id=x.uploaded_by_account_id WHERE x.thread_id=? ORDER BY x.created_at,x.id").bind(thread.id).all();
+  return json({ok:true,thread,messages:rows.results||[],assignmentHistory:history.results||[],attachments:attachments.results||[]});
  }
  const adminSupportAssignMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/assign$/i);
  if(adminSupportAssignMatch&&method==="POST"){
@@ -984,6 +1067,24 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    await processSupportEmailOutbox(env,20);
   }
   return json({ok:true,status,priority:nextPriority,sla_due_at:due,sla_paused_at:pausedAt});
+ }
+
+
+ const adminSupportAttachmentUpload=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/attachments$/i);
+ if(adminSupportAttachmentUpload&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const thread=await env.DB.prepare("SELECT id,status FROM eventhub_support_threads WHERE id=?").bind(adminSupportAttachmentUpload[1]).first();
+  if(!thread)return fail("Support request not found.",404);
+  if(thread.status==="closed")return fail("Closed support requests cannot accept new attachments.",409);
+  const form=await request.clone().formData().catch(()=>null);
+  const internalOnly=form?.get("internalOnly")==="true";
+  return uploadSupportAttachment(request,env,thread,u,internalOnly);
+ }
+ const adminSupportAttachmentDownload=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/attachments\/([0-9a-f-]{36})$/i);
+ if(adminSupportAttachmentDownload&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const row=await env.DB.prepare("SELECT * FROM eventhub_support_attachments WHERE id=? AND thread_id=?").bind(adminSupportAttachmentDownload[2],adminSupportAttachmentDownload[1]).first();
+  return downloadSupportAttachment(request,env,row,true);
  }
 
  if(path==="/api/admin/audit"&&method==="GET"){
@@ -1284,7 +1385,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const thread=await env.DB.prepare("SELECT id,reference_code,subject,category,priority,status,assigned_to,created_at,updated_at,last_message_at,sla_due_at,sla_paused_at,resolved_at,closed_at,guest_rating,guest_feedback FROM eventhub_support_threads WHERE id=? AND account_id=?").bind(guestSupportThreadMatch[1],u.id).first();
   if(!thread)return fail("Support request not found.",404);
   const rows=await env.DB.prepare("SELECT m.id,m.sender_kind,m.body,m.created_at,a.full_name AS sender_name FROM eventhub_support_messages m LEFT JOIN accounts a ON a.id=m.sender_account_id WHERE m.thread_id=? AND m.internal_only=0 ORDER BY m.created_at,m.id").bind(thread.id).all();
-  return json({ok:true,thread,messages:rows.results||[]});
+  const attachments=await env.DB.prepare("SELECT id,file_name,mime_type,size_bytes,internal_only,scan_status,created_at FROM eventhub_support_attachments WHERE thread_id=? AND internal_only=0 ORDER BY created_at,id").bind(thread.id).all();
+  return json({ok:true,thread,messages:rows.results||[],attachments:attachments.results||[]});
  }
  const guestSupportReplyMatch=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})\/reply$/i);
  if(guestSupportReplyMatch&&method==="POST"){
@@ -1326,6 +1428,22 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   if(!saved)return fail("This support request has already been rated.",409);
   await audit(env,u.id,"support_request_rated","support_thread",thread.id,{rating});
   return json({ok:true,rating});
+ }
+
+
+ const guestSupportAttachmentUpload=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})\/attachments$/i);
+ if(guestSupportAttachmentUpload&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const thread=await env.DB.prepare("SELECT id,status FROM eventhub_support_threads WHERE id=? AND account_id=?").bind(guestSupportAttachmentUpload[1],u.id).first();
+  if(!thread)return fail("Support request not found.",404);
+  if(thread.status==="closed")return fail("Closed support requests cannot accept new attachments.",409);
+  return uploadSupportAttachment(request,env,thread,u,false);
+ }
+ const guestSupportAttachmentDownload=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})\/attachments\/([0-9a-f-]{36})$/i);
+ if(guestSupportAttachmentDownload&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const row=await env.DB.prepare("SELECT x.*,t.account_id FROM eventhub_support_attachments x JOIN eventhub_support_threads t ON t.id=x.thread_id WHERE x.id=? AND x.thread_id=? AND t.account_id=?").bind(guestSupportAttachmentDownload[2],guestSupportAttachmentDownload[1],u.id).first();
+  return downloadSupportAttachment(request,env,row,false);
  }
 
  if(path==="/api/me/notification-preferences"&&method==="GET"){
