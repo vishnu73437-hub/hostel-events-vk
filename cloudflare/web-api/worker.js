@@ -7,6 +7,11 @@ const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
 const now = () => new Date().toISOString();
+function eventHasEnded(event){
+ const date=String(event?.event_date||""),time=String(event?.event_time||"23:59");
+ const end=Date.parse(date+"T"+time+":00+03:00");
+ return Number.isFinite(end)&&end<=Date.now();
+}
 const id = () => crypto.randomUUID();
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 const token = (n=32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
@@ -1543,8 +1548,11 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
  if(path==="/api/events/surveys/respond"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),surveyId=String(b?.surveyId||""),answers=b?.answers;
-  const survey=await env.DB.prepare("SELECT * FROM eventhub_web_surveys WHERE id=? AND active=1").bind(surveyId).first();
+  const survey=await env.DB.prepare("SELECT s.*,e.event_date,e.event_time FROM eventhub_web_surveys s JOIN events e ON e.id=s.event_id WHERE s.id=? AND s.active=1").bind(surveyId).first();
   if(!survey||!answers||typeof answers!=="object"||Array.isArray(answers)||(survey.opens_at&&survey.opens_at>now())||(survey.closes_at&&survey.closes_at<now()))return fail("Survey is not open or answers are invalid.",409);
+  if(!eventHasEnded(survey))return fail("Post-event surveys are available after the event has ended.",409);
+  const attended=await env.DB.prepare("SELECT a.id FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id WHERE a.event_id=? AND r.account_id=? AND r.status='approved' LIMIT 1").bind(survey.event_id,u.id).first();
+  if(!attended)return fail("A verified event check-in is required before submitting this survey.",403);
   const questions=parseJson(survey.questions_json,[]),keys=new Set(questions.map(q=>String(q.key||"")));
   if(Object.keys(answers).length>questions.length||Object.keys(answers).some(key=>!keys.has(key)))return fail("Survey answers do not match the published questions.");
   for(const question of questions){const value=answers[question.key];if(question.required&&!String(value??"").trim())return fail("Required survey question: "+(question.label||question.key));if(value!=null&&String(value).length>2000)return fail("A survey answer is too long.");if(question.options&&value!=null&&!question.options.includes(value))return fail("Invalid selection for "+question.key);}
@@ -1600,6 +1608,60 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const voteMap=new Map();
   for(const row of votes.results||[])voteMap.set(row.poll_id+":"+row.option_index,Number(row.votes||0));
   return json({ok:true,polls:(polls.results||[]).map(p=>{const options=parseJson(p.options_json,[]).map((label,index)=>({label,votes:voteMap.get(p.id+":"+index)||0}));return {...p,options,totalVotes:options.reduce((n,x)=>n+x.votes,0)};}),surveys:(surveys.results||[]).map(x=>({...x,questions:parseJson(x.questions_json,[])}))});
+ }
+ // --- Verified-attendee event feedback and moderated public reviews ---
+ if(path==="/api/me/feedback"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT e.id AS event_id,e.name AS event_name,e.event_date,e.event_time,e.venue,r.id AS registration_id,f.id AS feedback_id,f.rating,f.comment,f.suggestion,f.visibility,f.anonymous,f.status,f.created_at AS feedback_created_at FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.account_id=? AND r.status='approved' GROUP BY r.id ORDER BY e.event_date DESC LIMIT 100").bind(u.id).all();
+  const events=(rows.results||[]).filter(eventHasEnded);
+  return json({ok:true,events});
+ }
+ if(path==="/api/me/feedback"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),rating=Number(b?.rating),comment=String(b?.comment||"").trim(),suggestion=String(b?.suggestion||"").trim(),visibility=b?.visibility==="public"?"public":"private",anonymous=b?.anonymous===true?1:0;
+  if(!Number.isInteger(eventId)||eventId<1||!Number.isInteger(rating)||rating<1||rating>5||comment.length>2000||suggestion.length>2000||(!comment&&!suggestion))return fail("Choose a rating and provide a comment or suggestion.");
+  const attendee=await env.DB.prepare("SELECT r.id AS registration_id,e.event_date,e.event_time FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id WHERE r.event_id=? AND r.account_id=? AND r.status='approved' ORDER BY r.approved_at DESC LIMIT 1").bind(eventId,u.id).first();
+  if(!attendee)return fail("Only approved participants with a verified event check-in can submit feedback.",403);
+  if(!eventHasEnded(attendee))return fail("Feedback opens after the event has ended.",409);
+  const stamp=now(),feedbackId=id(),status=visibility==="public"?"pending":"private";
+  try{
+   await env.DB.prepare("INSERT INTO eventhub_web_event_feedback(id,event_id,registration_id,account_id,rating,comment,suggestion,visibility,anonymous,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(feedbackId,eventId,attendee.registration_id,u.id,rating,comment,suggestion,visibility,anonymous,status,stamp,stamp).run();
+  }catch{return fail("Feedback for this event has already been submitted.",409);}
+  await audit(env,u.id,"event_feedback_submitted","event",eventId,{rating,visibility,anonymous:!!anonymous});
+  return json({ok:true,feedback:{id:feedbackId,eventId,rating,visibility,anonymous:!!anonymous,status}},201);
+ }
+ if(path==="/api/admin/feedback"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  const where=eventId?" WHERE f.event_id=?":"",bindings=eventId?[eventId]:[];
+  const rows=await env.DB.prepare("SELECT f.id,f.event_id,e.name AS event_name,e.event_date,f.rating,f.comment,f.suggestion,f.visibility,f.anonymous,f.status,f.created_at,CASE WHEN f.anonymous=1 THEN NULL ELSE a.full_name END AS participant_name,CASE WHEN f.anonymous=1 THEN NULL ELSE a.email END AS participant_email FROM eventhub_web_event_feedback f JOIN events e ON e.id=f.event_id JOIN accounts a ON a.id=f.account_id"+where+" ORDER BY f.created_at DESC LIMIT 500").bind(...bindings).all();
+  const summaries=await env.DB.prepare("SELECT event_id,COUNT(*) AS responses,ROUND(AVG(rating),2) AS average_rating FROM eventhub_web_event_feedback"+(eventId?" WHERE event_id=?":"")+" GROUP BY event_id ORDER BY event_id DESC").bind(...bindings).all();
+  return json({ok:true,feedback:rows.results||[],summaries:summaries.results||[]});
+ }
+ if(path==="/api/admin/feedback/moderate"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),feedbackId=String(b?.feedbackId||""),status=String(b?.status||"");
+  if(!/^[0-9a-f-]{36}$/i.test(feedbackId)||!["published","hidden"].includes(status))return fail("Invalid feedback moderation request.");
+  const row=await env.DB.prepare("SELECT id,event_id,visibility,status FROM eventhub_web_event_feedback WHERE id=?").bind(feedbackId).first();
+  if(!row)return fail("Feedback was not found.",404);
+  if(status==="published"&&row.visibility!=="public")return fail("Private feedback cannot be published without the participant's public-display consent.",409);
+  if(row.visibility!=="public"&&status==="hidden")return fail("Private feedback does not require public moderation.",409);
+  if(row.status===status)return json({ok:true,feedbackId,status,unchanged:true});
+  await env.DB.prepare("UPDATE eventhub_web_event_feedback SET status=?,updated_at=? WHERE id=?").bind(status,now(),feedbackId).run();
+  await audit(env,u.id,"event_feedback_moderated","event_feedback",feedbackId,{eventId:row.event_id,status});
+  return json({ok:true,feedbackId,status});
+ }
+ const publicFeedbackMatch=path.match(/^\/api\/public\/events\/(\d+)\/feedback$/);
+ if(publicFeedbackMatch&&method==="GET"){
+  const eventId=Number(publicFeedbackMatch[1]);
+  const event=await env.DB.prepare("SELECT id FROM events WHERE id=? AND status='active' AND active=1 AND archived_at IS NULL").bind(eventId).first();
+  if(!event)return fail("Event not found.",404);
+  const [summary,rows]=await Promise.all([
+   env.DB.prepare("SELECT COUNT(*) AS responses,ROUND(AVG(rating),2) AS average_rating FROM eventhub_web_event_feedback WHERE event_id=? AND visibility='public' AND status='published'").bind(eventId).first(),
+   env.DB.prepare("SELECT f.rating,f.comment,f.anonymous,CASE WHEN f.anonymous=1 THEN NULL ELSE a.full_name END AS participant_name,f.created_at FROM eventhub_web_event_feedback f JOIN accounts a ON a.id=f.account_id WHERE f.event_id=? AND f.visibility='public' AND f.status='published' AND f.comment<>'' ORDER BY f.created_at DESC LIMIT 50").bind(eventId).all()
+  ]);
+  return json({ok:true,summary:summary||{responses:0,average_rating:null},feedback:rows.results||[]});
  }
  // --- Certificates: issue to approved registrations; public verification is privacy-minimal ---
  if(path==="/api/me/certificates"&&method==="GET"){
