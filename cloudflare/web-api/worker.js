@@ -511,8 +511,12 @@ async function uploadSupportAttachment(request,env,thread,actor,internalOnly=fal
  const sha256=[...hash].map(x=>x.toString(16).padStart(2,"0")).join("");
  const stamp=now();
  try{
-  await env.DB.prepare("INSERT INTO eventhub_support_attachments(id,thread_id,message_id,uploaded_by_account_id,file_name,mime_type,size_bytes,sha256,object_key,internal_only,scan_status,created_at) VALUES(?,?,NULL,?,?,?,?,?,?,?,'not_scanned',?)")
-   .bind(attachmentId,thread.id,actor.id,fileName,mime,size,sha256,objectKey,internalOnly?1:0,stamp).run();
+  const saved=await env.DB.prepare("INSERT INTO eventhub_support_attachments(id,thread_id,message_id,uploaded_by_account_id,file_name,mime_type,size_bytes,sha256,object_key,internal_only,scan_status,created_at) SELECT ?,?,NULL,?,?,?,?,?,?,?,'not_scanned',? WHERE (SELECT COUNT(*) FROM eventhub_support_attachments WHERE thread_id=?)<? RETURNING id")
+   .bind(attachmentId,thread.id,actor.id,fileName,mime,size,sha256,objectKey,internalOnly?1:0,stamp,thread.id,SUPPORT_ATTACHMENT_MAX_COUNT).first();
+  if(!saved){
+   try{const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:60});await fetch(deleteUrl,{method:"DELETE"});}catch{}
+   return fail("This request has reached the 20-attachment limit.",409);
+  }
  }catch(error){
   try{const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:objectKey,expiresIn:60});await fetch(deleteUrl,{method:"DELETE"});}catch{}
   throw error;
@@ -522,7 +526,7 @@ async function uploadSupportAttachment(request,env,thread,actor,internalOnly=fal
  return json({ok:true,attachment:{id:attachmentId,file_name:fileName,mime_type:mime,size_bytes:size,internal_only:!!internalOnly,scan_status:"not_scanned",created_at:stamp}},201);
 }
 async function downloadSupportAttachment(request,env,attachment,internalAccess){
- if(!attachment||attachment.status==="deleted"||(Number(attachment.internal_only)===1&&!internalAccess))return fail("Attachment not found.",404);
+ if(!attachment||(Number(attachment.internal_only)===1&&!internalAccess))return fail("Attachment not found.",404);
  const url=await createB2PresignedUrl(env,{method:"GET",key:attachment.object_key,expiresIn:60});
  const stored=await fetch(url);
  if(!stored.ok)return fail("The private attachment is temporarily unavailable.",502);
