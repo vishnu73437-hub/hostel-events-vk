@@ -471,7 +471,7 @@ test("offline volunteer scans remain pending locally until server verification",
   assert.ok(start >= 0 && end > start);
   assert.ok(block.includes("indexedDB.open"));
   assert.ok(block.includes("/api/volunteer/scan/sync"));
-  assert.ok(block.includes("filter(x=>x.ok)"));
+  assert.ok(block.includes("filter(item=>item.ok)"));
   assert.ok(block.includes("Saved offline on this device. This is not recorded attendance"));
 });
 
