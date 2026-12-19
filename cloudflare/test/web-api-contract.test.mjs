@@ -677,7 +677,10 @@ test("production role routing exposes exactly Guest, Volunteer, Admin and Super 
 });
 
 test("only platform-wide Admin and Super Admin grants expose the Admin workspace", () => {
-  const roleCheck=frontend.slice(frontend.indexOf("function hasWebRole(role){"),frontend.indexOf("function statusLabel(status){"));
+  const roleStart=frontend.indexOf("function hasWebRole(role){");
+  const roleEnd=frontend.indexOf("\nfunction ",roleStart+1);
+  const roleCheck=frontend.slice(roleStart,roleEnd);
+  assert.ok(roleStart>=0 && roleEnd>roleStart);
   assert.ok(roleCheck.includes('if(role==="admin")return globalGrant&&(item.role==="admin"||item.role==="super_admin")'));
   assert.ok(roleCheck.includes('if(role==="super_admin")return item.role==="super_admin"&&globalGrant'));
 });
