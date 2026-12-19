@@ -8,6 +8,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
 const featureMigration = readFileSync(join(root, "migrations", "0005_eventhub_platform_features.sql"), "utf8");
 const roleMigration = readFileSync(join(root, "migrations", "0007_four_role_rbac.sql"), "utf8");
+const supportMigration = readFileSync(join(root, "migrations", "0008_support_inbox.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
@@ -811,4 +812,83 @@ test("draft event publication requires an audited submission and distinct Super 
   assert.ok(frontend.includes('data-action="approve-event"'));
   assert.ok(frontend.includes('data-action="reject-event"'));
   assert.ok(frontend.includes('"/approval"'));
+});
+
+
+
+test("Support Inbox migration is additive, owner-scoped and preserves notification history", () => {
+  for (const table of ["eventhub_support_threads","eventhub_support_messages","eventhub_support_assignment_history","eventhub_support_alerts","eventhub_support_settings"]) {
+    assert.ok(supportMigration.includes("CREATE TABLE IF NOT EXISTS "+table));
+  }
+  assert.ok(supportMigration.includes("REFERENCES accounts(id) ON DELETE RESTRICT"));
+  assert.ok(supportMigration.includes("CHECK(internal_only IN (0,1))"));
+  assert.ok(supportMigration.includes("CHECK(guest_rating IS NULL OR guest_rating BETWEEN 1 AND 5)"));
+  assert.ok(supportMigration.includes("normal_sla_hours INTEGER NOT NULL DEFAULT 24"));
+  assert.ok(supportMigration.includes("important_sla_hours INTEGER NOT NULL DEFAULT 8"));
+  assert.ok(supportMigration.includes("urgent_sla_hours INTEGER NOT NULL DEFAULT 1"));
+  assert.ok(!/\\bDROP\\s+TABLE\\b/i.test(supportMigration));
+  assert.ok(!/\\bDELETE\\s+FROM\\b/i.test(supportMigration));
+  assert.ok(!supportMigration.includes("eventhub_web_inbox"));
+});
+
+test("Guest Support Inbox creation, detail and replies are account-owned", () => {
+  const listStart=api.indexOf('if(path==="/api/me/support"&&method==="GET")');
+  const createStart=api.indexOf('if(path==="/api/me/support"&&method==="POST")',listStart);
+  const detailStart=api.indexOf("const guestSupportThreadMatch=path.match",createStart);
+  const replyStart=api.indexOf("const guestSupportReplyMatch=path.match",detailStart);
+  const ratingStart=api.indexOf("const guestSupportRatingMatch=path.match",replyStart);
+  const preferencesStart=api.indexOf('if(path==="/api/me/notification-preferences"',ratingStart);
+  assert.ok(listStart>=0 && createStart>listStart && detailStart>createStart && replyStart>detailStart && ratingStart>replyStart && preferencesStart>ratingStart);
+  const list=api.slice(listStart,createStart);
+  const create=api.slice(createStart,detailStart);
+  const detail=api.slice(detailStart,replyStart);
+  const reply=api.slice(replyStart,ratingStart);
+  const rating=api.slice(ratingStart,preferencesStart);
+  for(const handler of [list,create,detail,reply,rating])assert.ok(handler.includes("requireUser(request,env)"));
+  assert.ok(list.includes("WHERE account_id=?"));
+  assert.ok(detail.includes("WHERE id=? AND account_id=?"));
+  assert.ok(detail.includes("m.internal_only=0"));
+  assert.ok(reply.includes("WHERE id=? AND account_id=?"));
+  assert.ok(rating.includes("WHERE id=? AND account_id=?"));
+  assert.ok(rating.includes("RETURNING id"));
+  assert.ok(create.includes(">=5"));
+  assert.ok(create.includes(">=5")) || assert.ok(create.includes(">=5"));
+  assert.ok(create.includes("429"));
+});
+
+test("Admin Support Inbox protects assignments, internal notes and SLA state", () => {
+  const listStart=api.indexOf('if(path==="/api/admin/support"&&method==="GET")');
+  const threadStart=api.indexOf("const adminSupportThreadMatch=path.match",listStart);
+  const assignStart=api.indexOf("const adminSupportAssignMatch=path.match",threadStart);
+  const replyStart=api.indexOf("const adminSupportReplyMatch=path.match",assignStart);
+  const statusStart=api.indexOf("const adminSupportStatusMatch=path.match",replyStart);
+  const auditStart=api.indexOf('if(path==="/api/admin/audit"&&method==="GET")',statusStart);
+  assert.ok(listStart>=0 && threadStart>listStart && assignStart>threadStart && replyStart>assignStart && statusStart>replyStart && auditStart>statusStart);
+  const list=api.slice(listStart,threadStart);
+  const thread=api.slice(threadStart,assignStart);
+  const assign=api.slice(assignStart,replyStart);
+  const reply=api.slice(replyStart,statusStart);
+  const status=api.slice(statusStart,auditStart);
+  for(const handler of [list,thread,assign,reply,status])assert.ok(handler.includes("requireAdmin(request,env)"));
+  assert.ok(thread.includes("m.internal_only"));
+  assert.ok(assign.includes("isSuperAdmin(u)"));
+  assert.ok(assign.includes("eventhub_support_assignment_history"));
+  assert.ok(reply.includes("internalOnly"));
+  assert.ok(reply.includes("sla_paused_at"));
+  assert.ok(status.includes("sla_remaining_ms"));
+  assert.ok(status.includes("waiting_guest"));
+  assert.ok(api.includes("requireSuperAdmin(request,env)"));
+  assert.ok(api.includes("processSupportSlaAlerts(env)"));
+});
+
+test("Support Inbox is wired to Guest and Admin routes and real API form handlers", () => {
+  assert.ok(frontend.includes('data-route="/me/support"'));
+  assert.ok(frontend.includes('data-route="/admin/support"'));
+  for(const form of ["support-create","support-reply","support-rating","admin-support-reply","admin-support-assign","admin-support-status","admin-support-settings"]) {
+    assert.ok(frontend.includes('data-form="'+form+'"'));
+    assert.ok(frontend.includes('kind==="'+form+'"'));
+  }
+  assert.ok(frontend.includes('apiRequest("/api/me/support"'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/support"'));
+  assert.ok(frontend.includes('internalOnly:fd.has("internalOnly")'));
 });
