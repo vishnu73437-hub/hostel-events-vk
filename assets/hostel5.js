@@ -33,6 +33,7 @@ const state = {
   adminCommunity: {discussions:[],comments:[]},
   adminCommunityResults: {polls:[],surveys:[]},
   feedbackEvents: [],
+  feedbackEditId: "",
   adminFeedback: [],
   adminFeedbackSummaries: [],
   publicFeedback: {}
@@ -1128,9 +1129,14 @@ if(form.id==="manual-scan"){
  }
  const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
  try{
-  if(kind==="event-feedback"){
+  if(kind==="event-feedback"||kind==="event-feedback-edit"){
    const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
-   await apiRequest("/api/me/feedback",{method:"POST",body:{eventId:Number(fd.get("eventId")),rating:Number(fd.get("rating")),comment:String(fd.get("comment")||""),suggestion:String(fd.get("suggestion")||""),visibility:String(fd.get("visibility")||"private"),anonymous:fd.has("anonymous")}});
+   const body={eventId:Number(fd.get("eventId")),rating:Number(fd.get("rating")),comment:String(fd.get("comment")||""),suggestion:String(fd.get("suggestion")||""),visibility:String(fd.get("visibility")||"private"),anonymous:fd.has("anonymous")};
+   if(kind==="event-feedback-edit"){
+    const feedbackId=String(fd.get("feedbackId")||"");await apiRequest("/api/me/feedback/"+encodeURIComponent(feedbackId),{method:"PUT",body});
+    state.feedbackEditId="";refreshWorkspaceCache();render();toast(state.lang==="en"?"Your feedback was updated.":"Ваш отзыв обновлён.");return;
+   }
+   await apiRequest("/api/me/feedback",{method:"POST",body});
    refreshWorkspaceCache();render();toast(state.lang==="en"?"Your feedback was submitted.":"Ваш отзыв отправлен.");return;
   }
   if(kind==="support-create"){
@@ -1467,6 +1473,18 @@ function renderGuestSupport(path){
  return pageHead(safeText(thread.reference_code),safeText(thread.subject),en?"Your private support conversation.":"Ваша личная переписка со службой поддержки.",'<a class="btn btn-ghost btn-small" href="#/me/support" data-route="/me/support">← '+(en?"All requests":"Все обращения")+'</a>')+'<div class="split"><section class="stack"><div class="glass panel"><div class="toolbar">'+liveStatus(thread.status)+' <span class="badge">'+safeText(thread.priority)+'</span></div><p class="muted">'+(en?"Category":"Категория")+': '+safeText(thread.category)+'</p><p class="tiny">'+(en?"Response target":"Срок ответа")+': '+displayDateTime(thread.sla_due_at)+'</p></div>'+(messages||emptyPanel(en?"No replies yet.":"Ответов пока нет."))+attachmentPanel+reply+rating+'</section><aside class="glass panel"><h3>'+(en?"Request details":"Данные обращения")+'</h3><p><b>'+safeText(thread.reference_code)+'</b></p><p class="tiny">'+(en?"Only you and authorized administrators can access this conversation.":"Доступ к переписке есть только у вас и уполномоченных администраторов.")+'</p></aside></div>';
 }
 
+function eventFeedbackForm(item,en,editing=false){
+ const rating=Number(item?.rating||0),visibility=item?.visibility==="public"?"public":"private";
+ const ratingOptions=[5,4,3,2,1].map(n=>'<option value="'+n+'"'+(rating===n?" selected":"")+'>'+n+' / 5</option>').join("");
+ return '<form class="stack" data-form="'+(editing?"event-feedback-edit":"event-feedback")+'"><input type="hidden" name="eventId" value="'+safeText(item.event_id)+'">'+(editing?'<input type="hidden" name="feedbackId" value="'+safeText(item.feedback_id)+'">':"")+
+  '<div class="field"><label>'+(en?"Event rating (1–5)":"Оценка мероприятия (1–5)")+'</label><select class="select" name="rating" required><option value="">'+(en?"Choose a rating":"Выберите оценку")+'</option>'+ratingOptions+'</select></div>'+
+  '<div class="field"><label>'+(en?"What did you think?":"Ваш отзыв")+'</label><textarea class="textarea" name="comment" rows="3" maxlength="2000" placeholder="'+(en?"Share your experience (optional)":"Поделитесь впечатлениями (необязательно)")+'">'+safeText(item.comment||"")+'</textarea></div>'+
+  '<div class="field"><label>'+(en?"Suggestions for next time":"Предложения на будущее")+'</label><textarea class="textarea" name="suggestion" rows="3" maxlength="2000" placeholder="'+(en?"What could we improve?":"Что можно улучшить?")+'">'+safeText(item.suggestion||"")+'</textarea></div>'+
+  '<div class="field"><label>'+(en?"Display preference":"Параметры публикации")+'</label><select class="select" name="visibility"><option value="private"'+(visibility==="private"?" selected":"")+'>'+(en?"Private — only you and administrators":"Лично — только вы и администрация")+'</option><option value="public"'+(visibility==="public"?" selected":"")+'>'+(en?"Public review — after moderation":"Публичный отзыв — после модерации")+'</option></select></div>'+
+  '<label class="tiny"><input type="checkbox" name="anonymous" value="true"'+(Number(item.anonymous)===1?" checked":"")+'> '+(en?"Show my public review anonymously":"Опубликовать отзыв анонимно")+'</label>'+
+  '<div class="toolbar"><button class="btn btn-primary" type="submit">'+(editing?(en?"Save changes":"Сохранить изменения"):(en?"Submit feedback":"Отправить отзыв"))+'</button>'+(editing?'<button class="btn btn-ghost" type="button" data-action="feedback-edit-cancel">'+(en?"Cancel":"Отмена")+'</button>':"")+'</div>'+
+  '<p class="tiny">'+(en?"Only verified attendees can submit one review per event. Public reviews need moderation.":"Оставить отзыв могут только подтверждённые посетители, один раз на мероприятие. Публичные отзывы проходят модерацию.")+'</p></form>';
+}
 function workspaceParticipant(path){
  if(path.startsWith("/me/support"))return renderGuestSupport(path);
  const regs=state.registrations||[];
@@ -1521,16 +1539,13 @@ function workspaceParticipant(path){
   const cards=items.map(item=>{
    const title=safeText(item.event_name||("Event #"+item.event_id)),date=displayDate(item.event_date);
    if(item.feedback_id){
-    const status=item.status==="published"?(en?"Published publicly": "Опубликован публично"):item.status==="pending"?(en?"Awaiting moderation":"Ожидает модерации"):item.status==="hidden"?(en?"Hidden by moderation":"Скрыт модератором"):(en?"Private":"Личный отзыв");
-     return '<article class="glass panel"><div class="panel-head"><div><h3>'+title+'</h3><span class="tiny">'+date+'</span></div><span class="badge">'+status+'</span></div>' +
-      '<p><strong>'+(en?"Your rating: ":"Ваша оценка: ")+safeText(item.rating)+'/5</strong></p>' +
-      (item.comment ? '<p class="muted">'+safeText(item.comment)+'</p>' : '') +
-      (item.suggestion ? '<p class="tiny">'+(en?"Private suggestion: ":"Личное предложение: ")+safeText(item.suggestion)+'</p>' : '') +
-      '<p class="tiny">'+(item.visibility==="public"?(en?"You consented to public display.":"Вы разрешили публичную публикацию."): (en?"Visible only to you and authorized administrators.":"Видно только вам и уполномоченным администраторам."))+'</p></article>';
+    const status=item.status==="published"?(en?"Published publicly":"Опубликован публично"):item.status==="pending"?(en?"Awaiting moderation":"Ожидает модерации"):item.status==="hidden"?(en?"Hidden by moderation":"Скрыт модератором"):item.status==="withdrawn"?(en?"Withdrawn":"Отозван"):(en?"Private":"Личный отзыв");
+    if(state.feedbackEditId===item.feedback_id)return '<article class="glass panel"><h3>'+title+'</h3>'+eventFeedbackForm(item,en,true)+'</article>';
+    return '<article class="glass panel"><div class="panel-head"><div><h3>'+title+'</h3><span class="tiny">'+date+'</span></div><span class="badge">'+status+'</span></div><p><strong>'+(en?"Your rating: ":"Ваша оценка: ")+safeText(item.rating)+'/5</strong></p>'+(item.comment?'<p class="muted">'+safeText(item.comment)+'</p>':"")+(item.suggestion?'<p class="tiny">'+(en?"Your private suggestion: ":"Ваше личное предложение: ")+safeText(item.suggestion)+'</p>':"")+'<p class="tiny">'+(item.visibility==="public"?(en?"You consented to public display.":"Вы разрешили публичную публикацию."): (en?"Visible only to you and authorized administrators.":"Видно только вам и уполномоченным администраторам."))+'</p><div class="toolbar"><button class="action-link" data-action="feedback-edit" data-id="'+safeText(item.feedback_id)+'">'+(en?"Edit":"Изменить")+'</button><button class="action-link" data-action="feedback-withdraw" data-id="'+safeText(item.feedback_id)+'">'+(en?"Withdraw review":"Отозвать отзыв")+'</button></div></article>';
    }
-   return '<article class="glass panel"><div class="panel-head"><div><h3>'+title+'</h3><span class="tiny">'+date+' · '+safeText(item.venue||"")+'</span></div><span class="badge success">'+(en?"Verified attendance":"Посещение подтверждено")+'</span></div><form class="stack" data-form="event-feedback"><input type="hidden" name="eventId" value="'+safeText(item.event_id)+'"><div class="field"><label>'+(en?"Event rating (1–5)":"Оценка мероприятия (1–5)")+'</label><select class="select" name="rating" required><option value="">'+(en?"Choose a rating":"Выберите оценку")+'</option>'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+n+(en?" / 5":" / 5")+'</option>').join("")+'</select></div><div class="field"><label>'+(en?"What did you think?":"Ваш отзыв")+'</label><textarea class="textarea" name="comment" rows="3" maxlength="2000" placeholder="'+(en?"Share your experience (optional)":"Поделитесь впечатлениями (необязательно)")+'"></textarea></div><div class="field"><label>'+(en?"Suggestions for next time":"Предложения на будущее")+'</label><textarea class="textarea" name="suggestion" rows="3" maxlength="2000" placeholder="'+(en?"What could we improve?":"Что можно улучшить?")+'"></textarea></div><div class="field"><label>'+(en?"Display preference":"Параметры публикации")+'</label><select class="select" name="visibility"><option value="private">'+(en?"Private — only you and administrators":"Лично — только вы и администрация")+'</option><option value="public">'+(en?"Public review — after moderation":"Публичный отзыв — после модерации")+'</option></select></div><label class="tiny"><input type="checkbox" name="anonymous" value="true"> '+(en?"Show my public review anonymously":"Опубликовать отзыв анонимно")+'</label><button class="btn btn-primary" type="submit">'+(en?"Submit feedback":"Отправить отзыв")+'</button><p class="tiny">'+(en?"Only verified attendees can submit one review per event. Public reviews are published only after moderation.":"Оставить отзыв могут только проверенные посетители, один раз на мероприятие. Публичные отзывы публикуются после модерации.")+'</p></form></article>';
+   return '<article class="glass panel"><div class="panel-head"><div><h3>'+title+'</h3><span class="tiny">'+date+' · '+safeText(item.venue||"")+'</span></div><span class="badge success">'+(en?"Verified attendance":"Посещение подтверждено")+'</span></div>'+eventFeedbackForm(item,en,false)+'</article>';
   });
-  return pageHead(t("feedback").toUpperCase(),t("feedback"),en?"Rate events you attended and help improve future activities.":"Оцените посещённые мероприятия и помогите улучшить будущие события.")+'<div class="stack">'+(cards.length?cards.join(""):emptyPanel(en?"No completed event with a verified check-in is ready for feedback yet. Feedback opens after the event ends.":"Пока нет завершённых мероприятий с подтверждённым посещением. Отзывы открываются после окончания мероприятия."))+'</div>';
+  return pageHead(t("feedback").toUpperCase(),t("feedback"),en?"Rate events you attended, edit or withdraw your review, and help improve future activities.":"Оцените посещённые мероприятия, редактируйте или отзывайте отзыв и помогайте улучшать будущие события.")+'<div class="stack">'+(cards.length?cards.join(""):emptyPanel(en?"No completed event with a verified check-in is ready for feedback yet. Feedback opens after the event ends.":"Пока нет завершённых мероприятий с подтверждённым посещением. Отзывы открываются после окончания мероприятия."))+'</div>';
  }
  if(path==="/me/payments"){
   return pageHead(t("payments").toUpperCase(),t("payments"),"Online payments are not enabled for production accounts.")+'<div class="notice warning">Online payment processing is not currently enabled.</div>';
@@ -1833,6 +1848,15 @@ document.addEventListener("click",async ev=>{
  }
  if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===id?"":id;state.ticketTransferResult=null;render();return;}
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
+ if(action==="feedback-edit"){state.feedbackEditId=id;render();return;}
+ if(action==="feedback-edit-cancel"){state.feedbackEditId="";render();return;}
+ if(action==="feedback-withdraw"){
+  const en=state.lang!=="ru";
+  if(!window.confirm(en?"Withdraw this review? It will disappear from public pages. You can edit and submit it again later.":"Отозвать этот отзыв? Он исчезнет с публичных страниц. Позже вы сможете изменить его и отправить снова."))return;
+  b.disabled=true;
+  try{await apiRequest("/api/me/feedback/"+encodeURIComponent(id),{method:"DELETE"});state.feedbackEditId="";refreshWorkspaceCache();render();toast(en?"Your review was withdrawn.":"Ваш отзыв отозван.");}
+  catch(error){b.disabled=false;toast(error.message);}return;
+ }
  if(action==="feedback-moderate"){
   const status=String(b.dataset.status||"");b.disabled=true;
   try{await apiRequest("/api/admin/feedback/moderate",{method:"POST",body:{feedbackId:id,status}});refreshWorkspaceCache();render();toast(status==="published"?"Public review published.":"Public review hidden.");}
