@@ -1,4 +1,4 @@
-const CACHE="eventhub-shell-v2";
+const CACHE="eventhub-shell-v3";
 const SHELL=["/","/index.html","/assets/hostel5.css","/assets/hostel5.js","/assets/qrcode.mjs","/assets/hostel5-mark.svg","/site.webmanifest"];
 self.addEventListener("install",event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));
