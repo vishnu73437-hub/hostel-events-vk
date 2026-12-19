@@ -759,6 +759,7 @@ async function handle(request,env){
   if(!target)return fail("The selected assignee is not an active platform administrator.",400);
   const thread=await env.DB.prepare("SELECT id,reference_code,subject,assigned_to,status FROM eventhub_support_threads WHERE id=?").bind(adminSupportAssignMatch[1]).first();
   if(!thread)return fail("Support request not found.",404);
+  if(thread.assigned_to&&thread.assigned_to!==u.id&&targetId===u.id&&!isSuperAdmin(u))return fail("Only a Super Admin can take a support request assigned to another administrator.",403);
   const stamp=now();
   await env.DB.batch([
    env.DB.prepare("UPDATE eventhub_support_threads SET assigned_to=?,status=CASE WHEN status='open' THEN 'in_progress' ELSE status END,updated_at=? WHERE id=?").bind(targetId,stamp,thread.id),
@@ -773,13 +774,15 @@ async function handle(request,env){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),body=String(b?.message||"").trim(),internalOnly=b?.internalOnly===true;
   if(body.length<1||body.length>5000)return fail("Enter a reply of 1 to 5,000 characters.");
-  const thread=await env.DB.prepare("SELECT id,reference_code,subject,account_id,status,first_response_at FROM eventhub_support_threads WHERE id=?").bind(adminSupportReplyMatch[1]).first();
+  const thread=await env.DB.prepare("SELECT id,reference_code,subject,account_id,status,first_response_at,sla_due_at,sla_paused_at,sla_remaining_ms FROM eventhub_support_threads WHERE id=?").bind(adminSupportReplyMatch[1]).first();
   if(!thread)return fail("Support request not found.",404);
   if(thread.status==="closed")return fail("This support request is closed. Reopen it before replying.",409);
   const stamp=now(),messageId=id();
+  const pausedAt=internalOnly?thread.sla_paused_at:(thread.sla_paused_at||stamp);
+  const remaining=internalOnly?thread.sla_remaining_ms:(thread.sla_paused_at?thread.sla_remaining_ms:Math.max(0,Date.parse(thread.sla_due_at)-Date.now()));
   await env.DB.batch([
    env.DB.prepare("INSERT INTO eventhub_support_messages(id,thread_id,sender_account_id,sender_kind,body,internal_only,channel,created_at) VALUES(?,?,?,'admin',?,?,'web',?)").bind(messageId,thread.id,u.id,body,internalOnly?1:0,stamp),
-   env.DB.prepare("UPDATE eventhub_support_threads SET first_response_at=CASE WHEN ?=0 THEN COALESCE(first_response_at,?) ELSE first_response_at END,status=CASE WHEN ?=0 THEN 'waiting_guest' ELSE status END,last_message_at=?,updated_at=? WHERE id=?").bind(internalOnly?1:0,stamp,internalOnly?1:0,stamp,stamp,thread.id)
+   env.DB.prepare("UPDATE eventhub_support_threads SET first_response_at=CASE WHEN ?=0 THEN COALESCE(first_response_at,?) ELSE first_response_at END,status=CASE WHEN ?=0 THEN 'waiting_guest' ELSE status END,sla_paused_at=?,sla_remaining_ms=?,last_message_at=?,updated_at=? WHERE id=?").bind(internalOnly?1:0,stamp,internalOnly?1:0,pausedAt,remaining,stamp,stamp,thread.id)
   ]);
   if(!internalOnly)await supportInbox(env,thread.account_id,"support_reply","KSMU Hostel 5 Support replied",thread.reference_code+" · "+thread.subject,"/me/support/"+thread.id,"support-reply:"+messageId);
   await audit(env,u.id,internalOnly?"support_internal_note_added":"support_admin_replied","support_thread",thread.id,{messageId});
@@ -1131,7 +1134,8 @@ async function handle(request,env){
   if(!["resolved","closed"].includes(thread.status))return fail("You can rate a support request after it is resolved.",409);
   if(thread.guest_rating!==null&&thread.guest_rating!==undefined)return fail("This support request has already been rated.",409);
   const stamp=now();
-  await env.DB.prepare("UPDATE eventhub_support_threads SET guest_rating=?,guest_feedback=?,rated_at=?,updated_at=? WHERE id=? AND account_id=? AND guest_rating IS NULL").bind(rating,feedback,stamp,stamp,thread.id,u.id).run();
+  const saved=await env.DB.prepare("UPDATE eventhub_support_threads SET guest_rating=?,guest_feedback=?,rated_at=?,updated_at=? WHERE id=? AND account_id=? AND guest_rating IS NULL RETURNING id").bind(rating,feedback,stamp,stamp,thread.id,u.id).first();
+  if(!saved)return fail("This support request has already been rated.",409);
   await audit(env,u.id,"support_request_rated","support_thread",thread.id,{rating});
   return json({ok:true,rating});
  }
