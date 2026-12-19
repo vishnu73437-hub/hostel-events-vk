@@ -1553,7 +1553,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   if(eventId!==null&&audience!=="all")sql+=" AND "+(audience==="volunteers"?"s.event_id=?":"r.event_id=?");
   const query=env.DB.prepare(sql);
   const recipients=eventId!==null&&audience!=="all"?await query.bind(eventId).all():await query.all();
-  const accounts=(recipients.results||[]).slice(0,500);
+  const accounts=recipients.results||[];
+  if(accounts.length>500)return fail("This audience matches more than 500 accounts. Narrow the audience or event scope before sending.",413);
   if(!accounts.length)return json({ok:true,announcementId:null,recipients:0,inboxDelivered:0,emailQueued:0,message:"No matching active recipients were found."});
   const stamp=now(),announcementId=id();
   await env.DB.prepare("INSERT INTO eventhub_web_targeted_announcements(id,event_id,created_by,audience,title_en,title_ru,body_en,body_ru,recipient_count,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(announcementId,eventId,u.id,audience,titleEn,titleRu,bodyEn,bodyRu,accounts.length,stamp).run();
