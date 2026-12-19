@@ -55,6 +55,7 @@ for (const engine of [
           route === "/verify-email" ? 'form[data-form="verify"]' : "#app .page-head, #app .glass.panel, #app .hero";
         await waitForRoute(page, route, selector);
       }
+      await waitForRoute(page, "/login", 'form[data-form="login"]');
       assert.ok(await page.locator('[data-action="google-login"]').count(), engine.name + " " + device.name + ": Google sign-in button missing");
       assert.ok(await page.locator('[data-action="telegram-login"]').count(), engine.name + " " + device.name + ": Telegram sign-in button missing");
       assert.equal(home.documentWidth <= home.viewport + 2, true);
@@ -70,7 +71,7 @@ for (const engine of [
     const pwaErrors = [];
     pwaPage.on("pageerror", error => pwaErrors.push(String(error.message).slice(0, 180)));
     await pwaPage.goto(target, { waitUntil: "load", timeout: 30000 });
-    await pwaPage.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.controller, { timeout: 20000 });
+    await pwaPage.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.controller, null, { timeout: 20000 });
     const pwa = await pwaPage.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
       const manifestResponse = await fetch("/site.webmanifest", { cache: "no-store" });
@@ -107,7 +108,7 @@ for (const engine of [
     assert.ok(pwa.caches.some(name => name.startsWith("eventhub-shell-")), engine.name + ": EventHub shell cache missing");
     assert.ok(!pwa.cachedUrls.some(path => path.startsWith("/api/") || path.startsWith("/auth/")), engine.name + ": private API/Auth URLs were cached");
     await pwaPage.addScriptTag({ url: new URL("/assets/jsQR.js", target).toString() });
-    await pwaPage.waitForFunction(() => typeof window.createHostel5QR === "function" && typeof window.jsQR === "function", { timeout: 10000 });
+    await pwaPage.waitForFunction(() => typeof window.createHostel5QR === "function" && typeof window.jsQR === "function", null, { timeout: 10000 });
     const qr = await pwaPage.evaluate(async () => {
       const image = new Image();
       image.src = window.createHostel5QR("EVENTHUB-PWA-QR-SMOKE");
