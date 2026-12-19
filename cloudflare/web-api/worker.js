@@ -250,7 +250,7 @@ async function runScheduledBackup(env,scheduledTime){
   claimed=!!retry?.id;
  }
  if(!claimed)return {status:"already_running",jobId};
- let uploadedKey=null;
+ let uploadedKey=null,objectRecorded=false;
  try{
   if(!env.BACKUP_ENCRYPTION_KEY)throw new Error("Encrypted backup key is not configured.");
   const definitions=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
@@ -292,11 +292,12 @@ async function runScheduledBackup(env,scheduledTime){
   if(verifiedArchive.format!=="eventhub-d1-backup"||verifiedArchive.version!==1||verifiedArchive.tables?.length!==tables.length||verifiedRows!==totalRows)throw new Error("Scheduled encrypted backup manifest verification failed.");
   const checksum=await digest(downloadedPayload),completed=now();
   await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,checksum_sha256,visibility,status,created_at,updated_at) VALUES(?,?,?,NULL,'backup',?,?,?,?,'private','active',?,?)").bind(backupId,key,superAdmin.account_id,"eventhub-backup-"+date+".ehb",contentType,bytes.byteLength,checksum,completed,completed).run();
+  objectRecorded=true;
   await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='completed',object_key=?,checksum_sha256=?,size_bytes=?,completed_at=?,error_message=NULL WHERE id=? AND status='running'").bind(key,checksum,bytes.byteLength,completed,jobId).run();
   await audit(env,superAdmin.account_id,"scheduled_encrypted_database_backup_created","storage_object",backupId,{jobId,tableCount:tables.length,rowCount:totalRows,sizeBytes:bytes.byteLength,keyVersion:envelope.keyVersion});
   return {status:"completed",jobId,backupId,tableCount:tables.length,rowCount:totalRows,sizeBytes:bytes.byteLength};
  }catch(error){
-  if(uploadedKey){
+  if(uploadedKey&&!objectRecorded){
    try{const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:uploadedKey,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"});}catch{}
   }
   const message=String(error?.message||"Scheduled backup failed").slice(0,500);
