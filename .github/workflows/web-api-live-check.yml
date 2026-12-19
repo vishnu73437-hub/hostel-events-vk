@@ -29,6 +29,11 @@ jobs:
           test "$code" = "204"
           auth_code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' https://eventhub-web-api.ksmu.workers.dev/auth/register)
           test "$auth_code" = "204"
+      - name: Verify the active free event exposes its real General Admission ticket
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/api/public/events/3/tickets -o event-3-tickets.json
+          node -e "const x=require('./event-3-tickets.json'); const t=(x.tickets||[]).filter(v=>v.id==='eventhub-event-3-general-admission-free' && v.name==='General Admission · Свободный вход' && v.price_minor===0 && v.currency==='RUB' && v.quantity_remaining===null); if(!x.ok || t.length!==1) process.exit(1); console.log('Event 3 free General Admission catalogue verified')"
       - name: Check Maileroo-backed account-auth bridge without creating an account
         run: |
           set -euo pipefail
