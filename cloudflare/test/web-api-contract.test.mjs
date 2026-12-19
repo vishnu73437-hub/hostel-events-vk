@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
 const featureMigration = readFileSync(join(root, "migrations", "0005_eventhub_platform_features.sql"), "utf8");
+const roleMigration = readFileSync(join(root, "migrations", "0007_four_role_rbac.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
@@ -599,10 +600,14 @@ test("storage uploads are restricted to allowlisted MIME types, purposes and siz
   assert.ok(api.includes("20*1024*1024"));
 });
 
-test("encrypted backup endpoints are admin-only and verify AES-GCM integrity", () => {
+test("encrypted backups and isolated restore are Super Admin-only and verify AES-GCM integrity", () => {
   assert.ok(api.includes('if(path==="/api/admin/storage/backups"&&method==="POST")'));
   assert.ok(api.includes('const backupVerifyMatch=path.match'));
-  assert.ok(api.includes("requireAdmin(request,env)"));
+  assert.ok(api.includes('if(backupVerifyMatch&&method==="GET"){\\n   const u=await requireSuperAdmin(request,env)'));
+  assert.ok(api.includes('if(backupRestoreMatch&&method==="POST"){\\n   const u=await requireSuperAdmin(request,env)'));
+  assert.ok(api.includes('if(path==="/api/admin/storage/provider-check"&&method==="POST"){\\n   const u=await requireSuperAdmin(request,env)'));
+  assert.ok(api.includes("async function requireSuperAdmin(request,env)"));
+  assert.ok(api.includes('if(row.purpose==="backup"&&!isSuperAdmin(user))return false'));
   assert.ok(api.includes("encryptBackup(env,plaintext)"));
   assert.ok(api.includes("decryptBackup(env,envelope)"));
   assert.ok(api.includes("eventhub-d1-backup"));
@@ -685,4 +690,28 @@ test("only platform-wide Admin and Super Admin grants expose the Admin workspace
   assert.ok(roleStart>=0 && roleEnd>roleStart);
   assert.ok(roleCheck.includes('if(role==="admin")return globalGrant&&(item.role==="admin"||item.role==="super_admin")'));
   assert.ok(roleCheck.includes('if(role==="super_admin")return item.role==="super_admin"&&globalGrant'));
+});
+
+test("four-role migration archives legacy Organizer records before restricting active role tables", () => {
+  assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_role_grants"));
+  assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_staff"));
+  assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_invitations"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_roles\\nWHERE role = 'organizer'"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_staff\\nWHERE role = 'organizer'"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_staff_invitations\\nWHERE role = 'organizer'"));
+  assert.ok(roleMigration.includes("CHECK(role IN ('super_admin','admin','volunteer'))"));
+  assert.ok(roleMigration.includes("CHECK(role IN ('volunteer'))"));
+  assert.ok(roleMigration.includes("WHERE role IN ('super_admin','admin','volunteer')"));
+  assert.ok(roleMigration.includes("WHERE role='volunteer'"));
+});
+
+test("Super Admin-only backup and recovery controls are not exposed through storage access", () => {
+  const storageStart=api.indexOf("async function storageAccess(user,row){");
+  const storageEnd=api.indexOf("async function storageObject(env,objectId)",storageStart);
+  const storage=api.slice(storageStart,storageEnd);
+  assert.ok(storage.includes('row.purpose==="backup"&&!isSuperAdmin(user)'));
+  const restoreStart=api.indexOf('const backupRestoreMatch=path.match');
+  const restoreEnd=api.indexOf('if(path==="/api/internal/storage/probe"',restoreStart);
+  const restore=api.slice(restoreStart,restoreEnd);
+  assert.ok(restore.includes("requireSuperAdmin(request,env)"));
 });
