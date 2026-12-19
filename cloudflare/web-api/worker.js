@@ -813,12 +813,36 @@ async function handle(request,env){
   if(Object.values(hours).some(v=>!Number.isInteger(v)||v<1||v>720))return fail("Each SLA target must be an integer from 1 to 720 hours.");
   const timezone=String(b.support_timezone||"Europe/Moscow").trim();
   try{new Intl.DateTimeFormat("en-US",{timeZone:timezone}).format(new Date());}catch{return fail("Choose a valid IANA timezone.");}
+  let requestedHours,requestedClosures;
+  try{requestedHours=JSON.parse(String(b.business_hours_json||""));}catch{return fail("Business hours must be valid JSON.");}
+  if(!requestedHours||typeof requestedHours!=="object"||Array.isArray(requestedHours))return fail("Business hours must be an object keyed by weekday 1 (Monday) through 7 (Sunday).");
+  const businessHours={},clock=/^([01]\d|2[0-3]):([0-5]\d)$/;
+  let openDays=0;
+  for(let day=1;day<=7;day++){
+   const slot=requestedHours[String(day)];
+   if(slot===null||slot===undefined){businessHours[String(day)]=null;continue;}
+   if(!slot||typeof slot!=="object"||Array.isArray(slot))return fail("Each business day must be null or contain open and close times.");
+   const open=String(slot.open||""),close=String(slot.close||"");
+   if(!clock.test(open)||!clock.test(close))return fail("Business hours must use HH:MM 24-hour times.");
+   const minutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3,5));
+   if(minutes(close)<=minutes(open))return fail("Each business-day closing time must be after its opening time.");
+   businessHours[String(day)]={open,close};openDays++;
+  }
+  if(!openDays)return fail("At least one business day must be configured.");
+  try{requestedClosures=JSON.parse(String(b.closures_json||"[]"));}catch{return fail("Closure dates must be a valid JSON array.");}
+  if(!Array.isArray(requestedClosures)||requestedClosures.length>1000)return fail("Provide no more than 1,000 closure dates in a JSON array.");
+  const closures=[...new Set(requestedClosures.map(String))];
+  for(const date of closures){
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return fail("Each closure must be a calendar date in YYYY-MM-DD format.");
+   const parsed=new Date(date+"T00:00:00Z");
+   if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)return fail("Each closure must be a valid calendar date.");
+  }
   const stamp=now();
-  await env.DB.prepare("UPDATE eventhub_support_settings SET normal_sla_hours=?,important_sla_hours=?,urgent_sla_hours=?,support_timezone=?,updated_by=?,updated_at=? WHERE id='default'").bind(hours.normal,hours.important,hours.urgent,timezone,u.id,stamp).run();
-  await audit(env,u.id,"support_settings_updated","support_settings","default",{...hours,timezone});
+  await env.DB.prepare("UPDATE eventhub_support_settings SET normal_sla_hours=?,important_sla_hours=?,urgent_sla_hours=?,support_timezone=?,business_hours_json=?,closures_json=?,updated_by=?,updated_at=? WHERE id='default'").bind(hours.normal,hours.important,hours.urgent,timezone,JSON.stringify(businessHours),JSON.stringify(closures),u.id,stamp).run();
+  await audit(env,u.id,"support_settings_updated","support_settings","default",{...hours,timezone,businessHours,closureCount:closures.length});
   return json({ok:true,settings:await supportSettings(env)});
  }
- const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})$/i);
+const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})$/i);
  if(adminSupportThreadMatch&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const thread=await env.DB.prepare("SELECT t.*,a.full_name AS guest_name,a.email AS guest_email,assignee.full_name AS assignee_name,assignee.email AS assignee_email FROM eventhub_support_threads t JOIN accounts a ON a.id=t.account_id LEFT JOIN accounts assignee ON assignee.id=t.assigned_to WHERE t.id=?").bind(adminSupportThreadMatch[1]).first();
