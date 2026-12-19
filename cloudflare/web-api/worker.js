@@ -592,10 +592,11 @@ async function handle(request,env){
   if(!role||!role.active)return fail("Active role assignment not found.",404);
   if(["admin","super_admin"].includes(role.role)&&!isSuperAdmin(u))return fail("Only a Super Admin can change Admin privileges.",403);
   if(role.role==="super_admin"){
-   const remainingSuperAdmins=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE role='super_admin' AND active=1 AND id<>?").bind(role.id).first();
+   const remainingSuperAdmins=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1 AND id<>?").bind(role.id).first();
    if(Number(remainingSuperAdmins?.n||0)<1)return fail("The last active Super Admin cannot be removed.",409);
   }
-  await env.DB.prepare("UPDATE eventhub_web_roles SET active=0 WHERE id=?").bind(role.id).run();
+  const deactivated=await env.DB.prepare("UPDATE eventhub_web_roles SET active=0 WHERE id=? AND (role<>'super_admin' OR (event_id IS NULL AND (SELECT COUNT(*) FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1)>1))").bind(role.id).run();
+  if(Number(deactivated?.meta?.changes||0)!==1)return fail("The last active Super Admin cannot be removed.",409);
   if(role.event_id!==null&&["organizer","volunteer"].includes(role.role)){const stillAssigned=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE account_id=? AND event_id=? AND role=? AND active=1").bind(role.account_id,role.event_id,role.role).first();if(Number(stillAssigned?.n||0)===0)await env.DB.prepare("DELETE FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role=?").bind(role.event_id,role.account_id,role.role).run();}
   await audit(env,u.id,"role_revoked","account",role.account_id,{role:role.role,eventId:role.event_id});
   return json({ok:true,revoked:true});
