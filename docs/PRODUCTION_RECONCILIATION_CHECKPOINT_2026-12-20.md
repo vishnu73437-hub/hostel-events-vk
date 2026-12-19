@@ -77,3 +77,44 @@ Earlier traceability notes described the Support Inbox as missing and said no de
 ## Safety
 
 No production reset, reseed, destructive restore, data deletion, account deletion, secret disclosure or role escalation was performed. The deployment retained the existing D1 and B2 bindings and the 15-minute Worker cron. Production D1 was only read for inventory.
+
+## Addendum — verification after the 20 December implementation pass
+
+### Corrected inventory
+
+A fresh read-only query against production `eventhub-db` counted **77 tables** in `sqlite_master`. The earlier 75-table figure above is stale. No production table or record was modified during this audit.
+
+Latest aggregate counts observed:
+- Registrations: 1; registration-ticket line items: 1; ticket types: 1.
+- Verified attendance records: 0.
+- Support threads/messages: 1 / 1; support Maileroo delivery rows: 2, both marked `sent`.
+- Email notification rows: 3, all marked `sent`.
+- Surveys/responses: 0 / 0.
+- Scheduled backup job history rows: 0.
+These are aggregate counts only, not a basis for deleting or resetting any data. A provider `sent` status is not proof of inbox receipt.
+
+### Feedback and survey implementation
+
+PR [#20](https://github.com/vishnu73437-hub/hostel-events-vk/pull/20) adds the verified-attendee feedback workflow in code:
+- An additive migration creates `eventhub_web_event_feedback`; existing registrations, accounts, surveys and attendance records are untouched.
+- A Guest can rate a completed event once, only after an approved registration and a recorded attendance scan.
+- Private feedback is private by default. Public display requires explicit consent and Admin publication. Suggestions are never returned in public review results. Anonymous submissions do not expose participant name/email in the Admin/API response.
+- Admins can review, aggregate, publish or hide eligible public reviews; moderation is audit logged.
+- Existing post-event survey submissions now also require a verified attendee and a completed event.
+- Guest Feedback and Admin moderation screens are connected to the new API; event pages display only approved public reviews.
+
+At the time of this addendum, the Cloudflare contract tests, Worker CI and GitHub Pages build have passed on PR head `06385b23c0c3e5b509b61dfe034d5f6ee532c5bd`. The responsive browser smoke test and preview validation were still running. This does **not** mean the PR is merged or live.
+
+### Production rollout status
+
+No production D1 migration was applied and no Worker was deployed as part of PR #20. This is deliberate: the frontend/API must not be activated before migration `0013_event_feedback_reviews.sql` is applied successfully. The safe release order remains: validate all PR checks; apply the additive D1 migration; deploy `eventhub-web-api` while preserving existing bindings, secrets and the 15-minute cron; then merge/publish the GitHub Pages frontend and run the live acceptance checks. The repository currently validates Worker code but does not provide an automatic Cloudflare Worker deployment workflow.
+
+### Remaining external/device acceptance
+
+- The production Worker source has a scheduled encrypted-backup routine and a 15-minute trigger, but the live backup-job table has no history rows. A real encrypted backup, checksum verification and isolated restore rehearsal have not yet been evidenced. Use the Super Admin Storage acceptance screen or inspect the next scheduled execution before marking backups complete.
+- The secret *names* for Google, Telegram OAuth and Maileroo are present in Cloudflare; their values were not read. OAuth start/callback contracts are not the same as a real user consent and account-linking test.
+- Maileroo outbox rows marked `sent` show that the application recorded successful provider submission; actual mailbox delivery, SPF/DKIM/DMARC and bounce/suppression handling still need provider-side evidence.
+- The current targeted announcement endpoint delivers in-app inbox notices. A Telegram Bot API token was not found among the Worker secret names, so bot announcements cannot be marked complete. OAuth client credentials alone are not a bot token.
+- QR camera and offline reconciliation need physical Android and iOS acceptance; automated browser checks cannot substitute for device camera permission and hardware testing.
+- The Support Inbox is implemented in substantial part; support delivery and file safety still need end-to-end verification. Attachment content is not antivirus-scanned.
+- Existing ticket transfer, certificate, light-theme and calendar routes/features must be reviewed against the approved scope without deleting their existing data or compatibility schema.
