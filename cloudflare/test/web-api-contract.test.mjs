@@ -1308,6 +1308,8 @@ test("Post-event feedback invitations and one 24-hour reminder are scheduled, de
   const job = api.slice(jobStart,jobEnd);
   assert.ok(job.includes("eventhub_web_attendance"));
   assert.ok(job.includes("eventhub_web_event_feedback"));
+  assert.ok(job.includes("event_title_ru"));
+  assert.ok(job.includes("row.event_title_ru"));
   assert.ok(job.includes("reminders_enabled"));
   assert.ok(job.includes("INSERT OR IGNORE INTO eventhub_web_feedback_schedule"));
   assert.ok(job.includes("nowMs-eventEndMs>=24*60*60*1000"));
@@ -1390,6 +1392,7 @@ test("Targeted bilingual announcements create private campaigns and a retryable 
   const email = auth.slice(emailStart,emailEnd);
   assert.ok(email.includes("escapeEmailHtml(title)"));
   assert.ok(email.includes("escapeEmailHtml(body)"));
+  assert.ok(email.includes('"\\n\\n"'));
   assert.ok(email.includes("payload.language"));
   assert.ok(frontend.includes('name="title_en"'));
   assert.ok(frontend.includes('name="title_ru"'));
