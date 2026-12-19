@@ -953,43 +953,70 @@ function offlineScanStore(){
  });
 }
 async function queueOfflineScan(scan){
+ const accountId=String(state.account?.id||"");
+ if(!accountId)throw new Error("Sign in is required to queue an offline scan.");
  const db=await offlineScanStore();
  await new Promise((resolve,reject)=>{
   const tx=db.transaction("scans","readwrite");
-  tx.objectStore("scans").put(scan);
+  tx.objectStore("scans").put({...scan,accountId});
   tx.oncomplete=resolve;
   tx.onerror=()=>reject(tx.error);
  });
  db.close();
 }
+let offlineSyncInProgress=false;
 async function flushOfflineScans(){
- if(!navigator.onLine||!state.account)return;
- let db,scans;
+ const accountId=String(state.account?.id||"");
+ if(!navigator.onLine||!accountId||!hasWebRole("volunteer")||offlineSyncInProgress)return;
+ offlineSyncInProgress=true;
+ let db=null;
  try{
   db=await offlineScanStore();
-  scans=await new Promise((resolve,reject)=>{
+  const allScans=await new Promise((resolve,reject)=>{
    const tx=db.transaction("scans","readonly"),req=tx.objectStore("scans").getAll();
    req.onsuccess=()=>resolve(req.result||[]);
    req.onerror=()=>reject(req.error);
   });
-  db.close();
- }catch{return;}
- if(!scans.length)return;
- try{
-  const result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans}});
-  const accepted=(result.results||[]).filter(x=>x.ok).map(x=>x.clientScanId);
-  if(!accepted.length)return;
-  db=await offlineScanStore();
-  await new Promise((resolve,reject)=>{
-   const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans");
-   accepted.forEach(scanId=>store.delete(scanId));
-   tx.oncomplete=resolve;
-   tx.onerror=()=>reject(tx.error);
-  });
-  db.close();
-  const remaining=scans.length-accepted.length,n=$("#scan-result");
-  if(n)n.innerHTML='<div class="notice '+(remaining?"warning":"success")+'">'+safeText(remaining+" offline scans still need server review.")+'</div>';
- }catch(error){console.warn("Offline scan sync deferred",error?.message||"");}
+  const owned=allScans.filter(scan=>String(scan.accountId||"")===accountId);
+  const unowned=allScans.length-owned.length;
+  if(!owned.length){
+   state.offlineScanSyncMessage=unowned?"Older offline captures without an owner are kept on this device and were not uploaded.":"";
+   const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
+   return;
+  }
+  const payloadScans=owned.map(scan=>({
+   clientScanId:String(scan.clientScanId||""),
+   eventId:Number(scan.eventId),
+   token:String(scan.token||""),
+   checkpoint:String(scan.checkpoint||""),
+   scannedAt:String(scan.scannedAt||"")
+  }));
+  const result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans:payloadScans}});
+  const accepted=(result.results||[]).filter(item=>item.ok).map(item=>String(item.clientScanId||""));
+  if(accepted.length){
+   const store=db.transaction("scans","readwrite").objectStore("scans");
+   await new Promise((resolve,reject)=>{
+    const tx=store.transaction;
+    accepted.forEach(scanId=>tx.objectStore("scans").delete(scanId));
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error);
+   });
+  }
+  const remaining=owned.length-accepted.length;
+  const parts=[];
+  if(accepted.length)parts.push(accepted.length+" offline scan(s) were confirmed by the server.");
+  if(remaining)parts.push(remaining+" scan(s) remain pending server review.");
+  if(unowned)parts.push(unowned+" older offline capture(s) without an owner were retained locally and not sent.");
+  state.offlineScanSyncMessage=parts.join(" ");
+  const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
+ }catch(error){
+  state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+".";
+  const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
+  console.warn("Offline scan sync deferred",error?.message||"");
+ }finally{
+  if(db)db.close();
+  offlineSyncInProgress=false;
+ }
 }
 window.addEventListener("online",()=>flushOfflineScans());
 async function submitScannedPass(raw){
@@ -1339,6 +1366,7 @@ function loadWorkspaceData(path){
   key="volunteer";
   job=async()=>{
    const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];
+   if(navigator.onLine)await flushOfflineScans();
    if(path==="/volunteer/shifts"){const s=await apiRequest("/api/volunteer/shifts");state.volunteerShifts=s.shifts||[];}
    if(path==="/volunteer/attendance"&&state.volunteerEvents.length){
     const params=new URLSearchParams(location.hash.split("?")[1]||"");
@@ -1475,7 +1503,7 @@ function workspaceVolunteer(path){
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(path==="/volunteer"){
   const rows=assigned.map(e=>[safeText(state.lang==="ru"?(e.title_ru||e.title_en||e.name):(e.title_en||e.name)),displayDate(e.event_date),safeText(e.event_time||""),safeText(e.venue||"")]);
-  return '<div class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Review and accept or decline shifts under My Shifts. Offline scans stay pending on this device until the server confirms synchronization.</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px"><a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a><a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></div>';
+  return '<div class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Review and accept or decline shifts under My Shifts. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px"><a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a><a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></div>';
  }
  if(path==="/volunteer/scan"){
   if(!scannable.length||!selected)return pageHead(t("scanner"),t("scanner"),"QR check-in for active events assigned by an administrator.")+emptyPanel("No active assigned event is available for check-in.");
