@@ -1041,7 +1041,7 @@ test("Auth Worker renders bilingual escaped Support Maileroo notifications on th
   assert.ok(auth.includes("escapeEmailHtml(message)"));
   assert.ok(auth.includes("https://ksmuhostel5.cc.cd/#"));
   assert.ok(auth.includes('"support_notification"'));
-  assert.ok(auth.includes('type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload)'));
+  assert.ok(auth.includes('type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload)'));
   assert.ok(auth.includes("await sendMail(env,to,mail.subject,mail.plain,mail.html)"));
   assert.ok(!auth.includes("https://resend.com") && !auth.includes("api.resend.com"));
 });
@@ -1096,7 +1096,7 @@ test("Auth Worker renders escaped bilingual Support Maileroo notifications throu
   assert.ok(authSource.includes("escapeEmailHtml(message)"));
   assert.ok(authSource.includes("https://ksmuhostel5.cc.cd/#"));
   assert.ok(authSource.includes('"support_notification"'));
-  assert.ok(authSource.includes('type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload)'));
+  assert.ok(authSource.includes('type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload)'));
   assert.ok(authSource.includes("await sendMail(env,to,mail.subject,mail.plain,mail.html)"));
 });
 
