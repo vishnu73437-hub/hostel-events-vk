@@ -704,3 +704,28 @@ body:not(.light-mode) .home-empty b,body:not(.light-mode) .value-card h3{color:#
 body:not(.light-mode) .input,body:not(.light-mode) .select,body:not(.light-mode) .textarea{background:#1d2c21;border-color:#46594a;color:#f0f1e8}
 body:not(.light-mode) .btn-quiet,body:not(.light-mode) .btn-ghost{color:#e0e8dd;border-color:#506252}
 body:not(.light-mode) .mobile-bottom{background:rgba(25,38,29,.96);border-color:#3c5040}
+
+
+/* Living Titanium — canonical production surface */
+:root{color-scheme:dark;--lt-obsidian:#101015;--lt-gunmetal:#25252D;--lt-titanium:#77747D;--lt-silver:#B8B8C2;--lt-platinum:#E4E2E9;--lt-porcelain:#F7F6FA}
+body:not(.light-mode){background:var(--lt-obsidian)!important;color:var(--lt-platinum)}
+body:not(.light-mode) .topbar{background:rgba(16,16,21,.94);border-color:rgba(184,184,194,.17)}
+body:not(.light-mode) .brand-title,body:not(.light-mode) h1,body:not(.light-mode) h2,body:not(.light-mode) h3,body:not(.light-mode) h4{color:var(--lt-platinum)}
+body:not(.light-mode) .brand-sub,body:not(.light-mode) .topnav a,body:not(.light-mode) p,body:not(.light-mode) .lead{color:var(--lt-silver)}
+body:not(.light-mode) .topnav a.active,body:not(.light-mode) .topnav a:hover{background:#32313A;color:var(--lt-porcelain)}
+body:not(.light-mode) .glass,body:not(.light-mode) .panel,body:not(.light-mode) .event-card,body:not(.light-mode) .auth-card,body:not(.light-mode) .sidebar{background:rgba(37,37,45,.88);border-color:rgba(184,184,194,.19);color:var(--lt-platinum)}
+body:not(.light-mode) .hero-premium h1 em{color:var(--lt-silver)}
+body:not(.light-mode) .hero-side-note,body:not(.light-mode) .home-empty,body:not(.light-mode) .value-card,body:not(.light-mode) .home-cta-inner{background:#25252D;border-color:rgba(184,184,194,.2);color:var(--lt-platinum)}
+body:not(.light-mode) .home-empty b,body:not(.light-mode) .value-card h3{color:var(--lt-platinum)}
+body:not(.light-mode) .input,body:not(.light-mode) .select,body:not(.light-mode) .textarea{background:#19191F;border-color:#595761;color:var(--lt-porcelain)}
+body:not(.light-mode) .btn-quiet,body:not(.light-mode) .btn-ghost{color:var(--lt-platinum);border-color:#77747D}
+body:not(.light-mode) .mobile-bottom{background:rgba(16,16,21,.97);border-color:rgba(184,184,194,.2)}
+body:not(.light-mode) .eyebrow,body:not(.light-mode) .event-meta-line,body:not(.light-mode) .caption{color:var(--lt-silver)}
+.hero-art-photo{display:block;position:relative;min-height:0;height:420px;width:min(100%,410px);overflow:hidden;border-radius:8px;background:var(--lt-gunmetal);box-shadow:0 28px 72px rgba(0,0,0,.32);isolation:isolate}
+.hero-building-image{display:block;width:100%;height:100%;object-fit:cover;object-position:center center}
+.hero-photo-caption{position:absolute;z-index:2;inset:auto 0 0;padding:62px 25px 24px;display:flex;flex-direction:column;gap:6px;color:#F7F6FA;background:linear-gradient(180deg,transparent 0%,rgba(16,16,21,.78) 58%,rgba(16,16,21,.94) 100%)}
+.hero-photo-caption span{font-size:9px;font-weight:800;letter-spacing:.2em;color:#B8B8C2}
+.hero-photo-caption b{font:500 27px/1.1 'Playfair Display',Georgia,serif;color:#F7F6FA}
+@media(max-width:1100px){.hero-art-photo{height:370px}}
+@media(max-width:700px){.hero-art-photo{height:320px;width:min(100%,410px);margin-inline:auto}.hero-photo-caption{padding:48px 20px 19px}.hero-photo-caption b{font-size:23px}}
+@media(max-width:430px){.hero-art-photo{height:290px;width:100%}}
