@@ -1081,6 +1081,39 @@ if(form.id==="manual-scan"){
  }
  const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
  try{
+  if(kind==="support-create"){
+   const p=await apiRequest("/api/me/support",{method:"POST",body:{subject:String(fd.get("subject")||""),category:String(fd.get("category")||"other"),priority:String(fd.get("priority")||"normal"),message:String(fd.get("message")||"")}});
+   refreshWorkspaceCache();go("/me/support/"+p.thread.id);render();toast(state.lang==="en"?"Your support request has been created.":"Обращение создано.");return;
+  }
+  if(kind==="support-reply"){
+   const threadId=String(form.dataset.threadId||"");
+   await apiRequest("/api/me/support/"+encodeURIComponent(threadId)+"/reply",{method:"POST",body:{message:String(fd.get("message")||"")}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Reply sent.":"Ответ отправлен.");return;
+  }
+  if(kind==="support-rating"){
+   const threadId=String(form.dataset.threadId||"");
+   await apiRequest("/api/me/support/"+encodeURIComponent(threadId)+"/rating",{method:"POST",body:{rating:Number(fd.get("rating")),feedback:String(fd.get("feedback")||"")}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Thank you for your feedback.":"Спасибо за отзыв.");return;
+  }
+  if(kind==="admin-support-reply"){
+   const threadId=String(form.dataset.threadId||"");
+   await apiRequest("/api/admin/support/"+encodeURIComponent(threadId)+"/reply",{method:"POST",body:{message:String(fd.get("message")||""),internalOnly:fd.has("internalOnly")}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Support message saved.":"Сообщение поддержки сохранено.");return;
+  }
+  if(kind==="admin-support-assign"){
+   const threadId=String(form.dataset.threadId||""),accountId=String(fd.get("accountId")||"");
+   await apiRequest("/api/admin/support/"+encodeURIComponent(threadId)+"/assign",{method:"POST",body:{...(accountId?{accountId}:{}),reason:String(fd.get("reason")||"")}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Support request assigned.":"Обращение назначено.");return;
+  }
+  if(kind==="admin-support-status"){
+   const threadId=String(form.dataset.threadId||"");
+   await apiRequest("/api/admin/support/"+encodeURIComponent(threadId)+"/status",{method:"PATCH",body:{status:String(fd.get("status")||""),priority:String(fd.get("priority")||"normal")}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Support request updated.":"Обращение обновлено.");return;
+  }
+  if(kind==="admin-support-settings"){
+   await apiRequest("/api/admin/support/settings",{method:"PATCH",body:{normal_sla_hours:Number(fd.get("normal_sla_hours")),important_sla_hours:Number(fd.get("important_sla_hours")),urgent_sla_hours:Number(fd.get("urgent_sla_hours")),support_timezone:String(fd.get("support_timezone")||"Europe/Moscow")}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Support targets updated.":"Настройки поддержки обновлены.");return;
+  }
   if(kind==="targeted-announcement"){
    const eventId=String(fd.get("eventId")||"");
    const result=await apiRequest("/api/admin/announcements/targeted",{method:"POST",body:{eventId:eventId?Number(eventId):null,audience:String(fd.get("audience")||""),title:String(fd.get("title")||""),body:String(fd.get("body")||"")}});
