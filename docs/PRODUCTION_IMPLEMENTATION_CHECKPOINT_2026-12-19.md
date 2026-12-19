@@ -78,6 +78,14 @@ The settings API treated an initial partial update as a replacement of settings 
 
 No secret value was read, printed or written to GitHub.
 
+## 5A. Four-role database migration and backup authorization (review branch)
+
+- Added `cloudflare/migrations/0007_four_role_rbac.sql`. It snapshots historical Organizer grants, staff assignments and every Organizer invitation status into three legacy archive tables before rebuilding active grants to `super_admin/admin/volunteer` and active staff/invitations to `volunteer` only. Guest remains implicit (no privileged grant).
+- The migration was executed against a local in-memory SQLite fixture with sample active/inactive role grants and accepted/pending/revoked invitations. It preserved Organizer rows in the three archive tables, retained Super Admin/Volunteer rows, passed `PRAGMA foreign_key_check`, and rejected new Organizer inserts. This is not a D1 migration test or a production restore rehearsal.
+- A read-only schema review found no other tables with foreign-key references to the three active role/staff tables. The migration is still not applied to production.
+- In the review branch, backup creation, verification, isolated restore test and B2 provider diagnostics now require a platform-wide Super Admin. Backup-purpose objects are inaccessible to other roles even if they otherwise have global Admin or owner access.
+- The current scheduled Worker handler is not a backup scheduler. It retries failed notification jobs and sends event reminders. No daily/weekly B2 backup schedule has been accepted or deployed.
+
 ## 5. Backup and restore evidence reconciliation
 
 The repository's earlier production compatibility record dated 18 December 2026 documents a successful B2 object round-trip and encrypted AES-256-GCM backup/isolated restore rehearsal (64 tables, 568 rows), with backup ID `255f31d0-c9ca-4220-9143-87f6932aaad3`. That record is retained as historical evidence.
@@ -110,7 +118,7 @@ Therefore, the earlier restore rehearsal is not being represented as proof of a 
 | Support Inbox and official Telegram support | **Not implemented / not verified** | No complete unified support-thread, SLA, assignment, private attachment and satisfaction workflow was accepted during this audit. |
 | Admin and platform settings, audit | **Partially implemented** | Some roles, audit, analytics and operational APIs exist; full Settings Centre, immutable audit guarantees and per-permission admin scope remain open. |
 | Durable email campaign/queue management | **Partially implemented** | Maileroo transactional sending and notification retry code exist. The production email-notification table is empty; durable queue scheduling, delivery state, suppression, campaign controls and quotas are not accepted end-to-end. |
-| Backup automation and recovery | **Partially implemented** | B2 backup/verify/restore-test code and historical successful rehearsal are documented; current backup-job/snapshot records are empty and restore D1 currently lists zero tables. |
+| Backup automation and recovery | **Partially implemented** | Manual encrypted B2 backup, verify and isolated restore-test endpoints exist and are Super Admin-only in the review branch; backup storage objects are private and non-Super Admins cannot read/delete backup objects. The archive-first four-role D1 migration is staged and passed a local SQLite fixture test, but is not applied. The production scheduled handler currently retries email jobs and sends event reminders only; recurring B2 backup scheduling is not implemented. Current backup-job/snapshot records are empty and restore D1 currently lists zero tables. A fresh authenticated backup and a verified isolated restore remain mandatory release blockers. |
 | PWA installation/offline shell | **Implemented but not fully verified** | Manifest and service worker exist. Installability, mobile offline UX, update flow and push support need device acceptance. |
 | Cloudflare Workers AI | **Blocked by external configuration / not integrated** | AI binding exists on the auth Worker; no production AI feature is verified. Only Cloudflare AI is permitted by the project prompt if later used. |
 | Online payments | **Blocked by external configuration** | No verified payment provider, credentials or webhook. Keep online gateway disabled; do not imply payment success. |
