@@ -508,6 +508,7 @@ async function handle(request,env){
    if(value!=null&&field.type==="number"&&!Number.isFinite(Number(value)))return fail("Enter a valid number for "+(field.label||field.key)+".");
   }
   const rawSelections=Array.isArray(body?.ticketSelections)?body.ticketSelections:(body?.ticketTypeId?[{sessionId:body.sessionId||null,ticketTypeId:body.ticketTypeId}]:[]);
+  if(!rawSelections.length)return fail("The event team has not configured ticket inventory yet. Please contact EventHub Support before registering.",409);
   if(rawSelections.length>20)return fail("Select no more than 20 sessions per registration.");
   const selections=[],seenSessions=new Set();
   for(const raw of rawSelections){
