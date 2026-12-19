@@ -1,18 +1,26 @@
 {
+  "id": "/",
   "name": "KSMU Hostel 5 — Events & Community",
   "short_name": "KSMU Hostel 5",
-  "description": "A place for your next great moment. Discover gatherings, people and ideas at KSMU Hostel 5.",
+  "description": "Discover events, register for activities and manage your KSMU Hostel 5 community account.",
   "lang": "en",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
   "background_color": "#101015",
   "theme_color": "#101015",
+  "categories": ["education", "social"],
+  "prefer_related_applications": false,
   "icons": [
-    {
-      "src": "/assets/hostel5-mark.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "/assets/pwa-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/pwa-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/pwa-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/assets/hostel5-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Events", "short_name": "Events", "description": "Browse upcoming Hostel 5 events.", "url": "/#/events", "icons": [{ "src": "/assets/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "My Hub", "short_name": "My Hub", "description": "Open your EventHub account.", "url": "/#/me", "icons": [{ "src": "/assets/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }
