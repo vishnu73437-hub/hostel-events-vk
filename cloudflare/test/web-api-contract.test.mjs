@@ -600,6 +600,16 @@ test("storage uploads are restricted to allowlisted MIME types, purposes and siz
   assert.ok(api.includes("20*1024*1024"));
 });
 
+test("backup verification does not assign an undeclared restoreStage variable", () => {
+  const start=api.indexOf('if(backupVerifyMatch&&method==="GET"){');
+  const end=api.indexOf('if(path==="/api/internal/storage/probe"',start);
+  assert.ok(start>=0&&end>start);
+  const verify=api.slice(start,end);
+  assert.ok(!verify.includes("restoreStage="));
+  assert.ok(verify.includes("decryptBackup(env,envelope)"));
+  assert.ok(verify.includes("archive.rowCount"));
+});
+
 test("encrypted backups and isolated restore are Super Admin-only and verify AES-GCM integrity", () => {
   const createStart=api.indexOf('if(path==="/api/admin/storage/backups"&&method==="POST"){');
   const verifyStart=api.indexOf("const backupVerifyMatch=path.match",createStart);
