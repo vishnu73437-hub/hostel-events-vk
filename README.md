@@ -105,3 +105,10 @@ GitHub Pages is the frontend production target. Cloudflare Workers are the backe
 Older notes in this file describe earlier releases and are retained as historical context. The current verified release is the v47/v143 baseline above. See the production checkpoint and traceability ledger for the latest evidence, migrations, Support feature details and outstanding acceptance requirements.
 
 EventHub is deployed, but not fully accepted against the master specification. Do not remove historical database records or claim full completion based only on deployment checks.
+
+
+### Volunteer and offline scan release — 19 December 2026
+
+The active Volunteer dashboard displays real account-owned event assignments and Cloudflare shift data rather than sample assignments/statistics. QR scanner, attendance and shift accept/decline controls use the live APIs. Offline scan records are tagged with the capturing account ID; only that owner’s records are sent on reconnection or when the signed-in Volunteer opens their workspace. Ownerless/other-account records are retained locally and never sent; only server-accepted scan IDs are deleted. A queued scan is not attendance until Cloudflare confirms it.
+
+Worker CI [#431](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532239100), Pages [#256](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532037776), and responsive browser [#196](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532037833) all passed. Real authenticated Volunteer and physical-device offline/camera acceptance remains open because production currently has no Volunteer test identity and no synthetic check-in was created.
