@@ -127,3 +127,70 @@ Online payment gateway functionality remains disabled until a real provider, cre
 - Preserve the active Christmas party event and all genuine user records.
 
 **Current decision:** The four-role release is deployed and automated production checks passed. The application is live, while the real-user acceptance items in Section 7 remain open and must be completed before claiming every master-prompt feature is fully accepted.
+
+## 9. Re-audit after controlled Guest acceptance and mobile pass fix
+
+**Audit timestamp:** 19 December 2026, after the controlled Guest registration was approved.
+
+### Latest frontend release
+
+- Frontend fixes committed to `main`: `00b41978d3aa4366b1c3f7e023c098faff4df44d` (real Download QR click handler) and `a5bb0a30ceb27244551dad3db0e689d2fd531e91` (responsive QR layout and mobile contrast).
+- Documentation/acceptance evidence commit: `2ad002b1ee76e1b998f89923694c9bcabdb3a7d7`.
+- GitHub Pages run [#233](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50506610778) completed successfully: build, deploy and all post-deploy verification steps passed.
+- The pass-download handler fetches the QR image generated from the server-issued signed pass token and downloads it as a PNG. It does not expose a new ticket credential.
+
+### Latest production D1 inventory (aggregate only)
+
+| Item | Observed value |
+|---|---:|
+| Accounts | 2 |
+| Events: active / archived | 1 / 2 |
+| Registrations | 1 approved |
+| Ticket line-item rows | 0 |
+| Attendance rows | 0 |
+| Staff assignments | 0 |
+| Active ticket types for the active Christmas event | 0 |
+| Legacy Organizer role grants / staff / invitations | 0 / 0 / 0 |
+| Foreign-key violations | 0 |
+
+The approved registration has a server-generated pass code and a stored QR-token hash; the Guest pass API derives the signed QR token for the account-owned approved registration. The screenshot confirms the pass is rendered in the Guest UI. However, the production ticket line-item table has no row for this registration, and the active event has no active ticket type. Therefore the visible approved QR pass is **not evidence that the full ticket-type/issuance workflow is implemented for this event**. This is a real reconciliation gap to fix without invalidating the existing pass or altering the accepted registration.
+
+### Email evidence boundary
+
+The production email notification table currently contains three records with status `sent`: registration confirmation, approval update and new-registration admin notification. This proves the application recorded those messages as sent. It does **not** by itself prove Maileroo provider delivery receipt, inbox placement, SPF/DKIM/DMARC alignment or bounce/complaint handling. The user's confirmation that email is working is useful real-world acceptance feedback, but provider-level delivery telemetry remains unverified.
+
+### Backend scheduler and backup evidence
+
+- The Web API Worker remains version `dea8335e-4226-47bc-9eb0-4e00be277572` (version number 41), with the existing `*/15 * * * *` cron and expected D1, isolated restore D1, AUTH and B2 bindings.
+- The deployed scheduled handler checks the 02:15, 02:30 and 02:45 UTC windows for the daily encrypted backup and retries failed notification jobs/reminders.
+- At this audit, `eventhub_web_backup_jobs` has **zero rows**. The latest backup/restore audit events are the manual backup at 15:05:55Z and isolated restore pass at 15:06:07Z. Therefore a successful scheduled backup has not yet been evidenced. Do not label recurring scheduled backup as accepted.
+- The production auth Worker retains Maileroo and Google/Telegram OAuth bindings. Its settings also expose a configured Resend secret binding, while the agreed specification says Maileroo remains primary and no secondary provider should be introduced without verified credentials and sender/delivery testing. No Resend dependency was found in the current auth source scan; keep the unused binding under review and do not route mail through it without approval and validation.
+- The D1 schema contains an `account_totp` table, but the deployed `cloudflare/auth.js` source has no TOTP/2FA implementation. The unused table is retained pending migration/dependency review; the product must not expose or enable 2FA because the specification explicitly excludes it.
+
+### Material gaps found in this re-audit
+
+| Requirement area | Current status | Evidence / next correction |
+|---|---|---|
+| Mobile QR pass layout | Implemented and deployed; visual retest on physical device still pending | Pages run #233 passed; QR card now uses a constrained responsive grid and mobile QR sizing. |
+| Download pass action | Implemented and deployed; real-device download confirmation pending | Frontend click handler now fetches the signed QR image and downloads PNG. |
+| Guest registration and approval | Implemented and exercised once in production | One real approved registration; no test-only data was fabricated. |
+| Ticket types / ticket line items | **Partially implemented / not accepted** | Active event has zero active ticket types and production ticket line-item table has zero rows. Add/verify a safe free-ticket configuration and ensure the registration path records ticket line items, without changing the existing approved pass. |
+| Attendance / QR check-in | Not yet accepted | No attendance rows; physical Android/iOS scan, duplicate handling and offline reconciliation remain unverified. |
+| Waitlist | Partially implemented | Registration status logic and capacity handling exist in Web API source; no waitlist-specific table exists. Test invitation/expiry/atomic acceptance before acceptance. |
+| Support Inbox | Not implemented as a complete agreed workflow | No dedicated support tables found in production D1; assignment, SLA, secure attachments, inbound email/Telegram and satisfaction workflow require implementation. |
+| Feedback/reviews | Partially implemented / unverified | Survey tables exist; verified-attendance review eligibility, moderation and public approved-review flow need evidence. |
+| Four-role acceptance | Backend role model exists; end-to-end role journeys not tested | Production currently has only the platform Super Admin role grant. Admin, Volunteer and Guest authorization must be exercised with controlled isolated accounts. |
+| Google / Telegram | OAuth start and callback relay smoke tests passed; identity/session acceptance pending | Real provider consent, token exchange, verified account linking and Telegram bot flows still need user/provider acceptance. |
+| Maileroo | App-level message status recorded as sent; provider/inbox acceptance partial | Obtain provider delivery receipts and validate DNS authentication, bounce/suppression and retry paths. |
+| Scheduled backup | Implemented but not yet evidenced | Backup job table empty; observe a scheduled UTC window and confirm job + audit + isolated restore. |
+| PWA / offline | Partially implemented / unverified | Automated responsive tests passed earlier; installation, offline cache, signed offline manifest and sync reconciliation need physical-device tests. |
+| Analytics, settings, emergency controls | Not fully reconciled | Verify each visible control against a real API and real aggregate data; fix dead/demo/placeholder controls. |
+| Localization, accessibility, SEO, legal | Not fully audited | Complete route-by-route English/Russian review, WCAG 2.2 AA audit, Core Web Vitals, SEO index policy and legal/institutional review. |
+
+### Important implementation discrepancy
+
+The current frontend source still contains legacy Organizer/demo/preview copy and route-related strings (static source scan: 85 Organizer references, 57 demo references, 42 preview references). This does not establish that all are visible or active, but it contradicts a blanket claim that all unrequested legacy UI has been removed. Audit each occurrence and remove only harmless obsolete UI while preserving test fixtures, compatibility and security-related references.
+
+### Current acceptance decision
+
+The mobile pass bug fix is deployed and Pages post-deploy verification passed. EventHub is **not fully accepted against the master specification**. The ticket-line-item mismatch, Support Inbox, complete four-role journeys, scheduled-backup proof, physical QR/offline acceptance, provider-level email evidence, and remaining analytics/PWA/accessibility/localization/legal audits remain open. No production data was deleted or reset during this re-audit.
