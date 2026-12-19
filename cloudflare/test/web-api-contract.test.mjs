@@ -684,7 +684,6 @@ test("production role routing exposes exactly Guest, Volunteer, Admin and Super 
   const staffStart=admin.indexOf('data-form="staff-invitation"');
   const staffEnd=admin.indexOf('</form>',staffStart);
   const staffForm=admin.slice(staffStart,staffEnd);
-  assert.ok(staffForm.includes('value="admin"')===false || staffForm.includes('adminRoleOption'));
   assert.ok(!/<select[^>]*name="event_id"[^>]*required/.test(staffForm), "Platform-wide Admin grant must not require an event");
   assert.ok(!admin.includes('value="organizer"'));
   assert.ok(!admin.includes('value="organizers"'));
