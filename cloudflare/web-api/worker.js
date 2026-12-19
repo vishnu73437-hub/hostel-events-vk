@@ -399,6 +399,63 @@ async function supportNotifyAdmins(env,thread,type,title,body,dedupeKey,superOnl
  if(!superOnly&&thread.assigned_to){const assigned=targets.find(a=>a.id===thread.assigned_to);targets=assigned?[assigned]:targets;}
  for(const target of targets)await supportInbox(env,target.id,type,title,body,"/admin/support/"+thread.id,dedupeKey+":"+target.id);
 }
+
+async function queueSupportEmail(env,{threadId,messageId=null,recipientAccountId,notificationType,audience,message="",dedupeKey}){
+ const account=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.preferred_language,a.status,p.email_enabled FROM accounts a LEFT JOIN eventhub_web_notification_preferences p ON p.account_id=a.id WHERE a.id=?").bind(recipientAccountId).first();
+ if(!account||account.status!=="active"||!account.email||account.email_enabled===0)return false;
+ const thread=await env.DB.prepare("SELECT reference_code,subject,category,priority,status FROM eventhub_support_threads WHERE id=?").bind(threadId).first();
+ if(!thread)return false;
+ const payload={
+  type:"support_notification",
+  notification_type:notificationType,
+  audience:audience==="admin"?"admin":"guest",
+  thread_id:threadId,
+  reference_code:thread.reference_code,
+  thread_subject:thread.subject,
+  category:thread.category,
+  priority:thread.priority,
+  status:thread.status,
+  message:String(message||"").slice(0,5000),
+  language:String(account.preferred_language||"en").toLowerCase().startsWith("ru")?"ru":"en",
+  name:account.full_name||account.email
+ };
+ const stamp=now();
+ await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_email_deliveries(id,thread_id,message_id,recipient_account_id,notification_type,dedupe_key,payload_json,status,attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'pending',0,?,?,?)")
+  .bind(id(),threadId,messageId,recipientAccountId,notificationType,dedupeKey,JSON.stringify(payload),stamp,stamp,stamp).run();
+ return true;
+}
+async function processSupportEmailOutbox(env,limit=20){
+ if(!env.AUTH||!env.EVENTHUB_INTERNAL_SECRET)return {attempted:0,sent:0,failed:0};
+ const stamp=now(),stale=new Date(Date.now()-10*60*1000).toISOString();
+ const rows=await env.DB.prepare("SELECT d.id,d.thread_id,d.recipient_account_id,d.payload_json,d.attempts,a.email,a.full_name,a.preferred_language FROM eventhub_support_email_deliveries d JOIN accounts a ON a.id=d.recipient_account_id WHERE d.attempts<5 AND ((d.status IN ('pending','failed') AND d.next_attempt_at<=?) OR (d.status='sending' AND d.updated_at<=?)) ORDER BY d.created_at LIMIT ?").bind(stamp,stale,Math.min(100,Math.max(1,Number(limit)||20))).all();
+ let attempted=0,sent=0,failed=0;
+ for(const row of rows.results||[]){
+  const claim=await env.DB.prepare("UPDATE eventhub_support_email_deliveries SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND ((status IN ('pending','failed') AND next_attempt_at<=?) OR (status='sending' AND updated_at<=?)) RETURNING attempts").bind(now(),row.id,stamp,stale).first();
+  if(!claim)continue;
+  attempted++;
+  try{
+   const payload=parseJson(row.payload_json,{});
+   payload.to=row.email;
+   payload.name=row.full_name||row.email;
+   payload.language=String(row.preferred_language||payload.language||"en").toLowerCase().startsWith("ru")?"ru":"en";
+   const body=JSON.stringify(payload);
+   const key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+   const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+   const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo did not accept the Support message.");
+   await env.DB.prepare("UPDATE eventhub_support_email_deliveries SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=? AND status='sending'").bind(now(),now(),row.id).run();
+   sent++;
+  }catch(error){
+   const attempts=Number(claim.attempts||1),delay=Math.min(6*60*60*1000,5*60*1000*(2**Math.max(0,attempts-1))),retryAt=new Date(Date.now()+delay).toISOString();
+   await env.DB.prepare("UPDATE eventhub_support_email_deliveries SET status='failed',last_error=?,next_attempt_at=?,updated_at=? WHERE id=? AND status='sending'").bind(String(error?.message||"Support email delivery failed").slice(0,300),retryAt,now(),row.id).run();
+   console.error("EventHub Support email delivery failed:",error?.message||"unknown");
+   failed++;
+  }
+ }
+ return {attempted,sent,failed};
+}
+
 async function processSupportSlaAlerts(env){
  const stamp=now(),hourKey=stamp.slice(0,13);
  const approaching=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND ((priority='urgent' AND sla_due_at>? AND sla_due_at<=?) OR (priority='important' AND sla_due_at>? AND sla_due_at<=?)) ORDER BY sla_due_at LIMIT 100").bind(stamp,new Date(Date.now()+30*60000).toISOString(),stamp,new Date(Date.now()+2*3600000).toISOString()).all();
