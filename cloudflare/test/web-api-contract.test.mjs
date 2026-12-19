@@ -602,7 +602,7 @@ test("storage uploads are restricted to allowlisted MIME types, purposes and siz
 
 test("backup verification does not assign an undeclared restoreStage variable", () => {
   const start=api.indexOf('if(backupVerifyMatch&&method==="GET"){');
-  const end=api.indexOf('if(path==="/api/internal/storage/probe"',start);
+  const end=api.indexOf("const backupRestoreMatch=path.match",start);
   assert.ok(start>=0&&end>start);
   const verify=api.slice(start,end);
   assert.ok(!verify.includes("restoreStage="));
