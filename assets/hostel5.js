@@ -208,7 +208,7 @@ function roleSidebar(role,path){
  return '<aside class="sidebar glass">'+groups.map(g=>'<div class="side-label">'+t(g.label)+'</div>'+g.items.map(x=>'<a class="side-link '+(path===x[0]?"active":"")+'" href="#'+x[0]+'" data-route="'+x[0]+'"><span class="side-ico">'+x[1]+'</span>'+t(x[2])+'</a>').join("")).join("")+'</aside>';
 }
 function roleTitle(role,path){
- const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},organizer:{"/organizer":"organizerHome","/organizer/events":"myEvents","/organizer/shifts":"shifts","/organizer/tasks":"tasks","/organizer/reports":"reports"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/community":"community","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
+ const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/community":"community","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
 }
 function roleDemoBar(role){
@@ -674,7 +674,15 @@ async function apiRequest(path,options={}){
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
  return payload;
 }
-function hasWebRole(role){if(role==="organizer")return false;return state.roles.some(item=>item.role===role||(item.role==="super_admin")||(item.role==="admin"&&role!=="super_admin"));}
+function hasWebRole(role){
+ if(role==="organizer")return false;
+ return state.roles.some(item=>{
+  const globalGrant=item.event_id==null;
+  if(role==="super_admin")return item.role==="super_admin"&&globalGrant;
+  if(role==="admin")return globalGrant&&(item.role==="admin"||item.role==="super_admin");
+  return item.role===role||(item.role==="super_admin"&&globalGrant)||(item.role==="admin"&&globalGrant&&role!=="super_admin");
+ });
+}
 function statusLabel(status){
  const map={pending:t("pending"),approved:t("approved"),rejected:t("cancelled"),waitlisted:t("waitlisted"),cancelled:t("cancelled"),active:t("open"),draft:t("draft"),archived:t("archived")};
  return map[status]||status||"—";
@@ -1107,7 +1115,7 @@ if(form.id==="manual-scan"){
    await refreshSession();refreshWorkspaceCache();go("/me");render();toast("Staff invitation accepted. Your event role is active.");return;
   }
   if(kind==="volunteer-shift"){
-   const result=await apiRequest("/api/organizer/shifts",{method:"POST",body:{eventId:Number(fd.get("eventId")),volunteerAccountId:String(fd.get("volunteerAccountId")||""),title:String(fd.get("title")||""),startsAt:String(fd.get("startsAt")||""),endsAt:String(fd.get("endsAt")||""),station:String(fd.get("station")||"")}});
+   const result=await apiRequest("/api/admin/shifts",{method:"POST",body:{eventId:Number(fd.get("eventId")),volunteerAccountId:String(fd.get("volunteerAccountId")||""),title:String(fd.get("title")||""),startsAt:String(fd.get("startsAt")||""),endsAt:String(fd.get("endsAt")||""),station:String(fd.get("station")||"")}});
    refreshWorkspaceCache();render();toast("Volunteer shift created: "+String(result.shift?.id||""));return;
   }
   if(kind==="role-assignment"){
