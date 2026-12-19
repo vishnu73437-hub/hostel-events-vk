@@ -105,3 +105,18 @@ Prefer stable internal IDs, explicit foreign keys, unique constraints for idempo
 - Determine actual production schema version and whether any auth tables already exist.
 - Reconcile `app_users`/VK identity with the new `accounts` model without breaking legacy sessions.
 - Confirm retention and deletion obligations for personal data, payments, attendance and backups.
+
+
+## 9. Production Support additions — 19 December 2026
+
+The following additive migrations were rehearsed on the isolated `DB_RESTORE_TEST` database before application to production D1:
+
+- `0008_support_inbox.sql`: `eventhub_support_threads`, `eventhub_support_messages`, `eventhub_support_assignment_history`, `eventhub_support_alerts`, `eventhub_support_settings`.
+- `0009_support_business_calendar.sql`: weekday business-hours and closure JSON settings plus deduplicated due-soon prealerts.
+- `0010_event3_free_general_admission.sql`: idempotent Event 3 free General Admission ticket reconciliation and a line item only for the existing approved registration; no new registration or pass credential.
+- `0011_support_maileroo_outbox.sql`: separate durable Support Maileroo outbox; it is not the registration-linked email delivery table.
+- `0012_support_private_attachments.sql`: attachment metadata only. File bytes are kept in the existing private B2 bucket; the table stores SHA-256, safe object key, visibility and `not_scanned` status.
+
+Production D1 now includes these tables. At the 19 December 2026 v47 checkpoint, Support thread/message/attachment/outbox row counts were all zero and `PRAGMA foreign_key_check` returned zero violations. The production ticket catalogue contains one active zero-price unlimited General Admission type and one ticket line item tied to the preserved approved pass. No production reset/reseed was used.
+
+Attachment policy currently enforced in the Web API: PDF, JPEG, PNG, WebP and UTF-8 plain text only; maximum 10 MB/file and 20 attachments/thread; byte signatures validated; Guest queries/downloads are account-owned and exclude internal-only files; Admin access is role-gated; downloads stream through the Worker as octet-stream with `nosniff` and private/no-store headers. Antivirus scanning, attachment deletion/retention automation and real authenticated upload/download acceptance are still open.
