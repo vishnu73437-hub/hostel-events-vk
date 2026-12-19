@@ -142,7 +142,19 @@ jobs:
           check_unauthorized POST /api/admin/surveys
           check_unauthorized POST /api/admin/certificates/issue
           check_unauthorized POST /api/volunteer/scan/sync
-          echo "New event, ticket, staff, session, community, certificate, offline and analytics routes reject anonymous access."
+          check_unauthorized GET /api/me/support
+          check_unauthorized POST /api/me/support
+          check_unauthorized GET /api/me/support/00000000-0000-4000-8000-000000000000
+          check_unauthorized POST /api/me/support/00000000-0000-4000-8000-000000000000/reply
+          check_unauthorized POST /api/me/support/00000000-0000-4000-8000-000000000000/rating
+          check_unauthorized GET /api/admin/support
+          check_unauthorized GET /api/admin/support/settings
+          check_unauthorized PATCH /api/admin/support/settings
+          check_unauthorized GET /api/admin/support/00000000-0000-4000-8000-000000000000
+          check_unauthorized POST /api/admin/support/00000000-0000-4000-8000-000000000000/assign
+          check_unauthorized POST /api/admin/support/00000000-0000-4000-8000-000000000000/reply
+          check_unauthorized PATCH /api/admin/support/00000000-0000-4000-8000-000000000000/status
+          echo "Event, ticket, staff, community, offline, analytics and Support Inbox routes reject anonymous access."
       - name: Confirm internal Maileroo notifications reject unsigned requests
         run: |
           set -euo pipefail
