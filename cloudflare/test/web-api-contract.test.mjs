@@ -9,6 +9,7 @@ const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
 const featureMigration = readFileSync(join(root, "migrations", "0005_eventhub_platform_features.sql"), "utf8");
 const roleMigration = readFileSync(join(root, "migrations", "0007_four_role_rbac.sql"), "utf8");
 const supportMigration = readFileSync(join(root, "migrations", "0008_support_inbox.sql"), "utf8");
+const supportCalendarMigration = readFileSync(join(root, "migrations", "0009_support_business_calendar.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
@@ -891,4 +892,62 @@ test("Support Inbox is wired to Guest and Admin routes and real API form handler
   assert.ok(frontend.includes('apiRequest("/api/me/support"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/support"'));
   assert.ok(frontend.includes('internalOnly:fd.has("internalOnly")'));
+});
+
+
+
+test("Support business calendar migration adds configurable hours, closures and due-soon history", () => {
+  assert.ok(supportCalendarMigration.includes("ALTER TABLE eventhub_support_settings"));
+  assert.ok(supportCalendarMigration.includes("business_hours_json"));
+  assert.ok(supportCalendarMigration.includes("closures_json"));
+  assert.ok(supportCalendarMigration.includes("CREATE TABLE IF NOT EXISTS eventhub_support_prealerts"));
+  assert.ok(supportCalendarMigration.includes("UNIQUE(thread_id,due_at)"));
+  assert.ok(!/\bDROP\s+TABLE\b/i.test(supportCalendarMigration));
+  assert.ok(!/\bDELETE\s+FROM\b/i.test(supportCalendarMigration));
+});
+
+test("Support response deadlines use configured timezone, weekday hours and closure dates", () => {
+  assert.ok(api.includes("function supportZonedParts(timestamp,timeZone)"));
+  assert.ok(api.includes("function supportLocalDateTimeToUtc"));
+  assert.ok(api.includes("function supportBusinessDeadline(startMs,hours,settings)"));
+  assert.ok(api.includes("function supportBusinessMillisecondsBetween(startMs,endMs,settings)"));
+  assert.ok(api.includes("business_hours_json,closures_json"));
+  assert.ok(api.includes("supportBusinessDeadline(Date.now(),hours,settings)"));
+  assert.ok(api.includes("supportBusinessMillisecondsBetween(Date.now(),Date.parse(thread.sla_due_at),slaSettings)"));
+  assert.ok(api.includes("business_hours_json=?,closures_json=?"));
+});
+
+test("Support SLA pause is limited to genuine Guest wait and is audited on pause and resume", () => {
+  const statusStart=api.indexOf("const adminSupportStatusMatch=path.match");
+  const auditStart=api.indexOf('if(path==="/api/admin/audit"&&method==="GET")',statusStart);
+  const status=api.slice(statusStart,auditStart);
+  assert.ok(status.includes('last?.sender_kind!=="admin"'));
+  assert.ok(status.includes("Number(last?.internal_only)!==0"));
+  assert.ok(status.includes("support_sla_paused"));
+  assert.ok(status.includes("support_sla_resumed"));
+  const replyStart=api.indexOf("const adminSupportReplyMatch=path.match");
+  const statusEnd=api.indexOf("const adminSupportStatusMatch=path.match",replyStart);
+  const reply=api.slice(replyStart,statusEnd);
+  assert.ok(reply.includes("support_sla_paused"));
+  const guestReplyStart=api.indexOf("const guestSupportReplyMatch=path.match");
+  const ratingStart=api.indexOf("const guestSupportRatingMatch=path.match",guestReplyStart);
+  const guestReply=api.slice(guestReplyStart,ratingStart);
+  assert.ok(guestReply.includes("support_sla_resumed"));
+});
+
+test("Support scheduler sends deduplicated due-soon and overdue priority escalations", () => {
+  assert.ok(api.includes("eventhub_support_prealerts"));
+  assert.ok(api.includes("support_sla_due_soon"));
+  assert.ok(api.includes("Urgent support response due within 30 minutes"));
+  assert.ok(api.includes("Important support response due within 2 hours"));
+  assert.ok(api.includes('thread.priority==="urgent"||thread.priority==="important"'));
+  assert.ok(api.includes("eventhub_support_alerts"));
+  assert.ok(api.includes("support_unassigned_alert"));
+});
+
+test("Super Admin Support settings UI submits weekday hours and closure dates", () => {
+  assert.ok(frontend.includes('name="business_hours_json"'));
+  assert.ok(frontend.includes('name="closures_json"'));
+  assert.ok(frontend.includes('business_hours_json:JSON.stringify(businessHours)'));
+  assert.ok(frontend.includes('closures_json:JSON.stringify(closures)'));
 });
