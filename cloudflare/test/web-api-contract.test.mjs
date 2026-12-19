@@ -1269,7 +1269,8 @@ test("Guest feedback screens, Admin moderation and public event reviews use the 
   const feedbackFormStart=frontend.indexOf("function eventFeedbackForm(item,en,editing=false){");
   const feedbackFormEnd=frontend.indexOf("function workspaceParticipant(path){",feedbackFormStart);
   const feedbackForm=frontend.slice(feedbackFormStart,feedbackFormEnd);
-  assert.ok(feedbackForm.includes('data-form="'+(editing?"event-feedback-edit":"event-feedback")+'"'));
+  assert.ok(feedbackForm.includes('data-form="'));
+  assert.ok(feedbackForm.includes('editing?"event-feedback-edit":"event-feedback"'));
   assert.ok(feedbackForm.includes('value="private"'));
   assert.ok(feedbackForm.includes('value="public"'));
   assert.ok(frontend.includes('method:"PUT"'));
@@ -1309,6 +1310,9 @@ test("Post-event feedback invitations and one 24-hour reminder are scheduled, de
   assert.ok(job.includes("reminders_enabled"));
   assert.ok(job.includes("INSERT OR IGNORE INTO eventhub_web_feedback_schedule"));
   assert.ok(job.includes("nowMs-eventEndMs>=24*60*60*1000"));
+  assert.ok(api.includes("function eventEndTimestamp(event)"));
+  assert.ok(api.includes("timeZone:zone"));
+  assert.ok(job.includes("const eventEndMs=eventEndTimestamp(row)"));
   assert.ok(job.includes("feedback_invite"));
   assert.ok(job.includes("feedback_reminder"));
   const schedule = api.slice(api.lastIndexOf("async scheduled(controller,env){"));
