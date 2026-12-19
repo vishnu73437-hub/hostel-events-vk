@@ -635,7 +635,7 @@ document.addEventListener("click",async ev=>{
  if(action==="moderate-community"){actionEl.disabled=true;try{await apiRequest("/api/admin/community/moderate",{method:"POST",body:{itemType:actionEl.dataset.type,itemId:actionEl.dataset.id,status:actionEl.dataset.status}});refreshWorkspaceCache();render();toast("Community moderation updated.");}catch(error){toast(error.message);actionEl.disabled=false;}return;}
  if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===actionEl.dataset.id?"":actionEl.dataset.id;render();return;}
  if(action==="copy-transfer-token"){const token=String(actionEl.dataset.token||"");if(token&&navigator.clipboard?.writeText){navigator.clipboard.writeText(token).then(()=>toast("Token copied.")).catch(()=>toast("Copy the token manually."));}else toast("Copy the token manually.");return;}
- if(action==="respond-shift"){actionEl.disabled=true;try{await apiRequest("/api/volunteer/shifts/respond",{method:"POST",body:{shiftId:actionEl.dataset.id,status:actionEl.dataset.status}});refreshWorkspaceCache();render();toast("Shift response saved.");}catch(error){toast(error.message);actionEl.disabled=false;}return;}
+
  if(action==="print-certificate"){window.print();return;}
  if(action==="export-analytics"){const a=state.adminAnalytics||{},rows=[["Metric","Value"],["Registrations",a.registrations?.total??0],["Unique participants",a.registrations?.participants??0],...(a.byStatus||[]).map(x=>["Status: "+x.status,x.total]),...(a.byDay||[]).map(x=>["Day: "+x.day,x.total]),...(a.attendance||[]).map(x=>["Checkpoint: "+x.checkpoint,x.scans])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");const blob=new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="eventhub-analytics.csv";link.click();URL.revokeObjectURL(url);return;}
  if(action==="print-analytics"){window.print();return;}
@@ -1302,7 +1302,14 @@ function displayDateTime(value){
  return Number.isNaN(d.getTime())?safeText(value):d.toLocaleString(state.lang==="ru"?"ru-RU":"en-US",{dateStyle:"medium",timeStyle:"short"});
 }
 function eventRecordName(event){
- return state.lang==="ru"?(event.title_ru||event.name||event.title_en||"Event"):(event.title_en||event.name||"Event");
+ const localized=(value)=>{
+  if(value&&typeof value==="object")return value[state.lang]||value.en||value.ru||value.title||"";
+  return typeof value==="string"||typeof value==="number"?String(value):"";
+ };
+ const title=state.lang==="ru"
+  ?(localized(event.title_ru)||localized(event.name)||localized(event.title_en))
+  :(localized(event.title_en)||localized(event.name)||localized(event.title_ru));
+ return title||"Event";
 }
 function registrationEventName(reg){
  const found=(state.adminEvents||[]).find(e=>String(e.id)===String(reg.event_id))||(events||[]).find(e=>String(e.id)===String(reg.event_id));
@@ -1522,8 +1529,8 @@ function workspaceVolunteer(path){
  if(path==="/volunteer/shifts"){
   const shifts=state.volunteerShifts||[],grouped={};
   for(const shift of shifts){const day=String(shift.starts_at||"").slice(0,10)||"Unscheduled";(grouped[day]||(grouped[day]=[])).push(shift);}
-  const days=Object.keys(grouped).sort().map(day=>'<section class="glass panel"><div class="panel-head"><h3>'+displayDate(day)+'</h3><span class="badge">'+grouped[day].length+' shift(s)</span></div>'+grouped[day].map(shift=>'<div class="list-item"><div class="list-main"><b>'+safeText(shift.title)+'</b><span>'+displayDateTime(shift.starts_at)+' – '+displayDateTime(shift.ends_at)+'</span><span class="tiny">'+safeText(shift.station||"No station assigned")+' · Event #'+safeText(shift.event_id)+'</span></div><div>'+liveStatus(shift.status)+(shift.status==="assigned"?'<div class="toolbar"><button class="action-link" data-action="respond-shift" data-id="'+safeText(shift.id)+'" data-status="accepted">Accept</button><button class="action-link" data-action="respond-shift" data-id="'+safeText(shift.id)+'" data-status="declined">Decline</button></div>':"")+'</div></div>').join("")+'</section>').join("");
-  return pageHead("VOLUNTEER SCHEDULE","My shifts","Your assigned volunteer shifts, grouped by date. Accept or decline each assignment.")+(days||'<div class="glass panel"><p class="muted">No volunteer shifts have been assigned yet.</p></div>');
+  const days=Object.keys(grouped).sort().map(day=>'<section class="glass panel"><div class="panel-head"><h3>'+displayDate(day)+'</h3><span class="badge">'+grouped[day].length+' shift(s)</span></div>'+grouped[day].map(shift=>'<div class="list-item"><div class="list-main"><b>'+safeText(shift.title)+'</b><span>'+displayDateTime(shift.starts_at)+' – '+displayDateTime(shift.ends_at)+'</span><span class="tiny">'+safeText(shift.station||"No station assigned")+' · Event #'+safeText(shift.event_id)+'</span></div>'+liveStatus(shift.status)+'</div>').join("")+'</section>').join("");
+  return pageHead("VOLUNTEER SCHEDULE","My shifts","Your assignments are confirmed by the event Admin. Review your shift time, location and duties.")+(days||'<div class="glass panel"><p class="muted">No volunteer shifts have been assigned yet.</p></div>');
  }
  return pageHead(t("workspace"),t("workspace"),"No volunteer workspace page is configured here.");
 }
@@ -1650,7 +1657,7 @@ function workspaceAdmin(path){
   const volunteerOptions=volunteers.map(v=>'<option value="'+safeText(v.account_id)+'">'+safeText(v.full_name||v.email||v.account_id)+' · '+safeText(v.event_name||("Event #"+v.event_id))+'</option>').join("");
   const form='<form class="glass panel" data-form="volunteer-shift"><h3>Schedule a volunteer shift</h3><div class="field"><label>Event</label><select class="select" name="eventId" required><option value="">Select event</option>'+eventOptions+'</select></div><div class="field"><label>Assigned volunteer</label><select class="select" name="volunteerAccountId" required><option value="">Select volunteer</option>'+volunteerOptions+'</select><p class="tiny">Only accounts already assigned as volunteers for the selected event are accepted by the API.</p></div><div class="field"><label>Shift title</label><input class="input" name="title" required maxlength="120" placeholder="Registration desk"></div><div class="field-row"><div class="field"><label>Starts</label><input class="input" type="datetime-local" name="startsAt" required></div><div class="field"><label>Ends</label><input class="input" type="datetime-local" name="endsAt" required></div></div><div class="field"><label>Station</label><input class="input" name="station" maxlength="120" placeholder="Main entrance"></div><button class="btn btn-primary" type="submit">Create shift</button></form>';
   const assigned=(state.volunteerShifts||[]).map(item=>[safeText(item.event_name||("Event #"+item.event_id)),safeText(item.title),safeText(item.full_name||item.email||"Volunteer"),displayDateTime(item.starts_at),displayDateTime(item.ends_at),safeText(item.station||""),liveStatus(item.status)]);
-  return pageHead("OPERATIONS","Volunteer shift planner","Create event-scoped assignments. Volunteers manage their own acceptance from the schedule page.")+'<div class="stack">'+form+(volunteers.length?"":'<div class="notice warning">No volunteer role assignments are available. Invite or assign volunteers in Team first.</div>')+'<section class="glass panel"><h3>Scheduled shifts</h3>'+(assigned.length?table(["Event","Shift","Volunteer","Starts","Ends","Station","Status"],assigned):emptyPanel("No shifts have been scheduled yet."))+'</section></div>';
+  return pageHead("OPERATIONS","Volunteer shift planner","Assignments are automatically confirmed when an Admin schedules a volunteer.")+'<div class="stack">'+form+(volunteers.length?"":'<div class="notice warning">No volunteer role assignments are available. Invite or assign volunteers in Team first.</div>')+'<section class="glass panel"><h3>Scheduled shifts</h3>'+(assigned.length?table(["Event","Shift","Volunteer","Starts","Ends","Station","Status"],assigned):emptyPanel("No shifts have been scheduled yet."))+'</section></div>';
  }
  if(path==="/admin/communications"){
   const eventOptions=(state.adminEvents||[]).map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.title_en||e.name)+'</option>').join("");

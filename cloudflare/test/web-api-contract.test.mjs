@@ -18,6 +18,32 @@ const authWrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
 const webApiWrangler = readFileSync(join(root, "wrangler-web-api.toml"), "utf8");
 const deployedWebApiWrangler = readFileSync(join(root, "web-api", "wrangler.toml"), "utf8");
 
+test("Guest registration event labels resolve localized event-name objects safely", () => {
+  const start = frontend.indexOf("function eventRecordName(event){");
+  const end = frontend.indexOf("function registrationEventName", start);
+  assert.ok(start >= 0 && end > start);
+  const renderer = frontend.slice(start, end);
+  const createRenderer = new Function("state", renderer + "; return eventRecordName;");
+  const english = createRenderer({ lang: "en" });
+  const russian = createRenderer({ lang: "ru" });
+  const localized = { en: "Hostel Five Party", ru: "Вечеринка общежития № 5" };
+  assert.equal(english({ name: localized }), "Hostel Five Party");
+  assert.equal(russian({ name: localized }), "Вечеринка общежития № 5");
+  assert.equal(english({ title_en: "Winter Social", name: localized }), "Winter Social");
+  assert.equal(english({ name: {} }), "Event");
+});
+
+test("Volunteer shifts are automatically confirmed by Admin and cannot be self-accepted", () => {
+  assert.ok(!frontend.includes('data-action="respond-shift"'));
+  assert.ok(frontend.includes("Assignments are automatically confirmed when an Admin schedules a volunteer."));
+  const start = api.indexOf('if(path==="/api/volunteer/shifts/respond"&&method==="POST")');
+  const end = api.indexOf("// --- Staff invitations and volunteer shifts ---", start);
+  assert.ok(start >= 0 && end > start);
+  const route = api.slice(start, end);
+  assert.ok(route.includes("cannot be accepted or declined by volunteers"));
+  assert.ok(route.includes(",410)"));
+  assert.ok(!route.includes("UPDATE eventhub_web_volunteer_shifts"));
+});
 test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
   assert.ok(authWrangler.split("\n").includes('main = "auth.js"'));
   assert.ok(authWrangler.includes('APP_ORIGINS = "https://ksmuhostel5.cc.cd"'));
