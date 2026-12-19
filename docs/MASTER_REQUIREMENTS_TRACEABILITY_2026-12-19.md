@@ -75,3 +75,25 @@ The source contains a large single-file frontend router and a large Cloudflare W
 ## Safety decisions
 
 No production reset, reseed, destructive restore, ticket deletion, user deletion, secret disclosure or role escalation was performed during this reconciliation. The existing Guest registration and signed pass remain intact. Do not declare EventHub complete until the open rows above have evidence and live production acceptance.
+
+
+## Additional frontend source audit — after the initial ledger
+
+### Preview-role switch removal
+
+- Commit `2feab81200f10e04f771511ff22bb4257123919e` removes the client-side “Preview workspace” role-switch bar and its `set-role` click action. A user can no longer switch Guest/Volunteer/Admin workspace appearance by changing only browser-side role state.
+- The explicit `DEMO VIEW` / `sampleOnly` warnings are intentionally retained on workspace pages because several underlying workspace routes still contain sample content. Removing those warnings before replacing the content would mislead users.
+- GitHub Pages run #235 (ID `50507940176`) has built and deployed this change; post-deploy verification steps have completed successfully and the job was finishing at the time of this ledger update.
+- Chromium/WebKit browser run #177 (ID `50507940110`) is testing phone/tablet/desktop routes for this commit; the browser test step was still running at the time of this ledger update. Do not mark this test passed until its final conclusion is success.
+
+### Confirmed mock-data / dead-action defect
+
+A direct source inspection found hard-coded sample people/events and fake controls in the workspace renderer, including sample analytics figures, sample registration rows, sample team/station/payment data and buttons using `data-action="fake-action"`. The generic handler only displays a demo notice; it does not call a backend API. This contradicts the no-fake-statistics/no-demo-control requirements.
+
+Affected route areas found in source include Admin overview/reporting, Admin registrations, Team & roles, Stations, payment review, and media upload. These routes must be converted to real API-backed data/actions or clearly withheld from production navigation until implemented. The current DEMO VIEW warning remains in place as a safety disclosure. No sample content was represented as production data in this ledger.
+
+### Control inventory scan
+
+- Frontend source contains 113 `data-action` occurrences across 52 distinct action names. Every distinct action string had an explicit handler branch in the static scan; this is only a syntax-level mapping, not proof the underlying action works.
+- Frontend source contains 20 distinct `data-form` names; each has a submit-handler path in the static scan, again not proof of successful backend completion.
+- A full per-control inventory and runtime test of every handler remains outstanding. The fake-action controls are known exceptions: their handler is explicitly nonfunctional by design.
