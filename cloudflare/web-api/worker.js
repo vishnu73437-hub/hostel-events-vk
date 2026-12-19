@@ -121,13 +121,13 @@ async function sendRegistrationEmails(env,registrationId,user,event,status){
 }
 async function retryFailedNotifications(env){
  const cutoff=new Date(Date.now()-15*60*1000).toISOString();
- const rows=await env.DB.prepare("SELECT n.registration_id,n.recipient_account_id,n.notification_type,n.attempts,recipient.email AS recipient_email,recipient.full_name AS recipient_name,participant.email AS participant_email,participant.full_name AS participant_name,r.status,r.form_data_json,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_email_notifications n JOIN eventhub_web_registrations r ON r.id=n.registration_id JOIN accounts recipient ON recipient.id=n.recipient_account_id JOIN accounts participant ON participant.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE n.status='failed' AND n.attempts<5 AND n.updated_at<? ORDER BY n.updated_at LIMIT 100").bind(cutoff).all();
+ const rows=await env.DB.prepare("SELECT n.registration_id,n.recipient_account_id,n.notification_type,n.attempts,recipient.email AS recipient_email,recipient.full_name AS recipient_name,recipient.preferred_language AS recipient_language,participant.email AS participant_email,participant.full_name AS participant_name,r.status,r.form_data_json,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_email_notifications n JOIN eventhub_web_registrations r ON r.id=n.registration_id JOIN accounts recipient ON recipient.id=n.recipient_account_id JOIN accounts participant ON participant.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE n.status='failed' AND n.attempts<5 AND n.updated_at<? ORDER BY n.updated_at LIMIT 100").bind(cutoff).all();
  for(const row of rows.results||[]){
   const original=String(row.notification_type||"");
   let type=original,status=row.status;
   if(original.startsWith("registration_update_")){type="registration_update";status=original.slice("registration_update_".length);}
   if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","admin_new_registration"].includes(type))continue;
-  const payload={type,to:row.recipient_email,name:row.recipient_name||row.recipient_email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,status};
+  const payload={type,to:row.recipient_email,name:row.recipient_name||row.recipient_email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,status,language:row.recipient_language||"en"};
   if(type==="admin_new_registration"){
    const form=parseJson(row.form_data_json,{});
    payload.name="EventHub administrator";
