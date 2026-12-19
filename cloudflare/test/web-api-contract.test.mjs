@@ -510,7 +510,8 @@ test("targeted announcements are administrator-only, audience-scoped and recorde
   assert.ok(block.includes("eventhub_web_staff"));
   assert.ok(block.includes("eventhub_web_registrations"));
   assert.ok(block.includes("eventhub_web_inbox"));
-  assert.ok(block.includes("slice(0,500)"));
+  assert.ok(block.includes("accounts.length>500"));
+  assert.ok(block.includes("more than 500 accounts"));
 });
 test("participant notification preferences are connected to the active inbox UI", () => {
   assert.ok(frontend.includes('data-form="notification-preferences"'));
