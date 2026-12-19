@@ -1276,11 +1276,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
  }
  if(path==="/api/volunteer/shifts/respond"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const b=await request.json().catch(()=>null),shiftId=String(b?.shiftId||""),status=String(b?.status||"");
-  if(!["accepted","declined"].includes(status))return fail("Invalid shift response.");
-  const result=await env.DB.prepare("UPDATE eventhub_web_volunteer_shifts SET status=?,updated_at=? WHERE id=? AND volunteer_account_id=? AND status='assigned'").bind(status,now(),shiftId,u.id).run();
-  if(!(result.meta?.changes>0))return fail("Shift was not found or can no longer be changed.",409);
-  return json({ok:true,status});
+  if(!hasRole(u,["volunteer","admin","super_admin"]))return fail("Volunteer permission required.",403);
+  return fail("Volunteer shift assignments are confirmed by an Admin and cannot be accepted or declined by volunteers.",410);
  }
  // --- Staff invitations and volunteer shifts ---
  if(path==="/api/admin/staff/invitations"&&method==="POST"){
