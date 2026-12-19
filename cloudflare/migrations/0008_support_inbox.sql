@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS eventhub_support_threads (
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
   channel TEXT NOT NULL DEFAULT 'web' CHECK(channel IN ('web','email','telegram')),
   subject TEXT NOT NULL CHECK(length(subject) BETWEEN 3 AND 160),
-  category TEXT NOT NULL DEFAULT 'general' CHECK(category IN ('account','registration','ticket','attendance','event','privacy','technical','other')),
+  category TEXT NOT NULL DEFAULT 'other' CHECK(category IN ('account','registration','ticket','attendance','event','privacy','technical','other')),
   priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('normal','important','urgent')),
   status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','waiting_guest','resolved','closed')),
   assigned_to TEXT REFERENCES accounts(id) ON DELETE SET NULL,
