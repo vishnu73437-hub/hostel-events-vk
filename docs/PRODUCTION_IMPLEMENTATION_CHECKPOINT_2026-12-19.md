@@ -234,7 +234,7 @@ This addendum supersedes older release/version and feature-status statements abo
 
 | Component | Current verified state |
 |---|---|
-| Repository | `vishnu73437-hub/hostel-events-vk`, branch `main`; HEAD `bd1f711b57a08b0758d3d88d37ea94648d73833`. |
+| Repository | `vishnu73437-hub/hostel-events-vk`, branch `main`. The v47 Support-attachment Worker source is commit `f56388452fd9ee34083d868ce7d871d5e14fbb39`; the linked CI/live-smoke runs refer to their respective source/workflow commits. |
 | Frontend | GitHub Pages custom domain `https://ksmuhostel5.cc.cd/`; Pages run [#251](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839815), commit `17f16e2186c9a45b5d704c1f27f0fcda29054457`, build/deploy and production checks passed. |
 | Responsive browser | Run [#192](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839800), commit `17f16e2186c9a45b5d704c1f27f0fcda29054457`: Chromium/WebKit, phone/tablet/desktop checks passed. |
 | Web API | `eventhub-web-api`, Worker v47, ID `fb3e877a-1248-4bec-831a-b824e5388870`, deployment `ec0312e3-fc27-477f-b132-33255365d1b3`, 100% traffic. |
