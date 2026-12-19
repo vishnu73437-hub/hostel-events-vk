@@ -4,7 +4,7 @@ EventHub is the public event-registration platform for KSMU Hostel 5. The fronte
 
 ## Current audit checkpoint — 19 December 2026
 
-The current evidence-based production checkpoint is [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md). It supersedes earlier release-state summaries where production counts or backup/restore evidence differ. The application role model is exactly **Super Admin, Admin, Volunteer and Guest**; Organizer is not a role. The current RBAC changes are on a review branch and are **not yet merged or deployed**.
+The current evidence-based production checkpoint is [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md). It supersedes earlier release-state summaries where production counts or backup/restore evidence differ. The application role model is exactly **Super Admin, Admin, Volunteer and Guest**; Organizer is not a role. The four-role RBAC release was merged in PR [#18](https://github.com/vishnu73437-hub/hostel-events-vk/pull/18) and deployed to production on 19 December 2026. The production Web API Worker and GitHub Pages frontend are live.
 
 ## Production addresses and services
 
@@ -22,18 +22,18 @@ The current evidence-based production checkpoint is [docs/PRODUCTION_IMPLEMENTAT
 
 Vercel is not the frontend host and is not part of the current OAuth request path. Cloudflare R2 is intentionally disabled.
 
-## Current production state — 18 December 2026
+## Current production state — 19 December 2026
 
-- GitHub Pages build/deploy and custom-domain verification passed.
-- Responsive Chromium and WebKit viewport smoke tests passed for mobile, tablet and desktop profiles.
-- Live Web API/OAuth/CORS/authorization smoke tests passed.
-- Cloudflare Worker syntax, source-contract tests and the deployment-config parity guard passed in GitHub Actions run #341.
-- Storage acceptance is complete (4/4): B2 provider round trip, authenticated object lifecycle, AES-256-GCM backup creation/verification, and isolated D1 restore rehearsal.
-- Production D1 read-only inventory on 19 December 2026 found one active published event (Christmas party, scheduled 3 January 2027 at 19:00, registration open), two archived events, zero registrations and zero issued tickets. No fake events, registrations or test accounts were inserted; no production records were changed by the audit.
-- A global super-administrator role is present in production.
+- Four-role RBAC release merged to `main` via PR #18 (merge commit `a0fb01ae048bfee21282a327dadeae613533b6d6`).
+- Cloudflare Web API Worker `eventhub-web-api` deployed at 100% traffic: version `dea8335e-4226-47bc-9eb0-4e00be277572`, deployment `f7296554-0890-4641-8f48-309a9b23d3a8`.
+- Production D1 migration `0007_four_role_rbac.sql` applied after a successful isolated rehearsal. Post-migration `PRAGMA foreign_key_check` returned no violations; one active Super Admin and all three existing event records remain.
+- Latest production encrypted backup `f9c5ce04-f76b-4a2d-bd85-7e50ba9b797f` passed isolated restore verification: 64 tables and 602 rows.
+- GitHub Pages deployment and custom-domain verification passed in Actions run [#225](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520799). The build, deployment, and post-deploy production verification jobs all succeeded.
+- Live Web API smoke tests passed in Actions run [#?](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520925): health, public event catalogue/CORS, Google and Telegram OAuth starts/callback relay, protected endpoint rejection, internal notification signature gate, private storage/backup authorization and storage preflight.
+- Responsive Chromium and WebKit tests passed for the merged main commit in Actions run [#?](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520904). Worker syntax/contracts also passed in run [#?](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503521068).
+- Production currently has one active published event (Christmas party, scheduled 3 January 2027 at 19:00), two archived events, zero registrations and zero issued tickets. No fake registrations or tickets were created.
 
-The latest 19 December audit and open acceptance gaps are in [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md). The 18 December compatibility document is retained as historical release evidence.
-
+Deployment and automated smoke acceptance are complete for this release. Real end-to-end user acceptance remains open for account creation/verification, completed Google/Telegram account linking, an actual Maileroo delivery receipt, a guest registration-to-ticket journey, physical-device QR scanning/offline reconciliation, and support workflows. Online payments remain disabled until a provider is configured and tested.
 ## Application capabilities
 
 The production website and Worker source include the following account and event workflows:
