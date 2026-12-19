@@ -1,28 +1,87 @@
-const CACHE="eventhub-shell-v3";
-const SHELL=["/","/index.html","/assets/hostel5.css","/assets/hostel5.js","/assets/qrcode.mjs","/assets/hostel5-mark.svg","/site.webmanifest"];
-self.addEventListener("install",event=>{
- event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));
+const CACHE_PREFIX = "eventhub-shell-";
+const CACHE = CACHE_PREFIX + "v4";
+const SHELL = [
+  "/",
+  "/index.html",
+  "/assets/hostel5.css",
+  "/assets/hostel5.js",
+  "/assets/qrcode.mjs",
+  "/assets/jsQR.js",
+  "/assets/hostel5-mark.svg",
+  "/assets/pwa-icon-180.png",
+  "/assets/pwa-icon-192.png",
+  "/assets/pwa-icon-512.png",
+  "/site.webmanifest"
+];
+
+self.addEventListener("install", event => {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(cache => cache.addAll(SHELL))
+      .then(() => self.skipWaiting())
+  );
 });
-self.addEventListener("activate",event=>{
- event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
+
+self.addEventListener("activate", event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(
+        keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+          .map(key => caches.delete(key))
+      ))
+      .then(() => self.clients.claim())
+  );
 });
-self.addEventListener("fetch",event=>{
- const request=event.request,url=new URL(request.url);
- if(request.method!=="GET"||url.origin!==self.location.origin)return;
- // Never cache authenticated or API responses.
- if(url.pathname.startsWith("/api/")||url.pathname.startsWith("/auth/"))return;
- // Always prefer the current deployed HTML. Fall back to the shell only offline.
- if(url.pathname==="/"||url.pathname==="/index.html"){
-  event.respondWith(fetch(request,{cache:"no-store"}).then(response=>{
-   if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(request,copy));}
-   return response;
-  }).catch(()=>caches.match(request).then(cached=>cached||caches.match("/index.html"))));
-  return;
- }
- if(/\.(?:css|js|mjs|svg|webmanifest)$/.test(url.pathname)){
-  event.respondWith(caches.match(request).then(cached=>cached||fetch(request).then(response=>{
-   if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(request,copy));}
-   return response;
-  })));
- }
+
+async function networkFirst(request, fallbackPath) {
+  const cache = await caches.open(CACHE);
+  try {
+    const response = await fetch(request, { cache: "no-store" });
+    if (response.ok && response.type !== "opaque") {
+      try { await cache.put(request, response.clone()); } catch {}
+      return response;
+    }
+    const cachedResponse = await cache.match(request, { ignoreSearch: true });
+    if (cachedResponse) return cachedResponse;
+    if (fallbackPath) {
+      const fallback = await cache.match(fallbackPath);
+      if (fallback) return fallback;
+    }
+    return response;
+  } catch {
+    // Match without the query string so versioned URLs can use the
+    // unversioned assets included in the install-time shell cache.
+    const cachedResponse = await cache.match(request, { ignoreSearch: true });
+    if (cachedResponse) return cachedResponse;
+    if (fallbackPath) {
+      const fallback = await cache.match(fallbackPath);
+      if (fallback) return fallback;
+    }
+    return new Response("EventHub is offline and this resource is not cached.", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
+}
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // API and authentication traffic is always network-only.
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
+  if (request.headers.has("Authorization")) return;
+
+  if (request.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html") {
+    event.respondWith(networkFirst(request, "/index.html"));
+    return;
+  }
+
+  const staticAsset = url.pathname === "/site.webmanifest" ||
+    (url.pathname.startsWith("/assets/") && /\.(?:css|js|mjs|svg|png|webp|webmanifest|woff2?)$/i.test(url.pathname));
+
+  if (staticAsset) event.respondWith(networkFirst(request));
 });
