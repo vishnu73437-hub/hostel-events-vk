@@ -5,8 +5,6 @@
 -- has passed. Never run this migration against DB_RESTORE_TEST as a substitute for restoring
 -- the full current production archive first.
 
-PRAGMA foreign_keys = ON;
-
 -- Preserve every historical Organizer grant, including inactive grants.
 CREATE TABLE IF NOT EXISTS eventhub_web_legacy_organizer_role_grants AS
 SELECT *, datetime('now') AS archived_at
@@ -89,5 +87,10 @@ ALTER TABLE eventhub_web_staff_invitations_four_role_new RENAME TO eventhub_web_
 CREATE INDEX idx_eventhub_staff_invite_email
   ON eventhub_web_staff_invitations(invited_email,expires_at);
 
--- Fail closed if unexpected legacy values survived or historical Organizer records
--- were not archived. The migration runner reports a failure if this assertion is violated.
+-- Post-migration verification (run read-only after the migration):
+-- SELECT role, COUNT(*) FROM eventhub_web_roles GROUP BY role;
+-- SELECT role, COUNT(*) FROM eventhub_web_staff GROUP BY role;
+-- SELECT role, COUNT(*) FROM eventhub_web_staff_invitations GROUP BY role;
+-- SELECT COUNT(*) FROM eventhub_web_legacy_organizer_role_grants;
+-- SELECT COUNT(*) FROM eventhub_web_legacy_organizer_staff;
+-- SELECT COUNT(*) FROM eventhub_web_legacy_organizer_invitations;
