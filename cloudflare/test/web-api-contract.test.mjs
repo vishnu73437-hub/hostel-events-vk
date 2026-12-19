@@ -786,3 +786,29 @@ test("event categories are restricted to the six approved Hostel 5 categories", 
   assert.ok(patch.includes('b.category!==undefined'));
   assert.ok(patch.includes(':"other"'));
 });
+
+test("draft event publication requires an audited submission and distinct Super Admin approval", () => {
+  const submitStart = api.indexOf("const submitApprovalMatch=path.match");
+  const approvalStart = api.indexOf("const eventApprovalMatch=path.match", submitStart);
+  const publishStart = api.indexOf("const publishMatch=path.match", approvalStart);
+  const registrationsStart = api.indexOf('if(path==="/api/admin/registrations"&&method==="GET")', publishStart);
+  assert.ok(submitStart >= 0 && approvalStart > submitStart && publishStart > approvalStart && registrationsStart > publishStart);
+  const submit = api.slice(submitStart, approvalStart);
+  const approval = api.slice(approvalStart, publishStart);
+  const publish = api.slice(publishStart, registrationsStart);
+  assert.ok(submit.includes("requireAdmin(request,env)"));
+  assert.ok(submit.includes('"event_submitted_for_approval"'));
+  assert.ok(approval.includes("requireAdmin(request,env)"));
+  assert.ok(approval.includes("if(!isSuperAdmin(u))"));
+  assert.ok(approval.includes('"event_approved"'));
+  assert.ok(approval.includes('"event_rejected"'));
+  assert.ok(approval.includes("reason.length<5"));
+  assert.ok(approval.includes('latest?.action!=="event_submitted_for_approval"'));
+  assert.ok(publish.includes('approval?.action!=="event_approved"'));
+  assert.ok(publish.includes("Super Admin approval is required before an event can be published."));
+  assert.ok(api.includes("approval_status:approvalStatus"));
+  assert.ok(frontend.includes('data-action="submit-event-approval"'));
+  assert.ok(frontend.includes('data-action="approve-event"'));
+  assert.ok(frontend.includes('data-action="reject-event"'));
+  assert.ok(frontend.includes('"/approval"'));
+});
