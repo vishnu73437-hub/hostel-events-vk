@@ -78,6 +78,15 @@ The settings API treated an initial partial update as a replacement of settings 
 
 No secret value was read, printed or written to GitHub.
 
+## 5C. Backup acceptance failure diagnosis and production hotfix (19 December 2026)
+
+- Super Admin ran the full acceptance sequence. B2 PUT/HEAD/GET/DELETE passed and the temporary object was removed. Authenticated file upload/download/byte-for-byte/delete passed. A fresh encrypted backup was created: `4cac4802-1b42-4a69-aa4f-00924f10b220`, 64 tables, 584 rows, 476,295 bytes.
+- Production D1 confirms the backup metadata row is active and points to `backups/2026-12-19/4cac4802-1b42-4a69-aa4f-00924f10b220.ehb`. The backup is retained; no duplicate backup was created during diagnosis.
+- The full sequence failed at the next GET verification request. The deployed Worker source assigned `restoreStage` twice in the backup-verification handler without declaring it in that handler. In module strict mode this throws a `ReferenceError`, which surfaced in the frontend as `Failed to fetch`.
+- Fixed the undeclared assignment in GitHub main commit `c9744ab1c61b7ff3bf38b8fc3073b78312023b6c`; added a regression contract test in `c42e187c418ac784e26d4932643cb0b8a60006ad`. Worker CI and the live API smoke workflow passed.
+- Deployed the targeted Worker version `2dc5819e-e445-4d51-8f93-f0956abe12d8` to 100% via deployment `7d7da5d7-25ea-4058-a3c9-f53159015b05`. Verified the deployed source no longer assigns undeclared `restoreStage`; the original D1, isolated restore D1, AUTH service, B2 vars/secrets, backup key and 15-minute cron schedule remain configured.
+- Next acceptance action: use the existing backup ID above to run **Verify backup**, then **Restore test** separately from the Super Admin storage page. Do not rerun the full acceptance sequence or create another backup unless verification proves this archive unusable.
+
 ## 5B. Updated live backup/restore evidence (read-only, 19 December 2026)
 
 - Cloudflare API confirms `eventhub-web-api` has the production bindings for `DB`, `DB_RESTORE_TEST`, B2 credentials and the encryption-key secret. Secret names were inspected; secret values were not read.
