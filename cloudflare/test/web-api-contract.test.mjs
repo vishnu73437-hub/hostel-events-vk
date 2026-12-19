@@ -1148,3 +1148,41 @@ test("Support attachment frontend uses authenticated multipart upload and downlo
   assert.ok(frontend.includes('state.supportAttachments=d.attachments||[]'));
   assert.ok(frontend.includes('state.adminSupportAttachments=d.attachments||[]'));
 });
+
+
+
+test("Volunteer offline captures are account-owned and only that owner's records are synchronized", () => {
+  const queueStart=frontend.indexOf("async function queueOfflineScan(scan)");
+  const syncStart=frontend.indexOf("async function flushOfflineScans()",queueStart);
+  const onlineStart=frontend.indexOf('window.addEventListener("online"',syncStart);
+  assert.ok(queueStart>=0&&syncStart>queueStart&&onlineStart>syncStart);
+  const queue=frontend.slice(queueStart,syncStart);
+  const sync=frontend.slice(syncStart,onlineStart);
+  assert.ok(queue.includes("state.account?.id"));
+  assert.ok(queue.includes("put({...scan,accountId})"));
+  assert.ok(sync.includes("hasWebRole(\\"volunteer\\")"));
+  assert.ok(sync.includes("scan.accountId||\\"\\")===accountId"));
+  assert.ok(sync.includes("const payloadScans=owned.map"));
+  assert.ok(sync.includes("scannedAt:String(scan.scannedAt||\\"\")"));
+  assert.ok(!sync.slice(sync.indexOf("const payloadScans=owned.map"),sync.indexOf('apiRequest("/api/volunteer/scan/sync"')).includes("accountId:"));
+  assert.ok(sync.includes("retained locally and not sent"));
+  assert.ok(sync.includes("store.delete(scanId)"));
+  assert.ok(sync.includes("record.accountId||\\"\\")===ownerId"));
+  assert.ok(frontend.includes("if(navigator.onLine)await flushOfflineScans();"));
+});
+
+test("Volunteer dashboard uses live assignment and shift APIs, not sample statistics", () => {
+  const start=frontend.lastIndexOf("function workspaceVolunteer(path){");
+  const end=frontend.indexOf("function workspaceOrganizer(path)",start);
+  assert.ok(start>=0&&end>start);
+  const volunteer=frontend.slice(start,end);
+  assert.ok(frontend.includes('if(path==="/volunteer"||path==="/volunteer/shifts")'));
+  assert.ok(frontend.includes('apiRequest("/api/volunteer/shifts")'));
+  assert.ok(volunteer.includes("state.volunteerEvents||[]"));
+  assert.ok(volunteer.includes("state.volunteerShifts||[]"));
+  assert.ok(volunteer.includes("shifts.length"));
+  assert.ok(!volunteer.includes("sampleOnly"));
+  assert.ok(!volunteer.includes("23 JAN 2027"));
+  assert.ok(volunteer.includes('data-route="/volunteer/shifts"'));
+  assert.ok(volunteer.includes('id="offline-sync-status"'));
+});
