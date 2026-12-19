@@ -208,7 +208,7 @@ function roleSidebar(role,path){
  return '<aside class="sidebar glass">'+groups.map(g=>'<div class="side-label">'+t(g.label)+'</div>'+g.items.map(x=>'<a class="side-link '+(path===x[0]?"active":"")+'" href="#'+x[0]+'" data-route="'+x[0]+'"><span class="side-ico">'+x[1]+'</span>'+t(x[2])+'</a>').join("")).join("")+'</aside>';
 }
 function roleTitle(role,path){
- const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/team":"team","/admin/community":"community","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
+ const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/shifts":"shifts","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/shifts":"shifts","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
 }
 function workspaceLayout(role,path,content){
@@ -1090,6 +1090,19 @@ if(form.id==="manual-scan"){
    state.adminRegistrationStatus=String(fd.get("status")||"");
    render();return;
   }
+  if(kind==="ticket-event-filter"){
+   state.ticketEventId=String(fd.get("eventId")||"");
+   const p=state.ticketEventId?await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(state.ticketEventId)):{ticketTypes:[]};
+   state.adminTicketTypes=p.ticketTypes||[];state.workspaceLoaded.adminTickets=true;render();return;
+  }
+  if(kind==="ticket-type"){
+   const price=Number(fd.get("price"));if(!Number.isFinite(price)||price<0||!Number.isSafeInteger(Math.round(price*100)))throw new Error("Enter a valid non-negative ticket price.");
+   const quantityRaw=String(fd.get("quantity")||"").trim(),quantity=quantityRaw===""?null:Number(quantityRaw);
+   if(quantity!==null&&(!Number.isInteger(quantity)||quantity<0))throw new Error("Quantity must be a non-negative whole number or blank.");
+   const eventId=String(fd.get("eventId")||"");
+   await apiRequest("/api/admin/ticket-types",{method:"POST",body:{eventId:Number(eventId),name:String(fd.get("name")||"").trim(),description:String(fd.get("description")||""),priceMinor:Math.round(price*100),currency:String(fd.get("currency")||"RUB").trim().toUpperCase(),quantity}});
+   state.adminTicketTypes=(await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[];state.workspaceLoaded.adminTickets=true;render();toast("Ticket type created.");return;
+  }
   if(kind==="event-editor"){
    const dt=String(fd.get("dateTime")||""),[event_date,event_time]=dt.split("T");
    let schema;try{schema=JSON.parse(String(fd.get("registrationSchema")||"[]"));}catch{throw new Error("Registration schema must be valid JSON.");}
@@ -1188,7 +1201,7 @@ function roleSidebar(role,path){
  const groups={
   guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/tickets","▣","tickets"],["/me/pass","▦","myPass"],["/me/certificates","🏅","certificates"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/shifts","▦","shifts"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/community","☷","community"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],["/admin/payments","◈","adminPayments"]]
+  admin:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/community","☷","community"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],["/admin/payments","◈","adminPayments"]]
  };
  const items=(groups[role]||groups.guest).filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+items.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
@@ -1230,7 +1243,7 @@ function loadWorkspaceData(path){
    }
   };
  }else if(path.startsWith("/admin")){
-  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/community"?"adminCommunity":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/community"?"adminCommunity":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
@@ -1238,6 +1251,7 @@ function loadWorkspaceData(path){
    },
    adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
    adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
+   adminTickets:async()=>{const [e]=await Promise.all([apiRequest("/api/admin/events")]);state.adminEvents=e.events||[];const eventId=state.ticketEventId||String(state.adminEvents[0]?.id||"");state.ticketEventId=eventId;state.adminTicketTypes=eventId?(await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[]:[];},
    adminRoles:async()=>{const [r,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
    adminCommunity:async()=>{
     const [e,c,r]=await Promise.all([apiRequest("/api/admin/events"),apiRequest("/api/admin/community"),apiRequest("/api/admin/community/results")]);
@@ -1270,7 +1284,7 @@ function renderWorkspace(path,role){
  if(role==="volunteer"&&!hasWebRole("volunteer")&&!hasWebRole("admin"))return noPermission();
   if(role==="admin"&&!hasWebRole("admin"))return noPermission();
  loadWorkspaceData(path);
- const key=role==="guest"?"guest":role==="volunteer"?"volunteer":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/community"?"adminCommunity":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+ const key=role==="guest"?"guest":role==="volunteer"?"volunteer":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/community"?"adminCommunity":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
  const content=loading?loadingPanel():dataError(key)+(role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
@@ -1418,6 +1432,16 @@ function workspaceAdmin(path){
    return [safeText(registrationName(r)),safeText(r.email||""),safeText(registrationEventName(r)),displayDate(r.event_date),liveStatus(r.status),actions];
   });
   return pageHead(t("adminRegistrations").toUpperCase(),t("adminRegistrations"),"Review real registration records, issue QR passes or revoke an approved pass.",'<button class="btn btn-ghost btn-small" data-action="export-admin">Export all CSV</button>')+'<form class="glass panel" data-form="admin-registration-filter" style="margin-bottom:14px"><div class="field-row"><div class="field"><label>Search name, email or event</label><input class="input" name="query" type="search" value="'+safeText(state.adminRegistrationQuery||"")+'" placeholder="Search registrations"></div><div class="field"><label>Registration status</label><select class="select" name="status"><option value="">All statuses</option>'+["pending","approved","waitlisted","rejected","cancelled"].map(x=>'<option value="'+x+'" '+(statusFilter===x?"selected":"")+' >'+safeText(statusLabel(x))+'</option>').join("")+'</select></div></div><button class="btn btn-primary btn-small" type="submit">Apply filters</button><span class="tiny" style="margin-left:10px">'+filtered.length+' matching records</span></form><div class="glass panel">'+(rows.length?table([t("tableName"),t("email"),t("event"),t("tableDate"),t("status"),t("action")],rows):emptyPanel("No registrations match these filters."))+'</div>';
+ }
+ if(path==="/admin/tickets"){
+  const selected=String(state.ticketEventId||state.adminEvents?.[0]?.id||"");
+  const eventOptions=(state.adminEvents||[]).map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===selected?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+' · '+safeText(e.event_date||"")+'</option>').join("");
+  const types=Array.isArray(state.adminTicketTypes)?state.adminTicketTypes:[];
+  const rows=types.map(t=>[safeText(t.name),safeText(t.description||"—"),(Number(t.price_minor||0)/100).toFixed(2)+" "+safeText(t.currency||""),t.quantity==null?"Unlimited":safeText(t.quantity),t.active?"Active":"Inactive",safeText(t.sales_start||"—")+" → "+safeText(t.sales_end||"—")]);
+  return pageHead("EVENT INVENTORY","Ticket types","Configure ticket options for an event. Creating a ticket type does not publish the event or issue tickets.")+
+   '<div class="glass panel"><form data-form="ticket-event-filter" class="field-row"><div class="field"><label>Event</label><select class="select" name="eventId" required>'+(eventOptions||'<option value="">No events available</option>')+'</select></div><div class="field" style="align-self:end"><button class="btn btn-ghost" type="submit">Load ticket types</button></div></form></div>'+
+   (selected?'<div class="glass panel"><h3>Create ticket type</h3><form data-form="ticket-type"><input type="hidden" name="eventId" value="'+safeText(selected)+'"><div class="field-row"><div class="field"><label>Ticket name</label><input class="input" name="name" required minlength="2" maxlength="100" placeholder="General admission"></div><div class="field"><label>Description</label><input class="input" name="description" maxlength="500" placeholder="Optional details"></div></div><div class="field-row"><div class="field"><label>Price (major currency units)</label><input class="input" name="price" type="number" min="0" step="0.01" value="0" required></div><div class="field"><label>Currency</label><input class="input" name="currency" value="RUB" minlength="3" maxlength="3" required></div><div class="field"><label>Quantity (blank = unlimited)</label><input class="input" name="quantity" type="number" min="0" step="1"></div></div><div class="notice">Prices are stored in minor units. Blank quantity means unlimited inventory. Online payment is not configured.</div><button class="btn btn-primary" type="submit">Create ticket type</button></form></div>':emptyPanel("Create an event before configuring tickets."))+
+   '<div class="glass panel"><h3>Configured ticket types</h3>'+(rows.length?table(["Name","Description","Price","Quantity","Status","Sales window"],rows):emptyPanel("No ticket types are configured for this event."))+'</div>';
  }
  if(path==="/admin/team"){
   const canManageAdminRoles=hasWebRole("super_admin");
