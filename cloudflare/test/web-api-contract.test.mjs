@@ -1213,3 +1213,38 @@ test("Volunteer dashboard uses live assignment and shift APIs, not sample statis
   assert.ok(volunteer.includes('data-route="/volunteer/shifts"'));
   assert.ok(volunteer.includes('id="offline-sync-status"'));
 });
+
+test("Guest feedback requires a verified attendance record and supports private/public moderation", () => {
+  const migration = readFileSync(join(root, "migrations", "0013_event_feedback_reviews.sql"), "utf8");
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_web_event_feedback"));
+  assert.ok(migration.includes("UNIQUE(event_id,account_id)"));
+  assert.ok(migration.includes("CHECK(rating BETWEEN 1 AND 5)"));
+  assert.ok(migration.includes("CHECK(visibility IN ('private','public'))"));
+  assert.ok(migration.includes("CHECK(status IN ('private','pending','published','hidden'))"));
+  assert.ok(!/\\bDROP\\s+TABLE\\b/i.test(migration));
+  const surveyStart = api.indexOf('if(path==="/api/events/surveys/respond"&&method==="POST")');
+  const surveyEnd = api.indexOf('if(path==="/api/admin/polls"&&method==="POST")', surveyStart);
+  const surveyRoute = api.slice(surveyStart, surveyEnd);
+  assert.ok(surveyRoute.includes("eventHasEnded(survey)"));
+  assert.ok(surveyRoute.includes("FROM eventhub_web_attendance"));
+  assert.ok(surveyRoute.includes("r.account_id=?"));
+  const guestStart = api.indexOf('if(path==="/api/me/feedback"&&method==="GET")');
+  const guestEnd = api.indexOf('if(path==="/api/admin/feedback"&&method==="GET")', guestStart);
+  const guestRoutes = api.slice(guestStart, guestEnd);
+  assert.ok(guestRoutes.includes("requireUser(request,env)"));
+  assert.ok(guestRoutes.includes("eventhub_web_attendance"));
+  assert.ok(guestRoutes.includes("eventHasEnded(attendee)"));
+  assert.ok(guestRoutes.includes("visibility,anonymous,status"));
+  const adminStart = api.indexOf('if(path==="/api/admin/feedback"&&method==="GET")');
+  const adminEnd = api.indexOf('const publicFeedbackMatch=', adminStart);
+  const adminRoutes = api.slice(adminStart, adminEnd);
+  assert.ok(adminRoutes.includes("requireAdmin(request,env)"));
+  assert.ok(adminRoutes.includes("CASE WHEN f.anonymous=1 THEN NULL ELSE a.email END"));
+  assert.ok(adminRoutes.includes("Private feedback cannot be published"));
+  assert.ok(adminRoutes.includes('audit(env,u.id,"event_feedback_moderated"'));
+  const publicStart = api.indexOf('const publicFeedbackMatch=');
+  const publicEnd = api.indexOf('// --- Certificates:', publicStart);
+  const publicRoute = api.slice(publicStart, publicEnd);
+  assert.ok(publicRoute.includes("visibility='public' AND status='published'"));
+  assert.ok(!publicRoute.includes("suggestion"));
+});
