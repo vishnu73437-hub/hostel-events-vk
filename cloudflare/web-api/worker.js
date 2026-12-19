@@ -9,7 +9,7 @@ const fail = (message,status=400) => json({ok:false,message},status);
 const now = () => new Date().toISOString();
 function eventEndTimestamp(event){
  const date=String(event?.event_date||"").slice(0,10),time=String(event?.event_time||"23:59").slice(0,5),zone=String(event?.timezone||"Europe/Moscow");
- const dm=date.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/),tm=time.match(/^(\\d{2}):(\\d{2})$/);
+ const dm=date.match(/^(\d{4})-(\d{2})-(\d{2})$/),tm=time.match(/^(\d{2}):(\d{2})$/);
  if(!dm||!tm)return NaN;
  const target=Date.UTC(Number(dm[1]),Number(dm[2])-1,Number(dm[3]),Number(tm[1]),Number(tm[2]));
  if(!Number.isFinite(target))return NaN;
