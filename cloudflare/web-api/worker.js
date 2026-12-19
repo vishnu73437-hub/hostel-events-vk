@@ -181,7 +181,7 @@ async function processTargetedAnnouncementEmailOutbox(env,limit=100){
  return {sent,failed,skipped,checked:(rows.results||[]).length};
 }
 async function processFeedbackInvitations(env){
- const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.timezone,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
+ const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.timezone,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(c.title_ru,c.title_en,e.name) AS event_title_ru,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
  const stamp=now(),nowMs=Date.now();
  for(const row of rows.results||[]){
   if(Number(row.reminders_enabled)===0||!eventHasEnded(row))continue;
@@ -192,7 +192,7 @@ async function processFeedbackInvitations(env){
   if(!schedule)continue;
   const feedback=await env.DB.prepare("SELECT id FROM eventhub_web_event_feedback WHERE event_id=? AND account_id=?").bind(row.event_id,row.account_id).first();
   if(feedback)continue;
-  const payload={to:row.email,name:row.full_name||row.email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,language:row.preferred_language||"en"};
+  const payload={to:row.email,name:row.full_name||row.email,eventTitle:String(row.preferred_language||"").toLowerCase().startsWith("ru")?row.event_title_ru:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,language:row.preferred_language||"en"};
   if(!schedule.invite_sent_at){
    await sendEventNotification(env,row.registration_id,row.account_id,"feedback_invite",{...payload,type:"feedback_invite"});
    await env.DB.prepare("UPDATE eventhub_web_feedback_schedule SET invite_sent_at=?,updated_at=? WHERE id=? AND invite_sent_at IS NULL").bind(stamp,stamp,schedule.id).run();
