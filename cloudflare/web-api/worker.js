@@ -150,6 +150,36 @@ async function sendEventReminders(env){
  }
 }
 
+async function sendTargetedAnnouncementEmail(env,row){
+ if(!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)throw new Error("Maileroo notification service is not configured.");
+ const ru=String(row.preferred_language||"").toLowerCase().startsWith("ru");
+ const payload={type:"targeted_announcement",to:row.email,name:row.full_name||row.email,title:ru?row.title_ru:row.title_en,body:ru?row.body_ru:row.body_en,language:ru?"ru":"en"};
+ const body=JSON.stringify(payload),key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+ const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo did not accept the announcement email.");
+}
+async function processTargetedAnnouncementEmailOutbox(env,limit=100){
+ const nowStamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
+ const rows=await env.DB.prepare("SELECT q.id,q.attempts,a.email,a.full_name,a.preferred_language,an.title_en,an.title_ru,an.body_en,an.body_ru,COALESCE(np.email_enabled,1) AS email_enabled FROM eventhub_web_targeted_announcement_email_outbox q JOIN accounts a ON a.id=q.account_id JOIN eventhub_web_targeted_announcements an ON an.id=q.announcement_id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=q.account_id WHERE q.attempts<5 AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(retryBefore,staleBefore,Math.max(1,Math.min(200,Number(limit)||100))).all();
+ let sent=0,failed=0,skipped=0;
+ for(const row of rows.results||[]){
+  if(Number(row.email_enabled)===0||!String(row.email||"").trim()){
+   await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the recipient.":"Recipient has no email address.",nowStamp,row.id).run();skipped++;continue;
+  }
+  const claimed=await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id").bind(nowStamp,row.id,retryBefore,staleBefore).first();
+  if(!claimed)continue;
+  try{
+   await sendTargetedAnnouncementEmail(env,row);
+   await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=? AND status='sending'").bind(now(),now(),row.id).run();sent++;
+  }catch(error){
+   await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='failed',last_error=?,updated_at=? WHERE id=? AND status='sending'").bind(String(error?.message||"Email delivery failed.").slice(0,300),now(),row.id).run();failed++;
+   console.error("EventHub targeted announcement email failed:",error?.message||"unknown");
+  }
+ }
+ return {sent,failed,skipped,checked:(rows.results||[]).length};
+}
 async function processFeedbackInvitations(env){
  const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.timezone,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
  const stamp=now(),nowMs=Date.now();
@@ -1513,21 +1543,40 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
 
  if(path==="/api/admin/announcements/targeted"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
-  const b=await request.json().catch(()=>null),eventId=b?.eventId==null?null:Number(b.eventId),audience=String(b?.audience||""),title=String(b?.title||"").trim(),body=String(b?.body||"").trim();
-  if(!["participants","volunteers","all"].includes(audience)||title.length<3||title.length>160||body.length<2||body.length>3000||(eventId!==null&&(!Number.isInteger(eventId)||eventId<1)))return fail("Invalid targeted announcement.");
+  const b=await request.json().catch(()=>null),eventId=b?.eventId==null?null:Number(b.eventId),audience=String(b?.audience||"");
+  const titleEn=String(b?.title_en||b?.title||"").trim(),titleRu=String(b?.title_ru||titleEn).trim(),bodyEn=String(b?.body_en||b?.body||"").trim(),bodyRu=String(b?.body_ru||bodyEn).trim();
+  if(!["participants","volunteers","all"].includes(audience)||titleEn.length<3||titleEn.length>160||titleRu.length<3||titleRu.length>160||bodyEn.length<2||bodyEn.length>3000||bodyRu.length<2||bodyRu.length>3000||(eventId!==null&&(!Number.isInteger(eventId)||eventId<1)))return fail("Invalid targeted announcement.");
   if(eventId!==null&&!await eventById(env,eventId))return fail("Event not found.",404);
-  let sql="SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')";
-  if(audience==="volunteers")sql="SELECT DISTINCT account_id FROM eventhub_web_staff WHERE role='volunteer'"+(eventId===null?"":" AND event_id=?");
-  else if(audience==="participants")sql+=" AND event_id=?";
-  if(audience==="all")sql="SELECT id AS account_id FROM accounts WHERE status='active'";
-  const q=env.DB.prepare(sql);
-  const recipients=audience==="volunteers"?(eventId===null?await q.all():await q.bind(eventId).all()):audience==="participants"?(eventId===null?await env.DB.prepare("SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')").all():await q.bind(eventId).all()):await q.all();
+  let sql="SELECT DISTINCT a.id AS account_id,a.preferred_language,COALESCE(np.inbox_enabled,1) AS inbox_enabled,COALESCE(np.email_enabled,1) AS email_enabled FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=a.id WHERE a.status='active' AND r.status IN ('pending','approved','waitlisted')";
+  if(audience==="volunteers")sql="SELECT DISTINCT a.id AS account_id,a.preferred_language,COALESCE(np.inbox_enabled,1) AS inbox_enabled,COALESCE(np.email_enabled,1) AS email_enabled FROM eventhub_web_staff s JOIN accounts a ON a.id=s.account_id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=a.id WHERE a.status='active' AND s.role='volunteer'";
+  if(audience==="all")sql="SELECT a.id AS account_id,a.preferred_language,COALESCE(np.inbox_enabled,1) AS inbox_enabled,COALESCE(np.email_enabled,1) AS email_enabled FROM accounts a LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=a.id WHERE a.status='active'";
+  if(eventId!==null&&audience!=="all")sql+=" AND "+(audience==="volunteers"?"s.event_id=?":"r.event_id=?");
+  const query=env.DB.prepare(sql);
+  const recipients=eventId!==null&&audience!=="all"?await query.bind(eventId).all():await query.all();
   const accounts=(recipients.results||[]).slice(0,500);
-  if(!accounts.length)return json({ok:true,delivered:0,message:"No matching active recipients were found."});
-  const stamp=now(),batch=accounts.map(row=>env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(),row.account_id,eventId,"targeted_announcement",title,body,"/me/notifications","targeted:"+id()+":"+row.account_id,stamp));
-  await env.DB.batch(batch);
-  await audit(env,u.id,"targeted_announcement_sent","announcement",eventId??"all",{audience,recipientCount:accounts.length});
-  return json({ok:true,delivered:accounts.length});
+  if(!accounts.length)return json({ok:true,announcementId:null,recipients:0,inboxDelivered:0,emailQueued:0,message:"No matching active recipients were found."});
+  const stamp=now(),announcementId=id();
+  await env.DB.prepare("INSERT INTO eventhub_web_targeted_announcements(id,event_id,created_by,audience,title_en,title_ru,body_en,body_ru,recipient_count,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(announcementId,eventId,u.id,audience,titleEn,titleRu,bodyEn,bodyRu,accounts.length,stamp).run();
+  let inboxDelivered=0,emailQueued=0;const deliveries=[];
+  for(const account of accounts){
+   const ru=String(account.preferred_language||"").toLowerCase().startsWith("ru"),title=ru?titleRu:titleEn,body=ru?bodyRu:bodyEn;
+   if(Number(account.inbox_enabled)!==0){
+    deliveries.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(),account.account_id,eventId,"targeted_announcement",title,body,"/me/notifications","targeted:"+announcementId+":"+account.account_id,stamp));
+    inboxDelivered++;
+   }
+   if(Number(account.email_enabled)!==0){
+    deliveries.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_targeted_announcement_email_outbox(id,announcement_id,account_id,status,attempts,created_at,updated_at) VALUES(?,?,?,'pending',0,?,?)").bind(id(),announcementId,account.account_id,stamp,stamp));
+    emailQueued++;
+   }
+  }
+  for(let offset=0;offset<deliveries.length;offset+=100)await env.DB.batch(deliveries.slice(offset,offset+100));
+  await audit(env,u.id,"targeted_announcement_queued","announcement",announcementId,{audience,recipientCount:accounts.length,inboxDelivered,emailQueued,eventId});
+  return json({ok:true,announcementId,recipients:accounts.length,inboxDelivered,emailQueued});
+ }
+ if(path==="/api/admin/announcements/targeted"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rows=await env.DB.prepare("SELECT a.id,a.event_id,a.audience,a.title_en,a.title_ru,a.body_en,a.body_ru,a.recipient_count,a.created_at,COUNT(q.id) AS email_total,SUM(CASE WHEN q.status='pending' THEN 1 ELSE 0 END) AS email_pending,SUM(CASE WHEN q.status='sent' THEN 1 ELSE 0 END) AS email_sent,SUM(CASE WHEN q.status='failed' THEN 1 ELSE 0 END) AS email_failed,SUM(CASE WHEN q.status='skipped' THEN 1 ELSE 0 END) AS email_skipped FROM eventhub_web_targeted_announcements a LEFT JOIN eventhub_web_targeted_announcement_email_outbox q ON q.announcement_id=a.id GROUP BY a.id ORDER BY a.created_at DESC LIMIT 100").all();
+  return json({ok:true,announcements:rows.results||[]});
  }
  // --- Discussions, polls and surveys ---
  if(path==="/api/events/discussions"&&method==="GET"){
@@ -2096,4 +2145,5 @@ export default {async fetch(request,env){
  try{await processFeedbackInvitations(env);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
  try{await processSupportSlaAlerts(env);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
  try{await processSupportEmailOutbox(env,100);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
+ try{await processTargetedAnnouncementEmailOutbox(env,100);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
 }};
