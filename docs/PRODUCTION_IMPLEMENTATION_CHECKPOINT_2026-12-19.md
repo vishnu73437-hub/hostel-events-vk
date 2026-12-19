@@ -194,3 +194,33 @@ The current frontend source still contains legacy Organizer/demo/preview copy an
 ### Current acceptance decision
 
 The mobile pass bug fix is deployed and Pages post-deploy verification passed. EventHub is **not fully accepted against the master specification**. The ticket-line-item mismatch, Support Inbox, complete four-role journeys, scheduled-backup proof, physical QR/offline acceptance, provider-level email evidence, and remaining analytics/PWA/accessibility/localization/legal audits remain open. No production data was deleted or reset during this re-audit.
+
+
+## Full production reconciliation update — 19 December 2026, 18:50 UTC
+
+This update supersedes earlier version statements in this checkpoint.
+
+### Verified releases
+- Repository branch: `main`; reconciliation HEAD `efbbd0ac3a6d5e24ae76df5e57b86034eb10b978`.
+- Frontend: GitHub Pages deployment run [#244](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525846874) succeeded, including build, Pages deploy and all post-deployment checks. The release includes the six allowed categories with English/Russian labels, searchable Help Centre, the Join the Community CTA, the Living Titanium palette, the approved building photograph on About and all brand lockups, and removal of the extra Admin Community interface/certificate issuance control without data deletion.
+- Web API: Worker v42 `20b2ff7f-d91d-4912-9fec-825583d67acb`, deployment `a2b268f9-645c-41f8-b035-73ec78e9a9d5`, 100% production traffic. It adds server-side validation for the six event categories. Production/restore D1, AUTH service binding, B2 vars and secret binding names were verified preserved before/after deploy.
+- Auth Worker: `eventhub-vk` v142 remains unchanged.
+- Worker CI run [#399](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525407959) passed syntax and contract tests including category validation. API live smoke [#81](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525408083) passed before v42 deployment; its timing must not be represented as post-v42 runtime smoke.
+- Pages run [#242](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525398392) and Chromium/WebKit run [#184](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525398422) passed. The latest visual/brand release is Pages run #244; responsive browser run #186 was in progress at the time of this update and remains unaccepted until its result is successful.
+
+### Current production data snapshot (aggregate only)
+Two accounts; one active role grant; three event records; one approved registration; zero ticket line-items; zero active ticket types; zero attendance records; zero staff assignments/shifts/invitations; zero published web announcements; three inbox notifications; zero backup-job rows; 17 stored objects; three email notification rows; one historic certificate record; zero survey responses, discussion/poll rows, offline scan batches and ticket transfers. There are 67 tables in the production D1 catalog. No production D1 writes or migrations were made during this reconciliation.
+
+### Acceptance boundary
+- A real Support Inbox does not exist as the agreed workflow; `eventhub_web_inbox` is notifications, not support tickets.
+- Event approval remains incomplete: Admin can publish directly without the required submit/approve lifecycle.
+- Ticket issuance is not accepted: ticket-type and registration ticket-line tables are empty despite an existing approved pass.
+- Only a Super Admin role grant exists in production; full Admin/Volunteer/Guest role-specific journeys have not been tested with isolated accounts.
+- Verified reviews, volunteer shift/hour operations, full announcement delivery, durable email queue/templates, provider-level Maileroo receipt/DNS, Telegram bot, scheduled backup proof, offline signed QR, push, emergency controls, full reports, accessibility/performance/SEO/legal and exhaustive UI-control/API/job mapping remain open.
+- No TOTP/2FA has been implemented. Existing legacy table and unused Resend secret were retained to avoid unproven destructive changes.
+- Online payment remains disabled. No fake production registrations/tickets/users or statistics were created.
+
+### Removal and preservation
+The current Admin menu/renderer no longer presents the unrequested Community/poll/survey workspace or certificate-issuance action. Existing database structures, historical certificate record, APIs and audit/compatibility history remain preserved. The typographic 05 brand monogram was replaced with the approved authentic building photograph; no official KSMU logo was fabricated.
+
+**Decision:** Production frontend and category-validation release are deployed, but EventHub is not fully accepted against the uploaded master specification. Preserve the existing registration and pass and complete the open requirements before declaring acceptance.
