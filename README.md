@@ -2,6 +2,10 @@
 
 EventHub is the public event-registration platform for KSMU Hostel 5. The frontend source and production hosting are GitHub and GitHub Pages. Backend services, account authentication and persistence run on Cloudflare Workers and D1.
 
+## Current audit checkpoint — 19 December 2026
+
+The current evidence-based production checkpoint is [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md). It supersedes earlier release-state summaries where production counts or backup/restore evidence differ. The application role model is exactly **Super Admin, Admin, Volunteer and Guest**; Organizer is not a role. The current RBAC changes are on a review branch and are **not yet merged or deployed**.
+
 ## Production addresses and services
 
 | Layer | Production service |
@@ -28,7 +32,7 @@ Vercel is not the frontend host and is not part of the current OAuth request pat
 - Production D1 currently contains two archived events, zero published events and zero drafts. No fake events, registrations or test accounts were inserted. The public catalogue therefore correctly shows no upcoming published events until a real administrator-created event is published.
 - A global super-administrator role is present in production.
 
-The latest verified acceptance evidence and remaining limits are in [`docs/PRODUCTION_BACKEND_COMPATIBILITY.md`](docs/PRODUCTION_BACKEND_COMPATIBILITY.md).
+The latest 19 December audit and open acceptance gaps are in [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md). The 18 December compatibility document is retained as historical release evidence.
 
 ## Application capabilities
 
@@ -39,7 +43,7 @@ The production website and Worker source include the following account and event
 - Participant profiles, registrations, registration status, cancellation, notification inbox and preferences.
 - Event sessions and ticket types, capacity checks, waitlist handling, participant ticket ownership and transfers.
 - Admin event creation/editing/publishing/archival, role assignment, registration decisions, audit history and exports.
-- Organizer and volunteer workspaces with scoped permissions and server-verified QR/attendance APIs.
+- Guest, Admin and volunteer workspaces with server-side permissions and server-verified QR/attendance APIs.
 - Private B2 object storage with owner/event authorization and encrypted database backup/restore-test tooling.
 
 Implementation and source-contract coverage does not mean every external integration has completed a real user journey. The exact acceptance boundaries are listed below.
