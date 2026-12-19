@@ -770,3 +770,19 @@ test("Super Admin-only backup and recovery controls are not exposed through stor
   const restore=api.slice(restoreStart,restoreEnd);
   assert.ok(restore.includes("requireSuperAdmin(request,env)"));
 });
+
+test("event categories are restricted to the six approved Hostel 5 categories", () => {
+  const createStart=api.indexOf('if(path==="/api/admin/events"&&method==="POST")');
+  const publishStart=api.indexOf('const publishMatch=path.match',createStart);
+  const create=createStart>=0&&publishStart>createStart?api.slice(createStart,publishStart):"";
+  const patchStart=api.indexOf('const adminEventMatch=path.match');
+  const archiveStart=api.indexOf('const archiveEventMatch=path.match',patchStart);
+  const patch=patchStart>=0&&archiveStart>patchStart?api.slice(patchStart,archiveStart):"";
+  const allowed='["social","sports","cultural","workshops","academic","other"]';
+  assert.ok(create.includes(allowed));
+  assert.ok(create.includes('b.category??"other"'));
+  assert.ok(create.includes("supported event categories"));
+  assert.ok(patch.includes(allowed));
+  assert.ok(patch.includes('b.category!==undefined'));
+  assert.ok(patch.includes(':"other"'));
+});
