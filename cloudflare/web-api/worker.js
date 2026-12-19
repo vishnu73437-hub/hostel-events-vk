@@ -308,6 +308,47 @@ async function runScheduledBackup(env,scheduledTime){
  }
 }
 
+
+function supportPriorityHours(priority,settings){
+ const fallback={normal:24,important:8,urgent:1},key=priority+"_sla_hours";
+ const value=Number(settings?.[key]??fallback[priority]??24);
+ return Number.isInteger(value)&&value>=1&&value<=720?value:(fallback[priority]||24);
+}
+async function supportSettings(env){
+ return env.DB.prepare("SELECT normal_sla_hours,important_sla_hours,urgent_sla_hours,support_timezone FROM eventhub_support_settings WHERE id='default'").first();
+}
+async function supportInbox(env,accountId,type,title,body,targetUrl,dedupeKey){
+ await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,?,?,?,?,?,?)")
+  .bind(id(),accountId,type,title,body,targetUrl,dedupeKey,now()).run();
+}
+async function supportAdminAccounts(env,superOnly=false){
+ const sql="SELECT DISTINCT a.id,a.email,a.full_name FROM eventhub_web_roles r JOIN accounts a ON a.id=r.account_id WHERE r.role "+(superOnly?"='super_admin'":"IN ('admin','super_admin')")+" AND r.event_id IS NULL AND r.active=1 AND a.status='active' ORDER BY a.email";
+ const rows=await env.DB.prepare(sql).all();return rows.results||[];
+}
+async function supportNotifyAdmins(env,thread,type,title,body,dedupeKey,superOnly=false){
+ let targets=await supportAdminAccounts(env,superOnly);
+ if(!superOnly&&thread.assigned_to){const assigned=targets.find(a=>a.id===thread.assigned_to);targets=assigned?[assigned]:targets;}
+ for(const target of targets)await supportInbox(env,target.id,type,title,body,"/admin/support/"+thread.id,dedupeKey+":"+target.id);
+}
+async function processSupportSlaAlerts(env){
+ const stamp=now(),hourKey=stamp.slice(0,13);
+ const overdue=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND sla_due_at<=? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END,sla_due_at LIMIT 100").bind(stamp).all();
+ for(const thread of overdue.results||[]){
+  const type=thread.priority==="urgent"?"urgent_escalation":"sla_overdue",windowKey=type+":"+hourKey;
+  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_alerts(id,thread_id,alert_type,window_key,created_at) VALUES(?,?,?,?,?)").bind(id(),thread.id,type,windowKey,stamp).run();
+  if(Number(inserted?.meta?.changes||0)!==1)continue;
+  await supportNotifyAdmins(env,thread,"support_sla_alert",thread.priority==="urgent"?"Urgent support request overdue":"Support response SLA overdue",thread.reference_code+" · "+thread.subject+" · "+thread.priority+" priority","support-sla:"+thread.id+":"+windowKey,thread.priority==="urgent");
+ }
+ const cutoff=new Date(Date.now()-15*60*1000).toISOString();
+ const unassigned=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE assigned_to IS NULL AND status NOT IN ('resolved','closed') AND created_at<=? ORDER BY created_at LIMIT 100").bind(cutoff).all();
+ for(const thread of unassigned.results||[]){
+  const windowKey="unassigned:"+hourKey;
+  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_alerts(id,thread_id,alert_type,window_key,created_at) VALUES(?,?,?,?,?)").bind(id(),thread.id,"unassigned",windowKey,stamp).run();
+  if(Number(inserted?.meta?.changes||0)!==1)continue;
+  await supportNotifyAdmins(env,thread,"support_unassigned_alert","Support request is unassigned",thread.reference_code+" · "+thread.subject,"support-unassigned:"+thread.id+":"+windowKey,true);
+ }
+}
+
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
@@ -931,6 +972,79 @@ async function handle(request,env){
   await env.DB.prepare("UPDATE eventhub_web_inbox SET read_at=? WHERE id=? AND account_id=? AND read_at IS NULL").bind(now(),notificationId,u.id).run();
   return json({ok:true});
  }
+
+ // --- Guest Support Inbox: account-scoped threads and public conversation messages ---
+ if(path==="/api/me/support"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT id,reference_code,subject,category,priority,status,assigned_to,created_at,updated_at,last_message_at,sla_due_at,resolved_at,closed_at,guest_rating FROM eventhub_support_threads WHERE account_id=? ORDER BY updated_at DESC LIMIT 100").bind(u.id).all();
+  return json({ok:true,threads:rows.results||[]});
+ }
+ if(path==="/api/me/support"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),subject=String(b?.subject||"").trim().replace(/\s+/g," "),body=String(b?.message||"").trim();
+  const category=String(b?.category||"other"),priority=String(b?.priority||"normal");
+  if(subject.length<5||subject.length>160)return fail("Enter a subject between 5 and 160 characters.");
+  if(body.length<10||body.length>5000)return fail("Enter a message between 10 and 5,000 characters.");
+  if(!["account","registration","ticket","attendance","event","privacy","technical","other"].includes(category))return fail("Choose a supported support category.");
+  if(!["normal","important","urgent"].includes(priority))return fail("Choose a supported priority.");
+  const cutoff=new Date(Date.now()-60*60*1000).toISOString();
+  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_support_threads WHERE account_id=? AND created_at>=?").bind(u.id,cutoff).first();
+  if(Number(recent?.n||0)>=5)return fail("You have reached the hourly support-request limit. Please update an existing request or try later.",429);
+  const settings=await supportSettings(env),hours=supportPriorityHours(priority,settings),stamp=now(),due=new Date(Date.now()+hours*3600000).toISOString();
+  const threadId=id(),messageId=id(),reference="H5-"+token(8).replace(/[-_]/g,"").toUpperCase(),admins=await supportAdminAccounts(env);
+  const statements=[
+   env.DB.prepare("INSERT INTO eventhub_support_threads(id,reference_code,account_id,channel,subject,category,priority,status,sla_due_at,last_message_at,created_at,updated_at) VALUES(?,?,?,'web',?,?,?,'open',?,?,?,?)").bind(threadId,reference,u.id,subject,category,priority,due,stamp,stamp,stamp),
+   env.DB.prepare("INSERT INTO eventhub_support_messages(id,thread_id,sender_account_id,sender_kind,body,internal_only,channel,created_at) VALUES(?,?,?,'guest',?,0,'web',?)").bind(messageId,threadId,u.id,body,stamp),
+   env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,'support_received','Support request received',?,?,?,?)").bind(id(),u.id,"Reference "+reference+" · "+subject,"/me/support/"+threadId,"support-received:"+threadId,stamp)
+  ];
+  for(const admin of admins)statements.push(env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,'support_new_request','New support request',?,?,?,?)").bind(id(),admin.id,reference+" · "+subject,"/admin/support/"+threadId,"support-new:"+threadId+":"+admin.id,stamp));
+  await env.DB.batch(statements);
+  await audit(env,u.id,"support_request_created","support_thread",threadId,{reference,category,priority,channel:"web"});
+  return json({ok:true,thread:{id:threadId,reference_code:reference,subject,category,priority,status:"open",sla_due_at:due},message:"Your support request has been received."},201);
+ }
+ const guestSupportThreadMatch=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})$/i);
+ if(guestSupportThreadMatch&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const thread=await env.DB.prepare("SELECT id,reference_code,subject,category,priority,status,assigned_to,created_at,updated_at,last_message_at,sla_due_at,sla_paused_at,resolved_at,closed_at,guest_rating,guest_feedback FROM eventhub_support_threads WHERE id=? AND account_id=?").bind(guestSupportThreadMatch[1],u.id).first();
+  if(!thread)return fail("Support request not found.",404);
+  const rows=await env.DB.prepare("SELECT m.id,m.sender_kind,m.body,m.created_at,a.full_name AS sender_name FROM eventhub_support_messages m LEFT JOIN accounts a ON a.id=m.sender_account_id WHERE m.thread_id=? AND m.internal_only=0 ORDER BY m.created_at,m.id").bind(thread.id).all();
+  return json({ok:true,thread,messages:rows.results||[]});
+ }
+ const guestSupportReplyMatch=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})\/reply$/i);
+ if(guestSupportReplyMatch&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),body=String(b?.message||"").trim();
+  if(body.length<1||body.length>5000)return fail("Enter a reply of 1 to 5,000 characters.");
+  const thread=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at,sla_paused_at,sla_remaining_ms FROM eventhub_support_threads WHERE id=? AND account_id=?").bind(guestSupportReplyMatch[1],u.id).first();
+  if(!thread)return fail("Support request not found.",404);
+  if(thread.status==="closed")return fail("This support request is closed. Create a new request to continue.",409);
+  const stamp=now(),messageId=id();let due=thread.sla_due_at,pausedAt=thread.sla_paused_at,remaining=thread.sla_remaining_ms;
+  if(pausedAt){due=new Date(Date.now()+Math.max(0,Number(remaining||0))).toISOString();pausedAt=null;remaining=null;}
+  else if(thread.status==="resolved"){const settings=await supportSettings(env);due=new Date(Date.now()+supportPriorityHours(thread.priority,settings)*3600000).toISOString();}
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO eventhub_support_messages(id,thread_id,sender_account_id,sender_kind,body,internal_only,channel,created_at) VALUES(?,?,?,'guest',?,0,'web',?)").bind(messageId,thread.id,u.id,body,stamp),
+   env.DB.prepare("UPDATE eventhub_support_threads SET status='open',sla_due_at=?,sla_paused_at=?,sla_remaining_ms=?,resolved_at=NULL,closed_at=NULL,last_message_at=?,updated_at=? WHERE id=? AND account_id=?").bind(due,pausedAt,remaining,stamp,stamp,thread.id,u.id)
+  ]);
+  const recipients=thread.assigned_to?[{id:thread.assigned_to}]:await supportAdminAccounts(env);
+  for(const target of recipients)await supportInbox(env,target.id,"support_guest_reply","Guest replied to support request",thread.reference_code+" · "+thread.subject,"/admin/support/"+thread.id,"support-guest-reply:"+messageId+":"+target.id);
+  await audit(env,u.id,"support_guest_replied","support_thread",thread.id,{messageId});
+  return json({ok:true,status:"open"});
+ }
+ const guestSupportRatingMatch=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})\/rating$/i);
+ if(guestSupportRatingMatch&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),rating=Number(b?.rating),feedback=String(b?.feedback||"").trim();
+  if(!Number.isInteger(rating)||rating<1||rating>5||feedback.length>1000)return fail("Provide a rating from 1 to 5 and optional feedback up to 1,000 characters.");
+  const thread=await env.DB.prepare("SELECT id,status,guest_rating FROM eventhub_support_threads WHERE id=? AND account_id=?").bind(guestSupportRatingMatch[1],u.id).first();
+  if(!thread)return fail("Support request not found.",404);
+  if(!["resolved","closed"].includes(thread.status))return fail("You can rate a support request after it is resolved.",409);
+  if(thread.guest_rating!==null&&thread.guest_rating!==undefined)return fail("This support request has already been rated.",409);
+  const stamp=now();
+  await env.DB.prepare("UPDATE eventhub_support_threads SET guest_rating=?,guest_feedback=?,rated_at=?,updated_at=? WHERE id=? AND account_id=? AND guest_rating IS NULL").bind(rating,feedback,stamp,stamp,thread.id,u.id).run();
+  await audit(env,u.id,"support_request_rated","support_thread",thread.id,{rating});
+  return json({ok:true,rating});
+ }
+
  if(path==="/api/me/notification-preferences"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const p=await env.DB.prepare("SELECT email_enabled,inbox_enabled,reminders_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(u.id).first();
