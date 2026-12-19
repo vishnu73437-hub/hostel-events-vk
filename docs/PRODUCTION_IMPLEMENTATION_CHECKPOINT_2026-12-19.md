@@ -115,7 +115,7 @@ Therefore, the earlier restore rehearsal is not being represented as proof of a 
 | Cloudflare Workers AI | **Blocked by external configuration / not integrated** | AI binding exists on the auth Worker; no production AI feature is verified. Only Cloudflare AI is permitted by the project prompt if later used. |
 | Online payments | **Blocked by external configuration** | No verified payment provider, credentials or webhook. Keep online gateway disabled; do not imply payment success. |
 | Accessibility, performance, SEO, legal | **Partially implemented / not fully verified** | Existing responsive/browser checks are not a WCAG 2.2 AA, Core Web Vitals, search indexing or legal compliance audit. |
-| Living Titanium design and approved building photo | **Partially implemented** | Current source still needs the required dark editorial system and approved user-supplied Hostel 5 building photograph integrated as an authentic asset. No official logo has been supplied; do not invent one. |
+| Living Titanium design and approved building photo | **Partially implemented** | Review branch now applies the dark Obsidian/Gunmetal/Silver/Platinum palette and uses an optimized 320×320 WebP derivative of the user-supplied Hostel 5 photograph in the homepage hero. The original source image is unchanged; the derivative is reconstructed and integrity-checked during GitHub Pages builds. This is not live until the branch is merged and deployed. The official logo has not been supplied; do not invent one. |
 
 ## 7. Priority implementation plan
 
@@ -125,7 +125,7 @@ Therefore, the earlier restore rehearsal is not being represented as proof of a 
 4. **P1 — Complete the real identity and event journey.** Run controlled Google/Telegram/email authentication, verified Guest account, registration, ticket, cancellation/waitlist and Maileroo delivery tests.
 5. **P1 — Complete volunteer and attendance acceptance.** Test Admin assignment, shifts, QR check-in, duplicate blocking, offline queue and server reconciliation on supported devices.
 6. **P1/P2 — Complete support, notifications and administration.** Add/finish Support Inbox, durable email queue, granular notification preferences, analytics, scheduler, Platform Settings, emergency controls and audit coverage.
-7. **P2 — Complete the public product and PWA.** Integrate the supplied building photo without alteration, complete the Living Titanium bilingual interface, improve accessibility/performance/SEO, legal review and device installation tests.
+7. **P2 — Complete the public product and PWA.** Complete the Living Titanium bilingual interface, verify the approved photo on deployed Pages, improve accessibility/performance/SEO, complete legal review and device installation tests.
 8. **Release acceptance.** Verify GitHub Pages production URL, active Worker versions, D1 migrations, backup/restore, real user journeys and rollback after deployment.
 
 ## 8. Production release blockers and safety
