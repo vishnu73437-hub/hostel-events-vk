@@ -731,3 +731,50 @@ body:not(.light-mode) .eyebrow,body:not(.light-mode) .event-meta-line,body:not(.
 @media(max-width:430px){.hero-art-photo{height:290px;width:100%}}
 
 /* Production release validation: responsive browser smoke workflow enabled. */
+
+
+/* EventHub Living Titanium — approved production palette */
+:root{
+ --bg:#101015;--bg2:#25252D;--panel:rgba(37,37,45,.78);--panel-strong:rgba(37,37,45,.96);
+ --line:rgba(184,184,194,.17);--line2:rgba(184,184,194,.30);--ink:#F7F6FA;
+ --muted:#B8B8C2;--soft:#77747D;--cyan:#B8B8C2;--blue:#E4E2E9;--violet:#77747D;
+ --gold:#B8B8C2;--shadow:0 24px 70px rgba(0,0,0,.32);
+}
+body{
+ background:radial-gradient(ellipse at 10% 0%,rgba(119,116,125,.16),transparent 36%),
+ radial-gradient(ellipse at 92% 17%,rgba(184,184,194,.10),transparent 35%),
+ linear-gradient(145deg,#101015 0%,#19191F 48%,#25252D 100%);
+ color:#F7F6FA;
+}
+body:before{background-image:radial-gradient(rgba(228,226,233,.12) .6px,transparent .6px);opacity:.025}
+.glass{
+ background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.012)),var(--panel);
+ border-color:var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.05),var(--shadow);
+}
+.topbar{background:rgba(16,16,21,.94);border-bottom-color:rgba(184,184,194,.14)}
+.brand-mark{
+ background:linear-gradient(135deg,#77747D,#B8B8C2 58%,#E4E2E9);color:#101015;
+ box-shadow:0 8px 26px rgba(184,184,194,.14),inset 0 1px 0 rgba(255,255,255,.55);
+}
+.btn-primary{
+ background:linear-gradient(105deg,#B8B8C2,#E4E2E9);color:#101015;
+ box-shadow:0 10px 26px rgba(184,184,194,.14),inset 0 1px 0 rgba(255,255,255,.58);
+}
+.btn-primary:hover{box-shadow:0 14px 34px rgba(184,184,194,.22)}
+.topnav a:hover,.topnav a.active{background:rgba(184,184,194,.10);color:#F7F6FA}
+.icon-btn,.lang-btn,.theme-btn{border-color:var(--line);color:#E4E2E9}
+.btn-ghost{background:rgba(184,184,194,.055);border-color:var(--line);color:#E4E2E9}
+.btn-ghost:hover{background:rgba(184,184,194,.11);border-color:var(--line2)}
+.text-link,.action-link{color:#E4E2E9}
+.text-link:hover,.action-link:hover{color:#B8B8C2}
+.about-building-wrap{
+ width:100%;min-height:280px;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius);
+ background:#25252D;box-shadow:var(--shadow);
+}
+.about-building{display:block;width:100%;height:100%;min-height:280px;object-fit:cover;object-position:center 55%}
+.help-search{margin-bottom:16px}
+.help-search label{display:block;margin-bottom:8px;font-weight:700}
+.help-article{padding:20px}
+.help-article[hidden],#help-empty[hidden]{display:none}
+@media (max-width:760px){.about-building-wrap,.about-building{min-height:220px}}
