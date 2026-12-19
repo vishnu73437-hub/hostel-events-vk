@@ -1186,7 +1186,7 @@ async function handle(request,env){
 
   const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
   if(backupRestoreMatch&&method==="POST"){
-   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
    if(!env.DB_RESTORE_TEST)return fail("Isolated restore-test database is not configured.",503);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
