@@ -1367,7 +1367,7 @@ function loadWorkspaceData(path){
   job=async()=>{
    const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];
    if(navigator.onLine)await flushOfflineScans();
-   if(path==="/volunteer/shifts"){const s=await apiRequest("/api/volunteer/shifts");state.volunteerShifts=s.shifts||[];}
+   if(path==="/volunteer"||path==="/volunteer/shifts"){const shifts=await apiRequest("/api/volunteer/shifts");state.volunteerShifts=shifts.shifts||[];}
    if(path==="/volunteer/attendance"&&state.volunteerEvents.length){
     const params=new URLSearchParams(location.hash.split("?")[1]||"");
     const eventId=params.get("eventId")||state.volunteerEvents[0].id;
@@ -1503,7 +1503,9 @@ function workspaceVolunteer(path){
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(path==="/volunteer"){
   const rows=assigned.map(e=>[safeText(state.lang==="ru"?(e.title_ru||e.title_en||e.name):(e.title_en||e.name)),displayDate(e.event_date),safeText(e.event_time||""),safeText(e.venue||"")]);
-  return '<div class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Review and accept or decline shifts under My Shifts. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px"><a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a><a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></div>';
+  const shifts=state.volunteerShifts||[];
+  const shiftPreview=shifts.slice(0,4).map(shift=>'<div class="list-item"><div class="list-main"><b>'+safeText(shift.title||"Volunteer shift")+'</b><span>'+displayDateTime(shift.starts_at)+' – '+displayDateTime(shift.ends_at)+'</span><span class="tiny">'+safeText(shift.station||"No station assigned")+'</span></div>'+liveStatus(shift.status)+'</div>').join("");
+  return '<div class="stack"><section class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px"><a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a><a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a><a class="btn btn-ghost" href="#/volunteer/shifts" data-route="/volunteer/shifts">My shifts ('+shifts.length+')</a></div></section><section class="glass panel"><div class="panel-head"><h3>Upcoming shifts</h3><span class="badge">'+shifts.length+'</span></div>'+(shiftPreview||emptyPanel("No volunteer shifts are assigned yet."))+'</section></div>';
  }
  if(path==="/volunteer/scan"){
   if(!scannable.length||!selected)return pageHead(t("scanner"),t("scanner"),"QR check-in for active events assigned by an administrator.")+emptyPanel("No active assigned event is available for check-in.");
