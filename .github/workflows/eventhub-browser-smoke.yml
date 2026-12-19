@@ -20,6 +20,10 @@ on:
     paths:
       - "index.html"
       - "assets/**"
+      - "service-worker.js"
+      - "site.webmanifest"
+      - "scripts/generate-pwa-icons.mjs"
+      - "cloudflare/test/pwa-contract.test.mjs"
       - "cloudflare/loadtest/browser-layout-smoke.mjs"
       - ".github/workflows/eventhub-browser-smoke.yml"
 
