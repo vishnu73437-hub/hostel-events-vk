@@ -610,7 +610,7 @@ async function handle(request,env){
  if(path==="/api/organizer/export/registrations.csv"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId)||eventId<1)return fail("A valid event ID is required.");
-  if(!isAdmin(u)){const assignment=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role='organizer'").bind(eventId,u.id).first();if(!assignment)return fail("Organizer permission required for this event.",403);}
+  if(!isAdmin(u))return fail("Administrator permission required.",403);
   const rows=await env.DB.prepare("SELECT r.id,r.status,r.form_data_json,r.created_at,a.email,a.full_name,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.event_id=? ORDER BY r.created_at DESC LIMIT 1000").bind(eventId).all();
   const cell=value=>{const raw=String(value??"").replace(/[\r\n]+/g," ");const safe=/^[\t =+\-@]/.test(raw)?"\'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
   const lines=[["Registration ID","Event","Participant","Email","Status","Created","Form data"],...(rows.results||[]).map(r=>[r.id,r.event_title,r.full_name||"",r.email,r.status,r.created_at,JSON.stringify(parseJson(r.form_data_json,{}))])];
