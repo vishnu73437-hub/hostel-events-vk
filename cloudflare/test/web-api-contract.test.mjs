@@ -677,10 +677,13 @@ test("backup restore rehearsal writes only to an isolated D1 binding and verifie
   assert.ok(api.includes("archive.schemaObjects"));
 });
 
-test("B2 provider diagnostic is admin-only and cleans up its temporary object", () => {
-  assert.ok(api.includes('if(path==="/api/admin/storage/provider-check"&&method==="POST")'));
-  assert.ok(api.includes('requireAdmin(request,env)'));
-  assert.ok(api.includes("headVerified=true"));
+test("B2 provider diagnostic is Super Admin-only and cleans up its temporary object", () => {
+  const start=api.indexOf('if(path==="/api/admin/storage/provider-check"&&method==="POST"){');
+  const end=api.indexOf('if(path==="/api/',start+10);
+  const handler=api.slice(start,end);
+  assert.ok(start>=0 && end>start);
+  assert.ok(handler.includes("requireSuperAdmin(request,env)"));
+  assert.ok(handler.includes("headVerified=true"));
   assert.ok(api.includes("downloadVerified=true"));
   assert.ok(api.includes("deleted=true"));
   assert.ok(api.includes("cleanedUp:true"));
