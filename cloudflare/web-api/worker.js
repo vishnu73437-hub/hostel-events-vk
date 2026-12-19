@@ -1145,8 +1145,6 @@ async function handle(request,env){
    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
    if(!stored.ok)return fail("Backup archive is unavailable.",502);
    const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the verification limit.",413);
-   restoreStage="decrypt and parse archive";
-   restoreStage="decrypt and parse archive";
    const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
    if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
    const rowCount=archive.tables.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
