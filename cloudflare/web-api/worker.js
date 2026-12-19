@@ -1231,6 +1231,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   ]);
   const recipients=thread.assigned_to?[{id:thread.assigned_to}]:await supportAdminAccounts(env);
   for(const target of recipients)await supportInbox(env,target.id,"support_guest_reply","Guest replied to support request",thread.reference_code+" · "+thread.subject,"/admin/support/"+thread.id,"support-guest-reply:"+messageId+":"+target.id);
+  if(resumedBusinessMs>0)await audit(env,u.id,"support_sla_resumed","support_thread",thread.id,{remainingBusinessMs:resumedBusinessMs,reason:"guest_replied"});
   await audit(env,u.id,"support_guest_replied","support_thread",thread.id,{messageId});
   return json({ok:true,status:"open"});
  }
