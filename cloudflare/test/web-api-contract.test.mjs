@@ -1327,3 +1327,19 @@ test("Post-event feedback invitations and one 24-hour reminder are scheduled, de
   assert.ok(mail.includes("payload.language"));
   assert.ok(auth.includes('"feedback_invite","feedback_reminder"'));
 });
+
+test("Feedback eligibility and 24-hour reminders honor the event's configured timezone", () => {
+  const start = api.indexOf("function eventEndTimestamp(event){");
+  const end = api.indexOf("function eventHasEnded(event){", start);
+  assert.ok(start>=0&&end>start);
+  const helperSource = api.slice(start,end).trim();
+  const eventEndTimestamp = new Function(helperSource+"; return eventEndTimestamp;")();
+  assert.equal(eventEndTimestamp({event_date:"2026-01-15",event_time:"12:00",timezone:"Europe/Amsterdam"}),Date.parse("2026-01-15T11:00:00Z"));
+  assert.equal(eventEndTimestamp({event_date:"2026-07-15",event_time:"12:00",timezone:"Europe/Amsterdam"}),Date.parse("2026-07-15T10:00:00Z"));
+  assert.ok(Number.isNaN(eventEndTimestamp({event_date:"invalid",event_time:"12:00",timezone:"Europe/Amsterdam"})));
+  const retryStart = api.indexOf("async function retryFailedNotifications(env){");
+  const retryEnd = api.indexOf("async function sendEventReminders(env)",retryStart);
+  const retry = api.slice(retryStart,retryEnd);
+  assert.ok(retry.includes("recipient.preferred_language AS recipient_language"));
+  assert.ok(retry.includes('language:row.recipient_language||"en"'));
+});
