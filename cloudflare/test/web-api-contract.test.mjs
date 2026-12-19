@@ -1028,3 +1028,47 @@ test("Support Maileroo outbox schema keeps delivery state separate from registra
   assert.ok(!/\\bDROP\\s+TABLE\\b/i.test(mailMigration));
   assert.ok(!/\\bDELETE\\s+FROM\\b/i.test(mailMigration));
 });
+
+
+
+test("Support Maileroo outbox uses idempotent recipient-aware signed delivery and scheduled retries", () => {
+  assert.ok(api.includes("async function queueSupportEmail(env"));
+  assert.ok(api.includes("async function processSupportEmailOutbox(env"));
+  assert.ok(api.includes("eventhub_support_email_deliveries"));
+  assert.ok(api.includes("account.email_enabled===0"));
+  assert.ok(api.includes("INSERT OR IGNORE"));
+  assert.ok(api.includes("X-EventHub-Signature"));
+  assert.ok(api.includes("/auth/internal/notify"));
+  assert.ok(api.includes("support_notification"));
+  assert.ok(api.includes("Math.min(6*60*60*1000"));
+  assert.ok(api.includes("processSupportEmailOutbox(env,100)"));
+});
+
+test("Support email notifications exclude private Admin notes and cover public Support messages", () => {
+  const createStart=api.indexOf('if(path==="/api/me/support"&&method==="POST")');
+  const createEnd=api.indexOf("const guestSupportThreadMatch=path.match",createStart);
+  const create=api.slice(createStart,createEnd);
+  assert.ok(create.includes('notificationType:"request_received"'));
+  assert.ok(create.includes('notificationType:"new_request"'));
+  const guestReplyStart=api.indexOf("const guestSupportReplyMatch=path.match");
+  const guestReplyEnd=api.indexOf("const guestSupportRatingMatch=path.match",guestReplyStart);
+  assert.ok(api.slice(guestReplyStart,guestReplyEnd).includes('notificationType:"guest_reply"'));
+  const adminReplyStart=api.indexOf("const adminSupportReplyMatch=path.match");
+  const adminReplyEnd=api.indexOf("const adminSupportStatusMatch=path.match",adminReplyStart);
+  const adminReply=api.slice(adminReplyStart,adminReplyEnd);
+  assert.ok(adminReply.includes('if(!internalOnly){'));
+  assert.ok(adminReply.includes('notificationType:"admin_reply"'));
+  assert.ok(adminReply.indexOf('if(!internalOnly){')<adminReply.indexOf('notificationType:"admin_reply"'));
+  assert.ok(!adminReply.includes("queueSupportEmail(env,{threadId:thread.id,messageId,recipientAccountId:thread.account_id") || adminReply.includes('if(!internalOnly){'));
+});
+
+test("Auth Worker renders escaped bilingual Support Maileroo notifications through the signed internal route", () => {
+  const authSource=readFileSync(join(root,"auth.js"),"utf8");
+  assert.ok(authSource.includes("function escapeEmailHtml(value)"));
+  assert.ok(authSource.includes("function supportNotificationEmail(payload)"));
+  assert.ok(authSource.includes("escapeEmailHtml(message)"));
+  assert.ok(authSource.includes("https://ksmuhostel5.cc.cd/#"));
+  assert.ok(authSource.includes('"support_notification"'));
+  assert.ok(authSource.includes('type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload)'));
+  assert.ok(authSource.includes("await sendMail(env,to,mail.subject,mail.plain,mail.html)"));
+});
