@@ -18,6 +18,17 @@ const authWrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
 const webApiWrangler = readFileSync(join(root, "wrangler-web-api.toml"), "utf8");
 const deployedWebApiWrangler = readFileSync(join(root, "web-api", "wrangler.toml"), "utf8");
 
+test("Guest registration event labels resolve localized event-name objects safely", () => {
+  const start = frontend.indexOf("function eventRecordName(event){");
+  const end = frontend.indexOf("\\nfunction registrationEventName", start);
+  assert.ok(start >= 0 && end > start);
+  const renderer = frontend.slice(start, end);
+  assert.ok(renderer.includes('typeof value==="object"'));
+  assert.ok(renderer.includes("value[state.lang]"));
+  assert.ok(renderer.includes('typeof value==="string"'));
+  assert.ok(renderer.includes('return title||"Event"'));
+});
+
 test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
   assert.ok(authWrangler.split("\n").includes('main = "auth.js"'));
   assert.ok(authWrangler.includes('APP_ORIGINS = "https://ksmuhostel5.cc.cd"'));
