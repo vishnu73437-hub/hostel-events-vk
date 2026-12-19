@@ -458,7 +458,7 @@ test("participant inbox and session controls call authenticated server routes", 
   assert.ok(frontend.includes('"/api/me/inbox/read"'));
   assert.ok(frontend.includes('"/api/me/sessions/revoke-others"'));
   const guestLoader=frontend.slice(frontend.lastIndexOf("function loadWorkspaceData(path)"),frontend.lastIndexOf("function renderWorkspace(path,role)"));
-  assert.ok(guestLoader.includes('key="guest";'));
+  assert.ok(guestLoader.includes('key=path.startsWith("/me/support")?"guestSupport":"guest";'));
   assert.ok(guestLoader.includes('apiRequest("/api/admin/shifts")'));
 });
 
