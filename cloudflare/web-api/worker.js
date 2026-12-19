@@ -2076,7 +2076,8 @@ export default {async fetch(request,env){
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
   try{await runScheduledBackup(env,scheduledAt);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
  }
- try{await retryFailedNotifications(env);await sendEventReminders(env);await processFeedbackInvitations(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+ try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+ try{await processFeedbackInvitations(env);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
  try{await processSupportSlaAlerts(env);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
  try{await processSupportEmailOutbox(env,100);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
 }};
