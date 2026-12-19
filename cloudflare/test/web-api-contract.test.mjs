@@ -20,7 +20,7 @@ const deployedWebApiWrangler = readFileSync(join(root, "web-api", "wrangler.toml
 
 test("Guest registration event labels resolve localized event-name objects safely", () => {
   const start = frontend.indexOf("function eventRecordName(event){");
-  const end = frontend.indexOf("\\nfunction registrationEventName", start);
+  const end = frontend.indexOf("function registrationEventName", start);
   assert.ok(start >= 0 && end > start);
   const renderer = frontend.slice(start, end);
   assert.ok(renderer.includes('typeof value==="object"'));
