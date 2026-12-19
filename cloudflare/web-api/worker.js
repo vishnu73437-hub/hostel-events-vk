@@ -223,9 +223,11 @@ async function readBoundedBody(request,limit){
 
 const isGlobalAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null);
 async function requirePlatformAdmin(request,env){const u=await account(request,env);return isGlobalAdmin(u)?u:null;}
+async function requireSuperAdmin(request,env){const u=await account(request,env);return isSuperAdmin(u)?u:null;}
 
 async function storageAccess(user,row){
  if(!user||!row)return false;
+ if(row.purpose==="backup"&&!isSuperAdmin(user))return false;
  if(row.owner_account_id===user.id||isGlobalAdmin(user))return true;
  return row.event_id!=null&&hasRole(user,["admin","super_admin"],Number(row.event_id));
 }
@@ -1102,7 +1104,7 @@ async function handle(request,env){
 
 
   if(path==="/api/admin/storage/backups"&&method==="POST"){
-   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const tablesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
    const tableDefinitions=tablesResult.results||[],tables=[];let totalRows=0;
@@ -1141,7 +1143,7 @@ async function handle(request,env){
   }
   const backupVerifyMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/verify$/i);
   if(backupVerifyMatch&&method==="GET"){
-   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const row=await storageObject(env,backupVerifyMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
@@ -1186,7 +1188,7 @@ async function handle(request,env){
 
   const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
   if(backupRestoreMatch&&method==="POST"){
-   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    if(!env.DB_RESTORE_TEST)return fail("Isolated restore-test database is not configured.",503);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
@@ -1296,7 +1298,7 @@ async function handle(request,env){
 
 
   if(path==="/api/admin/storage/provider-check"&&method==="POST"){
-   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    const objectKey=safeObjectKey("eventhub-healthcheck/"+id()+".txt");
    const payload="EventHub B2 provider check "+now(),bytes=encoder.encode(payload),contentType="text/plain";
    let uploaded=false,headVerified=false,downloadVerified=false,deleted=false;
