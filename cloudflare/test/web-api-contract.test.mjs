@@ -627,6 +627,11 @@ test("scheduled encrypted B2 backups are durable, idempotent and recorded in D1"
   assert.ok(api.includes("UPDATE eventhub_web_backup_jobs SET status='failed'"));
   assert.ok(api.includes("scheduled_encrypted_database_backup_created"));
   assert.ok(api.includes("Number(head.headers.get(\"Content-Length\"))!==bytes.byteLength"));
+  assert.ok(api.includes('method:"GET",key,expiresIn:120'));
+  assert.ok(api.includes("downloadedPayload!==payload"));
+  assert.ok(api.includes("decryptBackup(env,JSON.parse(downloadedPayload))"));
+  assert.ok(api.includes("verifiedPlaintext!==plaintext"));
+  assert.ok(api.includes("verifiedRows!==totalRows"));
   const scheduledStart=api.indexOf("},async scheduled(controller,env){");
   const scheduled=api.slice(scheduledStart);
   assert.ok(scheduled.includes("await runScheduledBackup(env,scheduledAt)"));
