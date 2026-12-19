@@ -411,7 +411,7 @@ test("platform extension routes are backed by authorization, idempotency and uni
   for (const route of ["/api/admin/sessions","/api/admin/ticket-types","/api/admin/staff/invitations","/api/staff/invitations/accept","/api/organizer/shifts","/api/volunteer/shifts","/api/me/inbox","/api/me/notification-preferences","/api/events/discussions","/api/events/polls/vote","/api/events/surveys/respond","/api/admin/certificates/issue","/api/volunteer/scan/sync"]) assert.ok(api.includes(route));
   assert.ok(api.includes("eventhub_web_offline_scan_batches"));
   assert.ok(api.includes("client_scan_id"));
-  assert.ok(api.includes("hasRole(u,[\"organizer\",\"admin\",\"super_admin\"],eventId)"));
+  assert.ok(api.includes("hasRole(u,[\"admin\",\"super_admin\"],eventId)"));
   assert.ok(featureMigration.includes("UNIQUE(poll_id,account_id)"));
 });
 
@@ -453,7 +453,9 @@ test("participant inbox and session controls call authenticated server routes", 
   assert.ok(frontend.includes('data-action="revoke-other-sessions"'));
   assert.ok(frontend.includes('"/api/me/inbox/read"'));
   assert.ok(frontend.includes('"/api/me/sessions/revoke-others"'));
-  assert.ok(frontend.includes('key="participant:"+path'));
+  const guestLoader=frontend.slice(frontend.lastIndexOf("function loadWorkspaceData(path)"),frontend.lastIndexOf("function renderWorkspace(path,role)"));
+  assert.ok(guestLoader.includes('key="guest";'));
+  assert.ok(guestLoader.includes('apiRequest("/api/admin/shifts")'));
 });
 
 test("offline volunteer scans remain pending locally until server verification", () => {
@@ -543,7 +545,7 @@ test("participant ticket transfers, staff invitations, shifts and certificate co
   assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer/accept"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/staff/invitations"'));
   assert.ok(frontend.includes('apiRequest("/api/staff/invitations/accept"'));
-  assert.ok(frontend.includes('apiRequest("/api/organizer/shifts"'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/shifts"'));
   assert.ok(frontend.includes('apiRequest("/api/volunteer/shifts/respond"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/certificates/issue"'));
 });
@@ -574,7 +576,7 @@ test("private B2 storage routes require account auth, event roles and verified o
   assert.ok(api.includes('if(storageMatch&&method==="GET")'));
   assert.ok(api.includes('if(storageMatch&&method==="DELETE")'));
   assert.ok(api.includes('requireUser(request,env)'));
-  assert.ok(api.includes('hasRole(u,["organizer","admin","super_admin"],eventId)'));
+  assert.ok(api.includes('hasRole(u,["admin","super_admin"],eventId)'));
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
   assert.ok(api.includes("verifiedChecksum!==checksum"));
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
@@ -649,4 +651,33 @@ test("B2 provider diagnostic is admin-only and cleans up its temporary object", 
   assert.ok(api.includes("downloadVerified=true"));
   assert.ok(api.includes("deleted=true"));
   assert.ok(api.includes("cleanedUp:true"));
+});
+
+test("production role routing exposes exactly Guest, Volunteer, Admin and Super Admin", () => {
+  assert.ok(frontend.includes('role: "guest"'));
+  const routeStart=frontend.lastIndexOf("function renderRoute(path){");
+  const renderStart=frontend.indexOf("function render(){",routeStart);
+  const route=frontend.slice(routeStart,renderStart);
+  assert.ok(route.includes('state.role="guest";return renderWorkspace(path,"guest")'));
+  assert.ok(!route.includes('path.startsWith("/organizer")'));
+  const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
+  const layoutStart=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
+  const sidebar=frontend.slice(sidebarStart,layoutStart);
+  assert.ok(sidebar.includes("guest:["));
+  assert.ok(sidebar.includes("volunteer:["));
+  assert.ok(sidebar.includes("admin:["));
+  assert.ok(!sidebar.includes("organizer:["));
+  const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
+  const eventStart=frontend.indexOf("function renderEventDetail(id){",adminStart);
+  const admin=frontend.slice(adminStart,eventStart);
+  assert.ok(admin.includes('const canManageAdminRoles=hasWebRole("super_admin")'));
+  assert.ok(!admin.includes('value="organizer"'));
+  assert.ok(!admin.includes('value="organizers"'));
+  assert.ok(frontend.includes('if(role==="organizer")return false'));
+});
+
+test("only platform-wide Admin and Super Admin grants expose the Admin workspace", () => {
+  const roleCheck=frontend.slice(frontend.indexOf("function hasWebRole(role){"),frontend.indexOf("function statusLabel(status){"));
+  assert.ok(roleCheck.includes('if(role==="admin")return globalGrant&&(item.role==="admin"||item.role==="super_admin")'));
+  assert.ok(roleCheck.includes('if(role==="super_admin")return item.role==="super_admin"&&globalGrant'));
 });
