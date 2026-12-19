@@ -187,3 +187,70 @@ EventHub is **not accepted as complete** against the master specification. The n
 External evidence/action still needed: real Google/Telegram provider-consent and account-link journeys; official Telegram bot token/webhook for bot notifications/support; Maileroo delivery receipts and sender DNS control; physical Android/iOS devices and venue scanner testing; institutional/legal approval and official logo if one is to be displayed. DNS zone was not present in the accessible Cloudflare account, so SPF/DKIM/DMARC were not asserted.
 
 No destructive changes were made to production D1. No database migration was deployed during this reconciliation. Do not mark the project complete until the open rows have real acceptance evidence.
+
+
+## Production release update — 19 December 2026, 22:42 UTC+3
+
+This addendum supersedes older release/version and feature-status statements above. The older records remain as historical checkpoints and must not be used as the current baseline.
+
+### Verified production releases
+
+| Component | Current verified state |
+|---|---|
+| Repository | `vishnu73437-hub/hostel-events-vk`, branch `main`; HEAD `bd1f711b57a08b0758d3d88d37ea94648d73833`. |
+| Frontend | GitHub Pages custom domain `https://ksmuhostel5.cc.cd/`; Pages run [#251](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839815), commit `17f16e2186c9a45b5d704c1f27f0fcda29054457`, build/deploy and production checks passed. |
+| Responsive browser | Run [#192](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839800), commit `17f16e2186c9a45b5d704c1f27f0fcda29054457`: Chromium/WebKit, phone/tablet/desktop checks passed. |
+| Web API | `eventhub-web-api`, Worker v47, ID `fb3e877a-1248-4bec-831a-b824e5388870`, deployment `ec0312e3-fc27-477f-b132-33255365d1b3`, 100% traffic. |
+| Auth | `eventhub-vk`, Worker v143, ID `1f2b3f0e-8b3f-4b65-8a53-9e203dcafe83`, 100% traffic; unchanged during the attachment release. |
+| Worker CI | Run [#426](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50531069270), source commit `f56388452fd9ee34083d868ce7d871d5e14fbb39`: Worker syntax, complete source-contract suite and password-only login invariant passed. |
+| Live API smoke | Run [#98](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50531230284), workflow commit `bd1f711b57a08b0758d3d88d37ea94648d73833`: all health/catalogue, free-ticket, OAuth relay, anonymous authorization, unsigned signed-Maileroo notification, private storage/backup and CORS checks passed after v47 became active. |
+| Production D1 | `eventhub-db`, ID `87928d1e-9bf6-49ee-9082-0631f9933333`. |
+| Restore D1 | `DB_RESTORE_TEST`, ID `5edd6b2e-158b-4758-97df-b4ea06b76a44`; isolated from production. |
+| Storage | Existing private Backblaze B2 bucket `eventhub-private`, region `eu-central-003`; v47 retained all B2 settings and secrets. |
+
+Before v47 traffic activation, its staged binding inventory was compared with v46. The production/restore D1 IDs, `AUTH` service binding to `eventhub-vk`, B2 variables, encryption key, internal HMAC secret and pass-signing secret names were retained. No secret values were read or changed.
+
+### Support Inbox — implemented, not yet real-user accepted
+
+The dedicated Support workflow is now present in production, separate from the notification inbox:
+
+- Guest-owned requests, history, public replies and single-use satisfaction ratings.
+- Admin/Super Admin queue, assignment history, public replies, private internal notes, status/priority changes and audit trail. Guest API queries exclude internal notes and internal-only files.
+- Configurable first-response targets, weekday business hours, timezone and closure dates; the SLA pauses only after a public Admin reply that is waiting for the Guest. Due-soon, overdue and unassigned alerts are deduplicated and scheduled.
+- Dedicated durable Maileroo outbox and signed Auth Worker v143 bridge; bilingual Support email templates, preference checks and retry handling. The registration email queue remains separate.
+- Private Backblaze B2 attachments through authenticated Worker routes. Allowlist: PDF, JPEG, PNG, WebP and UTF-8 plain text; 10 MB per file and 20 files per thread; MIME is checked against file signatures; internal-only attachment access is Admin-only; downloads stream through the Worker with `Content-Disposition: attachment`, private/no-store caching and `X-Content-Type-Options: nosniff`. Metadata stores SHA-256 and object key; bytes remain in the private B2 bucket.
+- The UI clearly states that attachments are **not antivirus-scanned**. No antivirus or malware scanning provider is configured; do not describe files as scanned or certified safe.
+- A bilingual static Help Centre exists. A managed knowledge-base editor/revision/publishing workflow is not implemented.
+
+Migrations `0008_support_inbox.sql`, `0009_support_business_calendar.sql`, `0011_support_maileroo_outbox.sql` and `0012_support_private_attachments.sql` were each rehearsed on the isolated restore database before additive application to production. The ticket reconciliation is migration `0010_event3_free_general_admission.sql`. Production Support tables currently contain zero threads, zero messages, zero attachments and zero queued Support emails. Therefore no real Support email was sent and no actual authenticated upload/download or two-party conversation has been end-to-end exercised. Live smoke verifies anonymous requests are denied; contract tests verify source-level ownership/privacy/file validation. Real-user acceptance is still required.
+
+### Event 3 ticket reconciliation and approval boundary
+
+Event 3 (`Christmas party`, 3 January 2027, 19:00) is active, registration-open, free and unlimited capacity. An additive, idempotent reconciliation created exactly one active `General Admission · Свободный вход` ticket type at `0 RUB`, unlimited quantity, and one matching line item for the already-approved registration. The existing registration remains `approved`, with its existing pass code, QR-token hash and approval timestamp preserved. No new registration or pass credential was created. The migration recorded `automated_free_ticket_inventory_reconciled` in the audit table. The public free-ticket catalogue check passed in live smoke #98.
+
+New registrations now fail closed unless a valid configured ticket is selected. Separately, the current Worker contains the Draft → Submitted → Super Admin Approved/Rejected → Published workflow and the publish endpoint requires recorded approval. **Event 3’s historical audit predates that gate**: the audit shows `event_created` and `event_published`, but no `event_submitted_for_approval` or `event_approved` entry. Do not retrofit or invent approval history for this already-published event. Use the current submission/approval workflow for future publication.
+
+### Current production data and acceptance boundary
+
+Aggregate-only D1 query results at this checkpoint:
+
+- Active roles: one Super Admin; no production Admin or Volunteer journey has been accepted using isolated test accounts.
+- One active event; one previously approved registration; one active free ticket type; one ticket line item.
+- The approved registration still has both pass code and QR-token hash.
+- Support: zero threads, messages, attachments or queued Support emails.
+- Registration email rows: 3; in-app inbox notifications: 3.
+- Scheduled backup jobs: 0 rows; scheduled backup execution is therefore not yet evidenced by a durable job record.
+- `PRAGMA foreign_key_check`: zero violations.
+
+### Remaining acceptance blockers
+
+1. Run authenticated Guest↔Admin Support conversation and private attachment tests with authorized, non-production test identities; validate B2 upload/download round-trip, content-length enforcement, internal file isolation, retention/deletion policy and error cleanup. Antivirus scanning remains unconfigured.
+2. Obtain actual Maileroo provider delivery receipts and sender DNS evidence; inbound email ingestion and Telegram bot/support are not connected. Do not infer mailbox delivery from an outbox status.
+3. Exercise Super Admin, Admin, Volunteer and Guest authorization journeys with controlled isolated accounts. Production currently contains only the Super Admin grant.
+4. Observe scheduled automated backups generating durable job/audit records and complete a fresh isolated restore rehearsal with integrity verification and failure alerts.
+5. Physically test QR camera/manual entry, duplicate handling, signed offline manifest and sync reconciliation on venue Android/iOS devices.
+6. Complete Google/Telegram real consent and account-link journeys; Telegram bot token/webhook is external setup.
+7. Complete WCAG 2.2 AA, performance/Core Web Vitals, SEO, localization, PWA installation/offline, legal/institutional and exhaustive control→API→D1→audit→test mapping.
+8. Re-audit remaining sample/demo/legacy copy and operational controls; never represent a hidden/unavailable control as implemented.
+
+**Acceptance decision:** EventHub is deployed and the current audited releases passed their automated checks, but the project is **not fully accepted against the master specification**. Preserve all existing production registrations, pass credentials and audit history. No production reset, fake account, fake registration or fabricated Support conversation was created.
