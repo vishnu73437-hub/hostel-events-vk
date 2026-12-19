@@ -464,7 +464,8 @@ async function handle(request,env){
   const capRaw=b.capacity,capacity=capRaw===""||capRaw===null||capRaw===undefined?null:Number(capRaw);
   if(capacity!==null&&(!Number.isInteger(capacity)||capacity<1||capacity>50000))return fail("Capacity must be blank or an integer from 1 to 50,000.");
   const paymentMode=String(b.payment_mode||"free");if(!["free","manual"].includes(paymentMode))return fail("Only free and manual-payment events are supported. Online payments are not configured.");
-  const registrationOpen=b.registration_open===false?0:1,category=String(b.category||"community").trim().toLowerCase().slice(0,40)||"community",stamp=now();
+  const registrationOpen=b.registration_open===false?0:1,category=String(b.category??"other").trim().toLowerCase(),stamp=now();
+  if(!["social","sports","cultural","workshops","academic","other"].includes(category))return fail("Choose one of the supported event categories.");
   const result=await env.DB.prepare("INSERT INTO events(name,description,event_date,event_time,venue,registration_schema,status,active,registration_open,created_by,created_at,entry_enabled,proof_storage_enabled,exit_enabled) VALUES(?,?,?,?,?,?,'draft',0,?,?,?,?,?,?)").bind(titleEn,descriptionEn,date,time,venue,JSON.stringify(schema),registrationOpen,u.email,stamp,b.entry_enabled===false?0:1,b.proof_storage_enabled===false?0:1,b.exit_enabled===false?0:1).run();
   const eventId=result.meta.last_row_id;
   await env.DB.prepare("INSERT INTO eventhub_web_event_content(event_id,title_en,title_ru,description_en,description_ru,category,capacity,payment_mode,payment_instructions_en,payment_instructions_ru,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(eventId,titleEn,titleRu,descriptionEn,descriptionRu,category,capacity,paymentMode,String(b.payment_instructions_en||"").slice(0,2000),String(b.payment_instructions_ru||"").slice(0,2000),stamp).run();
@@ -612,7 +613,9 @@ async function handle(request,env){
   const paymentMode=String(b.payment_mode??existing.payment_mode??"free");
   if(!["free","manual"].includes(paymentMode))return fail("Only free and manual-payment events are supported. Online payments are not configured.");
   const registrationOpen=b.registration_open===undefined?Number(existing.registration_open||0):b.registration_open?1:0;
-  const category=String(b.category??existing.category??"community").trim().toLowerCase().slice(0,40)||"community";
+  const categoryRaw=String(b.category??existing.category??"other").trim().toLowerCase();
+  if(b.category!==undefined&&!["social","sports","cultural","workshops","academic","other"].includes(categoryRaw))return fail("Choose one of the supported event categories.");
+  const category=["social","sports","cultural","workshops","academic","other"].includes(categoryRaw)?categoryRaw:"other";
   const paymentEn=String(b.payment_instructions_en??existing.payment_instructions_en??"").slice(0,2000),paymentRu=String(b.payment_instructions_ru??existing.payment_instructions_ru??"").slice(0,2000),stamp=now();
   await env.DB.batch([
    env.DB.prepare("UPDATE events SET name=?,description=?,event_date=?,event_time=?,venue=?,registration_schema=?,registration_open=?,entry_enabled=?,proof_storage_enabled=?,exit_enabled=? WHERE id=? AND archived_at IS NULL").bind(titleEn,descriptionEn,date,time,venue,JSON.stringify(schema),registrationOpen,b.entry_enabled===undefined?Number(existing.entry_enabled!==0):b.entry_enabled?1:0,b.proof_storage_enabled===undefined?Number(existing.proof_storage_enabled!==0):b.proof_storage_enabled?1:0,b.exit_enabled===undefined?Number(existing.exit_enabled!==0):b.exit_enabled?1:0,eventId),
