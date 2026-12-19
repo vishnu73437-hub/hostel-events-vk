@@ -1,0 +1,144 @@
+# EventHub Production Implementation Checkpoint — 19 December 2026
+
+**Purpose:** Current evidence-based audit against the EventHub Production Implementation Master Prompt.  
+**Status:** Audit and first security implementation slice in progress. This document does not declare production acceptance.
+
+## 1. Canonical architecture
+
+| Layer | Verified target / resource | Current evidence |
+|---|---|---|
+| Frontend source | [`vishnu73437-hub/hostel-events-vk`](https://github.com/vishnu73437-hub/hostel-events-vk) | GitHub repository accessible; default branch is `main`. |
+| Frontend hosting | GitHub Pages | Latest observed successful deploy workflow on `main`: run `50397837251`, commit `bc66cfc4914d820fb98a754987c3ac6d435858d8`. |
+| Production URL | https://ksmuhostel5.cc.cd/ | Target URL in source/config. Could not independently load it from this audit session; current live-page verification remains open. |
+| Public Web API | Cloudflare Worker `eventhub-web-api` | Deployed; production D1 and separate restore D1 bindings present. Latest observed deployment ID `a5ee3495-d57a-4cbf-bccb-27fef6c089f2`, version `788dfd64-1732-4d27-9514-cdbf7d3bba21`, 100% traffic, created 18 December 2026 19:41 UTC. |
+| Authentication | Cloudflare Worker `eventhub-vk` | Deployed from the auth-only entrypoint. Latest observed deployment `d21ba4bb-333b-4d65-8206-ef8b3837438c`, version `cc8c9b97-2c8f-4785-b9ee-bca6eaaacd02`, 100% traffic, created 19 December 2026 04:22 UTC. |
+| Production database | D1 `eventhub-db`, ID `87928d1e-9bf6-49ee-9082-0631f9933333` | Read-only inventory completed; 64 tables. No data rows were written or deleted in this audit. |
+| Isolated restore database | `eventhub-restore-rehearsal-20261218`, ID `5edd6b2e-158b-4758-97df-b4ea06b76a44` | Separate database binding confirmed; current Cloudflare D1 listing reported zero tables. It is not production and was not modified. |
+| Private object/backup storage | Backblaze B2 bucket `eventhub-private`, EU region `eu-central-003` | Existing Worker configuration and secret binding names verified. Secret values were not retrieved. |
+
+The frontend remains GitHub Pages. No Vercel migration or frontend deployment was performed. The legacy `cloudflare/worker.js` entrypoint must not be deployed over `eventhub-vk`; the authentication Worker uses `cloudflare/auth.js`, and the Web API uses `cloudflare/web-api/worker.js`.
+
+## 2. Production data baseline (read-only)
+
+The following counts were read directly from production D1 on 19 December 2026. Queries were aggregate/read-only except for selecting the public active event record; no private account fields, emails, QR credentials or token hashes were extracted for this report.
+
+| Item | Observed value |
+|---|---:|
+| Accounts | 1 |
+| Active Super Admin grants | 1 |
+| Organizer role grants (active or inactive) | 0 |
+| Staff assignments | 0 |
+| Pending staff invitations | 0 |
+| Active events | 1 |
+| Archived events | 2 |
+| Registrations | 0 |
+| Issued ticket records | 0 |
+| Email notification records | 0 |
+| Backup job records | 0 |
+| Legacy backup snapshot records | 0 |
+| Active D1 storage objects whose purpose is `backup` | 2 |
+
+The existing active event is **“Christmas party 🧑‍🎄🎄”**, scheduled for **3 January 2027 at 19:00**; its production record is active and registration is open. It was already present and was not created or modified by this audit.
+
+No production D1 reset, reseed, migration, restoration, role conversion, account creation, registration creation or ticket creation was performed.
+
+## 3. First implementation slice — four-role RBAC
+
+A review branch, `production/rbac-four-roles`, was created from `main`. It is not merged and none of these code changes have been deployed to production.
+
+### Changes committed to the review branch
+
+- `isAdmin` now requires a platform-wide Admin or Super Admin grant; an event-scoped Admin grant alone no longer qualifies for platform-wide administrative endpoints.
+- A separate `isSuperAdmin` predicate is used for Admin privilege changes.
+- The Admin role assignment API accepts only Admin and Volunteer grants. Only Super Admin may assign Admin privileges; Volunteer assignments require an event.
+- Revoking an Admin or Super Admin grant requires Super Admin authority.
+- The API rejects any attempt to deactivate the last active Super Admin.
+- Staff invitations are Volunteer-only, and legacy invitations with any other role are rejected when accepted.
+- The former Organizer events endpoint returns HTTP 410. Legacy Organizer registration-read/export endpoints now require a platform-wide Admin. The retained legacy shift URL is an Admin-only compatibility alias.
+- The Admin shift endpoints require a platform-wide Admin and return data only through the Admin grant scope.
+- Organizer is removed from new announcement audiences and storage authorization checks.
+- The frontend's active `/me` route is labelled Guest, active workspace sidebar contains Guest / Volunteer / Admin, the Organizer route is no longer routed, and the active Admin page hides Admin privilege controls from non-Super Admins.
+- Contract tests have been updated to cover global role scope, Super Admin-only privilege changes, the last-Super-Admin guard, Organizer retirement, and the Admin shift API.
+- `docs/ROLES_AND_PERMISSIONS.md` now documents the four-role policy and the safe migration boundary.
+
+**Important:** these are source changes on a review branch. Until GitHub Actions passes, review is complete, the pull request is merged and the Cloudflare Web API is safely deployed, production continues running the previously deployed API/frontend versions.
+
+## 4. Security/configuration finding
+
+The deployed authentication Worker settings previously exposed query strings in observability logs. OAuth callback and handoff requests use query parameters, so this was a meaningful logging/privacy risk.
+
+The Worker settings were changed and read back from Cloudflare:
+- Observability enabled.
+- Invocation/request logs enabled and persisted.
+- Query-string redaction enabled.
+- Traces remain disabled.
+- Existing Worker binding names, including the production D1 binding, Google, Telegram and Maileroo configuration, and internal service/storage bindings were preserved in the latest settings readback.
+
+The settings API treated an initial partial update as a replacement of settings rather than a merge. That first version temporarily disabled observability; the full prior logging configuration was immediately restored with redaction enabled. The latest Cloudflare deployment is version `cc8c9b97-2c8f-4785-b9ee-bca6eaaacd02` at 100% traffic, and the latest settings readback confirms redaction and logging are enabled. Runtime log redaction behavior has not yet been independently verified with a controlled OAuth callback.
+
+No secret value was read, printed or written to GitHub.
+
+## 5. Backup and restore evidence reconciliation
+
+The repository's earlier production compatibility record dated 18 December 2026 documents a successful B2 object round-trip and encrypted AES-256-GCM backup/isolated restore rehearsal (64 tables, 568 rows), with backup ID `255f31d0-c9ca-4220-9143-87f6932aaad3`. That record is retained as historical evidence.
+
+The current D1 inventory on 19 December shows:
+- Two active backup-purpose storage-object metadata records.
+- Zero rows in the current backup-job table.
+- Zero rows in the legacy backup-snapshot table.
+- The isolated restore database is separately configured but currently lists zero tables.
+
+Therefore, the earlier restore rehearsal is not being represented as proof of a currently populated restore-test database or a demonstrably recurring automated backup schedule. A fresh backup, byte/integrity verification and isolated restore rehearsal should be performed before production acceptance, with the production database never used as the restore target.
+
+## 6. Feature inventory against the master prompt
+
+| Area | Classification | Evidence / open acceptance |
+|---|---|---|
+| GitHub Pages source and build | **Implemented and tested** | GitHub Pages workflow and responsive browser smoke workflow last passed on `main` (18 December). The current review branch is not yet published. |
+| Custom production URL | **Implemented but not fully verified** | URL is configured/documented; could not independently load from this audit session. |
+| Cloudflare Worker topology and D1 binding | **Implemented and tested** | Worker deployments and binding names read from Cloudflare. This is deployment/config evidence, not complete user-journey acceptance. |
+| Production D1 data protection | **Implemented and tested** | Read-only inventory; no D1 writes or destructive actions in this audit. |
+| Four-role RBAC | **Partially implemented** | Corrective source changes on review branch; Actions and deployment acceptance still pending. No legacy Organizer grants were found in current production D1. |
+| Google OAuth | **Implemented but not fully verified** | Source and secret binding names exist; human consent, callback exchange, linking and session journey not performed in this audit. |
+| Telegram OAuth/linking | **Implemented but not fully verified** | Source and secret binding names exist; live identity-linking and notification journey not performed in this audit. Telegram username alone must not be treated as proof of identity. |
+| Email/password, signup verification and recovery | **Implemented but not fully verified** | Auth source includes Maileroo verification/recovery. Real signup, verification, recovery and session-revocation journeys need controlled-account tests. |
+| Maileroo email delivery | **Implemented but not fully verified** | Maileroo is preserved in source/config; no production notification rows and no new real delivery receipt in this audit. |
+| Registration, capacity, waitlists and tickets | **Implemented but not fully verified** | API and UI routes/tests exist. Current active event has zero registrations and tickets; no external guest registration or concurrency test was performed. |
+| QR attendance and offline sync | **Partially implemented** | Volunteer scanner/API and local offline queue are present. Physical Android/iOS camera, multi-scanner duplicate behavior and reconciliation have not been accepted end-to-end. |
+| Volunteer management | **Partially implemented** | Assignment, shifts and own attendance routes exist. Admin/Volunteer user journey and shift/hour correction with audit need acceptance. |
+| Announcements/community/feedback | **Partially implemented** | Several announcement, discussion, poll and survey routes exist. Full moderation, feedback lifecycle, delivery, preference and localization workflows need acceptance. |
+| Support Inbox and official Telegram support | **Not implemented / not verified** | No complete unified support-thread, SLA, assignment, private attachment and satisfaction workflow was accepted during this audit. |
+| Admin and platform settings, audit | **Partially implemented** | Some roles, audit, analytics and operational APIs exist; full Settings Centre, immutable audit guarantees and per-permission admin scope remain open. |
+| Durable email campaign/queue management | **Partially implemented** | Maileroo transactional sending and notification retry code exist. The production email-notification table is empty; durable queue scheduling, delivery state, suppression, campaign controls and quotas are not accepted end-to-end. |
+| Backup automation and recovery | **Partially implemented** | B2 backup/verify/restore-test code and historical successful rehearsal are documented; current backup-job/snapshot records are empty and restore D1 currently lists zero tables. |
+| PWA installation/offline shell | **Implemented but not fully verified** | Manifest and service worker exist. Installability, mobile offline UX, update flow and push support need device acceptance. |
+| Cloudflare Workers AI | **Blocked by external configuration / not integrated** | AI binding exists on the auth Worker; no production AI feature is verified. Only Cloudflare AI is permitted by the project prompt if later used. |
+| Online payments | **Blocked by external configuration** | No verified payment provider, credentials or webhook. Keep online gateway disabled; do not imply payment success. |
+| Accessibility, performance, SEO, legal | **Partially implemented / not fully verified** | Existing responsive/browser checks are not a WCAG 2.2 AA, Core Web Vitals, search indexing or legal compliance audit. |
+| Living Titanium design and approved building photo | **Partially implemented** | Current source still needs the required dark editorial system and approved user-supplied Hostel 5 building photograph integrated as an authentic asset. No official logo has been supplied; do not invent one. |
+
+## 7. Priority implementation plan
+
+1. **P0 — Verify branch code and tests.** Fix Worker syntax/contract failures, add regression tests for Admin escalation and role scope, inspect frontend script syntax and run GitHub Pages/browser tests.
+2. **P0 — Review and release RBAC safely.** Merge only after required checks pass; deploy only `cloudflare/web-api/worker.js` through the production Web API Worker path with rollback evidence. Do not deploy the legacy auth entrypoint.
+3. **P0 — Establish current recovery proof.** Run an authenticated backup using the existing encryption key; verify the object and restore to the isolated D1 only; add durable scheduled backup-job evidence and alerts.
+4. **P1 — Complete the real identity and event journey.** Run controlled Google/Telegram/email authentication, verified Guest account, registration, ticket, cancellation/waitlist and Maileroo delivery tests.
+5. **P1 — Complete volunteer and attendance acceptance.** Test Admin assignment, shifts, QR check-in, duplicate blocking, offline queue and server reconciliation on supported devices.
+6. **P1/P2 — Complete support, notifications and administration.** Add/finish Support Inbox, durable email queue, granular notification preferences, analytics, scheduler, Platform Settings, emergency controls and audit coverage.
+7. **P2 — Complete the public product and PWA.** Integrate the supplied building photo without alteration, complete the Living Titanium bilingual interface, improve accessibility/performance/SEO, legal review and device installation tests.
+8. **Release acceptance.** Verify GitHub Pages production URL, active Worker versions, D1 migrations, backup/restore, real user journeys and rollback after deployment.
+
+## 8. Production release blockers and safety
+
+- The current RBAC source changes are not merged or deployed.
+- A new real user journey for Google, Telegram, Maileroo, registration, ticket issue, QR attendance or support was not completed in this audit.
+- The public URL could not be independently loaded from this session.
+- The current automated backup schedule and live isolated restore state require a fresh proof.
+- Online payment gateway remains disabled until a real provider is configured and tested.
+- No official KSMU Hostel 5 logo has been supplied; the approved building photograph must not be misrepresented as an institutional emblem.
+- Preserve D1 `eventhub-db`, B2 `eventhub-private`, Worker bindings/secrets, existing OAuth settings, and the active Christmas party event.
+- Never reset or reseed production, restore to production, issue fabricated tickets, expose secret values, or deploy legacy `cloudflare/worker.js` over `eventhub-vk`.
+
+## 9. Current release decision
+
+**Not accepted for final production launch yet.** The current repository and Cloudflare foundation exist, several workflows and previous automated checks have passed, and a focused RBAC/security implementation is in review. The master prompt's end-to-end acceptance criteria are materially broader than the currently verified evidence. Continue implementation and release only after the open blockers and acceptance tests above are addressed.
