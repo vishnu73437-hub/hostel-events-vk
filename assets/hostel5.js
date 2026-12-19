@@ -510,6 +510,23 @@ document.addEventListener("click",async ev=>{
  const actionEl=ev.target.closest("[data-action]");
  if(!actionEl)return;
  const action=actionEl.dataset.action;
+ if(action==="download-pass"){
+  const pass=(state.passes||[]).find(item=>String(item.id)===String(actionEl.dataset.id||""));
+  if(!pass||!pass.qrToken||!window.createHostel5QR){toast("This signed pass is not available. Refresh and try again.");return;}
+  try{
+   const source=window.createHostel5QR(pass.qrToken);
+   const response=await fetch(source,{cache:"no-store"});
+   if(!response.ok)throw new Error("QR image could not be prepared.");
+   const blob=await response.blob();
+   const objectUrl=URL.createObjectURL(blob);
+   const link=document.createElement("a");
+   link.href=objectUrl;
+   link.download="KSMU-Hostel-5-pass-"+String(pass.passCode||"event").replace(/[^A-Za-z0-9_-]/g,"")+".png";
+   document.body.appendChild(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+  }catch(error){toast(error?.message||"Unable to download the QR pass.");}
+  return;
+ }
  if(action==="storage-provider-check"||action==="storage-create-backup"||action==="storage-verify-backup"||action==="storage-restore-test"||action==="storage-full-acceptance"){
   if(state.storageBusy)return;
   const backupInput=$("#storage-backup-id");
