@@ -8,7 +8,7 @@ const storedLang = (() => { try { return localStorage.getItem("hostel5-lang"); }
 const storedTheme = (() => { try { return localStorage.getItem("hostel5-theme"); } catch { return null; } })();
 const state = {
   lang: storedLang || ((navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en"),
-  theme: storedTheme || "light",
+  theme: storedTheme || "dark",
   role: "guest",
   category: "All",
   query: "",
