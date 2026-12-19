@@ -33,6 +33,17 @@ test("Guest registration event labels resolve localized event-name objects safel
   assert.equal(english({ name: {} }), "Event");
 });
 
+test("Volunteer shifts are automatically confirmed by Admin and cannot be self-accepted", () => {
+  assert.ok(!frontend.includes('data-action="respond-shift"'));
+  assert.ok(frontend.includes("Assignments are automatically confirmed when an Admin schedules a volunteer."));
+  const start = api.indexOf('if(path==="/api/volunteer/shifts/respond"&&method==="POST")');
+  const end = api.indexOf("// --- Staff invitations and volunteer shifts ---", start);
+  assert.ok(start >= 0 && end > start);
+  const route = api.slice(start, end);
+  assert.ok(route.includes("cannot be accepted or declined by volunteers"));
+  assert.ok(route.includes(",410)"));
+  assert.ok(!route.includes("UPDATE eventhub_web_volunteer_shifts"));
+});
 test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
   assert.ok(authWrangler.split("\n").includes('main = "auth.js"'));
   assert.ok(authWrangler.includes('APP_ORIGINS = "https://ksmuhostel5.cc.cd"'));
