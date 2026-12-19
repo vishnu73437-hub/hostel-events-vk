@@ -31,7 +31,11 @@ const state = {
   staffInvitation: null,
   communityData: {},
   adminCommunity: {discussions:[],comments:[]},
-  adminCommunityResults: {polls:[],surveys:[]}
+  adminCommunityResults: {polls:[],surveys:[]},
+  feedbackEvents: [],
+  adminFeedback: [],
+  adminFeedbackSummaries: [],
+  publicFeedback: {}
 };
 const copy = {
 en: {
@@ -497,7 +501,7 @@ async function loadPublicEvents(){
 }
 function render(){
  const path=currentRoute();
- if(path.startsWith("/me"))state.role="participant";
+ if(path.startsWith("/me"))state.role="guest";
  else if(path.startsWith("/volunteer"))state.role="volunteer";
  else if(path.startsWith("/organizer"))state.role="organizer";
  else if(path.startsWith("/admin"))state.role="admin";
@@ -799,7 +803,7 @@ function renderRoute(path){
 }
 function render(){
  const path=currentRoute();
- if(path.startsWith("/me"))state.role="participant";else if(path.startsWith("/volunteer"))state.role="volunteer";else if(path.startsWith("/organizer"))state.role="organizer";else if(path.startsWith("/admin"))state.role="admin";
+ if(path.startsWith("/me"))state.role="guest";else if(path.startsWith("/volunteer"))state.role="volunteer";else if(path.startsWith("/organizer"))state.role="organizer";else if(path.startsWith("/admin"))state.role="admin";
  const useLight=state.theme==="light"||(state.theme==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches);
  document.body.classList.toggle("light-mode",!!useLight);
  $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
@@ -1124,6 +1128,11 @@ if(form.id==="manual-scan"){
  }
  const fd=new FormData(form),email=String(fd.get("email")||"").trim().toLowerCase();
  try{
+  if(kind==="event-feedback"){
+   const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+   await apiRequest("/api/me/feedback",{method:"POST",body:{eventId:Number(fd.get("eventId")),rating:Number(fd.get("rating")),comment:String(fd.get("comment")||""),suggestion:String(fd.get("suggestion")||""),visibility:String(fd.get("visibility")||"private"),anonymous:fd.has("anonymous")}});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Your feedback was submitted.":"Ваш отзыв отправлен.");return;
+  }
   if(kind==="support-create"){
    const p=await apiRequest("/api/me/support",{method:"POST",body:{subject:String(fd.get("subject")||""),category:String(fd.get("category")||"other"),priority:String(fd.get("priority")||"normal"),message:String(fd.get("message")||"")}});
    refreshWorkspaceCache();go("/me/support/"+p.thread.id);render();toast(state.lang==="en"?"Your support request has been created.":"Обращение создано.");return;
@@ -1335,9 +1344,9 @@ function dataError(key){
 }
 function roleSidebar(role,path){
  const groups={
-  guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/tickets","▣","tickets"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/certificates","🏅","certificates"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
+  guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/tickets","▣","tickets"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/certificates","🏅","certificates"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/shifts","▦","shifts"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],["/admin/payments","◈","adminPayments"]]
+  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],["/admin/payments","◈","adminPayments"]]
  };
  const items=(groups[role]||groups.guest).filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+items.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
@@ -1357,6 +1366,9 @@ function loadWorkspaceData(path){
    if(path==="/me/notifications"){
     const [inbox,prefs]=await Promise.all([apiRequest("/api/me/inbox"),apiRequest("/api/me/notification-preferences")]);
     state.inbox=inbox.notifications||[];state.notificationPreferences=prefs.preferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
+   }
+   if(path==="/me/feedback"){
+    const feedback=await apiRequest("/api/me/feedback");state.feedbackEvents=feedback.events||[];
    }
    if(path.startsWith("/me/support")){
     const p=await apiRequest("/api/me/support");state.supportThreads=p.threads||[];
@@ -1385,11 +1397,15 @@ function loadWorkspaceData(path){
    }
   };
  }else if(path.startsWith("/admin")){
-  key=path.startsWith("/admin/support")?"adminSupport":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+  key=path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
     state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];
+   },
+   adminFeedback:async()=>{
+    const [f,e]=await Promise.all([apiRequest("/api/admin/feedback"),apiRequest("/api/admin/events")]);
+    state.adminFeedback=f.feedback||[];state.adminFeedbackSummaries=f.summaries||[];state.adminEvents=e.events||[];
    },
    adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
    adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
@@ -1426,7 +1442,7 @@ function renderWorkspace(path,role){
  if(role==="volunteer"&&!hasWebRole("volunteer")&&!hasWebRole("admin"))return noPermission();
   if(role==="admin"&&!hasWebRole("admin"))return noPermission();
  loadWorkspaceData(path);
- const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport":"guest"):role==="volunteer"?"volunteer":path.startsWith("/admin/support")?"adminSupport":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+ const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport":"guest"):role==="volunteer"?"volunteer":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
  const content=loading?loadingPanel():dataError(key)+(role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
@@ -1500,8 +1516,20 @@ function workspaceParticipant(path){
   const prefs='<form class="glass panel" data-form="notification-preferences"><h3>Notification preferences</h3>'+[["email_enabled","Email notifications"],["inbox_enabled","In-app inbox"],["reminders_enabled","Event reminders"]].map(([key,label])=>'<div class="field"><label><input type="checkbox" name="'+key+'" value="true" '+(Number(pref[key])===1?"checked":"")+'> '+label+'</label></div>').join("")+'<button class="btn btn-primary" type="submit">Save preferences</button></form>';
   return pageHead(t("notifications").toUpperCase(),t("notifications"),"Personal notifications and delivery preferences.")+'<div class="split"><div class="stack">'+(rows||emptyPanel("Your inbox is empty. Event updates will appear here."))+'</div>'+prefs+'</div>';
  }
- if(path==="/me/payments"||path==="/me/feedback"){
-  return pageHead(t(path==="/me/payments"?"payments":"feedback").toUpperCase(),t(path==="/me/payments"?"payments":"feedback"),"This feature is not enabled for production accounts.")+'<div class="notice warning">Online payment processing and participant feedback collection are not configured. No payment or survey data is simulated.</div>';
+ if(path==="/me/feedback"){
+  const en=state.lang!=="ru",items=state.feedbackEvents||[];
+  const cards=items.map(item=>{
+   const title=safeText(item.event_name||("Event #"+item.event_id)),date=displayDate(item.event_date);
+   if(item.feedback_id){
+    const status=item.status==="published"?(en?"Published publicly": "Опубликован публично"):item.status==="pending"?(en?"Awaiting moderation":"Ожидает модерации"):item.status==="hidden"?(en?"Hidden by moderation":"Скрыт модератором"):(en?"Private":"Личный отзыв");
+    return '<article class="glass panel"><div class="panel-head"><div><h3>'+title+'</h3><span class="tiny">'+date+'</span></div><span class="badge">'+status+'</span></div><p><strong>'+(en?"Your rating: ":"Ваша оценка: ")+safeText(item.rating)+"/5</strong></p>'+(item.comment?'<p class="muted">'+safeText(item.comment)+'</p>':"")+(item.suggestion?'<p class="tiny">'+(en?"Private suggestion: ":"Личное предложение: ")+safeText(item.suggestion)+'</p>':"")+'<p class="tiny">'+(item.visibility==="public"?(en?"You consented to public display.":"Вы разрешили публичную публикацию."): (en?"Visible only to you and authorized administrators.":"Видно только вам и уполномоченным администраторам."))+'</p></article>';
+   }
+   return '<article class="glass panel"><div class="panel-head"><div><h3>'+title+'</h3><span class="tiny">'+date+' · '+safeText(item.venue||"")+'</span></div><span class="badge success">'+(en?"Verified attendance":"Посещение подтверждено")+'</span></div><form class="stack" data-form="event-feedback"><input type="hidden" name="eventId" value="'+safeText(item.event_id)+'"><div class="field"><label>'+(en?"Event rating (1–5)":"Оценка мероприятия (1–5)")+'</label><select class="select" name="rating" required><option value="">'+(en?"Choose a rating":"Выберите оценку")+'</option>'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+n+(en?" / 5":" / 5")+'</option>').join("")+'</select></div><div class="field"><label>'+(en?"What did you think?":"Ваш отзыв")+'</label><textarea class="textarea" name="comment" rows="3" maxlength="2000" placeholder="'+(en?"Share your experience (optional)":"Поделитесь впечатлениями (необязательно)")+'"></textarea></div><div class="field"><label>'+(en?"Suggestions for next time":"Предложения на будущее")+'</label><textarea class="textarea" name="suggestion" rows="3" maxlength="2000" placeholder="'+(en?"What could we improve?":"Что можно улучшить?")+'"></textarea></div><div class="field"><label>'+(en?"Display preference":"Параметры публикации")+'</label><select class="select" name="visibility"><option value="private">'+(en?"Private — only you and administrators":"Лично — только вы и администрация")+'</option><option value="public">'+(en?"Public review — after moderation":"Публичный отзыв — после модерации")+'</option></select></div><label class="tiny"><input type="checkbox" name="anonymous" value="true"> '+(en?"Show my public review anonymously":"Опубликовать отзыв анонимно")+'</label><button class="btn btn-primary" type="submit">'+(en?"Submit feedback":"Отправить отзыв")+'</button><p class="tiny">'+(en?"Only verified attendees can submit one review per event. Public reviews are published only after moderation.":"Оставить отзыв могут только проверенные посетители, один раз на мероприятие. Публичные отзывы публикуются после модерации.")+'</p></form></article>';
+  });
+  return pageHead(t("feedback").toUpperCase(),t("feedback"),en?"Rate events you attended and help improve future activities.":"Оцените посещённые мероприятия и помогите улучшить будущие события.")+'<div class="stack">'+(cards.length?cards.join(""):emptyPanel(en?"No completed event with a verified check-in is ready for feedback yet. Feedback opens after the event ends.":"Пока нет завершённых мероприятий с подтверждённым посещением. Отзывы открываются после окончания мероприятия."))+'</div>';
+ }
+ if(path==="/me/payments"){
+  return pageHead(t("payments").toUpperCase(),t("payments"),"Online payments are not enabled for production accounts.")+'<div class="notice warning">Online payment processing is not currently enabled.</div>';
  }
  return pageHead(t("workspace"),t("workspace"),"Choose an option from the account menu.");
 }
@@ -1591,6 +1619,16 @@ function renderAdminSupport(path){
 
 function workspaceAdmin(path){
  if(path.startsWith("/admin/support"))return renderAdminSupport(path);
+ if(path==="/admin/feedback"){
+  const en=state.lang!=="ru",rows=(state.adminFeedback||[]).map(item=>{
+   const canPublish=item.visibility==="public"&&item.status!=="published";
+   const actions=item.visibility!=="public"?"Private — not publishable":item.status==="published"?'<button class="action-link" data-action="feedback-moderate" data-status="hidden" data-id="'+safeText(item.id)+'">Hide</button>':'<button class="action-link" data-action="feedback-moderate" data-status="published" data-id="'+safeText(item.id)+'">Publish</button>';
+   const identity=item.anonymous? (en?"Anonymous attendee":"Анонимный посетитель") : safeText(item.participant_name||item.participant_email||"Participant");
+   return [safeText(item.event_name||("Event #"+item.event_id)),displayDate(item.event_date),safeText(item.rating)+"/5",identity,safeText(item.comment||"—"),safeText(item.suggestion||"—"),safeText(item.visibility)+" · "+safeText(item.status),actions];
+  });
+  const summaries=(state.adminFeedbackSummaries||[]).map(item=>'<div class="list-item"><div class="list-main"><b>Event #'+safeText(item.event_id)+'</b><span>'+safeText(item.responses)+' '+(en?"responses":"ответов")+'</span></div><strong>'+safeText(item.average_rating||"—")+'/5</strong></div>').join("");
+  return pageHead(en?"EVENT FEEDBACK":"ОТЗЫВЫ О МЕРОПРИЯТИЯХ",en?"Feedback & reviews":"Отзывы и оценки",en?"Review verified attendee feedback. Private submissions remain private; only public submissions can be published after moderation.":"Модерация отзывов подтверждённых посетителей. Личные отзывы остаются закрытыми; публиковать можно только отзывы с согласием на публичный показ.")+'<div class="stack"><section class="glass panel"><h3>'+(en?"Event rating summaries":"Сводка оценок")+'</h3>'+(summaries||emptyPanel(en?"No feedback has been submitted.":"Пока нет отзывов."))+'</section><section class="glass panel"><h3>'+(en?"Submitted feedback":"Отправленные отзывы")+'</h3><div class="table-wrap">'+(rows.length?table([en?"Event":"Мероприятие",en?"Date":"Дата",en?"Rating":"Оценка",en?"Participant":"Участник",en?"Comment":"Отзыв",en?"Suggestion":"Предложение",en?"Visibility / status":"Видимость / статус",en?"Moderation":"Модерация"],rows):emptyPanel(en?"No feedback to moderate yet.":"Пока нечего модерировать."))+'</div></section></div>';
+ }
  const summary=state.adminSummary||{};
  if(path==="/admin/storage"){
   if(!hasWebRole("super_admin"))return emptyPanel("Super Admin permission required.");
@@ -1683,11 +1721,26 @@ function workspaceAdmin(path){
  }
  return pageHead(t("workspace"),t("workspace"),"This workspace feature is not enabled for production data.")+'<div class="notice warning">This feature is not connected to a production API. No sample records or simulated actions are displayed.</div>';
 }
+function publicFeedbackSection(eventId){
+ const key=String(eventId);state.publicFeedback=state.publicFeedback||{};
+ let item=state.publicFeedback[key];
+ if(!item){
+  item={loading:true,error:"",summary:null,feedback:[]};state.publicFeedback[key]=item;
+  apiRequest("/api/public/events/"+encodeURIComponent(key)+"/feedback").then(result=>{item.summary=result.summary||{responses:0,average_rating:null};item.feedback=result.feedback||[];})
+   .catch(error=>{item.error=error.message||"Public reviews could not be loaded.";})
+   .finally(()=>{item.loading=false;if(currentRoute()==="/events/"+key)render();});
+ }
+ if(item.loading)return '<section class="glass panel"><h3>Attendee reviews</h3><p class="muted">Loading published reviews…</p></section>';
+ if(item.error)return '<section class="glass panel"><h3>Attendee reviews</h3><p class="tiny">Reviews are temporarily unavailable.</p></section>';
+ const rows=(item.feedback||[]).map(review=>'<article class="list-item"><div class="list-main"><b>'+safeText(review.anonymous?"Anonymous":review.participant_name||"EventHub attendee")+' · '+safeText(review.rating)+'/5</b><span>'+safeText(review.comment||"")+'</span></div><span class="tiny">'+displayDate(review.created_at)+'</span></article>').join("");
+ const summary=item.summary||{};
+ return '<section class="glass panel"><div class="panel-head"><h3>Attendee reviews</h3><span class="badge">'+safeText(summary.responses||0)+' reviews</span></div><p class="lead">'+(summary.average_rating==null?"—":safeText(summary.average_rating))+' / 5 average rating</p>'+(rows||'<p class="muted">No public reviews yet.</p>')+'</section>';
+}
 function renderEventDetail(id){
  const e=eventById(id||state.selectedEvent);
  if(!e)return pageShell('<div class="glass panel" style="max-width:620px;margin:35px auto;text-align:center"><h2>'+t("notFound")+'</h2><p class="muted">This event is not in the published catalogue.</p><a class="btn btn-primary" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div>');
  const canRegister=e.registration_open===true;
- return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div><div class="hero" style="padding:0 0 28px;grid-template-columns:1fr .8fr"><div><span class="badge '+(canRegister?"success":"warning")+'">● '+(canRegister?t("open"):t("closed"))+'</span><div class="eyebrow" style="margin-top:16px">'+t("events")+'</div><h1 style="font-size:clamp(34px,4.6vw,52px)">'+safeText(local(e.name))+'</h1><p class="lead">'+safeText(local(e.desc))+'</p><div class="hero-actions"><button class="btn btn-primary" data-action="register-event" data-id="'+safeText(e.id)+'" '+(canRegister?"":"disabled")+'>'+t("register")+' ↗</button><button class="btn btn-ghost" data-action="share">↗ Share</button><a class="btn btn-ghost" href="#/events/'+safeText(e.id)+'/community" data-route="/events/'+safeText(e.id)+'/community">Community</a></div></div><div class="featured-card glass" style="transform:none;width:100%"><div class="featured-cover cover-2" style="height:250px"><span class="cover-label">'+t("featured")+'</span></div><div class="featured-info"><div class="featured-topline"><span>'+displayDate(e.event_date)+'</span><span>'+safeText(e.time||"")+'</span></div><h3>'+safeText(local(e.name))+'</h3></div></div></div><div class="split"><div class="stack"><article class="glass panel"><h3>'+t("eventAbout")+'</h3><p class="muted">'+safeText(local(e.desc))+'</p></article></div><aside class="glass panel"><h3>'+t("whatToKnow")+'</h3>'+detailRow("◷",t("date"),displayDate(e.event_date)+" · "+(e.time||""))+detailRow("⌖",t("venue"),e.venue||"")+detailRow("♧",t("status"),canRegister?t("open"):t("closed"))+'<p class="tiny">Registration requires an active EventHub account. An approved registration receives a signed QR pass.</p></aside></div>');
+ return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div><div class="hero" style="padding:0 0 28px;grid-template-columns:1fr .8fr"><div><span class="badge '+(canRegister?"success":"warning")+'">● '+(canRegister?t("open"):t("closed"))+'</span><div class="eyebrow" style="margin-top:16px">'+t("events")+'</div><h1 style="font-size:clamp(34px,4.6vw,52px)">'+safeText(local(e.name))+'</h1><p class="lead">'+safeText(local(e.desc))+'</p><div class="hero-actions"><button class="btn btn-primary" data-action="register-event" data-id="'+safeText(e.id)+'" '+(canRegister?"":"disabled")+'>'+t("register")+' ↗</button><button class="btn btn-ghost" data-action="share">↗ Share</button><a class="btn btn-ghost" href="#/events/'+safeText(e.id)+'/community" data-route="/events/'+safeText(e.id)+'/community">Community</a></div></div><div class="featured-card glass" style="transform:none;width:100%"><div class="featured-cover cover-2" style="height:250px"><span class="cover-label">'+t("featured")+'</span></div><div class="featured-info"><div class="featured-topline"><span>'+displayDate(e.event_date)+'</span><span>'+safeText(e.time||"")+'</span></div><h3>'+safeText(local(e.name))+'</h3></div></div></div><div class="split"><div class="stack"><article class="glass panel"><h3>'+t("eventAbout")+'</h3><p class="muted">'+safeText(local(e.desc))+'</p></article></div><aside class="glass panel"><h3>'+t("whatToKnow")+'</h3>'+detailRow("◷",t("date"),displayDate(e.event_date)+" · "+(e.time||""))+detailRow("⌖",t("venue"),e.venue||"")+detailRow("♧",t("status"),canRegister?t("open"):t("closed"))+'<p class="tiny">Registration requires an active EventHub account. An approved registration receives a signed QR pass.</p></aside></div>'+publicFeedbackSection(e.id));
 }
 function loadRegistrationCatalog(eventId){
  state.registrationCatalogs=state.registrationCatalogs||{};
@@ -1776,6 +1829,11 @@ document.addEventListener("click",async ev=>{
  }
  if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===id?"":id;state.ticketTransferResult=null;render();return;}
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
+ if(action==="feedback-moderate"){
+  const status=String(b.dataset.status||"");b.disabled=true;
+  try{await apiRequest("/api/admin/feedback/moderate",{method:"POST",body:{feedbackId:id,status}});refreshWorkspaceCache();render();toast(status==="published"?"Public review published.":"Public review hidden.");}
+  catch(error){b.disabled=false;toast(error.message);}return;
+ }
  if(action==="respond-shift"){
   b.disabled=true;try{await apiRequest("/api/volunteer/shifts/respond",{method:"POST",body:{shiftId:id,status:b.dataset.status}});refreshWorkspaceCache();render();toast("Shift response saved.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
