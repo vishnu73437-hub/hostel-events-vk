@@ -618,6 +618,24 @@ test("encrypted backups and isolated restore are Super Admin-only and verify AES
   assert.ok(api.includes("BACKUP_ENCRYPTION_KEY"));
   assert.ok(api.includes("eventhub_web_storage_objects"));
 });
+test("scheduled encrypted B2 backups are durable, idempotent and recorded in D1", () => {
+  assert.ok(api.includes("async function runScheduledBackup(env,scheduledTime)"));
+  assert.ok(api.includes('const date=scheduledDate.toISOString().slice(0,10),stamp=scheduledDate.toISOString(),jobId="daily-"+date'));
+  assert.ok(api.includes("INSERT OR IGNORE INTO eventhub_web_backup_jobs"));
+  assert.ok(api.includes("status IN ('failed','requested')"));
+  assert.ok(api.includes("UPDATE eventhub_web_backup_jobs SET status='completed'"));
+  assert.ok(api.includes("UPDATE eventhub_web_backup_jobs SET status='failed'"));
+  assert.ok(api.includes("scheduled_encrypted_database_backup_created"));
+  assert.ok(api.includes("Number(head.headers.get(\"Content-Length\"))!==bytes.byteLength"));
+  const scheduledStart=api.indexOf("},async scheduled(controller,env){");
+  const scheduled=api.slice(scheduledStart);
+  assert.ok(scheduled.includes("await runScheduledBackup(env,scheduledAt)"));
+  assert.ok(scheduled.includes("getUTCHours()===2"));
+  assert.ok(scheduled.includes("[15,30,45].includes(scheduledDate.getUTCMinutes())"));
+  assert.ok(scheduled.includes("retryFailedNotifications(env)"));
+  assert.ok(scheduled.includes("sendEventReminders(env)"));
+});
+
 test("temporary B2 connectivity probe is disabled unless its one-time secret is configured", () => {
   assert.ok(api.includes('if(path==="/api/internal/storage/probe"&&method==="GET")'));
   assert.ok(api.includes("B2_HEALTHCHECK_SECRET"));
