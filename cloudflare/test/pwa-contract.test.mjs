@@ -21,7 +21,7 @@ const qrLicense = read("assets/JSQR-LICENSE.txt");
 test("GitHub Pages publishes the service worker, web manifest and generated install icons", () => {
   assert.ok(html.includes('navigator.serviceWorker.register("/service-worker.js"'));
   assert.ok(html.includes('updateViaCache:"none"'));
-  assert.ok(html.includes('location.hostname==="localhost"'));
+  assert.ok(html.includes('["localhost","127.0.0.1"].includes(location.hostname)'));
   assert.ok(html.includes('rel="apple-touch-icon"'));
   assert.ok(pagesWorkflow.includes("cp service-worker.js _site/"));
   assert.ok(pagesWorkflow.includes("cp site.webmanifest _site/"));
