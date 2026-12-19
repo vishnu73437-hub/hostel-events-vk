@@ -925,7 +925,11 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    env.DB.prepare("INSERT INTO eventhub_support_assignment_history(id,thread_id,previous_assignee,new_assignee,changed_by,reason,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),thread.id,thread.assigned_to,targetId,u.id,reason,stamp)
   ]);
   await audit(env,u.id,"support_request_assigned","support_thread",thread.id,{previousAssignee:thread.assigned_to||null,newAssignee:targetId,reason});
-  if(targetId!==u.id)await supportInbox(env,targetId,"support_assigned","Support request assigned to you",thread.reference_code+" · "+thread.subject,"/admin/support/"+thread.id,"support-assigned:"+thread.id+":"+stamp);
+  if(targetId!==u.id){
+   await supportInbox(env,targetId,"support_assigned","Support request assigned to you",thread.reference_code+" · "+thread.subject,"/admin/support/"+thread.id,"support-assigned:"+thread.id+":"+stamp);
+   await queueSupportEmail(env,{threadId:thread.id,recipientAccountId:targetId,notificationType:"assigned",audience:"admin",dedupeKey:"support-assigned-email:"+thread.id+":"+targetId+":"+stamp});
+  }
+  await processSupportEmailOutbox(env,20);
   return json({ok:true,assignedTo:targetId});
  }
  const adminSupportReplyMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/reply$/i);
@@ -944,9 +948,13 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    env.DB.prepare("INSERT INTO eventhub_support_messages(id,thread_id,sender_account_id,sender_kind,body,internal_only,channel,created_at) VALUES(?,?,?,'admin',?,?,'web',?)").bind(messageId,thread.id,u.id,body,internalOnly?1:0,stamp),
    env.DB.prepare("UPDATE eventhub_support_threads SET first_response_at=CASE WHEN ?=0 THEN COALESCE(first_response_at,?) ELSE first_response_at END,status=CASE WHEN ?=0 THEN 'waiting_guest' ELSE status END,sla_paused_at=?,sla_remaining_ms=?,last_message_at=?,updated_at=? WHERE id=?").bind(internalOnly?1:0,stamp,internalOnly?1:0,pausedAt,remaining,stamp,stamp,thread.id)
   ]);
-  if(!internalOnly)await supportInbox(env,thread.account_id,"support_reply","KSMU Hostel 5 Support replied",thread.reference_code+" · "+thread.subject,"/me/support/"+thread.id,"support-reply:"+messageId);
+  if(!internalOnly){
+   await supportInbox(env,thread.account_id,"support_reply","KSMU Hostel 5 Support replied",thread.reference_code+" · "+thread.subject,"/me/support/"+thread.id,"support-reply:"+messageId);
+   await queueSupportEmail(env,{threadId:thread.id,messageId,recipientAccountId:thread.account_id,notificationType:"admin_reply",audience:"guest",message:body,dedupeKey:"support-admin-reply-email:"+messageId});
+  }
   if(!internalOnly&&!thread.sla_paused_at)await audit(env,u.id,"support_sla_paused","support_thread",thread.id,{remainingBusinessMs:remaining,reason:"public_admin_reply_waiting_for_guest"});
   await audit(env,u.id,internalOnly?"support_internal_note_added":"support_admin_replied","support_thread",thread.id,{messageId});
+  if(!internalOnly)await processSupportEmailOutbox(env,20);
   return json({ok:true,internalOnly});
  }
  const adminSupportStatusMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36})\/status$/i);
@@ -970,7 +978,11 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   if(pausedBusinessMs>0)await audit(env,u.id,"support_sla_paused","support_thread",thread.id,{remainingBusinessMs:pausedBusinessMs,reason:"admin_marked_waiting_guest"});
   if(resumedBusinessMs>0)await audit(env,u.id,"support_sla_resumed","support_thread",thread.id,{remainingBusinessMs:resumedBusinessMs,reason:"admin_reopened_or_guest_follow_up"});
   await audit(env,u.id,"support_status_changed","support_thread",thread.id,{previousStatus:thread.status,status,previousPriority:thread.priority,priority:nextPriority});
-  if(status!==thread.status)await supportInbox(env,thread.account_id,"support_status","Support request status updated",thread.reference_code+" · "+status,"/me/support/"+thread.id,"support-status:"+thread.id+":"+stamp);
+  if(status!==thread.status){
+   await supportInbox(env,thread.account_id,"support_status","Support request status updated",thread.reference_code+" · "+status,"/me/support/"+thread.id,"support-status:"+thread.id+":"+stamp);
+   await queueSupportEmail(env,{threadId:thread.id,recipientAccountId:thread.account_id,notificationType:"status_changed",audience:"guest",dedupeKey:"support-status-email:"+thread.id+":"+stamp});
+   await processSupportEmailOutbox(env,20);
+  }
   return json({ok:true,status,priority:nextPriority,sla_due_at:due,sla_paused_at:pausedAt});
  }
 
@@ -1261,6 +1273,9 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   for(const admin of admins)statements.push(env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,'support_new_request','New support request',?,?,?,?)").bind(id(),admin.id,reference+" · "+subject,"/admin/support/"+threadId,"support-new:"+threadId+":"+admin.id,stamp));
   await env.DB.batch(statements);
   await audit(env,u.id,"support_request_created","support_thread",threadId,{reference,category,priority,channel:"web"});
+  await queueSupportEmail(env,{threadId,messageId,recipientAccountId:u.id,notificationType:"request_received",audience:"guest",message:body,dedupeKey:"support-request-received:"+threadId+":"+u.id});
+  for(const admin of admins)await queueSupportEmail(env,{threadId,messageId,recipientAccountId:admin.id,notificationType:"new_request",audience:"admin",message:body,dedupeKey:"support-new-request:"+threadId+":"+admin.id});
+  await processSupportEmailOutbox(env,20);
   return json({ok:true,thread:{id:threadId,reference_code:reference,subject,category,priority,status:"open",sla_due_at:due},message:"Your support request has been received."},201);
  }
  const guestSupportThreadMatch=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})$/i);
@@ -1288,9 +1303,13 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    env.DB.prepare("UPDATE eventhub_support_threads SET status='open',sla_due_at=?,sla_paused_at=?,sla_remaining_ms=?,resolved_at=NULL,closed_at=NULL,last_message_at=?,updated_at=? WHERE id=? AND account_id=?").bind(due,pausedAt,remaining,stamp,stamp,thread.id,u.id)
   ]);
   const recipients=thread.assigned_to?[{id:thread.assigned_to}]:await supportAdminAccounts(env);
-  for(const target of recipients)await supportInbox(env,target.id,"support_guest_reply","Guest replied to support request",thread.reference_code+" · "+thread.subject,"/admin/support/"+thread.id,"support-guest-reply:"+messageId+":"+target.id);
+  for(const target of recipients){
+   await supportInbox(env,target.id,"support_guest_reply","Guest replied to support request",thread.reference_code+" · "+thread.subject,"/admin/support/"+thread.id,"support-guest-reply:"+messageId+":"+target.id);
+   await queueSupportEmail(env,{threadId:thread.id,messageId,recipientAccountId:target.id,notificationType:"guest_reply",audience:"admin",message:body,dedupeKey:"support-guest-reply-email:"+messageId+":"+target.id});
+  }
   if(resumedBusinessMs>0)await audit(env,u.id,"support_sla_resumed","support_thread",thread.id,{remainingBusinessMs:resumedBusinessMs,reason:"guest_replied"});
   await audit(env,u.id,"support_guest_replied","support_thread",thread.id,{messageId});
+  await processSupportEmailOutbox(env,20);
   return json({ok:true,status:"open"});
  }
  const guestSupportRatingMatch=path.match(/^\/api\/me\/support\/([0-9a-f-]{36})\/rating$/i);
@@ -1828,4 +1847,5 @@ export default {async fetch(request,env){
  }
  try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
  try{await processSupportSlaAlerts(env);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
+ try{await processSupportEmailOutbox(env,100);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
 }};
