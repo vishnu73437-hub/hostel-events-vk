@@ -35,7 +35,9 @@ jobs:
       - name: Check Telegram API function syntax
         run: |
           for file in api/auth/telegram/*.js; do node --check "$file"; done
-      - name: Validate page catalogue, mobile layout and Telegram OIDC
+      - name: Reconstruct and verify the approved Hostel 5 building photograph
+        run: node scripts/prepare-approved-building-photo.mjs
+      - name: Validate page catalogue, mobile layout, PWA and Telegram OIDC
         run: node scripts/validate-hostel5-preview.mjs
       - name: Confirm production deployment configuration is untouched
         run: |

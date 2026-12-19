@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
 const featureMigration = readFileSync(join(root, "migrations", "0005_eventhub_platform_features.sql"), "utf8");
+const roleMigration = readFileSync(join(root, "migrations", "0007_four_role_rbac.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
@@ -184,24 +185,54 @@ test("administrator can revoke issued QR passes and exports never include QR tok
   assert.ok(!exportHandler.includes("qr_token_hash"));
 });
 
-test("role revocation protects the last active administrator and removes only orphan staff assignment", () => {
-  const start = api.indexOf("const revokeRoleMatch=path.match");
-  const end = api.indexOf('if(path==="/api/organizer/registrations"', start);
-  const handler = api.slice(start, end);
-  assert.ok(handler.includes('method==="DELETE"'));
-  assert.ok(handler.includes("The last active administrator cannot be removed"));
-  assert.ok(handler.includes("stillAssigned"));
-  assert.ok(handler.includes("DELETE FROM eventhub_web_staff"));
+test("global Admin scope is based on a platform-wide role grant, not any event-scoped Admin grant", () => {
+  assert.ok(api.includes('const isAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null)'));
+  assert.ok(api.includes('const isSuperAdmin=user=>!!user?.roles?.some(r=>r.role==="super_admin"&&r.event_id==null)'));
 });
 
-test("organizer registration reads and CSV exports are restricted to assigned event scope", () => {
-  const start = api.indexOf('if(path==="/api/organizer/registrations"');
-  const end = api.indexOf('if(path==="/api/admin/export/registrations.csv"', start);
-  const handler = api.slice(start, end);
-  assert.ok(handler.includes("eventhub_web_staff"));
-  assert.ok(handler.includes("event_id=?"));
-  assert.ok(handler.includes("requireUser(request,env)"));
-  assert.ok(handler.includes("Content-Type"));
+test("only Super Admin can assign or revoke Admin privileges and the last Super Admin is protected", () => {
+  const assignStart = api.indexOf('if(path==="/api/admin/roles"&&method==="POST")');
+  const assignEnd = api.indexOf('if(path==="/api/admin/announcements"&&method==="POST")', assignStart);
+  const assignment = api.slice(assignStart, assignEnd);
+  assert.ok(assignment.includes('!["admin","volunteer"].includes(role)'));
+  assert.ok(assignment.includes('role==="admin"&&!isSuperAdmin(u)'));
+  assert.ok(!assignment.includes('"organizer"'));
+  const revokeStart = api.indexOf("const revokeRoleMatch=path.match");
+  const revokeEnd = api.indexOf('if(path==="/api/organizer/registrations"', revokeStart);
+  const revoke = api.slice(revokeStart, revokeEnd);
+  assert.ok(revoke.includes('["admin","super_admin"].includes(role.role)&&!isSuperAdmin(u)'));
+  assert.ok(revoke.includes("The last active Super Admin cannot be removed"));
+  assert.ok(revoke.includes("event_id IS NULL AND (SELECT COUNT(*) FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1)>1"));
+  assert.ok(revoke.includes("deactivated?.meta?.changes"));
+  assert.ok(revoke.includes("stillAssigned"));
+});
+
+test("Organizer endpoints cannot authorize Organizer users and legacy invitations cannot be accepted", () => {
+  assert.ok(api.includes('The Organizer workspace has been retired'));
+  assert.ok(api.includes('inv.role!=="volunteer"'));
+  assert.ok(api.includes('!["volunteer"].includes(role)'));
+  const registrations = api.slice(api.indexOf('if(path==="/api/organizer/registrations"'),api.indexOf('if(path==="/api/admin/export/registrations.csv"'));
+  const exports = api.slice(api.indexOf('if(path==="/api/organizer/export/registrations.csv"'),api.indexOf('if(path==="/api/admin/export/attendance.csv"'));
+  assert.ok(registrations.includes("if(!isAdmin(u))return fail"));
+  assert.ok(exports.includes("if(!isAdmin(u))return fail"));
+  assert.ok(!registrations.includes("role='organizer'"));
+  assert.ok(!exports.includes("role='organizer'"));
+});
+
+test("Admin volunteer shift APIs are global Admin-only and support the current Admin workspace", () => {
+  assert.ok(api.includes('path==="/api/admin/shifts"||path==="/api/organizer/shifts"'));
+  const shiftStart = api.indexOf('if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="POST")');
+  const shiftEnd = api.indexOf('if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="GET")',shiftStart);
+  assert.ok(shiftStart>=0 && shiftEnd>shiftStart);
+  assert.ok(api.slice(shiftStart,shiftEnd).includes("!isAdmin(u)"));
+  assert.ok(api.slice(shiftEnd,api.indexOf('if(path==="/api/volunteer/shifts"',shiftEnd)).includes("!isAdmin(u)"));
+});
+
+test("Organizer is absent from new role grants, announcements, and storage authorization", () => {
+  assert.ok(!api.includes('["admin","organizer","volunteer"].includes(role)'));
+  assert.ok(!api.includes('["participants","volunteers","organizers","all"]'));
+  assert.ok(!api.includes('hasRole(user,["organizer","admin","super_admin"]'));
+  assert.ok(!api.includes('hasRole(u,["organizer","admin","super_admin"]'));
 });
 
 test("admin attendance and announcements have authenticated read APIs", () => {
@@ -383,7 +414,7 @@ test("platform extension routes are backed by authorization, idempotency and uni
   for (const route of ["/api/admin/sessions","/api/admin/ticket-types","/api/admin/staff/invitations","/api/staff/invitations/accept","/api/organizer/shifts","/api/volunteer/shifts","/api/me/inbox","/api/me/notification-preferences","/api/events/discussions","/api/events/polls/vote","/api/events/surveys/respond","/api/admin/certificates/issue","/api/volunteer/scan/sync"]) assert.ok(api.includes(route));
   assert.ok(api.includes("eventhub_web_offline_scan_batches"));
   assert.ok(api.includes("client_scan_id"));
-  assert.ok(api.includes("hasRole(u,[\"organizer\",\"admin\",\"super_admin\"],eventId)"));
+  assert.ok(api.includes("hasRole(u,[\"admin\",\"super_admin\"],eventId)"));
   assert.ok(featureMigration.includes("UNIQUE(poll_id,account_id)"));
 });
 
@@ -425,7 +456,9 @@ test("participant inbox and session controls call authenticated server routes", 
   assert.ok(frontend.includes('data-action="revoke-other-sessions"'));
   assert.ok(frontend.includes('"/api/me/inbox/read"'));
   assert.ok(frontend.includes('"/api/me/sessions/revoke-others"'));
-  assert.ok(frontend.includes('key="participant:"+path'));
+  const guestLoader=frontend.slice(frontend.lastIndexOf("function loadWorkspaceData(path)"),frontend.lastIndexOf("function renderWorkspace(path,role)"));
+  assert.ok(guestLoader.includes('key="guest";'));
+  assert.ok(guestLoader.includes('apiRequest("/api/admin/shifts")'));
 });
 
 test("offline volunteer scans remain pending locally until server verification", () => {
@@ -515,7 +548,7 @@ test("participant ticket transfers, staff invitations, shifts and certificate co
   assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer/accept"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/staff/invitations"'));
   assert.ok(frontend.includes('apiRequest("/api/staff/invitations/accept"'));
-  assert.ok(frontend.includes('apiRequest("/api/organizer/shifts"'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/shifts"'));
   assert.ok(frontend.includes('apiRequest("/api/volunteer/shifts/respond"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/certificates/issue"'));
 });
@@ -546,7 +579,7 @@ test("private B2 storage routes require account auth, event roles and verified o
   assert.ok(api.includes('if(storageMatch&&method==="GET")'));
   assert.ok(api.includes('if(storageMatch&&method==="DELETE")'));
   assert.ok(api.includes('requireUser(request,env)'));
-  assert.ok(api.includes('hasRole(u,["organizer","admin","super_admin"],eventId)'));
+  assert.ok(api.includes('hasRole(u,["admin","super_admin"],eventId)'));
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
   assert.ok(api.includes("verifiedChecksum!==checksum"));
   assert.ok(api.includes("actualSize!==Number(row.size_bytes)"));
@@ -577,15 +610,45 @@ test("backup verification does not assign an undeclared restoreStage variable", 
   assert.ok(verify.includes("archive.rowCount"));
 });
 
-test("encrypted backup endpoints are admin-only and verify AES-GCM integrity", () => {
-  assert.ok(api.includes('if(path==="/api/admin/storage/backups"&&method==="POST")'));
-  assert.ok(api.includes('const backupVerifyMatch=path.match'));
-  assert.ok(api.includes("requireAdmin(request,env)"));
+test("encrypted backups and isolated restore are Super Admin-only and verify AES-GCM integrity", () => {
+  const createStart=api.indexOf('if(path==="/api/admin/storage/backups"&&method==="POST"){');
+  const verifyStart=api.indexOf("const backupVerifyMatch=path.match",createStart);
+  const createHandler=api.slice(createStart,verifyStart);
+  const verifyEnd=api.indexOf("const backupRestoreMatch=path.match",verifyStart);
+  const verifyHandler=api.slice(verifyStart,verifyEnd);
+  const restoreHandler=api.slice(verifyEnd,api.indexOf('if(path==="/api/internal/storage/probe"',verifyEnd));
+  assert.ok(createHandler.includes("requireSuperAdmin(request,env)"));
+  assert.ok(verifyHandler.includes("requireSuperAdmin(request,env)"));
+  assert.ok(restoreHandler.includes("requireSuperAdmin(request,env)"));
+  assert.ok(api.includes("async function requireSuperAdmin(request,env)"));
+  assert.ok(api.includes('if(row.purpose==="backup"&&!isSuperAdmin(user))return false'));
   assert.ok(api.includes("encryptBackup(env,plaintext)"));
   assert.ok(api.includes("decryptBackup(env,envelope)"));
   assert.ok(api.includes("eventhub-d1-backup"));
   assert.ok(api.includes("BACKUP_ENCRYPTION_KEY"));
   assert.ok(api.includes("eventhub_web_storage_objects"));
+});
+test("scheduled encrypted B2 backups are durable, idempotent and recorded in D1", () => {
+  assert.ok(api.includes("async function runScheduledBackup(env,scheduledTime)"));
+  assert.ok(api.includes('const date=scheduledDate.toISOString().slice(0,10),stamp=scheduledDate.toISOString(),jobId="daily-"+date'));
+  assert.ok(api.includes("INSERT OR IGNORE INTO eventhub_web_backup_jobs"));
+  assert.ok(api.includes("status IN ('failed','requested')"));
+  assert.ok(api.includes("UPDATE eventhub_web_backup_jobs SET status='completed'"));
+  assert.ok(api.includes("UPDATE eventhub_web_backup_jobs SET status='failed'"));
+  assert.ok(api.includes("scheduled_encrypted_database_backup_created"));
+  assert.ok(api.includes("Number(head.headers.get(\"Content-Length\"))!==bytes.byteLength"));
+  assert.ok(api.includes('method:"GET",key,expiresIn:120'));
+  assert.ok(api.includes("downloadedPayload!==payload"));
+  assert.ok(api.includes("decryptBackup(env,JSON.parse(downloadedPayload))"));
+  assert.ok(api.includes("verifiedPlaintext!==plaintext"));
+  assert.ok(api.includes("verifiedRows!==totalRows"));
+  const scheduledStart=api.indexOf("},async scheduled(controller,env){");
+  const scheduled=api.slice(scheduledStart);
+  assert.ok(scheduled.includes("await runScheduledBackup(env,scheduledAt)"));
+  assert.ok(scheduled.includes("getUTCHours()===2"));
+  assert.ok(scheduled.includes("[15,30,45].includes(scheduledDate.getUTCMinutes())"));
+  assert.ok(scheduled.includes("retryFailedNotifications(env)"));
+  assert.ok(scheduled.includes("sendEventReminders(env)"));
 });
 
 test("temporary B2 connectivity probe is disabled unless its one-time secret is configured", () => {
@@ -624,11 +687,86 @@ test("backup restore rehearsal writes only to an isolated D1 binding and verifie
   assert.ok(api.includes("archive.schemaObjects"));
 });
 
-test("B2 provider diagnostic is admin-only and cleans up its temporary object", () => {
-  assert.ok(api.includes('if(path==="/api/admin/storage/provider-check"&&method==="POST")'));
-  assert.ok(api.includes('requireAdmin(request,env)'));
+test("B2 provider diagnostic is Super Admin-only and cleans up its temporary object", () => {
+  const providerIndex=api.indexOf("provider-check");
+  const handler=api.slice(providerIndex,providerIndex+700);
+  assert.ok(providerIndex>=0);
+  assert.ok(handler.includes("requireSuperAdmin(request,env)"));
   assert.ok(api.includes("headVerified=true"));
   assert.ok(api.includes("downloadVerified=true"));
   assert.ok(api.includes("deleted=true"));
   assert.ok(api.includes("cleanedUp:true"));
+});
+test("production role routing exposes exactly Guest, Volunteer, Admin and Super Admin", () => {
+  assert.ok(frontend.includes('role: "guest"'));
+  const routeStart=frontend.lastIndexOf("function renderRoute(path){");
+  const renderStart=frontend.indexOf("function render(){",routeStart);
+  const route=frontend.slice(routeStart,renderStart);
+  assert.ok(route.includes('state.role="guest";return renderWorkspace(path,"guest")'));
+  assert.ok(!route.includes('path.startsWith("/organizer")'));
+  const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
+  const layoutStart=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
+  const sidebar=frontend.slice(sidebarStart,layoutStart);
+  assert.ok(sidebar.includes("guest:["));
+  assert.ok(sidebar.includes("volunteer:["));
+  assert.ok(sidebar.includes("admin:["));
+  assert.ok(!sidebar.includes("organizer:["));
+  const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
+  const eventStart=frontend.indexOf("function renderEventDetail(id){",adminStart);
+  const admin=frontend.slice(adminStart,eventStart);
+  assert.ok(admin.includes('const canManageAdminRoles=hasWebRole("super_admin")'));
+  const staffStart=admin.indexOf('data-form="staff-invitation"');
+  const staffEnd=admin.indexOf('</form>',staffStart);
+  const staffForm=admin.slice(staffStart,staffEnd);
+  assert.ok(!/<select[^>]*name="event_id"[^>]*required/.test(staffForm), "Platform-wide Admin grant must not require an event");
+  assert.ok(!admin.includes('value="organizer"'));
+  assert.ok(!admin.includes('value="organizers"'));
+  assert.ok(frontend.includes('if(role==="organizer")return false'));
+});
+
+test("encrypted storage and backup controls are visible only to Super Admin", () => {
+  const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
+  const sidebarEnd=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
+  const sidebar=frontend.slice(sidebarStart,sidebarEnd);
+  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
+  const storageStart=frontend.indexOf('if(path==="/admin/storage"){',adminStart);
+  const storageEnd=frontend.indexOf('if(path==="/admin")',storageStart);
+  const storage=frontend.slice(storageStart,storageEnd);
+  assert.ok(storage.includes('if(!hasWebRole("super_admin"))return emptyPanel("Super Admin permission required.")'));
+  assert.ok(storage.includes("Super Admin only"));
+});
+
+test("only platform-wide Admin and Super Admin grants expose the Admin workspace", () => {
+  const roleStart=frontend.indexOf("function hasWebRole(role){");
+  const roleEnd=frontend.indexOf("\nfunction ",roleStart+1);
+  const roleCheck=frontend.slice(roleStart,roleEnd);
+  assert.ok(roleStart>=0 && roleEnd>roleStart);
+  assert.ok(roleCheck.includes('if(role==="admin")return globalGrant&&(item.role==="admin"||item.role==="super_admin")'));
+  assert.ok(roleCheck.includes('if(role==="super_admin")return item.role==="super_admin"&&globalGrant'));
+});
+
+test("four-role migration archives legacy Organizer records before restricting active role tables", () => {
+  assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_role_grants"));
+  assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_staff"));
+  assert.ok(roleMigration.includes("eventhub_web_legacy_organizer_invitations"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_roles"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_staff"));
+  assert.ok(roleMigration.includes("FROM eventhub_web_staff_invitations"));
+  assert.ok(roleMigration.includes("WHERE role = 'organizer'"));
+  assert.ok(roleMigration.includes("CHECK(role IN ('super_admin','admin','volunteer'))"));
+  assert.ok(roleMigration.includes("CHECK(role IN ('volunteer'))"));
+  assert.ok(roleMigration.includes("WHERE role IN ('super_admin','admin','volunteer')"));
+  assert.ok(roleMigration.includes("WHERE role='volunteer'"));
+});
+
+test("Super Admin-only backup and recovery controls are not exposed through storage access", () => {
+  const storageStart=api.indexOf("async function storageAccess(user,row){");
+  const storageEnd=api.indexOf("async function storageObject(env,objectId)",storageStart);
+  const storage=api.slice(storageStart,storageEnd);
+  assert.ok(storage.includes('row.purpose==="backup"&&!isSuperAdmin(user)'));
+  const restoreStart=api.indexOf('const backupRestoreMatch=path.match');
+  const restoreEnd=api.indexOf('if(path==="/api/internal/storage/probe"',restoreStart);
+  const restore=api.slice(restoreStart,restoreEnd);
+  assert.ok(restore.includes("requireSuperAdmin(request,env)"));
 });

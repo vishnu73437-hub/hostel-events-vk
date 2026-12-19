@@ -84,9 +84,10 @@ The B2 storage and backup implementation is deployed on the production `eventhub
 ### Verified deployment and outstanding acceptance
 
 - Production B2 variables point to the private `eventhub-private` bucket in `eu-central-003`. B2 credential and backup-encryption secret bindings are present. R2 remains disabled.
-- Production D1 contains `eventhub_web_storage_objects`; its current row count is zero, so no object has been uploaded through this API yet.
+- Read-only production D1 review on 19 December 2026 found two active backup-purpose object metadata rows created on 18 December (468,887 and 464,895 bytes). The `eventhub_web_backup_jobs` ledger is empty, so these historical objects are not represented in durable job history. Their B2 bytes were not downloaded/decrypted in this session.
 - GitHub Actions passed the Worker syntax/contract suite and live smoke checks for the public API, auth bridge, OAuth redirects, anonymous protection and storage/backup route denial. These tests do not prove authenticated B2 access.
-- **Not yet accepted end-to-end:** an administrator-authenticated B2 PUT/HEAD/GET/DELETE round trip; creation of a real encrypted production-D1 backup; integrity verification of that backup; and restoration into `DB_RESTORE_TEST` with row/schema checks.
+- **Not yet accepted end-to-end:** a fresh authenticated B2 PUT/HEAD/GET/DELETE round trip; a new encrypted production-D1 backup; independent download/decryption/integrity verification; and restoration of the current production backup into `DB_RESTORE_TEST` with row/schema checks. The currently bound restore D1 has 64 application tables plus `_cf_KV`, but contains two older archived test events rather than the current production Christmas party, so it is stale and not accepted as a current restore.
+- The deployed Worker cron is every 15 minutes, but its deployed scheduled handler currently retries notifications and sends event reminders only; it does not create B2 backups. The review branch implements a daily encrypted backup scheduler with D1 job history and upload/download/decryption/manifest checks, but that code is not deployed or live-tested yet.
 - The provider-check route removes its temporary B2 test object. A backup should not be considered recoverable until the restore rehearsal succeeds.
 - Keep the recovery key offline and separate from Cloudflare and the B2 bucket. Never commit or paste the key.
 
@@ -98,9 +99,9 @@ Do not deploy the API Worker with an incomplete binding set. Preserve production
 - `PUT /api/storage/objects/:id` — streams the file through the Worker to B2.
 - `GET /api/storage/objects/:id` — authenticated private download.
 - `DELETE /api/storage/objects/:id` — owner/admin-authorized delete.
-- `POST /api/admin/storage/provider-check` — administrator-only B2 PUT/HEAD/GET/DELETE round-trip test; removes its temporary object.
-- `POST /api/admin/storage/backups` — administrator-only encrypted D1 export to B2 (15 MB plaintext safety cap).
-- `GET /api/admin/storage/backups/:id/verify` — decrypts and verifies checksum, envelope, manifest and row counts.
-- `POST /api/admin/storage/backups/:id/restore-test` — administrator-only restore rehearsal into the isolated `DB_RESTORE_TEST` database.
+- `POST /api/admin/storage/provider-check` — Super Admin-only B2 PUT/HEAD/GET/DELETE round-trip test in the review branch; removes its temporary object.
+- `POST /api/admin/storage/backups` — platform-administrator-authenticated encrypted D1 export to B2 (15 MB plaintext safety cap) in the currently deployed Worker; the review branch tightens this to Super Admin-only.
+- `GET /api/admin/storage/backups/:id/verify` — Super Admin-only decrypt and verification of checksum, envelope, manifest and row counts in the review branch.
+- `POST /api/admin/storage/backups/:id/restore-test` — Super Admin-only restore rehearsal into the isolated `DB_RESTORE_TEST` database in the review branch.
 
 The upload API streams through the Worker rather than returning a direct B2 URL to the browser. Objects are private; D1 stores metadata and lifecycle state, not file contents.

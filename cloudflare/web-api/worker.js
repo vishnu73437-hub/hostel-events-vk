@@ -47,7 +47,8 @@ async function account(request,env){
   return {...row,roles:roles.results||[]};
 }
 const hasRole=(user,roles,eventId=null)=>!!user?.roles?.some(r=>roles.includes(r.role)&&(eventId==null||r.event_id==null||Number(r.event_id)===Number(eventId)));
-const isAdmin=user=>hasRole(user,["super_admin","admin"]);
+const isAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null);
+const isSuperAdmin=user=>!!user?.roles?.some(r=>r.role==="super_admin"&&r.event_id==null);
 async function requireUser(request,env){const u=await account(request,env);return u||null;}
 async function requireAdmin(request,env){const u=await account(request,env);return isAdmin(u)?u:null;}
 async function audit(env,actor,action,type,target,details={}){await env.DB.prepare("INSERT INTO eventhub_web_audit(id,actor_account_id,action,target_type,target_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),actor,action,type,String(target),JSON.stringify(details),now()).run();}
@@ -222,14 +223,88 @@ async function readBoundedBody(request,limit){
 
 const isGlobalAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null);
 async function requirePlatformAdmin(request,env){const u=await account(request,env);return isGlobalAdmin(u)?u:null;}
+async function requireSuperAdmin(request,env){const u=await account(request,env);return isSuperAdmin(u)?u:null;}
 
 async function storageAccess(user,row){
  if(!user||!row)return false;
+ if(row.purpose==="backup"&&!isSuperAdmin(user))return false;
  if(row.owner_account_id===user.id||isGlobalAdmin(user))return true;
- return row.event_id!=null&&hasRole(user,["organizer","admin","super_admin"],Number(row.event_id));
+ return row.event_id!=null&&hasRole(user,["admin","super_admin"],Number(row.event_id));
 }
 async function storageObject(env,objectId){
  return env.DB.prepare("SELECT id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at FROM eventhub_web_storage_objects WHERE id=?").bind(objectId).first();
+}
+
+async function runScheduledBackup(env,scheduledTime){
+ const scheduledDate=new Date(Number(scheduledTime)||Date.now());
+ const date=scheduledDate.toISOString().slice(0,10),stamp=scheduledDate.toISOString(),jobId="daily-"+date;
+ const superAdmin=await env.DB.prepare("SELECT account_id FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1 ORDER BY created_at LIMIT 1").first();
+ if(!superAdmin?.account_id)throw new Error("No active platform Super Admin is available for the scheduled backup audit actor.");
+ const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_backup_jobs(id,requested_by,status,created_at) VALUES(?,?,'running',?)").bind(jobId,superAdmin.account_id,stamp).run();
+ let claimed=Number(inserted?.meta?.changes||0)===1;
+ if(!claimed){
+  const existing=await env.DB.prepare("SELECT status,created_at FROM eventhub_web_backup_jobs WHERE id=?").bind(jobId).first();
+  if(existing?.status==="completed")return {status:"already_completed",jobId};
+  const cutoff=new Date(scheduledDate.getTime()-25*60*1000).toISOString();
+  const retry=await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='running',created_at=?,completed_at=NULL,error_message=NULL WHERE id=? AND (status IN ('failed','requested') OR (status='running' AND created_at<?)) RETURNING id").bind(stamp,jobId,cutoff).first();
+  claimed=!!retry?.id;
+ }
+ if(!claimed)return {status:"already_running",jobId};
+ let uploadedKey=null,objectRecorded=false;
+ try{
+  if(!env.BACKUP_ENCRYPTION_KEY)throw new Error("Encrypted backup key is not configured.");
+  const definitions=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
+  const tables=[];let totalRows=0;
+  for(const definition of definitions.results||[]){
+   const tableName=String(definition.name||"");
+   if(!/^[A-Za-z0-9_]+$/.test(tableName))continue;
+   const columns=await env.DB.prepare("SELECT name,type FROM pragma_table_info(?)").bind(tableName).all();
+   const blobColumns=(columns.results||[]).filter(column=>/BLOB/i.test(column.type||"")).map(column=>column.name);
+   const result=await env.DB.prepare('SELECT * FROM "'+tableName+'"').all();
+   const rows=(result.results||[]).map(record=>{
+    const copy={...record};
+    for(const column of blobColumns)if(copy[column]!=null)copy[column]={$eventhubBlob:backupBlobToBase64(copy[column])};
+    return copy;
+   });
+   totalRows+=rows.length;
+   tables.push({name:tableName,createSql:definition.sql||null,blobColumns,rows});
+  }
+  const schema=await env.DB.prepare("SELECT type,name,sql FROM sqlite_master WHERE type IN ('index','view','trigger') AND sql IS NOT NULL ORDER BY CASE type WHEN 'view' THEN 1 WHEN 'index' THEN 2 ELSE 3 END,name").all();
+  const archive={format:"eventhub-d1-backup",version:1,createdAt:stamp,tableCount:tables.length,rowCount:totalRows,tables,schemaObjects:schema.results||[]};
+  const plaintext=JSON.stringify(archive);
+  if(encoder.encode(plaintext).byteLength>15*1024*1024)throw new Error("Database backup exceeds the safe 15 MB Worker export limit.");
+  const envelope=await encryptBackup(env,plaintext),payload=JSON.stringify(envelope),bytes=encoder.encode(payload),backupId=id();
+  const key=safeObjectKey("backups/"+date+"/"+backupId+".ehb"),contentType="application/vnd.eventhub.backup+json";
+  const putUrl=await createB2PresignedUrl(env,{method:"PUT",key,contentType,expiresIn:300});
+  const put=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":contentType},body:bytes});
+  if(!put.ok)throw new Error("Backblaze rejected the scheduled encrypted backup.");
+  uploadedKey=key;
+  const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
+  if(!head.ok||Number(head.headers.get("Content-Length"))!==bytes.byteLength)throw new Error("Scheduled encrypted backup failed B2 size verification.");
+  const getUrl=await createB2PresignedUrl(env,{method:"GET",key,expiresIn:120}),download=await fetch(getUrl);
+  if(!download.ok)throw new Error("Scheduled encrypted backup could not be downloaded for integrity verification.");
+  const downloadedPayload=await download.text();
+  if(downloadedPayload!==payload)throw new Error("Scheduled encrypted backup download did not match the uploaded bytes.");
+  const verifiedPlaintext=await decryptBackup(env,JSON.parse(downloadedPayload));
+  if(verifiedPlaintext!==plaintext)throw new Error("Scheduled encrypted backup failed AES-GCM round-trip verification.");
+  const verifiedArchive=JSON.parse(verifiedPlaintext);
+  const verifiedRows=verifiedArchive.tables?.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
+  if(verifiedArchive.format!=="eventhub-d1-backup"||verifiedArchive.version!==1||verifiedArchive.tables?.length!==tables.length||verifiedRows!==totalRows)throw new Error("Scheduled encrypted backup manifest verification failed.");
+  const checksum=await digest(downloadedPayload),completed=now();
+  await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,checksum_sha256,visibility,status,created_at,updated_at) VALUES(?,?,?,NULL,'backup',?,?,?,?,'private','active',?,?)").bind(backupId,key,superAdmin.account_id,"eventhub-backup-"+date+".ehb",contentType,bytes.byteLength,checksum,completed,completed).run();
+  objectRecorded=true;
+  await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='completed',object_key=?,checksum_sha256=?,size_bytes=?,completed_at=?,error_message=NULL WHERE id=? AND status='running'").bind(key,checksum,bytes.byteLength,completed,jobId).run();
+  await audit(env,superAdmin.account_id,"scheduled_encrypted_database_backup_created","storage_object",backupId,{jobId,tableCount:tables.length,rowCount:totalRows,sizeBytes:bytes.byteLength,keyVersion:envelope.keyVersion});
+  return {status:"completed",jobId,backupId,tableCount:tables.length,rowCount:totalRows,sizeBytes:bytes.byteLength};
+ }catch(error){
+  if(uploadedKey&&!objectRecorded){
+   try{const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:uploadedKey,expiresIn:120});await fetch(deleteUrl,{method:"DELETE"});}catch{}
+  }
+  const message=String(error?.message||"Scheduled backup failed").slice(0,500);
+  await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='failed',completed_at=?,error_message=? WHERE id=? AND status='running'").bind(now(),message,jobId).run().catch(()=>{});
+  console.error("EventHub scheduled encrypted backup failed:",message);
+  throw error;
+ }
 }
 
 async function handle(request,env){
@@ -457,8 +532,9 @@ async function handle(request,env){
  if(path==="/api/admin/roles"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),requestedEventId=b?.eventId==null?null:Number(b.eventId);
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["admin","organizer","volunteer"].includes(role))return fail("Provide an account email and valid role.");
-  if(role!=="admin"&&(!Number.isInteger(requestedEventId)||requestedEventId<1))return fail("An event is required for this role.");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["admin","volunteer"].includes(role))return fail("Provide an account email and a supported role.");
+  if(role==="admin"&&!isSuperAdmin(u))return fail("Only a Super Admin can assign Admin privileges.",403);
+  if(role==="volunteer"&&(!Number.isInteger(requestedEventId)||requestedEventId<1))return fail("An event is required for Volunteer assignments.");
   const eventId=role==="admin"?null:requestedEventId;
   if(eventId!==null){
    const event=await env.DB.prepare("SELECT id FROM events WHERE id=? AND archived_at IS NULL").bind(eventId).first();
@@ -488,10 +564,7 @@ async function handle(request,env){
   return json({ok:true,id:aId},201);
  }
  if(path==="/api/organizer/events"&&method==="GET"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  if(!hasRole(u,["organizer","admin","super_admin"]))return fail("Organizer permission required.",403);
-  const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='organizer' ORDER BY e.event_date").bind(u.id).all();
-  return json({ok:true,events:(rows.results||[]).map(eventView)});
+  return fail("The Organizer workspace has been retired. Use the Admin or Volunteer workspace.",410);
  }
  if(path==="/api/volunteer/events"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
@@ -591,11 +664,13 @@ async function handle(request,env){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const role=await env.DB.prepare("SELECT id,account_id,role,event_id,active FROM eventhub_web_roles WHERE id=?").bind(revokeRoleMatch[1]).first();
   if(!role||!role.active)return fail("Active role assignment not found.",404);
-  if(["admin","super_admin"].includes(role.role)){
-   const remaining=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE role IN ('admin','super_admin') AND active=1 AND id<>?").bind(role.id).first();
-   if(Number(remaining?.n||0)<1)return fail("The last active administrator cannot be removed.",409);
+  if(["admin","super_admin"].includes(role.role)&&!isSuperAdmin(u))return fail("Only a Super Admin can change Admin privileges.",403);
+  if(role.role==="super_admin"){
+   const remainingSuperAdmins=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1 AND id<>?").bind(role.id).first();
+   if(Number(remainingSuperAdmins?.n||0)<1)return fail("The last active Super Admin cannot be removed.",409);
   }
-  await env.DB.prepare("UPDATE eventhub_web_roles SET active=0 WHERE id=?").bind(role.id).run();
+  const deactivated=await env.DB.prepare("UPDATE eventhub_web_roles SET active=0 WHERE id=? AND (role<>'super_admin' OR (event_id IS NULL AND (SELECT COUNT(*) FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1)>1))").bind(role.id).run();
+  if(Number(deactivated?.meta?.changes||0)!==1)return fail("The last active Super Admin cannot be removed.",409);
   if(role.event_id!==null&&["organizer","volunteer"].includes(role.role)){const stillAssigned=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE account_id=? AND event_id=? AND role=? AND active=1").bind(role.account_id,role.event_id,role.role).first();if(Number(stillAssigned?.n||0)===0)await env.DB.prepare("DELETE FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role=?").bind(role.event_id,role.account_id,role.role).run();}
   await audit(env,u.id,"role_revoked","account",role.account_id,{role:role.role,eventId:role.event_id});
   return json({ok:true,revoked:true});
@@ -603,14 +678,14 @@ async function handle(request,env){
  if(path==="/api/organizer/registrations"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId)||eventId<1)return fail("A valid event ID is required.");
-  if(!isAdmin(u)){const assignment=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role='organizer'").bind(eventId,u.id).first();if(!assignment)return fail("Organizer permission required for this event.",403);}
+  if(!isAdmin(u))return fail("Administrator permission required.",403);
   const rows=await env.DB.prepare("SELECT r.id,r.event_id,r.status,r.form_data_json,r.created_at,r.pass_code,a.email,a.full_name,e.event_date,e.event_time,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.event_id=? ORDER BY r.created_at DESC LIMIT 500").bind(eventId).all();
   return json({ok:true,registrations:(rows.results||[]).map(r=>({...r,form_data:parseJson(r.form_data_json,{})}))});
  }
  if(path==="/api/organizer/export/registrations.csv"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const eventId=Number(url.searchParams.get("eventId"));if(!Number.isInteger(eventId)||eventId<1)return fail("A valid event ID is required.");
-  if(!isAdmin(u)){const assignment=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role='organizer'").bind(eventId,u.id).first();if(!assignment)return fail("Organizer permission required for this event.",403);}
+  if(!isAdmin(u))return fail("Administrator permission required.",403);
   const rows=await env.DB.prepare("SELECT r.id,r.status,r.form_data_json,r.created_at,a.email,a.full_name,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.event_id=? ORDER BY r.created_at DESC LIMIT 1000").bind(eventId).all();
   const cell=value=>{const raw=String(value??"").replace(/[\r\n]+/g," ");const safe=/^[\t =+\-@]/.test(raw)?"\'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
   const lines=[["Registration ID","Event","Participant","Email","Status","Created","Form data"],...(rows.results||[]).map(r=>[r.id,r.event_title,r.full_name||"",r.email,r.status,r.created_at,JSON.stringify(parseJson(r.form_data_json,{}))])];
@@ -755,7 +830,7 @@ async function handle(request,env){
  if(path==="/api/admin/staff/invitations"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||"");
-  if(!Number.isInteger(eventId)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["organizer","volunteer"].includes(role))return fail("Provide a valid email, event and staff role.");
+  if(!Number.isInteger(eventId)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["volunteer"].includes(role))return fail("Provide a valid email, event and staff role.");
   if(!await eventById(env,eventId))return fail("Event not found.",404);
   const raw=token(32),invitationId=id(),stamp=now(),expires=new Date(Date.now()+7*86400000).toISOString();
   await env.DB.prepare("INSERT INTO eventhub_web_staff_invitations(id,event_id,invited_email,role,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(invitationId,eventId,email,role,await digest(raw),u.id,expires,stamp).run();
@@ -768,6 +843,7 @@ async function handle(request,env){
   if(!/^[A-Za-z0-9_-]{40,60}$/.test(raw))return fail("Invalid invitation token.");
   const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(await digest(raw),now()).first();
   if(!inv||String(inv.invited_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
+  if(inv.role!=="volunteer")return fail("This legacy staff invitation is no longer valid. Ask an Admin for a new Volunteer invitation.",410);
   const stamp=now();
   const result=await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(u.id,stamp,inv.id).run();
   if(!(result.meta?.changes>0))return fail("Invitation was already used.",409);
@@ -778,10 +854,10 @@ async function handle(request,env){
   await audit(env,u.id,"staff_invitation_accepted","staff_invitation",inv.id,{eventId:inv.event_id,role:inv.role});
   return json({ok:true,eventId:inv.event_id,role:inv.role});
  }
- if(path==="/api/organizer/shifts"&&method==="POST"){
+ if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),volunteerId=String(b?.volunteerAccountId||""),title=String(b?.title||"").trim(),starts=String(b?.startsAt||""),ends=String(b?.endsAt||"");
-  if(!Number.isInteger(eventId)||!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Organizer permission required.",403);
+  if(!Number.isInteger(eventId)||!isAdmin(u))return fail("Administrator permission required.",403);
   if(!volunteerId||title.length<2||title.length>120||!Number.isFinite(Date.parse(starts))||!Number.isFinite(Date.parse(ends))||Date.parse(ends)<=Date.parse(starts))return fail("Invalid volunteer shift.");
   const assigned=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role='volunteer'").bind(eventId,volunteerId).first();
   if(!assigned)return fail("Volunteer is not assigned to this event.",409);
@@ -790,12 +866,12 @@ async function handle(request,env){
   await audit(env,u.id,"volunteer_shift_created","shift",shiftId,{eventId,volunteerId});
   return json({ok:true,shift:{id:shiftId,eventId,volunteerAccountId:volunteerId,title,startsAt:starts,endsAt:ends}},201);
  }
- if(path==="/api/organizer/shifts"&&method==="GET"){
+ if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
   if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
-  if(eventId&&!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Organizer permission required.",403);
-  const sql="SELECT s.id,s.event_id,e.name AS event_name,s.volunteer_account_id,a.full_name,a.email,s.title,s.starts_at,s.ends_at,s.station,s.status,s.created_at FROM eventhub_web_volunteer_shifts s JOIN events e ON e.id=s.event_id JOIN accounts a ON a.id=s.volunteer_account_id WHERE EXISTS (SELECT 1 FROM eventhub_web_roles r WHERE r.account_id=? AND r.active=1 AND r.role IN ('organizer','admin','super_admin') AND (r.event_id IS NULL OR r.event_id=s.event_id))"+(eventId?" AND s.event_id=?":"")+" ORDER BY s.starts_at LIMIT 300";
+  if(!isAdmin(u))return fail("Administrator permission required.",403);
+  const sql="SELECT s.id,s.event_id,e.name AS event_name,s.volunteer_account_id,a.full_name,a.email,s.title,s.starts_at,s.ends_at,s.station,s.status,s.created_at FROM eventhub_web_volunteer_shifts s JOIN events e ON e.id=s.event_id JOIN accounts a ON a.id=s.volunteer_account_id WHERE EXISTS (SELECT 1 FROM eventhub_web_roles r WHERE r.account_id=? AND r.active=1 AND r.role IN ('admin','super_admin') AND r.event_id IS NULL)"+(eventId?" AND s.event_id=?":"")+" ORDER BY s.starts_at LIMIT 300";
   const query=env.DB.prepare(sql);
   const rows=eventId?await query.bind(u.id,eventId).all():await query.bind(u.id).all();
   return json({ok:true,shifts:rows.results||[]});
@@ -837,14 +913,14 @@ async function handle(request,env){
  if(path==="/api/admin/announcements/targeted"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),eventId=b?.eventId==null?null:Number(b.eventId),audience=String(b?.audience||""),title=String(b?.title||"").trim(),body=String(b?.body||"").trim();
-  if(!["participants","volunteers","organizers","all"].includes(audience)||title.length<3||title.length>160||body.length<2||body.length>3000||(eventId!==null&&(!Number.isInteger(eventId)||eventId<1)))return fail("Invalid targeted announcement.");
+  if(!["participants","volunteers","all"].includes(audience)||title.length<3||title.length>160||body.length<2||body.length>3000||(eventId!==null&&(!Number.isInteger(eventId)||eventId<1)))return fail("Invalid targeted announcement.");
   if(eventId!==null&&!await eventById(env,eventId))return fail("Event not found.",404);
   let sql="SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')";
-  if(audience==="volunteers"||audience==="organizers")sql="SELECT DISTINCT account_id FROM eventhub_web_staff WHERE role=?"+(eventId===null?"":" AND event_id=?");
+  if(audience==="volunteers")sql="SELECT DISTINCT account_id FROM eventhub_web_staff WHERE role='volunteer'"+(eventId===null?"":" AND event_id=?");
   else if(audience==="participants")sql+=" AND event_id=?";
   if(audience==="all")sql="SELECT id AS account_id FROM accounts WHERE status='active'";
   const q=env.DB.prepare(sql);
-  const recipients=audience==="volunteers"||audience==="organizers"?(eventId===null?await q.bind(audience==="volunteers"?"volunteer":"organizer").all():await q.bind(audience==="volunteers"?"volunteer":"organizer",eventId).all()):audience==="participants"?(eventId===null?await env.DB.prepare("SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')").all():await q.bind(eventId).all()):await q.all();
+  const recipients=audience==="volunteers"?(eventId===null?await q.all():await q.bind(eventId).all()):audience==="participants"?(eventId===null?await env.DB.prepare("SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')").all():await q.bind(eventId).all()):await q.all();
   const accounts=(recipients.results||[]).slice(0,500);
   if(!accounts.length)return json({ok:true,delivered:0,message:"No matching active recipients were found."});
   const stamp=now(),batch=accounts.map(row=>env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(),row.account_id,eventId,"targeted_announcement",title,body,"/me/notifications","targeted:"+id()+":"+row.account_id,stamp));
@@ -1030,7 +1106,7 @@ async function handle(request,env){
    if(purpose==="profile_image"&&eventId!==null)return fail("Profile images cannot be attached to an event.");
    if(eventId!==null){
     if(!await eventById(env,eventId,false))return fail("Event not found.",404);
-    if(!hasRole(u,["organizer","admin","super_admin"],eventId))return fail("Event organizer permission required.",403);
+    if(!hasRole(u,["admin","super_admin"],eventId))return fail("Event organizer permission required.",403);
    }
    const objectId=id(),filename=storageFilename(b?.filename),key=safeObjectKey("eventhub/"+purpose+"/"+(eventId??("accounts/"+u.id))+"/"+objectId+"/"+filename),stamp=now();
    await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)").bind(objectId,key,u.id,eventId,purpose,filename,contentType,sizeBytes,"private",stamp,stamp).run();
@@ -1100,7 +1176,7 @@ async function handle(request,env){
 
 
   if(path==="/api/admin/storage/backups"&&method==="POST"){
-   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const tablesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
    const tableDefinitions=tablesResult.results||[],tables=[];let totalRows=0;
@@ -1139,7 +1215,7 @@ async function handle(request,env){
   }
   const backupVerifyMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/verify$/i);
   if(backupVerifyMatch&&method==="GET"){
-   const u=await requirePlatformAdmin(request,env);if(!u)return fail("Platform administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const row=await storageObject(env,backupVerifyMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
    const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
@@ -1182,7 +1258,7 @@ async function handle(request,env){
 
   const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
   if(backupRestoreMatch&&method==="POST"){
-   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    if(!env.DB_RESTORE_TEST)return fail("Isolated restore-test database is not configured.",503);
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
@@ -1292,7 +1368,7 @@ async function handle(request,env){
 
 
   if(path==="/api/admin/storage/provider-check"&&method==="POST"){
-   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+   const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
    const objectKey=safeObjectKey("eventhub-healthcheck/"+id()+".txt");
    const payload="EventHub B2 provider check "+now(),bytes=encoder.encode(payload),contentType="text/plain";
    let uploaded=false,headVerified=false,downloadVerified=false,deleted=false;
@@ -1330,5 +1406,10 @@ export default {async fetch(request,env){
  try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
+ const scheduledAt=Number(controller?.scheduledTime)||Date.now();
+ const scheduledDate=new Date(scheduledAt);
+ if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
+  try{await runScheduledBackup(env,scheduledAt);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
+ }
  try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
 }};

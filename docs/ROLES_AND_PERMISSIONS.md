@@ -1,111 +1,67 @@
-# Roles and Permissions
+# EventHub Roles and Permissions
 
-## 1. Authorization model
+**Policy source:** EventHub Production Implementation Master Prompt  
+**Updated:** 19 December 2026  
+**Production authorization:** Cloudflare Worker `eventhub-web-api`, backed by D1 role grants.
 
-Use server-enforced role-based access control with permission grants and resource scope. A visible UI control is never an authorization boundary.
+## 1. Canonical roles
 
-- **Platform scope:** capabilities affecting the whole platform.
-- **Event scope:** capabilities for an explicitly assigned event.
-- **Session scope:** optional restrictions to selected sessions.
-- **Station scope:** scanner/check-in access restricted to assigned stations.
-- **Record scope:** personal participant data is visible only when required by an authorized task.
+EventHub has exactly four application roles. Anonymous visitors may browse public content, but are not an additional account role.
 
-Deny by default. Validate every read and write on the server. Record grants, revocations and sensitive actions in an audit log.
-
-## 2. Target roles
-
-| Role | Scope | Typical responsibility |
+| Role | Scope | Authority |
 |---|---|---|
-| Super Admin | Platform-wide | Full control, role/permission management and platform settings |
-| Custom Admin | Explicit permissions | Admin capabilities selected by Super Admin |
-| Event Manager | Assigned events | Event content, schedule, registrations and operations as granted |
-| Volunteer Manager | Assigned events | Volunteer invitations, assignments and station staffing |
-| Event Organizer | Assigned events | Co-organizing, task coordination and approved event management |
-| Volunteer | Assigned event/session/station | Only permitted operational tasks such as scanner/check-in |
-| Participant | Own account and registrations | Own profile, registrations, tickets, passes and messages |
-| Visitor | Public resources | Browse public events and public announcements |
+| **Super Admin** | Platform-wide | Highest authorized control of the platform, including Admin management, accounts and roles, events, registrations, tickets, QR/attendance, volunteers, communications, support, analytics, integrations, settings, security, backups/recovery, scheduler, reports and emergency controls. |
+| **Admin** | Authorized event operations; platform-wide scanner access as specified | Operational management of authorized events, registrations, waitlists, tickets, volunteers, announcements, feedback moderation, authorized reports and support. Admin may not promote, demote, revoke or suspend another Admin. Only Super Admin may change Admin privileges. |
+| **Volunteer** | Assigned events and duties only | Assigned shifts, instructions, own verified attendance/hours, announcements and QR check-in for assigned events. No broad guest data, administrative Support Inbox, other volunteers' private profiles, role management, duplicate override or attendance correction. |
+| **Guest** | Own account and records | Public event discovery, own registration, tickets, profile, attendance history, notifications, support, verified Google/Telegram linking, preferences and eligible reviews. No scanner or administrative access. |
 
-The exact role names can be customized, but privilege boundaries must remain explicit.
+**Organizer is not a role.** Do not add, invite, assign, accept or authorize Organizer grants. Do not silently convert legacy Organizer records into Admin or Volunteer grants. Any historical records must be reviewed and migrated explicitly without increasing privileges.
 
-## 3. Existing repository roles
+## 2. Enforcement rules
 
-The current Worker has VK-based platform admins and event-scoped volunteer roles. Source references include:
-- Platform admin via `VK_ADMIN_IDS` and `app_admins`.
-- Event volunteers in `event_volunteers`.
-- Checkpoint assignment in `event_checkpoint_assignments`.
-- Existing volunteer role values include `entry`, `food`, `proof`, `checkpoint`, `scanner`, `event_lead` and `admin`.
-- Checkpoint role access is restricted to assigned checkpoints; broader scanner/event-lead roles see enabled checkpoints for their event.
-- Current admin API uses an action-based handler and requires platform admin authentication.
+1. **Backend authorization is authoritative.** Hiding a button or route is not an access boundary. Every protected Cloudflare API read and write must authenticate the session and verify the role and resource scope.
+2. **Global administration is distinct from event scope.** An event-scoped grant does not confer platform-wide Admin or Super Admin authority. Platform operations use a platform-wide Admin or Super Admin grant.
+3. **Only Super Admin manages Admin privileges.** Admin cannot create, revoke, demote or suspend another Admin. Super Admin privilege changes require Super Admin authorization.
+4. **Protect the last Super Admin.** A request that would deactivate the last active Super Admin must fail. Ordinary Admin actions must never delete or demote a Super Admin.
+5. **Volunteers are assigned by Admin.** No public application or self-booking. Assignment, reassignment, removal and verified-hours corrections must be authorized and audited.
+6. **Guests access their own records only.** Volunteer access must be minimized to assigned duties; Admin access must be limited to operational needs.
+7. **Sensitive operations are audited.** Record actor, action, resource, time, outcome and reason where applicable. Do not record passwords, raw session/QR tokens or secrets.
+8. **No 2FA.** The current product policy explicitly excludes mandatory and optional 2FA. Do not enable a legacy TOTP table or flow.
 
-Do not remove or reinterpret these legacy roles until each current action has a mapped target permission and migration plan.
+## 3. Operational permission summary
 
-## 4. Permission catalogue (target)
+| Capability | Super Admin | Admin | Volunteer | Guest |
+|---|---:|---:|---:|---:|
+| Browse published public content | Yes | Yes | Yes | Yes |
+| Manage own account and sessions | Yes | Yes | Yes | Yes |
+| Create/edit events | Yes | Authorized events | No | No |
+| Approve/publish events | Yes | Per approval policy | No | No |
+| Manage registrations and waitlists | All | Authorized operations | No | Own only |
+| Issue/revoke tickets | All | Authorized operations | No | Own eligible tickets |
+| QR scanning | All events | All events | Assigned events only | No |
+| Duplicate-scan override / attendance correction | Yes, reason + audit | Yes, reason + audit | No | No |
+| Manage volunteer assignments and shifts | All | Authorized events | View/respond to own assignments | No |
+| Administrative Support Inbox | All | Authorized support | No | Own requests only |
+| Moderate feedback/reviews | All | Authorized events | No | Submit/edit own eligible review |
+| Manage Admin privileges | Yes | No | No | No |
+| Global settings, security, backups and emergency controls | Yes | No | No | No |
+| Platform-wide analytics and exports | Yes | Authorized reports | Own permitted data | Own permitted data |
 
-### Platform administration
-- `platform.settings.read/write`
-- `platform.roles.read/write`
-- `platform.accounts.read/manage`
-- `platform.audit.read/export`
-- `platform.integrations.manage`
-- `platform.backups.manage/restore`
+## 4. Current implementation notes
 
-### Event management
-- `events.create`, `events.read`, `events.update`, `events.publish`, `events.archive`
-- `events.categories.manage`
-- `events.media.manage`
-- `events.visibility.manage`
-- `events.sessions.manage`
-- `events.organizers.manage`
+- The production Web API uses role grants stored in `eventhub_web_roles`; authorization is checked in Cloudflare Workers.
+- `isAdmin` now requires a platform-wide `admin` or `super_admin` grant. `isSuperAdmin` requires a platform-wide `super_admin` grant.
+- The Admin role assignment endpoint accepts only `admin` and `volunteer`; a Super Admin is required to assign an Admin grant. Volunteer grants require an event.
+- Revoking an Admin or Super Admin grant requires Super Admin authority. The last active Super Admin cannot be revoked.
+- Staff invitations are Volunteer-only. Legacy invitations carrying any other role are rejected on acceptance.
+- The former Organizer events endpoint returns HTTP 410. Legacy registration-read/export endpoints require a platform-wide Admin; the retained legacy shift URL is an Admin-only alias and does not authorize an Organizer account.
+- The production D1 role inventory checked on 19 December 2026 contained one active Super Admin and no Organizer grants, staff assignments or pending staff invitations. No role data was migrated or deleted during this audit.
 
-### Registration and ticketing
-- `registrations.read`, `registrations.review`, `registrations.export`
-- `registrations.cancel`, `registrations.waitlist.manage`
-- `tickets.manage`, `tickets.transfer.approve`
-- `payments.read`, `payments.verify`, `refunds.review`, `refunds.issue`
+## 5. Safe change and migration procedure
 
-### Volunteers and attendance
-- `volunteers.invite`, `volunteers.assign`, `volunteers.permissions.manage`
-- `stations.manage`, `stations.assign`
-- `attendance.scan`, `attendance.read`, `attendance.correct`, `attendance.export`
-
-### Communications and community
-- `announcements.create`, `announcements.send`
-- `notifications.manage`
-- `community.moderate`, `community.polls.manage`
-
-### Certificates, feedback and analytics
-- `certificates.issue`, `certificates.revoke`, `certificates.verify`
-- `feedback.read.identifiable`, `feedback.read.aggregate`
-- `analytics.read`, `analytics.export`
-
-## 5. Invitation and assignment rules
-
-- Volunteers are created through admin invitation by email.
-- Invitations are single-use, time-limited and bound to the intended email.
-- Invitation acceptance does not allow the user to choose their own role or permissions.
-- Assignments specify event and, where needed, session/station.
-- Removing an assignment revokes access promptly.
-- Organizers and volunteers see only assigned workspaces.
-- A volunteer may hold different permitted roles for different events without gaining platform-wide admin rights.
-
-## 6. Example access matrix
-
-| Capability | Visitor | Participant | Volunteer | Organizer | Custom Admin | Super Admin |
-|---|---:|---:|---:|---:|---:|---:|
-| Browse public events | Yes | Yes | Yes | Yes | Yes | Yes |
-| Manage own profile | No | Yes | Yes | Yes | Yes | Yes |
-| Register/manage own pass | No | Yes | Yes | Yes | Yes | Yes |
-| Scan assigned station | No | No | If granted | If granted | If granted | Yes |
-| View assigned event operations | No | No | Limited | If granted | If granted | Yes |
-| Manage platform roles | No | No | No | No | If granted | Yes |
-| Manage all events | No | No | No | No | If granted | Yes |
-| Read platform audit | No | No | No | No | If granted | Yes |
-
-## 7. Security and audit rules
-
-- Every permission check happens server-side.
-- Check event/station assignment on every relevant request, not only at login.
-- Prevent insecure direct object references by validating resource ownership/scope.
-- Log actor, action, target, scope, timestamp, result and minimal metadata.
-- Never include passwords, session tokens, raw QR tokens, payment secrets or unnecessary personal data in audit metadata.
-- Provide a break-glass Super Admin recovery procedure outside normal user-controlled role editing.
+1. Inspect current D1 role grants and event-scoped staff assignments using read-only queries.
+2. Map each old permission to one of the four approved roles and its minimum required scope.
+3. Do not bulk-convert Organizer accounts to Admin. Obtain an explicit authorized decision for each affected account.
+4. Preserve historical audit and staff records; revoke access only through an audited, reversible operation.
+5. Add contract tests for direct API access, privilege escalation, event-scope boundaries and last-Super-Admin protection.
+6. Deploy only the reviewed Web API Worker entry point `cloudflare/web-api/worker.js`. Never deploy legacy `cloudflare/worker.js` over `eventhub-vk`.
