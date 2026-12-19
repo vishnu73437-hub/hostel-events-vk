@@ -116,3 +116,27 @@ Proposed domains (route names are not final):
 6. Push/Telegram notification strategy, consent and browser support.
 7. Calendar integrations and expected one-way/two-way behavior.
 8. Migration numbering, backup/restore rehearsal and data-retention policy.
+
+
+## 9. Current production Support and attachment APIs — 19 December 2026
+
+The website Web API Worker `eventhub-web-api` v47 exposes the dedicated Support channel. All endpoints are under the existing Bearer-session authentication model; authorization is enforced in the Worker, not by frontend hiding.
+
+### Guest
+- `GET/POST /api/me/support` — list or create account-owned support requests.
+- `GET /api/me/support/:threadId` — retrieve the owner’s thread, public messages and non-internal attachments.
+- `POST /api/me/support/:threadId/reply` and `POST /api/me/support/:threadId/rating` — reply and submit a single satisfaction rating.
+- `POST /api/me/support/:threadId/attachments` and `GET /api/me/support/:threadId/attachments/:attachmentId` — upload or download files for the owner’s thread. Guest attachments are never marked internal.
+
+### Admin / Super Admin
+- `GET /api/admin/support`, `GET /api/admin/support/:threadId` — queue and full detail, including private notes and internal-only attachments.
+- `POST /api/admin/support/:threadId/assign`, `POST /api/admin/support/:threadId/reply`, `PATCH /api/admin/support/:threadId/status` — assignment, public reply/internal note, status and priority.
+- `GET/PATCH /api/admin/support/settings` — read/update SLA targets, timezone, weekday hours and closure dates; PATCH is Super Admin only.
+- `POST /api/admin/support/:threadId/attachments` and `GET /api/admin/support/:threadId/attachments/:attachmentId` — role-gated upload/download; Admin may choose internal-only visibility.
+
+### Maileroo and private storage
+Support notifications use the separate `eventhub_support_email_deliveries` outbox and a signed HMAC internal call to Auth Worker `eventhub-vk` v143 at `/auth/internal/notify` with notification type `support_notification`. Maileroo is the existing delivery provider; no actual Support email was sent in implementation and provider receipts/DNS are unverified. Inbound email ingestion and Telegram bot support are not connected.
+
+Attachments are uploaded to the existing private B2 bucket with short-lived signed PUT/GET URLs generated server-side. The API never returns a public object URL. Allowed types: PDF, JPEG, PNG, WebP and UTF-8 text/plain; 10 MB maximum each, 20 per thread. The Worker validates byte signatures, records SHA-256 metadata, streams downloads as octet-stream and sends `Content-Disposition: attachment`, `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. Antivirus scanning is not configured; files are recorded as `not_scanned`. Do not represent the upload path as malware-scanned.
+
+Automated Worker contract tests cover attachment schema, ownership, internal-only filtering, type/size policy and frontend multipart/download wiring. Live smoke #98 verifies unauthenticated upload/download calls are rejected after Worker v47 deployment. There are zero production Support threads, attachments and queued Support emails, so authenticated end-to-end upload/download and provider delivery remain open acceptance tests.
