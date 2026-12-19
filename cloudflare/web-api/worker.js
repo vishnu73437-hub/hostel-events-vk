@@ -281,7 +281,16 @@ async function runScheduledBackup(env,scheduledTime){
   uploadedKey=key;
   const headUrl=await createB2PresignedUrl(env,{method:"HEAD",key,expiresIn:120}),head=await fetch(headUrl,{method:"HEAD"});
   if(!head.ok||Number(head.headers.get("Content-Length"))!==bytes.byteLength)throw new Error("Scheduled encrypted backup failed B2 size verification.");
-  const checksum=await digest(payload),completed=now();
+  const getUrl=await createB2PresignedUrl(env,{method:"GET",key,expiresIn:120}),download=await fetch(getUrl);
+  if(!download.ok)throw new Error("Scheduled encrypted backup could not be downloaded for integrity verification.");
+  const downloadedPayload=await download.text();
+  if(downloadedPayload!==payload)throw new Error("Scheduled encrypted backup download did not match the uploaded bytes.");
+  const verifiedPlaintext=await decryptBackup(env,JSON.parse(downloadedPayload));
+  if(verifiedPlaintext!==plaintext)throw new Error("Scheduled encrypted backup failed AES-GCM round-trip verification.");
+  const verifiedArchive=JSON.parse(verifiedPlaintext);
+  const verifiedRows=verifiedArchive.tables?.reduce((sum,table)=>sum+(Array.isArray(table.rows)?table.rows.length:0),0);
+  if(verifiedArchive.format!=="eventhub-d1-backup"||verifiedArchive.version!==1||verifiedArchive.tables?.length!==tables.length||verifiedRows!==totalRows)throw new Error("Scheduled encrypted backup manifest verification failed.");
+  const checksum=await digest(downloadedPayload),completed=now();
   await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,checksum_sha256,visibility,status,created_at,updated_at) VALUES(?,?,?,NULL,'backup',?,?,?,?,'private','active',?,?)").bind(backupId,key,superAdmin.account_id,"eventhub-backup-"+date+".ehb",contentType,bytes.byteLength,checksum,completed,completed).run();
   await env.DB.prepare("UPDATE eventhub_web_backup_jobs SET status='completed',object_key=?,checksum_sha256=?,size_bytes=?,completed_at=?,error_message=NULL WHERE id=? AND status='running'").bind(key,checksum,bytes.byteLength,completed,jobId).run();
   await audit(env,superAdmin.account_id,"scheduled_encrypted_database_backup_created","storage_object",backupId,{jobId,tableCount:tables.length,rowCount:totalRows,sizeBytes:bytes.byteLength,keyVersion:envelope.keyVersion});
