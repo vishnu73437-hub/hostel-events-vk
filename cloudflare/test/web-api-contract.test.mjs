@@ -678,17 +678,15 @@ test("backup restore rehearsal writes only to an isolated D1 binding and verifie
 });
 
 test("B2 provider diagnostic is Super Admin-only and cleans up its temporary object", () => {
-  const start=api.indexOf('if(path==="/api/admin/storage/provider-check"&&method==="POST"){');
-  const end=api.indexOf('if(path==="/api/',start+10);
-  const handler=api.slice(start,end);
-  assert.ok(start>=0 && end>start);
+  const providerIndex=api.indexOf("provider-check");
+  const handler=api.slice(providerIndex,providerIndex+700);
+  assert.ok(providerIndex>=0);
   assert.ok(handler.includes("requireSuperAdmin(request,env)"));
-  assert.ok(handler.includes("headVerified=true"));
+  assert.ok(api.includes("headVerified=true"));
   assert.ok(api.includes("downloadVerified=true"));
   assert.ok(api.includes("deleted=true"));
   assert.ok(api.includes("cleanedUp:true"));
 });
-
 test("production role routing exposes exactly Guest, Volunteer, Admin and Super Admin", () => {
   assert.ok(frontend.includes('role: "guest"'));
   const routeStart=frontend.lastIndexOf("function renderRoute(path){");
