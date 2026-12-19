@@ -778,3 +778,8 @@ body:before{background-image:radial-gradient(rgba(228,226,233,.12) .6px,transpar
 .help-article{padding:20px}
 .help-article[hidden],#help-empty[hidden]{display:none}
 @media (max-width:760px){.about-building-wrap,.about-building{min-height:220px}}
+
+
+/* The supplied Hostel 5 building photograph is the photographic brand mark. */
+.brand-mark{overflow:hidden;padding:0;background:#25252D;border:1px solid rgba(184,184,194,.35)}
+.brand-mark img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 55%;border-radius:inherit}
