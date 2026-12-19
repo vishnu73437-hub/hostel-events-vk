@@ -529,6 +529,9 @@ document.addEventListener("click",async ev=>{
  const actionEl=ev.target.closest("[data-action]");
  if(!actionEl)return;
  const action=actionEl.dataset.action;
+ // Later capture-phase production handlers own these actions. Do not execute
+ // them a second time from this older bubble-phase handler.
+ if(["download-pass","support-attachment-download","notification-read","logout","submit-event-approval","approve-event","reject-event","publish-event","registration-decision","request-recovery","copy-transfer-token","toggle-ticket-transfer","print-certificate","export-analytics","print-analytics"].includes(action))return;
  if(action==="download-pass"){
   const pass=(state.passes||[]).find(item=>String(item.id)===String(actionEl.dataset.id||""));
   if(!pass||!pass.qrToken||!window.createHostel5QR){toast("This signed pass is not available. Refresh and try again.");return;}
