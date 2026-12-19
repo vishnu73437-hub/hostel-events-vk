@@ -951,3 +951,25 @@ test("Super Admin Support settings UI submits weekday hours and closure dates", 
   assert.ok(frontend.includes('business_hours_json:JSON.stringify(businessHours)'));
   assert.ok(frontend.includes('closures_json:JSON.stringify(closures)'));
 });
+
+
+
+test("Every new registration requires a valid configured ticket selection", () => {
+  const start=api.indexOf('if(path==="/api/register"&&method==="POST")');
+  const next=api.indexOf('if(path==="/api/admin/events"&&method==="GET")',start);
+  assert.ok(start>=0&&next>start);
+  const register=api.slice(start,next);
+  const choices=register.indexOf("const rawSelections=Array.isArray(body?.ticketSelections)");
+  const required=register.indexOf("if(!rawSelections.length)return fail(");
+  const insert=register.indexOf("INSERT INTO eventhub_web_registration_tickets");
+  assert.ok(choices>=0&&required>choices&&insert>required);
+  assert.ok(register.includes("ticket inventory yet"));
+  assert.ok(register.includes("Choose a ticket for every selected session."));
+  assert.ok(register.includes("registration_created"));
+});
+
+test("Registration UI blocks submission when ticket inventory is not configured", () => {
+  assert.ok(frontend.includes("Registration is paused until an authorized event administrator adds a ticket type."));
+  assert.ok(frontend.includes('name="ticketTypeId" required'));
+  assert.ok(frontend.includes('catalog.loading||catalog.error||!catalog.tickets.length'));
+});
