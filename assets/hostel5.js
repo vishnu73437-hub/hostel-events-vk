@@ -928,13 +928,75 @@ function loadTelegramSession(){}
 function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
 async function startCamera(){
  const note=$("#camera-note"),video=$("#camera-video");
+ if(!note||!video)return;
  try{
-  if(!navigator.mediaDevices?.getUserMedia||!("BarcodeDetector" in window))throw new Error("This browser does not support live QR scanning. Use manual token entry.");
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("Camera access is not available in this browser. Use manual token entry.");
+  stopCamera();
   state.cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-  video.srcObject=state.cameraStream;await video.play();if(note)note.textContent=t("scanReady");
-  const detector=new BarcodeDetector({formats:["qr_code"]});state.cameraLoop=true;
-  const tick=async()=>{if(!state.cameraLoop||!state.cameraStream)return;try{const hits=await detector.detect(video);if(hits?.[0]?.rawValue){const input=$("#manual-scan input[name='token']");if(input){input.value=hits[0].rawValue;submitScannedPass(hits[0].rawValue);}stopCamera();return;}}catch{}if(state.cameraLoop)window.setTimeout(tick,250);};tick();
- }catch(e){if(note)note.textContent=e.message||t("cameraDenied");}
+  video.srcObject=state.cameraStream;
+  await video.play();
+  if(note)note.textContent=t("scanReady");
+  let nativeDetector=null,decodeFallback=null;
+  if("BarcodeDetector" in window){
+   try{nativeDetector=new BarcodeDetector({formats:["qr_code"]});}catch{nativeDetector=null;}
+  }
+  if(!nativeDetector)decodeFallback=await loadEventHubQrDecoder();
+  const canvas=document.createElement("canvas"),context=canvas.getContext("2d",{willReadFrequently:true});
+  if(!nativeDetector&&(!context||typeof decodeFallback!=="function"))throw new Error("QR decoding is unavailable. Use manual token entry.");
+  state.cameraLoop=true;
+  const tick=async()=>{
+   if(!state.cameraLoop||!state.cameraStream)return;
+   try{
+    let rawValue="";
+    if(nativeDetector){
+     const hits=await nativeDetector.detect(video);
+     rawValue=String(hits?.[0]?.rawValue||"");
+    }else if(video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA&&video.videoWidth>0&&video.videoHeight>0){
+     const scale=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+     canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+     canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+     context.drawImage(video,0,0,canvas.width,canvas.height);
+     const image=context.getImageData(0,0,canvas.width,canvas.height);
+     const result=decodeFallback(image.data,image.width,image.height,{inversionAttempts:"attemptBoth"});
+     rawValue=String(result?.data||"");
+    }
+    if(rawValue){
+     const input=$("#manual-scan input[name='token']");
+     if(input)input.value=rawValue;
+     stopCamera();
+     await submitScannedPass(rawValue);
+     return;
+    }
+   }catch(error){
+    if(!state.cameraLoop)return;
+    if(note&&error?.name!=="NotFoundException")note.textContent="Scanning… hold the QR code steady.";
+   }
+   if(state.cameraLoop)window.setTimeout(tick,nativeDetector?300:450);
+  };
+  tick();
+ }catch(error){
+  stopCamera();
+  if(note)note.textContent=error?.message||t("cameraDenied");
+  toast(error?.message||t("cameraDenied"));
+ }
+}
+let eventHubQrDecoderPromise=null;
+async function loadEventHubQrDecoder(){
+ if(typeof window.jsQR==="function")return window.jsQR;
+ if(!eventHubQrDecoderPromise){
+  eventHubQrDecoderPromise=new Promise((resolve,reject)=>{
+   const existing=document.querySelector('script[data-eventhub-jsqr]');
+   const script=existing||document.createElement("script");
+   const loaded=()=>{cleanup();typeof window.jsQR==="function"?resolve(window.jsQR):reject(new Error("QR decoder did not initialise."));};
+   const failed=()=>{cleanup();reject(new Error("QR decoder could not be loaded. Use manual token entry."));};
+   const cleanup=()=>{script.removeEventListener("load",loaded);script.removeEventListener("error",failed);};
+   script.addEventListener("load",loaded,{once:true});
+   script.addEventListener("error",failed,{once:true});
+   if(!existing){script.src="/assets/jsQR.js";script.async=true;script.dataset.eventhubJsqr="true";document.head.appendChild(script);}
+   else if(typeof window.jsQR==="function")loaded();
+  }).catch(error=>{eventHubQrDecoderPromise=null;throw error;});
+ }
+ return eventHubQrDecoderPromise;
 }
 function syncVolunteerCheckpointOptions(eventId){
  const select=$("#scan-checkpoint");
@@ -990,32 +1052,41 @@ async function flushOfflineScans(){
    const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
    return;
   }
-  const payloadScans=owned.map(scan=>({
-   clientScanId:String(scan.clientScanId||""),
-   eventId:Number(scan.eventId),
-   token:String(scan.token||""),
-   checkpoint:String(scan.checkpoint||""),
-   scannedAt:String(scan.scannedAt||"")
-  }));
-  const result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans:payloadScans}});
-  const accepted=(result.results||[]).filter(item=>item.ok).map(item=>String(item.clientScanId||""));
-  if(accepted.length){
-   await new Promise((resolve,reject)=>{
-    const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans");
-    accepted.forEach(scanId=>{
-     const record=owned.find(scan=>String(scan.clientScanId)===scanId);
-     if(record&&String(record.accountId||"")===accountId)store.delete(scanId);
+  let acceptedCount=0,failedCount=0,requestFailed=false;
+  // The backend deliberately caps a sync request at 100 scans.
+  for(let offset=0;offset<owned.length;offset+=100){
+   const batch=owned.slice(offset,offset+100);
+   const payloadScans=batch.map(scan=>({
+    clientScanId:String(scan.clientScanId||""),eventId:Number(scan.eventId),
+    token:String(scan.token||""),checkpoint:String(scan.checkpoint||""),
+    scannedAt:String(scan.scannedAt||"")
+   }));
+   let result;
+   try{result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans:payloadScans}});}
+   catch(error){failedCount+=owned.length-offset;requestFailed=true;state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+". The remaining captures are retained on this device.";break;}
+   const accepted=(result.results||[]).filter(item=>item.ok).map(item=>String(item.clientScanId||""));
+   if(accepted.length){
+    await new Promise((resolve,reject)=>{
+     const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans");
+     accepted.forEach(scanId=>{
+      const record=batch.find(scan=>String(scan.clientScanId)===scanId);
+      if(record&&String(record.accountId||"")===accountId)store.delete(scanId);
+     });
+     tx.oncomplete=resolve;
+     tx.onerror=()=>reject(tx.error);
     });
-    tx.oncomplete=resolve;
-    tx.onerror=()=>reject(tx.error);
-   });
+    acceptedCount+=accepted.length;
+   }
+   failedCount+=batch.length-accepted.length;
+   if(accepted.length!==batch.length)break;
   }
-  const remaining=owned.length-accepted.length;
-  const parts=[];
-  if(accepted.length)parts.push(accepted.length+" offline scan(s) were confirmed by the server.");
-  if(remaining)parts.push(remaining+" scan(s) remain pending server review.");
-  if(unowned)parts.push(unowned+" older offline capture(s) without an owner were retained locally and not sent.");
-  state.offlineScanSyncMessage=parts.join(" ");
+  if(!requestFailed){
+   const parts=[];
+   if(acceptedCount)parts.push(acceptedCount+" offline scan(s) were confirmed by the server.");
+   if(failedCount)parts.push(failedCount+" scan(s) remain pending server review.");
+   if(unowned)parts.push(unowned+" older offline capture(s) without an owner were retained locally and not sent.");
+   state.offlineScanSyncMessage=parts.join(" ");
+  }
   const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
  }catch(error){
   state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+".";
@@ -1026,6 +1097,7 @@ async function flushOfflineScans(){
   offlineSyncInProgress=false;
  }
 }
+
 window.addEventListener("online",()=>flushOfflineScans());
 async function submitScannedPass(raw){
  const eventId=Number($("#scan-event")?.value||$("#manual-scan input[name='eventId']")?.value);
@@ -1824,12 +1896,37 @@ function renderAuth(kind){
 function renderTerms(){
  return pageShell(pageHead(t("terms").toUpperCase(),t("termsTitle"),"Production service terms and data use.")+'<div class="glass panel"><h3>Account and registration data</h3><p class="muted">EventHub processes account details, event registrations and attendance to operate this service. Submit only information required by an event organiser. Access to registrations and QR passes is limited to the account owner and authorized event staff.</p><h3>QR passes</h3><p class="muted">Approved registrations receive a signed QR pass. A pass can be revoked by an administrator and must not be shared.</p><h3>Payments</h3><p class="muted">Online payments and refunds are not currently enabled. Any manual payment instructions are shown by the relevant event organiser.</p></div>');
 }
-function submitScannedPass(raw){
+async function submitScannedPass(raw){
  const eventId=Number($("#scan-event")?.value||$("#manual-scan input[name='eventId']")?.value);
- const checkpoint=$("#scan-checkpoint")?.value||"entry";
- return apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token:raw,checkpoint}})
- .then(p=>{const n=$("#scan-result");if(n)n.innerHTML='<div class="notice success">Attendance recorded · '+safeText(p.passCode||"")+'</div>';toast("Attendance recorded.");return p;})
- .catch(error=>{const n=$("#scan-result");if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';return null;});
+ const checkpoint=$("#scan-checkpoint")?.value||"";
+ const token=String(raw||"").trim();
+ const n=$("#scan-result");
+ if(!Number.isInteger(eventId)||eventId<=0){if(n)n.innerHTML='<div class="notice error">Select an assigned event before scanning.</div>';return null;}
+ if(!token){if(n)n.innerHTML='<div class="notice error">Enter or scan a QR pass token.</div>';return null;}
+ if(!["entry","proof","exit"].includes(checkpoint)){if(n)n.innerHTML='<div class="notice error">This event has no enabled checkpoint available for scanning.</div>';return null;}
+ const saveOffline=async()=>{
+  const clientScanId=crypto.randomUUID();
+  await queueOfflineScan({clientScanId,eventId,token,checkpoint,scannedAt:new Date().toISOString()});
+  if(n)n.innerHTML='<div class="notice warning">Saved offline on this device. This is not recorded attendance until server verification.</div>';
+  return {ok:false,offline:true,clientScanId};
+ };
+ if(!navigator.onLine){
+  try{return await saveOffline();}
+  catch(error){if(n)n.innerHTML='<div class="notice error">Offline storage is unavailable. No attendance was recorded.</div>';return null;}
+ }
+ try{
+  const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token,checkpoint}});
+  if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode||"")+'</div>';
+  toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");
+  return p;
+ }catch(error){
+  if(error instanceof TypeError||!navigator.onLine){
+   try{return await saveOffline();}
+   catch(storageError){if(n)n.innerHTML='<div class="notice error">'+safeText(storageError.message||"The scan could not be saved offline.")+'</div>';return null;}
+  }
+  if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';
+  return null;
+ }
 }
 function header(){
  const path=currentRoute(),items=[["/","home"],["/events","events"],["/announcements","news"],["/about","about"],["/help","help"]];
