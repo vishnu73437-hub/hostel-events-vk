@@ -1168,7 +1168,7 @@ test("Volunteer offline captures are account-owned and only that owner's records
   assert.ok(sync.includes("retained locally and not sent"));
   assert.ok(sync.includes('const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans")'));
   assert.ok(sync.includes("store.delete(scanId)"));
-  assert.ok(sync.includes('record.accountId||"")===ownerId'));
+  assert.ok(sync.includes('record.accountId||"")===accountId'));
   assert.ok(frontend.includes("if(navigator.onLine)await flushOfflineScans();"));
 });
 
