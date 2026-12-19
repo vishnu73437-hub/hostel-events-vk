@@ -7,9 +7,25 @@ const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
 const now = () => new Date().toISOString();
+function eventEndTimestamp(event){
+ const date=String(event?.event_date||"").slice(0,10),time=String(event?.event_time||"23:59").slice(0,5),zone=String(event?.timezone||"Europe/Moscow");
+ const dm=date.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/),tm=time.match(/^(\\d{2}):(\\d{2})$/);
+ if(!dm||!tm)return NaN;
+ const target=Date.UTC(Number(dm[1]),Number(dm[2])-1,Number(dm[3]),Number(tm[1]),Number(tm[2]));
+ if(!Number.isFinite(target))return NaN;
+ let candidate=target;
+ try{
+  const formatter=new Intl.DateTimeFormat("en-GB",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  for(let i=0;i<3;i++){
+   const parts=Object.fromEntries(formatter.formatToParts(new Date(candidate)).map(part=>[part.type,part.value]));
+   const represented=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute));
+   candidate+=target-represented;
+  }
+  return candidate;
+ }catch{return NaN;}
+}
 function eventHasEnded(event){
- const date=String(event?.event_date||""),time=String(event?.event_time||"23:59");
- const end=Date.parse(date+"T"+time+":00+03:00");
+ const end=eventEndTimestamp(event);
  return Number.isFinite(end)&&end<=Date.now();
 }
 const id = () => crypto.randomUUID();
@@ -135,11 +151,11 @@ async function sendEventReminders(env){
 }
 
 async function processFeedbackInvitations(env){
- const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
+ const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.timezone,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
  const stamp=now(),nowMs=Date.now();
  for(const row of rows.results||[]){
   if(Number(row.reminders_enabled)===0||!eventHasEnded(row))continue;
-  const eventEndMs=Date.parse(String(row.event_date||"")+"T"+String(row.event_time||"23:59").slice(0,5)+":00+03:00");
+  const eventEndMs=eventEndTimestamp(row);
   if(!Number.isFinite(eventEndMs))continue;
   await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_feedback_schedule(id,event_id,registration_id,account_id,created_at,updated_at) VALUES(?,?,?,?,?,?)").bind(id(),row.event_id,row.registration_id,row.account_id,stamp,stamp).run();
   const schedule=await env.DB.prepare("SELECT id,invite_sent_at,reminder_sent_at FROM eventhub_web_feedback_schedule WHERE event_id=? AND account_id=?").bind(row.event_id,row.account_id).first();
@@ -1575,7 +1591,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
  if(path==="/api/events/surveys/respond"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),surveyId=String(b?.surveyId||""),answers=b?.answers;
-  const survey=await env.DB.prepare("SELECT s.*,e.event_date,e.event_time FROM eventhub_web_surveys s JOIN events e ON e.id=s.event_id WHERE s.id=? AND s.active=1").bind(surveyId).first();
+  const survey=await env.DB.prepare("SELECT s.*,e.event_date,e.event_time,e.timezone FROM eventhub_web_surveys s JOIN events e ON e.id=s.event_id WHERE s.id=? AND s.active=1").bind(surveyId).first();
   if(!survey||!answers||typeof answers!=="object"||Array.isArray(answers)||(survey.opens_at&&survey.opens_at>now())||(survey.closes_at&&survey.closes_at<now()))return fail("Survey is not open or answers are invalid.",409);
   if(!eventHasEnded(survey))return fail("Post-event surveys are available after the event has ended.",409);
   const attended=await env.DB.prepare("SELECT a.id FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id WHERE a.event_id=? AND r.account_id=? AND r.status='approved' LIMIT 1").bind(survey.event_id,u.id).first();
@@ -1639,7 +1655,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
  // --- Verified-attendee event feedback and moderated public reviews ---
  if(path==="/api/me/feedback"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const rows=await env.DB.prepare("SELECT e.id AS event_id,e.name AS event_name,e.event_date,e.event_time,e.venue,r.id AS registration_id,f.id AS feedback_id,f.rating,f.comment,f.suggestion,f.visibility,f.anonymous,f.status,f.created_at AS feedback_created_at FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.account_id=? AND r.status='approved' GROUP BY r.id ORDER BY e.event_date DESC LIMIT 100").bind(u.id).all();
+  const rows=await env.DB.prepare("SELECT e.id AS event_id,e.name AS event_name,e.event_date,e.event_time,e.venue,e.timezone,r.id AS registration_id,f.id AS feedback_id,f.rating,f.comment,f.suggestion,f.visibility,f.anonymous,f.status,f.created_at AS feedback_created_at FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.account_id=? AND r.status='approved' GROUP BY r.id ORDER BY e.event_date DESC LIMIT 100").bind(u.id).all();
   const events=(rows.results||[]).filter(eventHasEnded);
   return json({ok:true,events});
  }
@@ -1647,7 +1663,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),rating=Number(b?.rating),comment=String(b?.comment||"").trim(),suggestion=String(b?.suggestion||"").trim(),visibility=b?.visibility==="public"?"public":"private",anonymous=b?.anonymous===true?1:0;
   if(!Number.isInteger(eventId)||eventId<1||!Number.isInteger(rating)||rating<1||rating>5||comment.length>2000||suggestion.length>2000||(!comment&&!suggestion))return fail("Choose a rating and provide a comment or suggestion.");
-  const attendee=await env.DB.prepare("SELECT r.id AS registration_id,e.event_date,e.event_time FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id WHERE r.event_id=? AND r.account_id=? AND r.status='approved' ORDER BY r.approved_at DESC LIMIT 1").bind(eventId,u.id).first();
+  const attendee=await env.DB.prepare("SELECT r.id AS registration_id,e.event_date,e.event_time,e.timezone FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id WHERE r.event_id=? AND r.account_id=? AND r.status='approved' ORDER BY r.approved_at DESC LIMIT 1").bind(eventId,u.id).first();
   if(!attendee)return fail("Only approved participants with a verified event check-in can submit feedback.",403);
   if(!eventHasEnded(attendee))return fail("Feedback opens after the event has ended.",409);
   const stamp=now(),feedbackId=id(),status=visibility==="public"?"pending":"private";
@@ -1662,7 +1678,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const feedbackId=myFeedbackMatch[1],b=await request.json().catch(()=>null),rating=Number(b?.rating),comment=String(b?.comment||"").trim(),suggestion=String(b?.suggestion||"").trim(),visibility=b?.visibility==="public"?"public":"private",anonymous=b?.anonymous===true?1:0;
   if(!Number.isInteger(rating)||rating<1||rating>5||comment.length>2000||suggestion.length>2000||(!comment&&!suggestion))return fail("Choose a rating and provide a comment or suggestion.");
-  const row=await env.DB.prepare("SELECT f.id,f.event_id,f.registration_id,e.event_date,e.event_time FROM eventhub_web_event_feedback f JOIN events e ON e.id=f.event_id JOIN eventhub_web_attendance a ON a.registration_id=f.registration_id AND a.event_id=f.event_id JOIN eventhub_web_registrations r ON r.id=f.registration_id WHERE f.id=? AND f.account_id=? AND r.status='approved' LIMIT 1").bind(feedbackId,u.id).first();
+  const row=await env.DB.prepare("SELECT f.id,f.event_id,f.registration_id,e.event_date,e.event_time,e.timezone FROM eventhub_web_event_feedback f JOIN events e ON e.id=f.event_id JOIN eventhub_web_attendance a ON a.registration_id=f.registration_id AND a.event_id=f.event_id JOIN eventhub_web_registrations r ON r.id=f.registration_id WHERE f.id=? AND f.account_id=? AND r.status='approved' LIMIT 1").bind(feedbackId,u.id).first();
   if(!row)return fail("Feedback was not found or attendance is no longer eligible.",404);
   if(!eventHasEnded(row))return fail("Feedback can only be edited after the event has ended.",409);
   const status=visibility==="public"?"pending":"private";
