@@ -1384,6 +1384,7 @@ function eventEditorForm(event){
 function workspaceAdmin(path){
  const summary=state.adminSummary||{};
  if(path==="/admin/storage"){
+  if(!hasWebRole("super_admin"))return emptyPanel("Super Admin permission required.");
   const backupId=state.storageBackupId||"";
   const output=state.storageOutput?'<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;padding:14px;border-radius:12px;background:var(--panel);font-size:11px">'+safeText(state.storageOutput)+'</pre>':"";
   return pageHead("PRODUCTION OPERATIONS","Storage & encrypted backups","Private Backblaze B2 storage, authenticated file lifecycle tests and encrypted database recovery.")+
