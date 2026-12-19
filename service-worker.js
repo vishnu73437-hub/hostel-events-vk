@@ -8,6 +8,7 @@ const SHELL = [
   "/assets/qrcode.mjs",
   "/assets/jsQR.js",
   "/assets/hostel5-mark.svg",
+  "/assets/hostel5-building.webp",
   "/assets/pwa-icon-180.png",
   "/assets/pwa-icon-192.png",
   "/assets/pwa-icon-512.png",
