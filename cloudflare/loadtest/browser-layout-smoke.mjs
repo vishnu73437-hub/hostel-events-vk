@@ -9,6 +9,12 @@ const cases = [
   { name: "Desktop", width: 1440, height: 900, isMobile: false, hasTouch: false }
 ];
 const results = [];
+const publicRoutes = ["/events", "/calendar", "/announcements", "/about", "/help", "/terms", "/login", "/signup", "/forgot-password", "/verify-email"];
+
+async function waitForRoute(page, hash, selector) {
+  await page.evaluate(value => { location.hash = value; }, hash);
+  await page.waitForSelector(selector, { timeout: 12000 });
+}
 
 for (const engine of [
   { name: "Chromium", impl: chromium },
@@ -41,18 +47,99 @@ for (const engine of [
       assert.ok(home.shellVisible, engine.name + " " + device.name + ": homepage shell missing");
       assert.ok(home.navigation, engine.name + " " + device.name + ": primary navigation missing");
       assert.ok(home.documentWidth <= home.viewport + 2, engine.name + " " + device.name + ": horizontal overflow (" + home.documentWidth + " > " + home.viewport + ")");
-      await page.evaluate(() => { location.hash = "/events"; });
-      await page.waitForSelector("#event-results", { timeout: 10000 });
-      await page.evaluate(() => { location.hash = "/login"; });
-      await page.waitForSelector('form[data-form="login"]', { timeout: 10000 });
-      assert.ok(await page.locator('[data-action="google-login"]').count(), "Google sign-in button missing");
-      assert.ok(await page.locator('[data-action="telegram-login"]').count(), "Telegram sign-in button missing");
+      for (const route of publicRoutes) {
+        const selector = route === "/events" ? "#event-results" :
+          route === "/login" ? 'form[data-form="login"]' :
+          route === "/signup" ? 'form[data-form="signup"]' :
+          route === "/forgot-password" ? 'form[data-form="forgot"]' :
+          route === "/verify-email" ? 'form[data-form="verify"]' : "#app .page-head, #app .glass.panel, #app .hero";
+        await waitForRoute(page, route, selector);
+      }
+      assert.ok(await page.locator('[data-action="google-login"]').count(), engine.name + " " + device.name + ": Google sign-in button missing");
+      assert.ok(await page.locator('[data-action="telegram-login"]').count(), engine.name + " " + device.name + ": Telegram sign-in button missing");
+      assert.equal(home.documentWidth <= home.viewport + 2, true);
       assert.equal(pageErrors.length, 0, engine.name + " " + device.name + ": unhandled browser errors: " + pageErrors.join("; "));
-      results.push({ engine: engine.name, device: device.name, status: "passed", home });
+      results.push({ engine: engine.name, device: device.name, status: "passed", viewport: device.width });
       await context.close();
     }
+
+    // PWA lifecycle is tested in a clean browser context, separately from
+    // responsive layout checks, so cached state cannot hide first-install bugs.
+    const pwaContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const pwaPage = await pwaContext.newPage();
+    const pwaErrors = [];
+    pwaPage.on("pageerror", error => pwaErrors.push(String(error.message).slice(0, 180)));
+    await pwaPage.goto(target, { waitUntil: "load", timeout: 30000 });
+    await pwaPage.waitForFunction(() => !!navigator.serviceWorker && !!navigator.serviceWorker.controller, { timeout: 20000 });
+    const pwa = await pwaPage.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      const manifestResponse = await fetch("/site.webmanifest", { cache: "no-store" });
+      const manifest = await manifestResponse.json();
+      const iconChecks = await Promise.all(["/assets/pwa-icon-192.png", "/assets/pwa-icon-512.png", "/assets/pwa-icon-180.png"].map(async path => {
+        const response = await fetch(path, { cache: "no-store" });
+        return { path, status: response.status, type: response.headers.get("content-type") };
+      }));
+      const cacheNames = await caches.keys();
+      const cachedUrls = [];
+      for (const name of cacheNames) {
+        for (const request of await (await caches.open(name)).keys()) cachedUrls.push(new URL(request.url).pathname);
+      }
+      return {
+        scope: registration.scope,
+        active: registration.active?.state,
+        controller: navigator.serviceWorker.controller?.scriptURL,
+        manifestStatus: manifestResponse.status,
+        display: manifest.display,
+        scopePath: manifest.scope,
+        iconChecks,
+        caches: cacheNames,
+        cachedUrls
+      };
+    });
+    assert.ok(pwa.controller?.endsWith("/service-worker.js"), engine.name + ": page is not controlled by the EventHub service worker");
+    assert.equal(pwa.manifestStatus, 200);
+    assert.equal(pwa.display, "standalone");
+    assert.equal(pwa.scopePath, "/");
+    for (const icon of pwa.iconChecks) {
+      assert.equal(icon.status, 200, engine.name + ": missing PWA icon " + icon.path);
+      assert.match(icon.type || "", /image\/png/i);
+    }
+    assert.ok(pwa.caches.some(name => name.startsWith("eventhub-shell-")), engine.name + ": EventHub shell cache missing");
+    assert.ok(!pwa.cachedUrls.some(path => path.startsWith("/api/") || path.startsWith("/auth/")), engine.name + ": private API/Auth URLs were cached");
+    await pwaPage.addScriptTag({ url: new URL("/assets/jsQR.js", target).toString() });
+    await pwaPage.waitForFunction(() => typeof window.createHostel5QR === "function" && typeof window.jsQR === "function", { timeout: 10000 });
+    const qr = await pwaPage.evaluate(async () => {
+      const image = new Image();
+      image.src = window.createHostel5QR("EVENTHUB-PWA-QR-SMOKE");
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(image, 0, 0);
+      const data = context.getImageData(0, 0, canvas.width, canvas.height);
+      return window.jsQR(data.data, data.width, data.height, { inversionAttempts: "attemptBoth" })?.data || "";
+    });
+    assert.equal(qr, "EVENTHUB-PWA-QR-SMOKE", engine.name + ": local QR fallback failed its round-trip test");
+
+    await pwaContext.setOffline(true);
+    await pwaPage.reload({ waitUntil: "domcontentloaded", timeout: 20000 });
+    await pwaPage.waitForSelector("#site-header .topbar", { timeout: 15000 });
+    await pwaPage.waitForSelector("#app .hero", { timeout: 15000 });
+    const offline = await pwaPage.evaluate(() => ({
+      title: document.title,
+      hero: !!document.querySelector("#app .hero"),
+      css: !!document.querySelector('link[rel="stylesheet"]'),
+      bodyBackground: getComputedStyle(document.body).backgroundColor
+    }));
+    assert.ok(offline.hero, engine.name + ": offline cached homepage did not render");
+    assert.equal(pwaErrors.length, 0, engine.name + ": PWA lifecycle produced browser errors: " + pwaErrors.join("; "));
+    results.push({ engine: engine.name, device: "PWA offline lifecycle", status: "passed", qr: "passed", offlineShell: "passed", cacheIsolation: "passed" });
+    await pwaContext.setOffline(false);
+    await pwaContext.close();
   } finally {
     await browser.close();
   }
 }
+
 console.log(JSON.stringify({ target: new URL(target).origin, tests: results.length, passed: results.length, failed: 0, results }, null, 2));
