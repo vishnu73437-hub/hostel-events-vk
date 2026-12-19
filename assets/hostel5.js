@@ -697,8 +697,9 @@ async function accountRequest(path,data){
  return payload;
 }
 async function apiRequest(path,options={}){
- const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
- const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store"});
+ const isFormData=typeof FormData!=="undefined"&&options.body instanceof FormData;
+ const headers={"Accept":"application/json",...(options.body&&!isFormData?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
+ const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:isFormData?options.body:JSON.stringify(options.body)}:{}),cache:"no-store"});
  const payload=await response.json().catch(()=>({ok:false,message:"The server returned an invalid response."}));
  if(response.status===401){saveSessionToken("");state.account=null;state.roles=[];}
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
@@ -1012,6 +1013,19 @@ function refreshWorkspaceCache(){state.workspaceLoaded={};state.workspaceLoading
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
  const action=b.dataset.action;
+
+ if(action==="support-attachment-download"){
+  ev.preventDefault();
+  const threadId=encodeURIComponent(b.dataset.threadId||""),attachmentId=encodeURIComponent(b.dataset.attachmentId||"");
+  const audience=b.dataset.audience==="admin"?"admin":"me";
+  try{
+   const response=await fetch(EVENTHUB_WEB_API+"/api/"+audience+(audience==="admin"?"/support/":"/support/")+threadId+"/attachments/"+attachmentId,{headers:{"Accept":"application/octet-stream",...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{})},cache:"no-store"});
+   if(!response.ok){const payload=await response.json().catch(()=>({}));throw new Error(payload.message||"Unable to download this attachment.");}
+   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download=b.dataset.fileName||"support-attachment";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }catch(error){toast(error.message||"Attachment download failed.");}
+  return;
+ }
  if(action==="notification-read"){
   ev.preventDefault();ev.stopImmediatePropagation();b.disabled=true;
   try{await apiRequest("/api/me/inbox/read",{method:"POST",body:{id:b.dataset.id}});refreshWorkspaceCache();render();}
@@ -1084,6 +1098,16 @@ if(form.id==="manual-scan"){
   if(kind==="support-create"){
    const p=await apiRequest("/api/me/support",{method:"POST",body:{subject:String(fd.get("subject")||""),category:String(fd.get("category")||"other"),priority:String(fd.get("priority")||"normal"),message:String(fd.get("message")||"")}});
    refreshWorkspaceCache();go("/me/support/"+p.thread.id);render();toast(state.lang==="en"?"Your support request has been created.":"Обращение создано.");return;
+  }
+
+  if(kind==="support-attachment"||kind==="admin-support-attachment"){
+   const threadId=String(form.dataset.threadId||""),file=fd.get("file");
+   if(!file||!file.size){toast(state.lang==="en"?"Choose a file first.":"Сначала выберите файл.");return;}
+   const upload=new FormData();upload.append("file",file,file.name);
+   if(kind==="admin-support-attachment"&&fd.has("internalOnly"))upload.append("internalOnly","true");
+   const audience=kind==="admin-support-attachment"?"admin":"me";
+   await apiRequest("/api/"+audience+"/support/"+encodeURIComponent(threadId)+"/attachments",{method:"POST",body:upload});
+   refreshWorkspaceCache();render();toast(state.lang==="en"?"Attachment uploaded privately.":"Файл загружен в приватное хранилище.");return;
   }
   if(kind==="support-reply"){
    const threadId=String(form.dataset.threadId||"");
@@ -1300,8 +1324,8 @@ function loadWorkspaceData(path){
    }
    if(path.startsWith("/me/support")){
     const p=await apiRequest("/api/me/support");state.supportThreads=p.threads||[];
-    const parts=path.split("/").filter(Boolean);state.supportThread=null;state.supportMessages=[];
-    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];}
+    const parts=path.split("/").filter(Boolean);state.supportThread=null;state.supportMessages=[];state.supportAttachments=[];
+    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];state.supportAttachments=d.attachments||[];}
    }
    if(path==="/me/pass"){
     const rows=[];
@@ -1347,8 +1371,8 @@ function loadWorkspaceData(path){
    adminSupport:async()=>{
     const [queue,roles,settings]=await Promise.all([apiRequest("/api/admin/support"),apiRequest("/api/admin/roles"),hasWebRole("super_admin")?apiRequest("/api/admin/support/settings"):Promise.resolve({settings:null})]);
     state.adminSupportThreads=queue.threads||[];state.adminRoles=roles.roles||[];state.adminSupportSettings=settings.settings||null;
-    const parts=path.split("/").filter(Boolean);state.adminSupportThread=null;state.adminSupportMessages=[];state.adminSupportAssignmentHistory=[];
-    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/admin/support/"+encodeURIComponent(parts[2]));state.adminSupportThread=d.thread;state.adminSupportMessages=d.messages||[];state.adminSupportAssignmentHistory=d.assignmentHistory||[];}
+    const parts=path.split("/").filter(Boolean);state.adminSupportThread=null;state.adminSupportMessages=[];state.adminSupportAssignmentHistory=[];state.adminSupportAttachments=[];
+    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/admin/support/"+encodeURIComponent(parts[2]));state.adminSupportThread=d.thread;state.adminSupportMessages=d.messages||[];state.adminSupportAssignmentHistory=d.assignmentHistory||[];state.adminSupportAttachments=d.attachments||[];}
    }
   };
   job=jobs[key];
@@ -1383,9 +1407,11 @@ function renderGuestSupport(path){
  const parts=path.split("/").filter(Boolean),thread=state.supportThread;
  if(parts.length!==3||!thread)return emptyPanel(en?"Support request not found. Return to My Support and refresh.":"Обращение не найдено. Вернитесь в поддержку.");
  const messages=(state.supportMessages||[]).map(m=>'<article class="glass panel"><div class="panel-head"><b>'+safeText(m.sender_name||(m.sender_kind==="admin"?(en?"KSMU Hostel 5 Support":"Поддержка КГМУ"):(en?"You":"Вы")))+'</b><span class="tiny">'+displayDateTime(m.created_at)+'</span></div><p style="white-space:pre-wrap">'+safeText(m.body)+'</p></article>').join("");
+ const attachments=(state.supportAttachments||[]).map(x=>'<div class="list-item"><div class="list-main"><b>'+safeText(x.file_name)+'</b><span class="tiny">'+Math.max(1,Math.ceil(Number(x.size_bytes||0)/1024))+' KB · '+safeText(x.mime_type)+'</span></div><button class="btn btn-ghost btn-small" type="button" data-action="support-attachment-download" data-audience="guest" data-thread-id="'+safeText(thread.id)+'" data-attachment-id="'+safeText(x.id)+'" data-file-name="'+safeText(x.file_name)+'">'+(en?"Download":"Скачать")+'</button></div>').join("");
+ const attachmentPanel='<section class="glass panel"><h3>'+(en?"Attachments":"Вложения")+'</h3>'+(attachments||'<p class="muted">'+(en?"No attachments yet.":"Вложений пока нет.")+'</p>')+(thread.status==="closed"?"":'<form class="stack" style="margin-top:14px" data-form="support-attachment" data-thread-id="'+safeText(thread.id)+'"><div class="field"><label>'+(en?"Add a file":"Добавить файл")+'</label><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,application/pdf,image/jpeg,image/png,image/webp,text/plain" required></div><p class="tiny">'+(en?"PDF, JPEG, PNG, WebP or UTF-8 text · up to 10 MB. Files are private, but are not antivirus-scanned. Do not upload passwords or payment-card data.":"PDF, JPEG, PNG, WebP или текст UTF-8 · до 10 МБ. Файлы приватные, но не проверяются антивирусом. Не загружайте пароли или данные банковских карт.")+'</p><button class="btn btn-secondary" type="submit">'+(en?"Upload attachment":"Загрузить файл")+'</button></form>')+'</section>';
  const reply=thread.status==="closed"?"":'<form class="glass panel" data-form="support-reply" data-thread-id="'+safeText(thread.id)+'"><div class="field"><label>'+(en?"Your reply":"Ваш ответ")+'</label><textarea class="textarea" name="message" rows="4" maxlength="5000" required></textarea></div><button class="btn btn-primary" type="submit">'+(en?"Send reply":"Отправить ответ")+'</button></form>';
  const rating=["resolved","closed"].includes(thread.status)&&thread.guest_rating==null?'<form class="glass panel" data-form="support-rating" data-thread-id="'+safeText(thread.id)+'"><h3>'+(en?"Rate this support request":"Оцените поддержку")+'</h3><div class="field"><label>'+(en?"Rating (1–5)":"Оценка (1–5)")+'</label><select class="select" name="rating" required><option value="">—</option><option value="5">5 — '+(en?"Excellent":"Отлично")+'</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1 — '+(en?"Poor":"Плохо")+'</option></select></div><div class="field"><label>'+(en?"Optional comment":"Комментарий (необязательно)")+'</label><textarea class="textarea" name="feedback" maxlength="1000"></textarea></div><button class="btn btn-primary" type="submit">'+(en?"Submit rating":"Отправить оценку")+'</button></form>':"";
- return pageHead(safeText(thread.reference_code),safeText(thread.subject),en?"Your private support conversation.":"Ваша личная переписка со службой поддержки.",'<a class="btn btn-ghost btn-small" href="#/me/support" data-route="/me/support">← '+(en?"All requests":"Все обращения")+'</a>')+'<div class="split"><section class="stack"><div class="glass panel"><div class="toolbar">'+liveStatus(thread.status)+' <span class="badge">'+safeText(thread.priority)+'</span></div><p class="muted">'+(en?"Category":"Категория")+': '+safeText(thread.category)+'</p><p class="tiny">'+(en?"Response target":"Срок ответа")+': '+displayDateTime(thread.sla_due_at)+'</p></div>'+(messages||emptyPanel(en?"No replies yet.":"Ответов пока нет."))+reply+rating+'</section><aside class="glass panel"><h3>'+(en?"Request details":"Данные обращения")+'</h3><p><b>'+safeText(thread.reference_code)+'</b></p><p class="tiny">'+(en?"Only you and authorized administrators can access this conversation.":"Доступ к переписке есть только у вас и уполномоченных администраторов.")+'</p></aside></div>';
+ return pageHead(safeText(thread.reference_code),safeText(thread.subject),en?"Your private support conversation.":"Ваша личная переписка со службой поддержки.",'<a class="btn btn-ghost btn-small" href="#/me/support" data-route="/me/support">← '+(en?"All requests":"Все обращения")+'</a>')+'<div class="split"><section class="stack"><div class="glass panel"><div class="toolbar">'+liveStatus(thread.status)+' <span class="badge">'+safeText(thread.priority)+'</span></div><p class="muted">'+(en?"Category":"Категория")+': '+safeText(thread.category)+'</p><p class="tiny">'+(en?"Response target":"Срок ответа")+': '+displayDateTime(thread.sla_due_at)+'</p></div>'+(messages||emptyPanel(en?"No replies yet.":"Ответов пока нет."))+attachmentPanel+reply+rating+'</section><aside class="glass panel"><h3>'+(en?"Request details":"Данные обращения")+'</h3><p><b>'+safeText(thread.reference_code)+'</b></p><p class="tiny">'+(en?"Only you and authorized administrators can access this conversation.":"Доступ к переписке есть только у вас и уполномоченных администраторов.")+'</p></aside></div>';
 }
 
 function workspaceParticipant(path){
@@ -1514,12 +1540,14 @@ function renderAdminSupport(path){
  const parts=path.split("/").filter(Boolean),thread=state.adminSupportThread;
  if(parts.length!==3||!thread)return emptyPanel(en?"Support request not found.":"Обращение не найдено.");
  const msgs=(state.adminSupportMessages||[]).map(m=>'<article class="glass panel"><div class="panel-head"><b>'+safeText(m.sender_name||m.sender_email||(m.sender_kind==="guest"?"Guest":"KSMU Hostel 5 Support"))+'</b><span class="tiny">'+displayDateTime(m.created_at)+'</span></div>'+(m.internal_only?'<span class="badge warning">INTERNAL NOTE</span>':"")+'<p style="white-space:pre-wrap">'+safeText(m.body)+'</p></article>').join("");
+ const attachments=(state.adminSupportAttachments||[]).map(x=>'<div class="list-item"><div class="list-main"><b>'+safeText(x.file_name)+'</b><span class="tiny">'+Math.max(1,Math.ceil(Number(x.size_bytes||0)/1024))+' KB · '+safeText(x.mime_type)+' · '+safeText(x.uploaded_by_name||"")+'</span>'+(x.internal_only?'<span class="badge warning">INTERNAL ONLY</span>':"")+'<span class="tiny">'+(en?"Antivirus scan not configured":"Антивирусная проверка не настроена")+'</span></div><button class="btn btn-ghost btn-small" type="button" data-action="support-attachment-download" data-audience="admin" data-thread-id="'+safeText(thread.id)+'" data-attachment-id="'+safeText(x.id)+'" data-file-name="'+safeText(x.file_name)+'">'+(en?"Download":"Скачать")+'</button></div>').join("");
+ const attachmentPanel='<section class="glass panel"><h3>'+(en?"Attachments":"Вложения")+'</h3>'+(attachments||'<p class="muted">'+(en?"No attachments yet.":"Вложений пока нет.")+'</p>')+'<form class="stack" style="margin-top:14px" data-form="admin-support-attachment" data-thread-id="'+safeText(thread.id)+'"><div class="field"><label>'+(en?"Add a file":"Добавить файл")+'</label><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,application/pdf,image/jpeg,image/png,image/webp,text/plain" required></div><label><input type="checkbox" name="internalOnly" value="true"> '+(en?"Internal only (Guest cannot see this file)":"Только для команды (гость не увидит файл)")+'</label><p class="tiny">'+(en?"PDF, JPEG, PNG, WebP or UTF-8 text · up to 10 MB. Private B2 storage; no antivirus scanning is configured.":"PDF, JPEG, PNG, WebP или текст UTF-8 · до 10 МБ. Приватное хранилище B2; антивирусная проверка не настроена.")+'</p><button class="btn btn-secondary" type="submit">'+(en?"Upload attachment":"Загрузить файл")+'</button></form></section>';
  const roles=(state.adminRoles||[]).filter(r=>["admin","super_admin"].includes(r.role)&&r.event_id==null);
  const assign='<form class="glass panel" data-form="admin-support-assign" data-thread-id="'+safeText(thread.id)+'"><h3>'+(en?"Assign to an administrator":"Назначить администратора")+'</h3><div class="field"><label>'+(en?"Responsible administrator":"Ответственный администратор")+'</label><select class="select" name="accountId"><option value="">'+(en?"Assign to myself":"Назначить себе")+'</option>'+roles.map(r=>'<option value="'+safeText(r.account_id)+'" '+(String(r.account_id)===String(thread.assigned_to||"")?"selected":"")+'>'+safeText(r.full_name||r.email)+' · '+safeText(r.role)+'</option>').join("")+'</select></div><div class="field"><label>'+(en?"Reason (optional)":"Причина (необязательно)")+'</label><input class="input" name="reason" maxlength="300"></div><button class="btn btn-primary" type="submit">'+(en?"Save assignment":"Сохранить назначение")+'</button><p class="tiny">'+(en?"Only a Super Admin can assign to another administrator.":"Только Супер-администратор может назначить обращение другому администратору.")+'</p></form>';
  const reply='<form class="glass panel" data-form="admin-support-reply" data-thread-id="'+safeText(thread.id)+'"><h3>'+(en?"Reply or add an internal note":"Ответить или добавить внутреннюю заметку")+'</h3><div class="field"><label>'+(en?"Message":"Сообщение")+'</label><textarea class="textarea" name="message" maxlength="5000" rows="4" required></textarea></div><div class="field"><label><input type="checkbox" name="internalOnly" value="true"> '+(en?"Internal note only (Guest cannot see this)":"Только внутренняя заметка (гость её не увидит)")+'</label></div><button class="btn btn-primary" type="submit">'+(en?"Send":"Отправить")+'</button></form>';
  const status='<form class="glass panel" data-form="admin-support-status" data-thread-id="'+safeText(thread.id)+'"><h3>'+(en?"Update request":"Изменить обращение")+'</h3><div class="field"><label>'+(en?"Status":"Статус")+'</label><select class="select" name="status">'+["open","in_progress","waiting_guest","resolved","closed"].map(v=>'<option value="'+v+'" '+(thread.status===v?"selected":"")+'>'+v.replace("_"," ")+'</option>').join("")+'</select></div><div class="field"><label>'+(en?"Priority":"Приоритет")+'</label><select class="select" name="priority">'+["normal","important","urgent"].map(v=>'<option value="'+v+'" '+(thread.priority===v?"selected":"")+'>'+v+'</option>').join("")+'</select></div><button class="btn btn-primary" type="submit">'+(en?"Save status":"Сохранить статус")+'</button></form>';
  const history=(state.adminSupportAssignmentHistory||[]).map(h=>'<div class="list-item"><div class="list-main"><b>'+safeText(h.changed_by_name||"Admin")+'</b><span>'+safeText(h.previous_email||"Unassigned")+' → '+safeText(h.new_email||"Unassigned")+'</span><span class="tiny">'+safeText(h.reason||"")+' · '+displayDateTime(h.created_at)+'</span></div></div>').join("");
- return pageHead(safeText(thread.reference_code),safeText(thread.subject),safeText(thread.guest_name||thread.guest_email||"Guest"),'<a class="btn btn-ghost btn-small" href="#/admin/support" data-route="/admin/support">← '+(en?"Inbox":"Входящие")+'</a>')+'<div class="split"><section class="stack"><div class="glass panel"><div class="toolbar">'+liveStatus(thread.status)+' <span class="badge">'+safeText(thread.priority)+'</span></div><p class="muted">'+safeText(thread.guest_email||"")+'</p><p class="tiny">SLA due: '+displayDateTime(thread.sla_due_at)+(thread.sla_paused_at?" · Paused while waiting for Guest":"")+'</p></div>'+(msgs||emptyPanel("No messages."))+reply+'</section><aside class="stack">'+assign+status+'<section class="glass panel"><h3>Assignment history</h3>'+(history||'<p class="muted">No assignment history.</p>')+'</section></aside></div>';
+ return pageHead(safeText(thread.reference_code),safeText(thread.subject),safeText(thread.guest_name||thread.guest_email||"Guest"),'<a class="btn btn-ghost btn-small" href="#/admin/support" data-route="/admin/support">← '+(en?"Inbox":"Входящие")+'</a>')+'<div class="split"><section class="stack"><div class="glass panel"><div class="toolbar">'+liveStatus(thread.status)+' <span class="badge">'+safeText(thread.priority)+'</span></div><p class="muted">'+safeText(thread.guest_email||"")+'</p><p class="tiny">SLA due: '+displayDateTime(thread.sla_due_at)+(thread.sla_paused_at?" · Paused while waiting for Guest":"")+'</p></div>'+(msgs||emptyPanel("No messages."))+attachmentPanel+reply+'</section><aside class="stack">'+assign+status+'<section class="glass panel"><h3>Assignment history</h3>'+(history||'<p class="muted">No assignment history.</p>')+'</section></aside></div>';
 }
 
 function workspaceAdmin(path){
