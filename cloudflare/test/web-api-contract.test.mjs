@@ -184,24 +184,52 @@ test("administrator can revoke issued QR passes and exports never include QR tok
   assert.ok(!exportHandler.includes("qr_token_hash"));
 });
 
-test("role revocation protects the last active administrator and removes only orphan staff assignment", () => {
-  const start = api.indexOf("const revokeRoleMatch=path.match");
-  const end = api.indexOf('if(path==="/api/organizer/registrations"', start);
-  const handler = api.slice(start, end);
-  assert.ok(handler.includes('method==="DELETE"'));
-  assert.ok(handler.includes("The last active administrator cannot be removed"));
-  assert.ok(handler.includes("stillAssigned"));
-  assert.ok(handler.includes("DELETE FROM eventhub_web_staff"));
+test("global Admin scope is based on a platform-wide role grant, not any event-scoped Admin grant", () => {
+  assert.ok(api.includes('const isAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null)'));
+  assert.ok(api.includes('const isSuperAdmin=user=>!!user?.roles?.some(r=>r.role==="super_admin"&&r.event_id==null)'));
 });
 
-test("organizer registration reads and CSV exports are restricted to assigned event scope", () => {
-  const start = api.indexOf('if(path==="/api/organizer/registrations"');
-  const end = api.indexOf('if(path==="/api/admin/export/registrations.csv"', start);
-  const handler = api.slice(start, end);
-  assert.ok(handler.includes("eventhub_web_staff"));
-  assert.ok(handler.includes("event_id=?"));
-  assert.ok(handler.includes("requireUser(request,env)"));
-  assert.ok(handler.includes("Content-Type"));
+test("only Super Admin can assign or revoke Admin privileges and the last Super Admin is protected", () => {
+  const assignStart = api.indexOf('if(path==="/api/admin/roles"&&method==="POST")');
+  const assignEnd = api.indexOf('if(path==="/api/admin/announcements"&&method==="POST")', assignStart);
+  const assignment = api.slice(assignStart, assignEnd);
+  assert.ok(assignment.includes('!["admin","volunteer"].includes(role)'));
+  assert.ok(assignment.includes('role==="admin"&&!isSuperAdmin(u)'));
+  assert.ok(!assignment.includes('"organizer"'));
+  const revokeStart = api.indexOf("const revokeRoleMatch=path.match");
+  const revokeEnd = api.indexOf('if(path==="/api/organizer/registrations"', revokeStart);
+  const revoke = api.slice(revokeStart, revokeEnd);
+  assert.ok(revoke.includes('["admin","super_admin"].includes(role.role)&&!isSuperAdmin(u)'));
+  assert.ok(revoke.includes("The last active Super Admin cannot be removed"));
+  assert.ok(revoke.includes("stillAssigned"));
+});
+
+test("Organizer endpoints cannot authorize Organizer users and legacy invitations cannot be accepted", () => {
+  assert.ok(api.includes('The Organizer workspace has been retired'));
+  assert.ok(api.includes('inv.role!=="volunteer"'));
+  assert.ok(api.includes('!["volunteer"].includes(role)'));
+  const registrations = api.slice(api.indexOf('if(path==="/api/organizer/registrations"'),api.indexOf('if(path==="/api/admin/export/registrations.csv"'));
+  const exports = api.slice(api.indexOf('if(path==="/api/organizer/export/registrations.csv"'),api.indexOf('if(path==="/api/admin/export/attendance.csv"'));
+  assert.ok(registrations.includes("if(!isAdmin(u))return fail"));
+  assert.ok(exports.includes("if(!isAdmin(u))return fail"));
+  assert.ok(!registrations.includes("role='organizer'"));
+  assert.ok(!exports.includes("role='organizer'"));
+});
+
+test("Admin volunteer shift APIs are global Admin-only and support the current Admin workspace", () => {
+  assert.ok(api.includes('path==="/api/admin/shifts"||path==="/api/organizer/shifts"'));
+  const shiftStart = api.indexOf('if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="POST")');
+  const shiftEnd = api.indexOf('if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="GET")',shiftStart);
+  assert.ok(shiftStart>=0 && shiftEnd>shiftStart);
+  assert.ok(api.slice(shiftStart,shiftEnd).includes("!isAdmin(u)"));
+  assert.ok(api.slice(shiftEnd,api.indexOf('if(path==="/api/volunteer/shifts"',shiftEnd)).includes("!isAdmin(u)"));
+});
+
+test("Organizer is absent from new role grants, announcements, and storage authorization", () => {
+  assert.ok(!api.includes('["admin","organizer","volunteer"].includes(role)'));
+  assert.ok(!api.includes('["participants","volunteers","organizers","all"]'));
+  assert.ok(!api.includes('hasRole(user,["organizer","admin","super_admin"]'));
+  assert.ok(!api.includes('hasRole(u,["organizer","admin","super_admin"]'));
 });
 
 test("admin attendance and announcements have authenticated read APIs", () => {
