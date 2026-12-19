@@ -994,10 +994,12 @@ async function flushOfflineScans(){
   const result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans:payloadScans}});
   const accepted=(result.results||[]).filter(item=>item.ok).map(item=>String(item.clientScanId||""));
   if(accepted.length){
-   const store=db.transaction("scans","readwrite").objectStore("scans");
    await new Promise((resolve,reject)=>{
-    const tx=store.transaction;
-    accepted.forEach(scanId=>tx.objectStore("scans").delete(scanId));
+    const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans");
+    accepted.forEach(scanId=>{
+     const record=owned.find(scan=>String(scan.clientScanId)===scanId);
+     if(record&&String(record.accountId||"")===accountId)store.delete(scanId);
+    });
     tx.oncomplete=resolve;
     tx.onerror=()=>reject(tx.error);
    });
