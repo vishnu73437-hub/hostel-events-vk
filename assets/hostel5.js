@@ -1302,7 +1302,14 @@ function displayDateTime(value){
  return Number.isNaN(d.getTime())?safeText(value):d.toLocaleString(state.lang==="ru"?"ru-RU":"en-US",{dateStyle:"medium",timeStyle:"short"});
 }
 function eventRecordName(event){
- return state.lang==="ru"?(event.title_ru||event.name||event.title_en||"Event"):(event.title_en||event.name||"Event");
+ const localized=(value)=>{
+  if(value&&typeof value==="object")return value[state.lang]||value.en||value.ru||value.title||"";
+  return typeof value==="string"||typeof value==="number"?String(value):"";
+ };
+ const title=state.lang==="ru"
+  ?(localized(event.title_ru)||localized(event.name)||localized(event.title_en))
+  :(localized(event.title_en)||localized(event.name)||localized(event.title_ru));
+ return title||"Event";
 }
 function registrationEventName(reg){
  const found=(state.adminEvents||[]).find(e=>String(e.id)===String(reg.event_id))||(events||[]).find(e=>String(e.id)===String(reg.event_id));
