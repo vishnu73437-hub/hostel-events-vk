@@ -144,14 +144,14 @@ PR [#20](https://github.com/vishnu73437-hub/hostel-events-vk/pull/20) currently 
 
 ### Latest automated verification
 
-At PR head `541b60fd8f7feda5ecbfef4c99b5a14097a31b5e):
+At PR head `0392536260182c20ad7ebbcb1c847d325bb567dc`, all five automated workflows completed successfully:
 - Cloudflare contract validation: passed.
+- Cloudflare Worker CI: passed.
 - Preview validation: passed.
-- Worker CI: running.
-- GitHub Pages build/deploy workflow: running.
-- Responsive browser smoke tests: running.
+- GitHub Pages build workflow: passed.
+- Responsive browser smoke tests: passed.
 
-This status is specific to the current PR head; it is not a production deployment.
+A final read-only production D1 schema check confirmed the `events`, event-content, registration, attendance, account and notification-preference columns referenced by the added queries are present. This is code/test readiness, not a production deployment.
 
 ### Production changes deliberately not made
 
