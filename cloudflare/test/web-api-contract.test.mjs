@@ -386,10 +386,11 @@ test("audit and attendance export are connected to the active administrator work
 test("volunteer event switching refreshes checkpoint options and blocks empty/invalid scan submissions", () => {
   const helperStart = frontend.lastIndexOf("function syncVolunteerCheckpointOptions(eventId)");
   const scanStart = frontend.lastIndexOf("async function submitScannedPass(raw)");
-  const changeStart = frontend.lastIndexOf('window.addEventListener("change",ev=>{');
-  assert.ok(helperStart >= 0 && scanStart > helperStart && changeStart > scanStart);
+  const scanEnd = frontend.indexOf("function renderCertificate()", scanStart);
+  const changeStart = frontend.indexOf('window.addEventListener("change",ev=>{');
+  assert.ok(helperStart >= 0 && scanStart > helperStart && scanEnd > scanStart && changeStart >= 0);
   const helper = frontend.slice(helperStart, scanStart);
-  const scan = frontend.slice(scanStart, changeStart);
+  const scan = frontend.slice(scanStart, scanEnd);
   const change = frontend.slice(changeStart);
   for (const checkpoint of ["entry_enabled", "proof_storage_enabled", "exit_enabled"]) assert.ok(helper.includes(checkpoint));
   assert.ok(helper.includes("select.disabled=choices.length===0"));
@@ -1189,9 +1190,11 @@ test("Volunteer offline captures are account-owned and only that owner's records
   assert.ok(queue.includes("put({...scan,accountId})"));
   assert.ok(sync.includes('hasWebRole("volunteer")'));
   assert.ok(sync.includes('scan.accountId||"")===accountId'));
-  assert.ok(sync.includes("const payloadScans=owned.map"));
+  assert.ok(sync.includes("for(let offset=0;offset<owned.length;offset+=100)"));
+  assert.ok(sync.includes("const batch=owned.slice(offset,offset+100)"));
+  assert.ok(sync.includes("const payloadScans=batch.map"));
   assert.ok(sync.includes('scannedAt:String(scan.scannedAt||"")'));
-  assert.ok(!sync.slice(sync.indexOf("const payloadScans=owned.map"),sync.indexOf('apiRequest("/api/volunteer/scan/sync"')).includes("accountId:"));
+  assert.ok(!sync.slice(sync.indexOf("const payloadScans=batch.map"),sync.indexOf('apiRequest("/api/volunteer/scan/sync"')).includes("accountId:"));
   assert.ok(sync.includes("retained locally and not sent"));
   assert.ok(sync.includes('const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans")'));
   assert.ok(sync.includes("store.delete(scanId)"));
