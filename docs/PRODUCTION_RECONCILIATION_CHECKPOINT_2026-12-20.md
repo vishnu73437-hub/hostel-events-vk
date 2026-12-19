@@ -118,3 +118,56 @@ No production D1 migration was applied and no Worker was deployed as part of PR 
 - QR camera and offline reconciliation need physical Android and iOS acceptance; automated browser checks cannot substitute for device camera permission and hardware testing.
 - The Support Inbox is implemented in substantial part; support delivery and file safety still need end-to-end verification. Attachment content is not antivirus-scanned.
 - Existing ticket transfer, certificate, light-theme and calendar routes/features must be reviewed against the approved scope without deleting their existing data or compatibility schema.
+
+## Addendum 2 — completed implementation scope and latest verification
+
+This section supersedes any earlier note in this checkpoint describing targeted announcements as in-app-only, or describing the Guest feedback feature as a simple read-only form.
+
+### PR #20 current scope
+
+PR [#20](https://github.com/vishnu73437-hub/hostel-events-vk/pull/20) currently contains two additive migrations and coordinated frontend / Worker / Auth Worker changes.
+
+**Guest feedback and reviews**
+- Verified eligibility requires an approved registration, a matching attendance/check-in record, and an event end time reached in the event's configured IANA timezone.
+- One review per account and event. Guests can submit, edit, or withdraw (soft-delete) a rating and text; withdrawal removes the review from public results without erasing its audit history.
+- Private is the default. Public publication requires explicit Guest consent and Admin moderation. Suggestions are never returned by public endpoints. Anonymous feedback does not return the account's name or email in moderation/API data.
+- Admin review queue, aggregate ratings, moderation audit events, Guest feedback history, and published review display on public event pages are implemented.
+- Existing post-event survey response submission also checks verified attendance and event completion.
+- A scheduled workflow creates an invitation after the event ends and at most one 24-hour reminder. It honours the account's reminder preference, uses localized event titles, and sends through existing in-app and Maileroo notification paths.
+
+**Targeted announcements**
+- Targeted campaigns are stored separately from public announcements, so a private audience list or campaign is not added to the public announcement feed.
+- Admin can target registered participants, event volunteers, or all active accounts, with optional event scope. More than 500 matches are rejected and must be narrowed; the system does not silently truncate the audience.
+- English and Russian campaign titles and bodies are supported. Inbox and email preferences are respected for each account.
+- Email jobs are durably queued, have per-recipient status, retry up to five times, and are surfaced in Admin delivery history. The Auth Worker renders an escaped bilingual Maileroo message; the plain-text body uses actual line breaks.
+- Telegram bot delivery is not included because no Telegram Bot API token or verified bot-chat mapping is configured in the production Worker secret inventory. Telegram OAuth client credentials are not a bot sending credential.
+
+### Latest automated verification
+
+At PR head `541b60fd8f7feda5ecbfef4c99b5a14097a31b5e):
+- Cloudflare contract validation: passed.
+- Preview validation: passed.
+- Worker CI: running.
+- GitHub Pages build/deploy workflow: running.
+- Responsive browser smoke tests: running.
+
+This status is specific to the current PR head; it is not a production deployment.
+
+### Production changes deliberately not made
+
+- Neither `0013_event_feedback_reviews.sql` nor `0014_targeted_announcement_email_outbox.sql` has been applied to production D1.
+- Neither production Worker was changed. The deployed Worker remains at the previously verified version; PR #20 is still open and unmerged.
+- No production announcement was sent and no test feedback was inserted.
+- No existing account, registration, ticket, attendance or support record was changed.
+
+The release order remains: all checks green on the final PR head; apply migration 0013 then 0014 to D1; deploy both `eventhub-web-api` and `eventhub-vk` with existing bindings, secrets and cron preserved; publish the GitHub Pages frontend; then run live Guest/Admin acceptance using test accounts and verify the Maileroo provider result.
+
+### Still requiring production/device acceptance
+
+- Backup scheduler code and encryption/B2 secret bindings exist, but the live backup-job history table still has zero rows. A completed encrypted backup, checksum validation, and isolated restore rehearsal have not been evidenced.
+- Google and Telegram OAuth configuration secret names exist, but actual consent, account linking and callback tests must be run with real provider accounts.
+- Maileroo outbox rows marked `sent` mean provider submission was recorded; they do not prove inbox delivery, SPF/DKIM/DMARC alignment, bounce processing or suppression handling.
+- Physical QR camera and offline reconciliation need real Android and iOS devices.
+- The active D1 role inventory observed during this audit contained one global Super Admin and one event-scoped Volunteer assignment; it did not provide active test accounts for all four roles. Complete role-by-role permission acceptance with dedicated test accounts before release.
+- Support Inbox code and tables exist; verify real inbound/outbound delivery and attachment handling. The current attachment pipeline does not provide malware scanning.
+- Review ticket transfer, certificate issuance, calendar and light-theme behavior against the master prompt using production-safe test records. Payments remain disabled; do not imply online payment processing is available.
