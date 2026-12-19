@@ -68,7 +68,7 @@ The deployed Worker now contains the daily backup scheduler, with its existing 1
 
 | Workflow | Run | Result |
 |---|---:|---|
-| GitHub Pages build, deploy and production verification | [#225](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520799) | **Passed** |
+| GitHub Pages build, deploy and production verification | [#227](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520799) | **Passed** |
 | Live Web API production smoke tests | [#80](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520925) | **Passed** |
 | Responsive Chromium/WebKit browser tests | [#174](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520904) | **Passed** |
 | Cloudflare Worker syntax and contract tests | [#397](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503521068) | **Passed** |
