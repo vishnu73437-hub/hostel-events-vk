@@ -110,7 +110,7 @@ Affected route areas found in source include Admin overview/reporting, Admin reg
 - Analytics now uses `/api/admin/analytics` and renders actual registrations, distinct participants, attendance scans, daily activity and status breakdown. No illustrative totals or chart percentages remain.
 - Sections without verified production endpoints now show an explicit unavailable state rather than invented rows or clickable demo actions.
 - Commit `638e430cc8c56b1cb394a97e764db524c5b0265d` aligns the new-event form with the existing Worker contract: datetime-local field, ISO date/time split, valid empty registration schema, free/manual payment policy field, and default entry settings. Online payment is not offered as active.
-- GitHub Actions for commit `638e430cc8c56b1cb394a97e764db524c5b0265d`: Pages run #237 (ID `50508463468`) build passed and deployment was queued/in progress at the last observation; responsive browser run #179 (ID `50508463430`) was still executing browser installation at the last observation. Do not mark production deployment/browser acceptance passed until final run conclusions are successful.
+- GitHub Actions for commit `638e430cc8c56b1cb394a97e764db524c5b0265d`: Pages run #237 (ID `50508463468`) completed successfully: build, deploy and all seven post-deploy verification steps passed. Responsive browser run #179 (ID `50508463430`) completed successfully: Chromium/WebKit installation, artifact assembly, and phone/tablet/desktop route tests passed.
 
 ### Remaining Admin workspace gaps
 
