@@ -201,6 +201,8 @@ test("only Super Admin can assign or revoke Admin privileges and the last Super 
   const revoke = api.slice(revokeStart, revokeEnd);
   assert.ok(revoke.includes('["admin","super_admin"].includes(role.role)&&!isSuperAdmin(u)'));
   assert.ok(revoke.includes("The last active Super Admin cannot be removed"));
+  assert.ok(revoke.includes("event_id IS NULL AND (SELECT COUNT(*) FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1)>1"));
+  assert.ok(revoke.includes("deactivated?.meta?.changes"));
   assert.ok(revoke.includes("stillAssigned"));
 });
 
