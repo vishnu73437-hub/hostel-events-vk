@@ -140,3 +140,12 @@ Support notifications use the separate `eventhub_support_email_deliveries` outbo
 Attachments are uploaded to the existing private B2 bucket with short-lived signed PUT/GET URLs generated server-side. The API never returns a public object URL. Allowed types: PDF, JPEG, PNG, WebP and UTF-8 text/plain; 10 MB maximum each, 20 per thread. The Worker validates byte signatures, records SHA-256 metadata, streams downloads as octet-stream and sends `Content-Disposition: attachment`, `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. Antivirus scanning is not configured; files are recorded as `not_scanned`. Do not represent the upload path as malware-scanned.
 
 Automated Worker contract tests cover attachment schema, ownership, internal-only filtering, type/size policy and frontend multipart/download wiring. Live smoke #98 verifies unauthenticated upload/download calls are rejected after Worker v47 deployment. There are zero production Support threads, attachments and queued Support emails, so authenticated end-to-end upload/download and provider delivery remain open acceptance tests.
+
+
+## Volunteer offline check-in client lifecycle — 19 December 2026
+
+The Web API continues to accept a batch at `POST /api/volunteer/scan/sync`; the client now scopes its local IndexedDB queue by the signed-in account. Each newly captured offline record is tagged with the local account ID, but the ID is never sent as proof of identity. After reconnect or opening the signed-in Volunteer workspace, the client selects only records belonging to the current account and submits the scan token/checkpoint/timestamp fields. The Worker still authenticates the session, checks the Volunteer’s event role, pass status, checkpoint and duplicate rule.
+
+Legacy offline records without an owner and records for other accounts are retained on the device and are not uploaded under the current Volunteer. The client deletes only accepted clientScanIds returned by the API, within one IndexedDB read/write transaction after the response. Any rejected or unconfirmed record remains pending. Offline capture itself is not attendance and does not create a D1 attendance row before server verification.
+
+Automated evidence: Worker CI #431, Pages #256 and responsive browser #196 passed. No live production Volunteer check-in was created. Physical offline/online scan round-trip and camera behaviour still require authorized venue devices and a real Volunteer role.
