@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const cloudflareRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+const repoRoot = dirname(cloudflareRoot);
+const read = path => readFileSync(join(repoRoot, path), "utf8");
+
+const html = read("index.html");
+const manifest = JSON.parse(read("site.webmanifest"));
+const worker = read("service-worker.js");
+const pagesWorkflow = read(".github/workflows/deploy-github-pages.yml");
+const browserWorkflow = read(".github/workflows/eventhub-browser-smoke.yml");
+const iconGenerator = read("scripts/generate-pwa-icons.mjs");
+const frontend = read("assets/hostel5.js");
+const qrDecoder = read("assets/jsQR.js");
+const qrLicense = read("assets/JSQR-LICENSE.txt");
+
+test("GitHub Pages publishes the service worker, web manifest and generated install icons", () => {
+  assert.ok(html.includes('navigator.serviceWorker.register("/service-worker.js"'));
+  assert.ok(html.includes('updateViaCache:"none"'));
+  assert.ok(html.includes('location.hostname==="localhost"'));
+  assert.ok(html.includes('rel="apple-touch-icon"'));
+  assert.ok(pagesWorkflow.includes("cp service-worker.js _site/"));
+  assert.ok(pagesWorkflow.includes("cp site.webmanifest _site/"));
+  assert.ok(pagesWorkflow.includes("node scripts/generate-pwa-icons.mjs _site/assets"));
+  assert.ok(pagesWorkflow.includes("test -s _site/service-worker.js"));
+  assert.ok(pagesWorkflow.includes("test -s _site/assets/pwa-icon-180.png"));
+  assert.ok(pagesWorkflow.includes("test -s _site/assets/pwa-icon-192.png"));
+  assert.ok(pagesWorkflow.includes("test -s _site/assets/pwa-icon-512.png"));
+  assert.ok(pagesWorkflow.includes("https://ksmuhostel5.cc.cd/service-worker.js"));
+  assert.ok(browserWorkflow.includes("cp service-worker.js _site/"));
+  assert.ok(browserWorkflow.includes("cp site.webmanifest _site/"));
+  assert.ok(browserWorkflow.includes("node scripts/generate-pwa-icons.mjs _site/assets"));
+});
+
+test("PWA manifest is scoped, standalone-installable and has standard any/maskable PNG icons", () => {
+  assert.equal(manifest.id, "/");
+  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.scope, "/");
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some(icon => icon.sizes === "192x192" && icon.type === "image/png" && icon.purpose === "any"));
+  assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "any"));
+  assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "maskable"));
+  assert.ok(manifest.shortcuts.some(item => item.url === "/#/events"));
+  assert.ok(manifest.shortcuts.some(item => item.url === "/#/me"));
+  assert.ok(iconGenerator.includes("for (const size of [180, 192, 512])"));
+  assert.ok(iconGenerator.includes("pngChunk("));
+});
+
+test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v4"'));
+  assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
+  assert.ok(worker.includes('"/assets/jsQR.js"'));
+  assert.ok(worker.includes('"/assets/pwa-icon-192.png"'));
+  assert.ok(worker.includes('"/assets/pwa-icon-512.png"'));
+  assert.ok(worker.includes("cache.addAll(SHELL)"));
+  assert.ok(worker.includes("self.skipWaiting()"));
+  assert.ok(worker.includes("self.clients.claim()"));
+  assert.ok(worker.includes('key.startsWith(CACHE_PREFIX)'));
+  assert.ok(worker.includes('networkFirst(request, "/index.html")'));
+  assert.ok(worker.includes("cache.match(request, { ignoreSearch: true })"));
+  assert.ok(worker.includes('url.pathname.startsWith("/api/")'));
+  assert.ok(worker.includes('url.pathname.startsWith("/auth/")'));
+  assert.ok(worker.includes('request.headers.has("Authorization")'));
+  assert.ok(!worker.includes("caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE)"));
+  assert.ok(!worker.includes("cache.match(request).then(cached=>cached||fetch(request)"));
+});
+
+test("PWA QR decoder is vendored locally and keeps its Apache 2.0 licence", () => {
+  assert.ok(qrDecoder.length > 200000);
+  assert.ok(qrDecoder.includes('root["jsQR"]'));
+  assert.ok(qrLicense.includes("Apache License"));
+  assert.ok(qrLicense.includes("Version 2.0"));
+  assert.ok(worker.includes('"/assets/jsQR.js"'));
+});
+
+test("Safari camera scanner has a jsQR fallback when BarcodeDetector is unavailable", () => {
+  const start = frontend.lastIndexOf("async function startCamera(){");
+  const end = frontend.indexOf("function syncVolunteerCheckpointOptions(eventId){", start);
+  assert.ok(start >= 0 && end > start);
+  const camera = frontend.slice(start, end);
+  assert.ok(camera.includes("navigator.mediaDevices?.getUserMedia"));
+  assert.ok(camera.includes('if("BarcodeDetector" in window)'));
+  assert.ok(camera.includes("loadEventHubQrDecoder()"));
+  assert.ok(camera.includes("decodeFallback(image.data,image.width,image.height"));
+  assert.ok(camera.includes('formats:["qr_code"]'));
+  assert.ok(camera.includes("await submitScannedPass(rawValue)"));
+  assert.ok(frontend.includes('script.src="/assets/jsQR.js"'));
+});
+
+test("active QR submission preserves offline capture when offline or network fetch fails", () => {
+  const start = frontend.lastIndexOf("async function submitScannedPass(raw){");
+  const end = frontend.indexOf("function header(){", start);
+  assert.ok(start >= 0 && end > start);
+  const submit = frontend.slice(start, end);
+  assert.ok(submit.includes("queueOfflineScan({clientScanId,eventId,token,checkpoint,scannedAt"));
+  assert.ok(submit.includes("if(!navigator.onLine)"));
+  assert.ok(submit.includes("error instanceof TypeError||!navigator.onLine"));
+  assert.ok(submit.includes("/api/volunteer/scan"));
+  assert.ok(submit.includes("This is not recorded attendance until server verification."));
+});
+
+test("offline scans are uploaded in API-safe batches and only server-accepted IDs are deleted", () => {
+  const start = frontend.lastIndexOf("async function flushOfflineScans(){");
+  const end = frontend.indexOf('window.addEventListener("online"', start);
+  assert.ok(start >= 0 && end > start);
+  const flush = frontend.slice(start, end);
+  assert.ok(flush.includes("for(let offset=0;offset<owned.length;offset+=100)"));
+  assert.ok(flush.includes("owned.slice(offset,offset+100)"));
+  assert.ok(flush.includes('apiRequest("/api/volunteer/scan/sync"'));
+  assert.ok(flush.includes(".filter(item=>item.ok)"));
+  assert.ok(flush.includes("store.delete(scanId)"));
+  assert.ok(flush.includes("if(accepted.length!==batch.length)break"));
+  assert.ok(flush.includes('String(record.accountId||"")===accountId'));
+});
+
+test("duplicate click handlers delegate overlapping actions exactly once", () => {
+  const start = frontend.indexOf('document.addEventListener("click",async ev=>');
+  const end = frontend.indexOf('document.addEventListener("input",ev=>', start);
+  assert.ok(start >= 0 && end > start);
+  const firstHandler = frontend.slice(start, end);
+  for (const action of ["download-pass","support-attachment-download","notification-read","logout","request-recovery","copy-transfer-token","toggle-ticket-transfer","print-certificate","export-analytics","print-analytics"]) {
+    assert.ok(firstHandler.includes('"'+action+'"'), "missing duplicate dispatch guard for "+action);
+  }
+  assert.ok(firstHandler.includes(".includes(action))return"));
+});
