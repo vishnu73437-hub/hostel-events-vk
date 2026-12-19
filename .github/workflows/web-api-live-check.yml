@@ -163,9 +163,9 @@ jobs:
       - name: Confirm internal Maileroo notifications reject unsigned requests
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error -o internal-notify.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'X-EventHub-Signature: invalid' -d '{"type":"registration_confirmation","to":"nobody@example.invalid"}' https://eventhub-vk.ksmu.workers.dev/auth/internal/notify)
+          code=$(curl --silent --show-error -o internal-notify.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'X-EventHub-Signature: invalid' -d '{"type":"support_notification","audience":"guest","notification_type":"request_received","thread_id":"00000000-0000-4000-8000-000000000000","to":"nobody@example.invalid"}' https://eventhub-vk.ksmu.workers.dev/auth/internal/notify)
           test "$code" = "401"
-          echo "unsigned internal notification rejected";
+          echo "unsigned Support Maileroo notification rejected before provider delivery";
 
 
       - name: Verify private storage and backup endpoints fail closed for anonymous users
