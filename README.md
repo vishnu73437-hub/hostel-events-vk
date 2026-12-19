@@ -4,7 +4,7 @@ EventHub is the public event-registration platform for KSMU Hostel 5. The fronte
 
 ## Current audit checkpoint — 19 December 2026
 
-The current evidence-based production checkpoint is [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md). It supersedes earlier release-state summaries where production counts or backup/restore evidence differ. The application role model is exactly **Super Admin, Admin, Volunteer and Guest**; Organizer is not a role. The four-role RBAC release was merged in PR [#18](https://github.com/vishnu73437-hub/hostel-events-vk/pull/18) and deployed to production on 19 December 2026. The production Web API Worker and GitHub Pages frontend are live.
+The latest evidence-based full reconciliation is recorded in [docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md) and [docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md). The fixed architecture remains GitHub Pages + Cloudflare Workers/D1 + private Backblaze B2. The latest GitHub Pages release is run [#244](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525846874). The Cloudflare Web API is Worker version 42 at 100% traffic; the Auth Worker remains version 142. EventHub is live, but the latest reconciliation explicitly records unresolved acceptance gaps; do not treat deployment as full product completion. The canonical roles remain **Super Admin, Admin, Volunteer and Guest**; Organizer is not an active role.
 
 ## Production addresses and services
 
@@ -86,3 +86,12 @@ npm test
 ```
 
 GitHub Pages is the frontend production target. Cloudflare Workers are the backend. Do not use the legacy Render/FastAPI files or Vercel configuration as production deployment targets.
+
+
+## Latest reconciliation release
+
+- Main branch HEAD: `efbbd0ac3a6d5e24ae76df5e57b86034eb10b978`.
+- GitHub Pages deployment: [run #244](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525846874) succeeded.
+- Cloudflare Web API `eventhub-web-api`: v42, deployment `a2b268f9-645c-41f8-b035-73ec78e9a9d5`, 100% traffic. Auth Worker `eventhub-vk` v142 unchanged.
+- Category validation is server-side and covered by Worker CI [run #399](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525407959).
+- This is not a full acceptance declaration. See the traceability ledger and checkpoint for the missing Support Inbox, event approval workflow, ticket line-items, role journeys, scheduled-backup proof, physical QR/PWA testing and other remaining gates.
