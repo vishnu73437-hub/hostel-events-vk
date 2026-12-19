@@ -1160,14 +1160,14 @@ test("Volunteer offline captures are account-owned and only that owner's records
   const sync=frontend.slice(syncStart,onlineStart);
   assert.ok(queue.includes("state.account?.id"));
   assert.ok(queue.includes("put({...scan,accountId})"));
-  assert.ok(sync.includes("hasWebRole(\\"volunteer\\")"));
-  assert.ok(sync.includes("scan.accountId||\\"\\")===accountId"));
+  assert.ok(sync.includes('hasWebRole("volunteer")'));
+  assert.ok(sync.includes('scan.accountId||"")===accountId'));
   assert.ok(sync.includes("const payloadScans=owned.map"));
-  assert.ok(sync.includes("scannedAt:String(scan.scannedAt||\\"\")"));
+  assert.ok(sync.includes('scannedAt:String(scan.scannedAt||"")'));
   assert.ok(!sync.slice(sync.indexOf("const payloadScans=owned.map"),sync.indexOf('apiRequest("/api/volunteer/scan/sync"')).includes("accountId:"));
   assert.ok(sync.includes("retained locally and not sent"));
   assert.ok(sync.includes("store.delete(scanId)"));
-  assert.ok(sync.includes("record.accountId||\\"\\")===ownerId"));
+  assert.ok(sync.includes('record.accountId||"")===ownerId'));
   assert.ok(frontend.includes("if(navigator.onLine)await flushOfflineScans();"));
 });
 
