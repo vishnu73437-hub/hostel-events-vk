@@ -713,6 +713,19 @@ test("production role routing exposes exactly Guest, Volunteer, Admin and Super 
   assert.ok(frontend.includes('if(role==="organizer")return false'));
 });
 
+test("encrypted storage and backup controls are visible only to Super Admin", () => {
+  const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
+  const sidebarEnd=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
+  const sidebar=frontend.slice(sidebarStart,sidebarEnd);
+  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
+  const storageStart=frontend.indexOf('if(path==="/admin/storage"){',adminStart);
+  const storageEnd=frontend.indexOf('if(path==="/admin")',storageStart);
+  const storage=frontend.slice(storageStart,storageEnd);
+  assert.ok(storage.includes('if(!hasWebRole("super_admin"))return emptyPanel("Super Admin permission required.")'));
+  assert.ok(storage.includes("Super Admin only"));
+});
+
 test("only platform-wide Admin and Super Admin grants expose the Admin workspace", () => {
   const roleStart=frontend.indexOf("function hasWebRole(role){");
   const roleEnd=frontend.indexOf("\nfunction ",roleStart+1);
