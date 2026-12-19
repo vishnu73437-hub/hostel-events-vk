@@ -116,3 +116,74 @@ Affected route areas found in source include Admin overview/reporting, Admin reg
 ### Remaining Admin workspace gaps
 
 Stations, payment review, media library, certificates, feedback moderation, platform-wide settings/integration health, complete Support Inbox and several emergency controls do not yet have end-to-end verified production workflows. They are no longer populated with fabricated sample data in the Admin renderer. Their APIs and controls still need implementation/reconciliation; the unavailable-state display is a safety measure, not completion.
+
+
+## Production reconciliation update — 19 December 2026, 18:50 UTC
+
+This addendum supersedes older release/version statements above where they conflict. It records work performed during the full reconciliation against `EventHub_Complete_Project_Overview.txt`. A successful deployment or a route in source is not treated as full feature acceptance.
+
+### Fixed architecture and deployed versions
+
+| Component | Current verified state |
+|---|---|
+| Frontend | GitHub Pages; custom domain `https://ksmuhostel5.cc.cd/`; CNAME file is `ksmuhostel5.cc.cd`. |
+| Repository | `vishnu73437-hub/hostel-events-vk`, branch `main`; reconciliation HEAD `efbbd0ac3a6d5e24ae76df5e57b86034eb10b978`. |
+| Pages release | Run [#244](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525846874), commit `efbbd0ac3a6d5e24ae76df5e57b86034eb10b978`: build, deployment and all post-deploy verification steps passed. |
+| Web API | `eventhub-web-api`, Worker version 42, version ID `20b2ff7f-d91d-4912-9fec-825583d67acb`, deployment `a2b268f9-645c-41f8-b035-73ec78e9a9d5`, 100% traffic. |
+| Auth | `eventhub-vk`, version 142; unchanged during this reconciliation. |
+| Production D1 | `eventhub-db`, `87928d1e-9bf6-49ee-9082-0631f9933333`; no migration or data write was made during this reconciliation. |
+| Restore D1 | `DB_RESTORE_TEST`, `5edd6b2e-158b-4758-97df-b4ea06b76a44`; preserved. |
+| B2 | Existing private bucket configuration `eventhub-private` and all B2 settings/secrets retained. Secret values were not read or exposed. |
+
+### Changes implemented and verified
+
+- Frontend commit `f8a1dbeca3fd8edcacd93b66983f2dafe7b54a7a` adds a searchable, bilingual (English/Russian) Help Centre and a public Help route, removes the Admin Community/poll/survey interface from navigation and its Admin renderer, and removes the Admin control that issued unrequested certificates. Existing API compatibility paths and database rows/tables were retained; this was a UI-scope correction, not a destructive data cleanup.
+- Frontend CSS commit `aa5b830d4d8b2ef75df1b9657bd0674b96e41246` applies the approved Living Titanium colour tokens.
+- Frontend commit `59bbddcbf0f0218a3c5ee151135635d5444af817` adds bilingual translations for the six approved event categories and the logged-out Join the Community CTA.
+- Frontend commit `976bad2d4fada92b7f81d6d7cdb7dcd11962420e` normalizes unsupported legacy event categories to Other in the editor and public category filter.
+- Frontend commits `a39d6a81d4a407dab36f39f9c86edbb59da4972f` and `efbbd0ac3a6d5e24ae76df5e57b86034eb10b978` replace the textual 05 monogram in all four existing brand lockups with the approved building photograph and add the contained/cropped photographic mark styles. No official institutional logo was invented.
+- Web API commit `0bea00c607113e45a829dfba5e8832fb63570acd` enforces the six allowed event categories on both create and update endpoints, safely maps unsupported legacy categories to Other when updating an event without a new category, and rejects explicit unsupported categories.
+- Contract test `event categories are restricted to the six approved Hostel 5 categories` was added. Worker CI run [#399](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525407959) passed syntax, contract and password-only authentication checks.
+- Staged Worker v42 was inspected before the traffic switch. It retained the AUTH service binding, production D1, isolated restore D1, all B2 text settings and all secret-text binding names. No secret values were accessed. After deployment, Cloudflare confirmed version 42 at 100% traffic and the binding set unchanged.
+- Pages run [#242](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525398392) passed the custom-domain deployment and all post-deploy checks for the public API, anonymous protections, OAuth initiation/callback relay and signed internal email request gate. Its matching Chromium/WebKit run [#184](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525398422) passed phone/tablet/desktop route tests. The later photo-lockup release is run #244 above; its dedicated browser run #186 was still running when this addendum was drafted and must not be marked passed until GitHub reports success.
+- Live API smoke run [#81](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50525408083) passed before Worker v42 was switched to traffic. Post-deployment evidence for v42 is Cloudflare's active-version/deployment/binding inspection; do not describe #81 as a post-v42 request test.
+
+### Production D1 read-only snapshot
+
+The latest aggregate query performed for this reconciliation found 2 accounts, 1 active platform role grant, 3 event records, 1 event-content row, 1 approved registration, 0 registration ticket-line records, 0 active ticket types, 0 attendance records, 0 volunteer/staff assignments, 0 volunteer shifts, 0 staff invitations, 0 published web-announcement rows, 3 in-app inbox notifications, 0 backup-job rows, 17 storage-object records, 3 email-notification records, 0 survey responses, 1 existing certificate record, 0 discussions, 0 polls, 0 offline scan batches, 0 ticket transfers and 0 active legacy Organizer grants. The database catalog contains 67 tables.
+
+These are aggregate counts only; no personal records were copied into the report. The notification inbox is not a Support Inbox. An email-notification row marked sent does not prove provider acceptance or inbox delivery. The approved registration has a signed-pass credential path, but empty ticket line-items and zero active ticket types mean the complete ticket-type/issuance journey is not accepted. No data rows were created or changed for this audit.
+
+### Requirement status — current evidence boundary
+
+| Requirement group | Current status | Evidence / remaining work |
+|---|---|---|
+| A — fixed architecture | Implemented and tested for deployment | GitHub Pages and both Cloudflare Workers remain the production architecture; Worker v42/ auth v142 and D1 IDs confirmed. GitHub repository homepage metadata still references a Vercel preview; this is metadata only in the inspected repository and the actual current frontend workflow deploys GitHub Pages. Repository metadata could not be edited through the available GitHub write action. |
+| B — full audit and traceability | Partially implemented | Repository, two Workers, D1 aggregate state, bindings, Pages workflow, CI and a selection of controls/routes inspected. Exhaustive line-by-line inventory of every control, route, endpoint, job, integration and every unrequested feature remains incomplete. |
+| C — branding | Implemented for the released frontend; full visual acceptance outstanding | Living Titanium palette and approved photo applied. Official KSMU logo has not been supplied. Physical small-icon legibility, all email/PWA surfaces and complete accessibility checks remain open. |
+| D — four roles | Backend RBAC implemented; all role journeys not tested | Existing RBAC migration/API and Super Admin protection retained. Production has only one active role grant, so Admin and Volunteer end-to-end live journeys were not tested. No test accounts/role escalation were fabricated. |
+| E — public website | Partially implemented | Pages release, navigation, bilingual Help, categories and CTA deployed; published catalogue verified by workflow. Need full event date filters, search/share URL, urgent announcement and all page/empty/error states acceptance. |
+| F — authentication | Partially implemented | Maileroo-backed auth, password flows, Google/Telegram OAuth start and callback relay exist. Provider consent, actual identity link/unlink, session revocation/recovery, actual Maileroo inbox receipts and suspicious login journey remain unverified. No 2FA is implemented; legacy table retained pending schema review. |
+| G — event/registration/ticket/QR | Partially implemented | API category validation deployed; registration and approved signed pass are present. Approval lifecycle is incomplete: Admin publish endpoint can publish directly. Ticket types and ticket-line records are empty; capacity/waitlist/cancel atomicity, PDF/email ticket, physical QR, duplicate override reason and offline sync remain unaccepted. |
+| H — Guest/Volunteer | Partially implemented | Guest registration/pass/profile/inbox routes exist. No shifts/assignments or verified volunteer hours exist in production. Verified attendance history, reviews and granular preferences require tests. |
+| I — announcements/reviews/notifications | Partially implemented | Announcement/inbox/delivery structures and APIs exist. No published web announcements or review-response records; no verified review/moderation path. Telegram bot-based delivery not confirmed. |
+| J — email | Partially implemented | Maileroo remains auth email provider; three app notification records show status sent. Dedicated durable mail queue, templates, provider receipts, bounce/complaint suppression, SPF/DKIM/DMARC and failover remain unverified. No Resend sending path was introduced; unused Resend secret binding retained. |
+| K — Support Inbox | Missing as an agreed complete workflow | No dedicated support-ticket/thread/assignment/SLA/attachment/satisfaction schema found; notification inbox is not support. Must implement actual D1/API/RBAC/guest tracking/replies/alerts/KB before acceptance. |
+| L — analytics/settings/scheduler/emergency | Partially implemented | Some real Admin summary/analytics/audit and 15-minute backend cron exist. Full real filters/exports, settings rollback, maintenance/read-only/emergency controls and scheduler job history/retry/alerts require reconciliation. Backup-job table has zero rows. |
+| M — database/backups/integrations/payments/PWA/security/legal | Partially implemented | D1 and B2 bindings preserved; existing previous encrypted backup/isolated restore evidence is historical and was not freshly re-run in this reconciliation. Online payment stays disabled without provider. Google/Telegram real linking, bot, physical PWA/offline, push, load/WCAG, SEO, media-consent and legal review remain open. |
+| N — historical findings | Re-audited selectively | Current release state and aggregate D1 counts checked. Historical API smoke results distinguished from v42 metadata-only verification. Not every historical finding has been retested. |
+
+### Removal decisions
+
+- Removed from the current Admin UI: the Community/polls/surveys workspace and Admin certificate issuance action because those are outside the approved product scope. No associated tables, rows, certificates, APIs or migration history were deleted.
+- Replaced the stylized 05 in brand lockups with the authentic building photograph; no official institutional logo was created.
+- Retained legacy Organizer archive structures, historical certificate data, TOTP table (no 2FA implementation), unused Resend secret binding, legacy API compatibility and other historical tables pending proof of non-dependence. No unknown production structures or records were dropped.
+- No production users, events, registrations, tickets, attendance, audit rows, backups or secrets were altered or removed.
+
+### Remaining blockers and acceptance decision
+
+EventHub is **not accepted as complete** against the master specification. The next implementation priorities are: implement a real event approval workflow; implement Support Inbox end-to-end; reconcile ticket-type/line-item issuance while preserving the existing approved pass; test all four role boundaries with isolated accounts; complete reviews and volunteer operations; prove scheduled backups and isolated restore; verify Maileroo provider/DNS evidence and Telegram bot linking; and complete physical QR/PWA/offline, accessibility, SEO, legal and full control-to-API inventory tests.
+
+External evidence/action still needed: real Google/Telegram provider-consent and account-link journeys; official Telegram bot token/webhook for bot notifications/support; Maileroo delivery receipts and sender DNS control; physical Android/iOS devices and venue scanner testing; institutional/legal approval and official logo if one is to be displayed. DNS zone was not present in the accessible Cloudflare account, so SPF/DKIM/DMARC were not asserted.
+
+No destructive changes were made to production D1. No database migration was deployed during this reconciliation. Do not mark the project complete until the open rows have real acceptance evidence.
