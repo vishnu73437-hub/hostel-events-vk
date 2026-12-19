@@ -10,6 +10,7 @@ const featureMigration = readFileSync(join(root, "migrations", "0005_eventhub_pl
 const roleMigration = readFileSync(join(root, "migrations", "0007_four_role_rbac.sql"), "utf8");
 const supportMigration = readFileSync(join(root, "migrations", "0008_support_inbox.sql"), "utf8");
 const supportCalendarMigration = readFileSync(join(root, "migrations", "0009_support_business_calendar.sql"), "utf8");
+const supportAttachmentMigration = readFileSync(join(root, "migrations", "0012_support_private_attachments.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
 
@@ -1071,4 +1072,79 @@ test("Auth Worker renders escaped bilingual Support Maileroo notifications throu
   assert.ok(authSource.includes('"support_notification"'));
   assert.ok(authSource.includes('type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload)'));
   assert.ok(authSource.includes("await sendMail(env,to,mail.subject,mail.plain,mail.html)"));
+});
+
+
+
+test("Support attachment metadata migration is private, bounded and additive", () => {
+  assert.ok(supportAttachmentMigration.includes("CREATE TABLE IF NOT EXISTS eventhub_support_attachments"));
+  assert.ok(supportAttachmentMigration.includes("REFERENCES eventhub_support_threads(id)"));
+  assert.ok(supportAttachmentMigration.includes("REFERENCES accounts(id) ON DELETE RESTRICT"));
+  assert.ok(supportAttachmentMigration.includes("size_bytes BETWEEN 1 AND 10485760"));
+  assert.ok(supportAttachmentMigration.includes("sha256 TEXT NOT NULL CHECK(length(sha256)=64)"));
+  assert.ok(supportAttachmentMigration.includes("internal_only INTEGER NOT NULL DEFAULT 0 CHECK(internal_only IN (0,1))"));
+  assert.ok(supportAttachmentMigration.includes("scan_status TEXT NOT NULL DEFAULT 'not_scanned'"));
+  assert.ok(!/\bDROP\s+TABLE\b/i.test(supportAttachmentMigration));
+  assert.ok(!/\bDELETE\s+FROM\b/i.test(supportAttachmentMigration));
+});
+
+test("Support uploads enforce private B2 storage, byte signatures, size and safe filenames", () => {
+  const start=api.indexOf("const SUPPORT_ATTACHMENT_MAX_BYTES");
+  const end=api.indexOf("async function processSupportSlaAlerts",start);
+  const helpers=api.slice(start,end);
+  assert.ok(helpers.includes("10*1024*1024"));
+  assert.ok(helpers.includes("SUPPORT_ATTACHMENT_MAX_COUNT=20"));
+  for (const mime of ["application/pdf","image/jpeg","image/png","image/webp","text/plain"]) assert.ok(helpers.includes('"'+mime+'"'));
+  assert.ok(helpers.includes("supportAttachmentBytesMatch"));
+  assert.ok(helpers.includes("new TextDecoder(\"utf-8\",{fatal:true})"));
+  assert.ok(helpers.includes("safeObjectKey(\"support/\"+thread.id"));
+  assert.ok(helpers.includes('method:"PUT"'));
+  assert.ok(helpers.includes("method:\"GET\""));
+  assert.ok(helpers.includes("createB2PresignedUrl"));
+  assert.ok(helpers.includes("X-Content-Type-Options"));
+  assert.ok(helpers.includes("Content-Disposition"));
+  assert.ok(helpers.includes("scanStatus:\"not_scanned\""));
+  assert.ok(helpers.includes("support_attachment_uploaded"));
+});
+
+test("Guest and Admin Support attachment APIs enforce ownership and internal-only privacy", () => {
+  const guestUploadStart=api.indexOf("const guestSupportAttachmentUpload=path.match");
+  const guestUploadEnd=api.indexOf('if(path==="/api/me/notification-preferences"',guestUploadStart);
+  const guestRoutes=api.slice(guestUploadStart,guestUploadEnd);
+  assert.ok(guestRoutes.includes("requireUser(request,env)"));
+  assert.ok(guestRoutes.includes("WHERE id=? AND account_id=?"));
+  assert.ok(guestRoutes.includes("internalAccess=false") || guestRoutes.includes("row,false"));
+  assert.ok(guestRoutes.includes("uploadSupportAttachment(request,env,thread,u,false)"));
+  assert.ok(guestRoutes.includes("internal_only=0") || api.slice(api.indexOf("const guestSupportThreadMatch"),guestUploadStart).includes("internal_only=0"));
+
+  const adminUploadStart=api.indexOf("const adminSupportAttachmentUpload=path.match");
+  const adminUploadEnd=api.indexOf('if(path==="/api/admin/audit"',adminUploadStart);
+  const adminRoutes=api.slice(adminUploadStart,adminUploadEnd);
+  assert.ok(adminRoutes.includes("requireAdmin(request,env)"));
+  assert.ok(adminRoutes.includes("request.clone().formData()"));
+  assert.ok(adminRoutes.includes('form?.get("internalOnly")==="true"'));
+  assert.ok(adminRoutes.includes("uploadSupportAttachment(request,env,thread,u,internalOnly)"));
+  assert.ok(adminRoutes.includes("downloadSupportAttachment(request,env,row,true)"));
+
+  const guestDetailStart=api.indexOf("const guestSupportThreadMatch=path.match");
+  const guestDetailEnd=api.indexOf("const guestSupportReplyMatch=path.match",guestDetailStart);
+  const guestDetail=api.slice(guestDetailStart,guestDetailEnd);
+  assert.ok(guestDetail.includes("WHERE thread_id=? AND internal_only=0"));
+  const adminDetailStart=api.indexOf("const adminSupportThreadMatch=path.match");
+  const adminDetailEnd=api.indexOf("const adminSupportAssignMatch=path.match",adminDetailStart);
+  assert.ok(api.slice(adminDetailStart,adminDetailEnd).includes("WHERE x.thread_id=?"));
+});
+
+test("Support attachment frontend uses authenticated multipart upload and downloaded blobs", () => {
+  assert.ok(frontend.includes("options.body instanceof FormData"));
+  assert.ok(frontend.includes("body:isFormData?options.body:JSON.stringify(options.body)"));
+  assert.ok(frontend.includes('data-form="support-attachment"'));
+  assert.ok(frontend.includes('data-form="admin-support-attachment"'));
+  assert.ok(frontend.includes('data-action="support-attachment-download"'));
+  assert.ok(frontend.includes("URL.createObjectURL(blob)"));
+  assert.ok(frontend.includes("internalOnly"));
+  assert.ok(frontend.includes("not antivirus-scanned"));
+  assert.ok(frontend.includes("no antivirus scanning is configured"));
+  assert.ok(frontend.includes('state.supportAttachments=d.attachments||[]'));
+  assert.ok(frontend.includes('state.adminSupportAttachments=d.attachments||[]'));
 });
