@@ -169,6 +169,7 @@ export async function pruneSuperAdminAiData(env,scheduledAt=Date.now()){
  const config=await settings(env).catch(()=>null),days=Math.max(1,Math.min(90,Number(config?.retention_days||90))),cutoff=new Date(Number(scheduledAt)-days*86400000).toISOString();
  const result=await env.DB.prepare("DELETE FROM eventhub_ai_conversations WHERE updated_at<?").bind(cutoff).run();
  await env.DB.prepare("DELETE FROM eventhub_ai_usage WHERE created_at<?").bind(cutoff).run();
+ await env.DB.prepare("DELETE FROM eventhub_ai_approvals WHERE created_at<?").bind(cutoff).run();
  await env.DB.prepare("DELETE FROM eventhub_ai_audit WHERE created_at<?").bind(cutoff).run();
  await env.DB.prepare("UPDATE eventhub_ai_approvals SET status='expired',updated_at=? WHERE status='pending' AND expires_at<=?").bind(new Date(Number(scheduledAt)).toISOString(),new Date(Number(scheduledAt)).toISOString()).run();
  return {deletedConversations:Number(result?.meta?.changes||0),retentionDays:days};
