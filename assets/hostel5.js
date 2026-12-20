@@ -859,7 +859,7 @@ function workspaceLayout(role,path,content){
  return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(state.account?.email||"")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div></div>'+content+'</div></div></div>'+footer();
 }
 function renderStaffInviteAccept(){
- if(!state.account){try{sessionStorage.setItem("eventhub-return-to","/invite");}catch{}return authGate();}
+ if(!state.account){try{sessionStorage.setItem("eventhub-return-to",location.hash.slice(1)||"/invite");}catch{}return authGate();}
  const token=new URLSearchParams(location.hash.split("?")[1]||"").get("token")||"";
  return pageShell(pageHead("STAFF INVITATION","Accept an event staff invitation","Sign in using the invited email address, then enter the one-time invitation token.")+'<form class="glass panel" style="max-width:620px" data-form="staff-invitation-accept"><div class="field"><label>Invitation token</label><input class="input" name="token" value="'+safeText(token)+'" required minlength="40" maxlength="60" autocomplete="off"></div><button class="btn btn-primary" type="submit">Accept invitation</button></form>');
 }
