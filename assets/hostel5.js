@@ -788,7 +788,7 @@ function renderStaffInviteAccept(){
 }
 function renderCommunity(eventId){
  const key=String(eventId||""),event=eventById(key);
- if(!/^\\d+$/.test(key)||!event)return pageShell('<div class="glass panel"><h2>'+safeText(t("notFound"))+'</h2><a class="text-link" href="#/events" data-route="/events">'+safeText(t("backEvents"))+'</a></div>');
+ if(!Number.isSafeInteger(Number(key))||Number(key)<=0||!event)return pageShell('<div class="glass panel"><h2>'+safeText(t("notFound"))+'</h2><a class="text-link" href="#/events" data-route="/events">'+safeText(t("backEvents"))+'</a></div>');
  state.communityCache=state.communityCache||{};
  let model=state.communityCache[key];
  if(!model){
@@ -1182,7 +1182,7 @@ function renderCertificate(verificationCode){
  }
  if(lookup.loading)return pageShell('<div class="glass panel" style="max-width:680px;margin:30px auto;text-align:center;padding:32px"><div class="eyebrow">KSMU HOSTEL 5 · EVENTHUB</div><h2>'+(en?"Verifying certificate…":"Проверка сертификата…")+'</h2><p class="muted">'+safeText(code)+'</p></div>');
  if(lookup.error||!lookup.certificate?.valid){
-  return pageShell('<div class="glass panel" style="max-width:680px;margin:30px auto;text-align:center;padding:32px"><span class="badge warning">'+(en?"NOT VERIFIED":"НЕ ПОДТВЕРЖДЁН")+'</span><h2>'+(en?"Certificate not valid":"Сертификат недействителен")+'</h2><p class="muted">'+safeText(lookup.error|| (en?"This certificate could not be found or has been revoked.":"Сертификат не найден или отозван."))+'</p><p class="tiny">'+safeText(code)+'</p><a class="btn btn-primary" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
+  return pageShell('<div class="glass panel" style="max-width:680px;margin:30px auto;text-align:center;padding:32px"><span class="badge warning">'+(en?"NOT VERIFIED":"НЕ ПОДТВЕРЖДЁН")+'</span><h2>'+(en?"Certificate not valid":"Сертификат недействителен")+'</h2><p class="muted">'+safeText(lookup.error|| (en?"This certificate could not be found or has been revoked.":"Сертификат не найден или отозван."))+'</p><p class="tiny">'+safeText(code)+'</p><button class="btn btn-ghost" data-action="certificate-retry" data-id="'+safeText(code)+'">'+(en?"Try again":"Повторить")+'</button> <a class="btn btn-primary" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
  }
  const certificate=lookup.certificate;
  return pageShell('<div class="glass panel" style="max-width:760px;margin:30px auto;padding:32px;text-align:center"><span class="badge success">'+(en?"VALID CERTIFICATE":"ПОДЛИННЫЙ СЕРТИФИКАТ")+'</span><div class="eyebrow" style="justify-content:center;margin-top:18px">KSMU HOSTEL 5 · EVENTHUB</div><h1 style="margin:18px 0">'+(en?"Certificate verified":"Сертификат подтверждён")+'</h1><p class="lead">'+(en?"This certificate was issued by EventHub and has not been revoked.":"Этот сертификат выдан EventHub и не был отозван.")+'</p><div class="stack" style="max-width:520px;margin:24px auto;text-align:left"><div class="list-item"><div class="list-main"><span>'+(en?"Participant":"Участник")+'</span><b>'+safeText(certificate.participant||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Event":"Мероприятие")+'</span><b>'+safeText(certificate.event||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Issued":"Дата выдачи")+'</span><b>'+safeText(displayDateTime(certificate.issuedAt))+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Verification code":"Код проверки")+'</span><b>'+safeText(certificate.verificationCode||code)+'</b></div></div></div><a class="btn btn-ghost" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
@@ -2034,6 +2034,8 @@ document.addEventListener("click",async ev=>{
  }
  if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===id?"":id;state.ticketTransferResult=null;render();return;}
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
+ if(action==="community-retry"){delete state.communityCache[String(id)];render();return;}
+ if(action==="certificate-retry"){delete state.certificateLookups[String(id)];render();return;}
  if(action==="feedback-edit"){state.feedbackEditId=id;render();return;}
  if(action==="feedback-edit-cancel"){state.feedbackEditId="";render();return;}
  if(action==="feedback-withdraw"){
