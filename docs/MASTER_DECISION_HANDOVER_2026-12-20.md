@@ -470,3 +470,16 @@ The project owner delegated the remaining product/technical decisions for event 
 **Email templates:** retain Maileroo through the existing auth Worker. Build a bilingual EN/RU template catalogue for registration, event, volunteer, feedback, support, announcement and approved security notifications. Use structured text fields rendered in a code-controlled accessible HTML shell, strict escaped placeholder allowlists, plain-text alternatives, versioning, preview, owner-verified test send, publish and rollback. Authentication verification/password-reset templates remain locked code-managed templates. Global templates are Primary Owner-only; assigned Admins may manage only allowed event-specific overrides. Bulk sends require audience/count preview, explicit confirmation, idempotent outbox, suppression and rate limits. Track provider acceptance separately from actual delivery; never label an accepted message as inbox-delivered without verified provider evidence.
 
 **Current gap:** existing B2 upload routes and Maileroo code/templates are foundations, not proof of completed photo galleries or an editable template-management workflow. Implementation and end-to-end production acceptance remain open. No production service, data, object or email was changed by this decision record.
+
+### 15.1. Implementation and production deployment checkpoint
+
+The initial event media and email-template implementation is deployed. The detailed implementation evidence and remaining acceptance checks are recorded in docs/EVENT_MEDIA_AND_EMAIL_TEMPLATES_SPEC.md section 4.
+
+- Production D1 migrations 0015 and 0016 applied; seven bilingual global templates seeded as drafts only.
+- Event photo upload/gallery APIs, public published-event image streaming, admin photo manager, and public cover/gallery rendering deployed.
+- Owner-managed bilingual template editor, versioned draft/publish/rollback, and test send restricted to the verified Primary Owner address deployed.
+- Workers deployed at 100%: eventhub-web-api version 2689eaba-4a50-4fdd-a5a6-12a2d28cfe62; eventhub-vk version 54b8ed7b-39be-4eec-9289-f494f0039789.
+- GitHub Pages deployment commit: fdf8c30402e7d582b6331efa34a82332ed12cfe9.
+- Worker CI, responsive browser smoke and post-deployment API live smoke passed.
+- Existing records preserved; current production counts: 2 accounts, 3 events, 1 registration, 0 attendance, 0 event-media associations, 7 draft templates.
+- No event photo was uploaded and no test email was sent during deployment. Existing code-managed emails remain active until a custom template is tested and published. Full acceptance still requires authenticated owner/admin journeys and real media/provider verification.
