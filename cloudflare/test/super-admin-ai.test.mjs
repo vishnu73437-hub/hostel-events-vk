@@ -44,3 +44,11 @@ test("AI requests never run when spending limits have been reached",()=>{
  assert.match(moduleSource,/dailyBudgetUsd/);
  assert.match(moduleSource,/spend\.todayUsd>=Number\(config\.daily_budget_usd\)/);
 });
+
+test("Super Admin AI frontend provides dashboard, chat, approval and settings views with escaped model output", async () => {
+ const ui = await readFile(new URL("../../assets/super-admin-ai.js", import.meta.url), "utf8");
+ for (const label of ["overview", "assistant", "approvals", "settings"]) assert.ok(ui.includes(label));
+ assert.ok(ui.includes('esc(m.content)'));
+ assert.ok(ui.includes('sessionStorage.getItem("eventhub-access-token")'));
+ assert.ok(ui.includes('/api/super-admin/ai/chat'));
+});
