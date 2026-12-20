@@ -364,7 +364,7 @@ async function mfaStepUpVerify(data,request,env){
  const factor=await env.DB.prepare("SELECT secret_ciphertext,enabled_at,last_counter FROM account_totp WHERE account_id=?").bind(session.id).first();
  if(!factor?.enabled_at)return fail("Owner MFA is not enabled.",403);
  let accepted=false;
- if(/^\\d{6}$/.test(code)){
+ if(/^\d{6}$/.test(code)){
   let secret;
   try{secret=await decryptTotpSecret(env.MFA_ENCRYPTION_KEY,session.id,factor.secret_ciphertext);}catch{return fail("Owner MFA is temporarily unavailable.",503);}
   const counter=await verifyTotp(secret,code,factor.last_counter);
