@@ -1451,3 +1451,24 @@ test("Public certificate verification calls the production endpoint instead of r
   assert.ok(certificate.includes('data-action="certificate-retry"'));
   assert.ok(api.includes('const certificateMatch=path.match(/^\\/api\\/public\\/certificates\\/([A-Z0-9_-]+)$/i)'));
 });
+
+
+test("Primary Owner identity and global Super Admin authority are protected", () => {
+  const ownerMigration = readFileSync(join(root, "migrations", "0017_primary_owner_protection.sql"), "utf8");
+  const uniquenessMigration = readFileSync(join(root, "migrations", "0018_single_primary_super_admin.sql"), "utf8");
+  assert.ok(ownerMigration.includes("eventhub_primary_owner"));
+  assert.ok(ownerMigration.includes("Primary Owner identity is immutable"));
+  assert.ok(ownerMigration.includes("Primary Owner role cannot be deleted"));
+  assert.ok(ownerMigration.includes("Primary Owner role cannot be downgraded or deactivated"));
+  assert.ok(ownerMigration.includes("Primary Owner account cannot be deleted"));
+  assert.ok(ownerMigration.includes("Primary Owner account cannot be suspended or disabled"));
+  assert.ok(uniquenessMigration.includes("Exactly one active global Primary Super Admin is permitted"));
+  assert.ok(api.includes("async function isPrimaryOwner(user,env)"));
+  assert.ok(api.includes("SELECT account_id FROM eventhub_primary_owner WHERE singleton=1"));
+  assert.ok(api.includes('if(role==="admin"&&!await isPrimaryOwner(u,env))'));
+  assert.ok(api.includes('if(["admin","super_admin"].includes(role.role)&&!await isPrimaryOwner(u,env))'));
+  const helperStart = api.indexOf("async function isPrimaryOwner(user,env){");
+  const helperEnd = api.indexOf("async function requireSuperAdmin", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  assert.ok(api.slice(helperStart, helperEnd).includes("rows.length===1&&rows[0].account_id===user.id"));
+});
