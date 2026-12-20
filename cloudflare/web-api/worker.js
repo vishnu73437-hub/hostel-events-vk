@@ -709,9 +709,9 @@ async function monitorSecurityAndOperations(env,scheduledTime){
  const cutoff=new Date(Number(scheduledTime||Date.now())-60*60*1000).toISOString();
  const created=now(),signals=[];
  const authSignals=[
-  {action:"login",threshold:20,severity:"high",label:"Login failures"},
-  {action:"recovery",threshold:8,severity:"medium",label:"Account recovery failures"},
-  {action:"register",threshold:30,severity:"medium",label:"Registration abuse signals"}
+  {action:"login",threshold:20,severity:"high",alertSeverity:"error",label:"Login failures"},
+  {action:"recovery",threshold:8,severity:"medium",alertSeverity:"warning",label:"Account recovery failures"},
+  {action:"register",threshold:30,severity:"medium",alertSeverity:"warning",label:"Registration abuse signals"}
  ];
  for(const signal of authSignals){
   const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM account_auth_attempts WHERE action=? AND success=0 AND created_at>=? AND created_at<=?").bind(signal.action,windowStart,currentSeconds).first();
@@ -720,7 +720,7 @@ async function monitorSecurityAndOperations(env,scheduledTime){
   if(failures>=signal.threshold){
    const existing=await env.DB.prepare("SELECT id FROM eventhub_ops_alerts WHERE source=? AND status IN ('open','acknowledged') LIMIT 1").bind(source).first();
    if(!existing)await env.DB.prepare("INSERT INTO eventhub_ops_alerts(id,source,severity,status,title,message,details_json,created_at,updated_at) VALUES(?,?,?,'open',?,?,?, ?,?)")
-    .bind(id(),source,signal.severity,signal.label+" exceeded the 15-minute safety threshold",failures+" estimated failed attempts in the last 15 minutes.",JSON.stringify({windowMinutes:15,estimatedFailures:failures,threshold:signal.threshold}),created,created).run();
+    .bind(id(),source,signal.alertSeverity,signal.label+" exceeded the 15-minute safety threshold",failures+" estimated failed attempts in the last 15 minutes.",JSON.stringify({windowMinutes:15,estimatedFailures:failures,threshold:signal.threshold}),created,created).run();
    const recent=await env.DB.prepare("SELECT id FROM eventhub_security_events WHERE category=? AND created_at>=? LIMIT 1").bind("auth_failure_burst_"+signal.action,cutoff).first();
    if(!recent)await recordSecurityEvent(env,{category:"auth_failure_burst_"+signal.action,severity:signal.severity,source:"auth-anomaly-monitor",details:{windowMinutes:15,estimatedFailures:failures,threshold:signal.threshold}});
    signals.push({category:signal.action,estimatedFailures:failures,status:"alert"});
@@ -735,7 +735,7 @@ async function monitorSecurityAndOperations(env,scheduledTime){
  if(backupStale){
   const source="backup-freshness-monitor";
   const existing=await env.DB.prepare("SELECT id FROM eventhub_ops_alerts WHERE source=? AND status IN ('open','acknowledged') LIMIT 1").bind(source).first();
-  if(!existing)await env.DB.prepare("INSERT INTO eventhub_ops_alerts(id,source,severity,status,title,message,details_json,created_at,updated_at) VALUES(?,?,'high','open',?,?,?, ?,?)")
+  if(!existing)await env.DB.prepare("INSERT INTO eventhub_ops_alerts(id,source,severity,status,title,message,details_json,created_at,updated_at) VALUES(?,?,'error','open',?,?,?, ?,?)")
    .bind(id(),source,"Encrypted backup is overdue","No completed encrypted production backup is recorded within the 36-hour freshness window.",JSON.stringify({maximumAgeHours:36,lastBackupStatus:latest?.status||"missing"}),created,created).run();
   const recent=await env.DB.prepare("SELECT id FROM eventhub_security_events WHERE category='backup_freshness_overdue' AND created_at>=? LIMIT 1").bind(cutoff).first();
   if(!recent)await recordSecurityEvent(env,{category:"backup_freshness_overdue",severity:"high",source:"backup-freshness-monitor",details:{maximumAgeHours:36,lastBackupStatus:latest?.status||"missing"}});
