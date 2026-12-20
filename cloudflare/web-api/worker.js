@@ -977,7 +977,7 @@ async function handle(request,env){
  }
 
 
- const emailTemplateRoute=path.match(/^\\/api\\/admin\\/email-templates(?:\\/([0-9a-f-]{36})(?:\\/(publish|rollback))?)?$/i);
+ const emailTemplateRoute=path.match(/^\/api\/admin\/email-templates(?:\/([0-9a-f-]{36})(?:\/(publish|rollback))?)?$/i);
  if(emailTemplateRoute){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const templateId=emailTemplateRoute[1]||"",operation=emailTemplateRoute[2]||"";
@@ -1066,7 +1066,7 @@ async function handle(request,env){
   try{if(makeCover)await env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,eventId).run();await env.DB.prepare("INSERT INTO eventhub_web_event_media(id,event_id,object_id,sort_order,is_cover,alt_en,alt_ru,caption_en,caption_ru,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(mediaId,eventId,objectId,sortOrder,makeCover?1:0,altEn,altRu,captionEn,captionRu,u.id,stamp,stamp).run();}catch{return fail("This image is already attached or the gallery could not be updated.",409);}
   await audit(env,u.id,"event_media_attached","event_media",mediaId,{eventId,objectId,isCover:makeCover});return json({ok:true,mediaId,isCover:makeCover},201);
  }
- const adminEventMediaFileMatch=path.match(/^\\/api\\/admin\\/event-media\\/([0-9a-f-]{36})\\/file$/i);
+ const adminEventMediaFileMatch=path.match(/^\/api\/admin\/event-media\/([0-9a-f-]{36})\/file$/i);
  if(adminEventMediaFileMatch&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const row=await env.DB.prepare("SELECT m.event_id,o.object_key,o.content_type,o.size_bytes,o.status FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.id=?").bind(adminEventMediaFileMatch[1]).first();
