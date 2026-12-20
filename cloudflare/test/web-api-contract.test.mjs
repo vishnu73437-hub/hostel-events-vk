@@ -1810,6 +1810,12 @@ test("Every new Volunteer grant path persists a permission allow-list and bounde
   assert.ok(staffRoute.includes("normalizeVolunteerAssignment(b)"));
   assert.ok(staffRoute.includes("volunteer_permissions_json,volunteer_starts_at,volunteer_expires_at"));
   assert.ok(staffRoute.includes("assignmentExpiresAt"));
+  assert.ok(staffRoute.includes("sendAdminInvitationEmail"));
+  assert.ok(staffRoute.includes("revoked_at"));
+  assert.ok(!staffRoute.includes("acceptanceToken"), "raw Volunteer invitation tokens must not be returned after email delivery");
+  assert.ok(staffRoute.includes("email could not be delivered")||staffRoute.includes("Invitation email could not be delivered"));
+
+
 
   const acceptStart = api.indexOf('if(path==="/api/staff/invitations/accept"&&method==="POST")');
   const acceptEnd = api.indexOf('if((path==="/api/admin/shifts"', acceptStart);
@@ -1834,9 +1840,9 @@ test("Every new Volunteer grant path persists a permission allow-list and bounde
   assert.ok(api.slice(eventsStart,eventsEnd).includes("json_array_length(s.permissions_json)>0"));
 
   assert.ok(frontend.includes('grantPermissionOptions.map(([key,label])=>'));
-  assert.ok(frontend.includes('name="permissions" value="'+key+'" checked'));
+  assert.ok(frontend.includes("name=\"permissions\" value=\"'+key+'\" checked"));
   assert.ok(frontend.includes('ownerVolunteerPermissions.map(key=>'));
-  assert.ok(frontend.includes('name="permissions" value="'+key+'" checked'));
+  assert.ok(frontend.includes("name=\"permissions\" value=\"'+key+'\" checked"));
   assert.ok(frontend.includes('name="expiresAt"'));
   assert.ok(frontend.includes('fd.getAll("permissions")'));
   assert.ok(frontend.includes('expiresAt:String(fd.get("expiresAt")||"")'));
