@@ -279,16 +279,21 @@ async function authProxy(request,env,url){
  if(session&&payload.ok!==false)payload.accessToken=decodeURIComponent(session);
  return json(payload,upstream.status);
 }
+function publicReadDatabase(env){
+ return typeof env.DB?.withSession==="function"?env.DB.withSession("first-unconstrained"):env.DB;
+}
 async function publicEvents(env){
- const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time").all();
+ const db=publicReadDatabase(env);
+ const rows=await db.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time").all();
  const output=(rows.results||[]).map(eventView);if(!output.length)return output;
- const media=await env.DB.prepare("SELECT m.id,m.event_id,m.sort_order,m.is_cover,m.alt_en,m.alt_ru,m.caption_en,m.caption_ru,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY m.event_id,m.sort_order,m.created_at").all();
+ const media=await db.prepare("SELECT m.id,m.event_id,m.sort_order,m.is_cover,m.alt_en,m.alt_ru,m.caption_en,m.caption_ru,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY m.event_id,m.sort_order,m.created_at").all();
  const byEvent=new Map();for(const item of media.results||[]){const entry={id:item.id,url:"/api/public/event-media/"+item.id,sort_order:item.sort_order,is_cover:!!item.is_cover,alt_en:item.alt_en||"",alt_ru:item.alt_ru||"",caption_en:item.caption_en||"",caption_ru:item.caption_ru||"",content_type:item.content_type,size_bytes:item.size_bytes};if(!byEvent.has(Number(item.event_id)))byEvent.set(Number(item.event_id),[]);byEvent.get(Number(item.event_id)).push(entry);}
  for(const event of output){event.media=byEvent.get(Number(event.id))||[];event.cover_image_url=event.media.find(item=>item.is_cover)?.url||"";}
  return output;
 }
 async function publicAnnouncements(env){
- const rows=await env.DB.prepare("SELECT a.*,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id WHERE a.active=1 ORDER BY a.created_at DESC LIMIT 50").all();
+ const db=publicReadDatabase(env);
+ const rows=await db.prepare("SELECT a.*,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id WHERE a.active=1 ORDER BY a.created_at DESC LIMIT 50").all();
  return rows.results||[];
 }
 
