@@ -51,7 +51,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v5"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v6"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(worker.includes('"/assets/jsQR.js"'));
   assert.ok(worker.includes('"/assets/pwa-icon-192.png"'));
@@ -73,6 +73,23 @@ test("service worker has a versioned network-first offline shell and never cache
 
   assert.ok(!worker.includes("caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE)"));
   assert.ok(!worker.includes("cache.match(request).then(cached=>cached||fetch(request)"));
+});
+
+test("admin dashboards use a defined locale number formatter", () => {
+  assert.match(frontend, /function formatNumber\(/);
+  assert.equal(frontend.includes("money("), false);
+});
+
+test("Super Admin core dashboard does not wait for external provider readiness probes", () => {
+  const start = frontend.lastIndexOf("superAdmin:async()=>{");
+  const end = frontend.indexOf("adminSummary:async()=>", start);
+  assert.ok(start >= 0 && end > start);
+  const loader = frontend.slice(start, end);
+  assert.ok(loader.includes('requestWithTimeout("/api/super-admin/providers",20000)'));
+  assert.ok(!loader.includes('["providers","/api/super-admin/providers"]'));
+  assert.ok(loader.includes("Promise.allSettled(specs.map"));
+  assert.ok(frontend.includes("superAdminProvidersLoading"));
+  assert.ok(frontend.includes("Core controls remain available."));
 });
 
 test("PWA QR decoder is vendored locally and keeps its Apache 2.0 licence", () => {

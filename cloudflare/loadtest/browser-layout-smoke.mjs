@@ -64,6 +64,78 @@ for (const engine of [
       await context.close();
     }
 
+    // The Primary Owner control centre must render core controls without waiting
+    // for the slower external provider inventory (B2, GitHub and Workers AI).
+    const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ownerContext.addInitScript(() => {
+      sessionStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token");
+      window.__providerProbeCompleted = false;
+      window.__ownerApiRequests = [];
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(typeof input === "string" ? input : input.url, location.href);
+        if (url.hostname !== "eventhub-web-api.ksmu.workers.dev") return originalFetch(input, init);
+        window.__ownerApiRequests.push(url.pathname);
+        let payload = { ok: true };
+        if (url.pathname === "/api/me") {
+          payload = { ok: true, account: { id: "smoke-owner", email: "owner-smoke@example.invalid", full_name: "Smoke Owner", status: "active" }, roles: [{ role: "super_admin", active: 1, event_id: null }] };
+        } else if (url.pathname === "/api/public/events") {
+          payload = { ok: true, events: [] };
+        } else if (url.pathname === "/api/public/announcements") {
+          payload = { ok: true, announcements: [] };
+        } else if (url.pathname === "/api/super-admin/overview") {
+          payload = { ok: true, overview: { accounts: 2, assignedUsers: 1, openIncidents: 0, openAlerts: 0 } };
+        } else if (url.pathname === "/api/super-admin/users") {
+          payload = { ok: true, users: [] };
+        } else if (url.pathname === "/api/super-admin/providers") {
+          await new Promise(resolve => setTimeout(resolve, 6000));
+          window.__providerProbeCompleted = true;
+          payload = { ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] };
+        } else if (url.pathname === "/api/super-admin/invitations") {
+          payload = { ok: true, invitations: [], events: [] };
+        } else if (url.pathname === "/api/super-admin/security/events") {
+          payload = { ok: true, events: [] };
+        } else if (url.pathname === "/api/super-admin/security/incidents") {
+          payload = { ok: true, incidents: [] };
+        } else if (url.pathname === "/api/super-admin/operations") {
+          payload = { ok: true, alerts: [], runs: [], backups: [] };
+        } else if (url.pathname === "/api/super-admin/settings") {
+          payload = { ok: true, settings: [] };
+        } else if (url.pathname === "/api/super-admin/access-reviews") {
+          payload = { ok: true, reviews: [] };
+        }
+        return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+      };
+    });
+    const ownerPage = await ownerContext.newPage();
+    const ownerErrors = [];
+    ownerPage.on("pageerror", error => ownerErrors.push(String(error.message).slice(0, 180)));
+    const ownerStarted = Date.now();
+    await ownerPage.goto(target + "#/admin/control-centre", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await ownerPage.waitForTimeout(1000);
+    const ownerDebug = await ownerPage.evaluate(() => ({
+      url: location.href,
+      tokenPresent: !!sessionStorage.getItem("eventhub-access-token"),
+      requests: window.__ownerApiRequests || null,
+      providerCompleted: window.__providerProbeCompleted,
+      app: document.querySelector("#app")?.innerText?.slice(0, 1200) || ""
+    }));
+    console.log("Super Admin browser test diagnostic:", JSON.stringify(ownerDebug), "page errors:", JSON.stringify(ownerErrors));
+    await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Global search"), null, { timeout: 5000 });
+    const ownerCoreLoadMs = Date.now() - ownerStarted;
+    assert.ok(ownerCoreLoadMs < 4000, "Super Admin core controls blocked for " + ownerCoreLoadMs + "ms by provider probes");
+    const ownerCoreText = await ownerPage.locator("#app").innerText();
+    const providerCompletedEarly = await ownerPage.evaluate(() => window.__providerProbeCompleted);
+    assert.equal(providerCompletedEarly, false, "Provider readiness unexpectedly completed before the core dashboard rendered");
+    assert.ok(ownerCoreText.includes("Checking provider health in the background. Core controls remain available."),
+      "Provider loading state missing. app=" + ownerCoreText.slice(0, 1800) + "; requests=" + JSON.stringify(await ownerPage.evaluate(() => window.__ownerApiRequests)));
+    await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Mock provider"), null, { timeout: 12000 });
+    assert.equal(await ownerPage.evaluate(() => window.__providerProbeCompleted), true);
+    assert.equal(ownerErrors.length, 0, engine.name + ": Super Admin mock workspace produced browser errors: " + ownerErrors.join("; "));
+    results.push({ engine: engine.name, device: "Super Admin delayed-provider isolation", status: "passed", coreLoadMs: ownerCoreLoadMs, providerProbe: "background" });
+    await ownerContext.close();
+
+
     // PWA lifecycle is tested in a clean browser context, separately from
     // responsive layout checks, so cached state cannot hide first-install bugs.
     const pwaContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
