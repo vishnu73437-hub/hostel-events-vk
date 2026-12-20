@@ -118,6 +118,17 @@ async function sendEventNotification(env,registrationId,recipientAccountId,notif
   return false;
  }
 }
+async function sendAdminInvitationEmail(env,{to,name,role,eventName,invitationToken}){
+ if(!env.AUTH?.fetch||!env.EVENTHUB_INTERNAL_SECRET)throw new Error("Invitation email delivery is not configured.");
+ if(!/^[A-Za-z0-9_-]{40,60}$/.test(String(invitationToken||"")))throw new Error("Invalid invitation token.");
+ const body=JSON.stringify({type:"admin_invitation",to,name,role,eventName,token:invitationToken,expiresInDays:7});
+ const key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+ const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||result.ok!==true)throw new Error("Invitation email could not be delivered.");
+ return true;
+}
 async function sendRegistrationEmails(env,registrationId,user,event,status){
  const payload={eventTitle:event.title_en||event.name||"Event",eventDate:event.event_date||"",eventTime:event.event_time||"",venue:event.venue||"",status};
  await sendEventNotification(env,registrationId,user.id,"registration_confirmation",{...payload,type:"registration_confirmation",to:user.email,name:user.full_name||user.email});
@@ -704,6 +715,44 @@ async function handle(request,env){
   return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"public, max-age=300, stale-while-revalidate=3600","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
  } 
 
+ if(path==="/api/super-admin/invitations"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const [rows,events]=await Promise.all([
+   env.DB.prepare("SELECT i.id,i.email,i.role,i.event_id,e.name AS event_name,i.invited_by,a.email AS invited_by_email,i.created_at,i.expires_at,i.accepted_at,i.accepted_by,accepted.email AS accepted_by_email,i.revoked_at FROM eventhub_admin_invitations i LEFT JOIN events e ON e.id=i.event_id JOIN accounts a ON a.id=i.invited_by LEFT JOIN accounts accepted ON accepted.id=i.accepted_by ORDER BY i.created_at DESC LIMIT 200").all(),
+   env.DB.prepare("SELECT id,name,event_date,status FROM events WHERE archived_at IS NULL ORDER BY event_date DESC,id DESC LIMIT 200").all()
+  ]);
+  return json({ok:true,invitations:rows.results||[],events:events.results||[]});
+ }
+ if(path==="/api/super-admin/invitations"&&method==="POST"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),rawEvent=b?.eventId;
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254)return fail("Enter a valid invitation email address.");
+  if(!["admin","volunteer"].includes(role))return fail("Choose a supported role: Admin or event Volunteer.");
+  let eventId=null,eventName="All events";
+  if(role==="volunteer"){
+   eventId=Number(rawEvent);if(!Number.isInteger(eventId)||eventId<1)return fail("Choose an event for this Volunteer invitation.");
+   const event=await env.DB.prepare("SELECT id,name FROM events WHERE id=? AND archived_at IS NULL").bind(eventId).first();
+   if(!event)return fail("The selected event is unavailable.",404);eventName=event.name;
+  }
+  const stamp=now(),existing=await env.DB.prepare("SELECT id FROM eventhub_admin_invitations WHERE lower(email)=? AND role=? AND event_id IS ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? LIMIT 1").bind(email,role,eventId,stamp).first();
+  if(existing)return fail("An active invitation already exists for this email and role.",409);
+  const rawToken=token(32),invitationId=id(),expires=new Date(Date.now()+7*86400000).toISOString();
+  await env.DB.prepare("INSERT INTO eventhub_admin_invitations(id,email,role,event_id,token_hash,invited_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)").bind(invitationId,email,role,eventId,await digest(rawToken),u.id,stamp,expires).run();
+  try{await sendAdminInvitationEmail(env,{to:email,name:email,role,eventName,invitationToken:rawToken});}
+  catch(error){await env.DB.prepare("UPDATE eventhub_admin_invitations SET revoked_at=? WHERE id=? AND accepted_at IS NULL").bind(now(),invitationId).run();console.error("EventHub invitation delivery failed:",error?.message||"unknown");return fail("Invitation email could not be delivered. Check the email service configuration and try again.",503);}
+  await audit(env,u.id,"admin_invitation_sent","admin_invitation",invitationId,{email,role,eventId});
+  await recordSecurityEvent(env,{actor:u.id,category:"admin_invitation_sent",severity:"medium",details:{invitationId,email,role,eventId}});
+  return json({ok:true,invitation:{id:invitationId,email,role,eventId,eventName,createdAt:stamp,expiresAt:expires},message:"The invitation email has been sent. The recipient must sign in with this verified email address to accept it."},201);
+ }
+ const invitationRevokeMatch=path.match(/^\\/api\\/super-admin\\/invitations\\/([0-9a-f-]{36})\\/revoke$/i);
+ if(invitationRevokeMatch&&method==="POST"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stamp=now(),result=await env.DB.prepare("UPDATE eventhub_admin_invitations SET revoked_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING email,role,event_id").bind(stamp,invitationRevokeMatch[1],stamp).first();
+  if(!result)return fail("Invitation not found, expired, already accepted or already revoked.",409);
+  await audit(env,u.id,"admin_invitation_revoked","admin_invitation",invitationRevokeMatch[1],{email:result.email,role:result.role,eventId:result.event_id});
+  await recordSecurityEvent(env,{actor:u.id,category:"admin_invitation_revoked",severity:"medium",details:{invitationId:invitationRevokeMatch[1],email:result.email,role:result.role,eventId:result.event_id}});
+  return json({ok:true,revoked:true});
+ }
  if(path==="/api/super-admin/providers"&&method==="GET"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const checkDatabase=async database=>{
