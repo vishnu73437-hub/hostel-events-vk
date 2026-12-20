@@ -104,7 +104,7 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Admin-defined ticket types such as Standard, VIP, Guest and custom types.
 - Each type may define price/currency, capacity, benefits, eligibility, sale window and registration rules.
 - Ticket transfers are outside the currently approved production scope. Preserve existing compatibility tables and records; do not expose transfer controls or claim transfer support unless separately approved and fully verified.
-- On successful transfer, invalidate/reassign the prior holder's credential so the same ticket cannot be used by both people.
+- Any legacy transfer records and compatibility structures must be preserved, but transfer workflows remain disabled and outside current approved scope.
 
 ### FR-08 — Payments and refunds
 - Support free events and controlled manual/in-person payment verification. Online payment gateways remain disabled until a real provider is configured, secured and tested.
@@ -154,14 +154,14 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Volunteer invitations, assignments, station configuration and permissions.
 - Attendance review, audit history and exports.
 - Payment verification and refund tracking.
-- Certificates, surveys, community moderation and announcements.
+- Verified-attendee feedback/surveys, community moderation and announcements. Certificate issuance remains outside current approved scope.
 - Analytics, platform settings, localization and integration management.
 - Super Admin and explicit granular permissions within the four-role model; no fifth Organizer role. Only the Primary Owner manages Admin privilege elevation.
 
 ### FR-14 — Notifications and reminders
 - Email and in-site notifications for participants, volunteers and authorized admins.
 - Event-configurable schedules and personalized reminders.
-- Registration confirmation, approval/rejection, QR availability, payment, waitlist, cancellation, transfer, schedule/venue changes and event announcements.
+- Registration confirmation, approval/rejection, QR availability, payment verification, waitlist, cancellation, schedule/venue changes and event announcements.
 - Delivery status/history, retries and user notification preferences.
 - English/Russian templates.
 - Push notifications are an optional channel subject to platform/browser support and user consent.
@@ -169,22 +169,19 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 ### FR-15 — Announcements and community
 - Public announcements, event-specific messages and targeted audiences (confirmed, pending, waitlisted, volunteers).
 - Event discussion, Q&A, comments, replies, reactions and polls.
-- Moderation, reporting, rate limits and organizer controls.
+- Moderation, reporting, rate limits and event-scoped Admin controls.
 - Private event content visible only to eligible users.
 - Delivery and moderation actions are auditable.
 
-### FR-16 — Certificates
-- Participation, winner and volunteer certificates.
-- Admin-editable bilingual templates with names, event/session, date, issuer and signatures.
-- Bulk and automatic generation.
-- Unique certificate identifier and public verification page/QR.
-- Authorized reissue/revocation with audit trail; verification must not disclose unnecessary personal information.
+### FR-16 — Certificates (reserved / not currently enabled)
+- Preserve the existing certificate record(s) and compatibility schema.
+- Do not expose certificate generation, bulk issuance, reissue or public verification as available functionality until separately approved and implemented with production acceptance tests.
 
 ### FR-17 — Feedback and surveys
 - Custom post-event surveys, ratings, comments and suggestions.
 - Anonymous or identified submissions, configured per survey.
 - Public/private feedback visibility controls.
-- Event and organizer evaluation analytics.
+- Event evaluation analytics.
 - Prevent unauthorized access to identifiable responses.
 
 ### FR-18 — Analytics and exports
@@ -192,13 +189,13 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Ticket sales, revenue, payments and refunds.
 - Session/event comparisons and trends.
 - Participant engagement, volunteer and organizer activity.
-- Feedback and certificate statistics.
+- Feedback statistics; certificate statistics remain unavailable while certificate issuance is out of scope.
 - Filters, date ranges and custom reports.
 - CSV/Excel exports; PDF report generation where supported.
 - Apply role-based row-level visibility and protect personal data in exports.
 
 ### FR-19 — Universal search
-- Search events, sessions, categories, organizers, announcements, discussions and certificates.
+- Search events, sessions, categories, announcements and discussions, subject to visibility and authorization.
 - Participant/volunteer search only for authorized staff.
 - English/Russian search and filters.
 - Search results must enforce the same access controls as the underlying resource.
@@ -221,7 +218,7 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 
 - Mobile-first, responsive layout.
 - Secure-by-default authorization and server-side validation.
-- Idempotent payment, registration, transfer and attendance operations.
+- Idempotent registration, payment-verification and attendance operations; ticket-transfer workflows are disabled.
 - Observability without logging secrets, QR tokens or unnecessary personal data.
 - Bilingual content parity.
 - Performance budgets for mobile and image optimization.
@@ -250,7 +247,7 @@ The Primary Owner dashboard must provide one coherent **Events & Registrations M
 - **Events:** create, view, edit, duplicate where safe, publish/unpublish, schedule, cancel, archive and restore eligible archived events; manage event details, visibility, sessions, venues, capacity, ticket rules and event-level access.
 - **Forms:** create and version event registration forms; manage field types, labels in English/Russian, required/optional rules, validation, conditional logic where supported, consent text and submission windows. Preserve submitted answers against the form version used at submission.
 - **Registrations:** search, filter, inspect, review, approve, reject, cancel and correct registrations; manage waitlists and capacity; perform authorized bulk actions and exports. Corrections and overrides require a reason and immutable audit history. Never silently overwrite submitted answers or erase historical registration records.
-- **Tickets:** issue and reissue eligible tickets, inspect status, revoke or invalidate credentials, manage ticket types/transfers and verify check-in eligibility. Ticket credentials must be opaque, unique, revocable and validated server-side; never expose participant personal data in QR payloads. A ticket must not become valid before the event's approval and payment conditions are satisfied.
+- **Tickets:** issue and reissue eligible tickets, inspect status, revoke or invalidate credentials, manage ticket types and verify check-in eligibility. Transfers remain disabled/out of scope. Ticket credentials must be opaque, unique, revocable and validated server-side; never expose participant personal data in QR payloads. A ticket must not become valid before the event's approval and payment conditions are satisfied.
 - **Volunteers:** invite and manage volunteer assignments, shifts, stations and event-scoped permissions; review verified attendance/hours and correct records only with a reason and audit trail. Volunteers see only assigned duties and the minimum participant information needed to perform them.
 - **Communications:** compose, preview, schedule and send authorized event communications and announcements using configured email, in-app and Telegram channels; manage bilingual templates, target audiences, delivery status, retries and suppression/preferences. Delivery must be tracked and deduplicated; never display an unverified send as delivered.
 - **Analytics:** view real Cloudflare-backed event and platform metrics, registration funnels, capacity, waitlists, attendance, ticket status, volunteer activity, communications and feedback; filter by event/date and export only authorized data. Never fabricate or infer missing metrics as facts.
@@ -276,7 +273,7 @@ Modes and controls must be contextual: do not show actions that cannot apply to 
 - Admin permissions are limited to assigned events and explicitly granted capabilities. Volunteer permissions are limited to assigned events/stations and duties. Guests can access only their own registrations, tickets and profile data.
 - Every event-scoped API must verify the actor's role, event assignment, capability and target resource relationship server-side. Never trust an event ID, role, owner ID or permission supplied by the browser without authorization checks.
 - Preserve all existing production registrations, registration answers, ticket records, payment states, attendance history, volunteer records and audit history. No reset, destructive reseed, unsafe migration or bulk rewrite is permitted.
-- Ticket issuance, transfer, revocation and check-in must remain transactionally safe and idempotent, with uniqueness and replay/duplicate protection. A revoked or superseded QR credential must never remain usable.
+- Ticket issuance, revocation and check-in must remain transactionally safe and idempotent, with uniqueness and replay/duplicate protection. Preserve any legacy transfer data without exposing transfer workflows. A revoked or superseded QR credential must never remain usable.
 - Offline QR scanning must use the existing secure event-specific signed manifest and encrypted local pending queue. Each scan carries a unique operation ID and capture timestamp; the UI clearly distinguishes local/pending, synchronized/server-confirmed and rejected states. Cloudflare reconciliation is authoritative and idempotent. Offline mode must not claim global duplicate prevention before synchronization.
 - Keep the established architecture unchanged: GitHub repository and GitHub Pages for the frontend; Cloudflare Workers and production D1 for backend and authoritative data; existing configured integrations and private backup/recovery arrangements. Do not migrate the frontend to Vercel or introduce another backend/database as a substitute.
 - All sensitive actions, permission changes, overrides, ticket lifecycle changes, exports, communications and recovery operations must produce protected audit records with actor, action, resource, timestamp, outcome and reason/context.
