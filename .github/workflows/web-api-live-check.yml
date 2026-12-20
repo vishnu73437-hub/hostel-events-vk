@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error -H 'Origin: https://ksmuhostel5.cc.cd' https://eventhub-web-api.ksmu.workers.dev/api/public/events -o events.json
-          node -e "const x=require('./events.json'); if(!x.ok || !Array.isArray(x.events)) process.exit(1); console.log('public catalogue ok; active events:',x.events.length)"
+          node -e "const x=require('./events.json'); if(!x.ok || !Array.isArray(x.events) || x.events.some(e=>!Array.isArray(e.media) || typeof e.cover_image_url!=='string')) process.exit(1); console.log('public catalogue and event media metadata ok; active events:',x.events.length)"
           code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://eventhub-web-api.ksmu.workers.dev/api/register)
           test "$code" = "204"
           auth_code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' https://eventhub-web-api.ksmu.workers.dev/auth/register)
@@ -164,6 +164,27 @@ jobs:
           check_unauthorized POST /api/admin/support/00000000-0000-4000-8000-000000000000/attachments
           check_unauthorized GET /api/admin/support/00000000-0000-4000-8000-000000000000/attachments/00000000-0000-4000-8000-000000000000
           echo "Event, ticket, staff, community, offline, analytics, Support Inbox and private attachment routes reject anonymous access on the deployed Worker."
+      - name: Verify event media and email template routes fail closed
+        run: |
+          set -euo pipefail
+          origin='https://ksmuhostel5.cc.cd'
+          api='https://eventhub-web-api.ksmu.workers.dev'
+          check_unauthorized() {
+            method="$1"; path="$2"
+            code=$(curl --silent --show-error -o /tmp/eventhub-media-email.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
+            test "$code" = "401"
+          }
+          check_unauthorized GET /api/admin/events/1/media
+          check_unauthorized POST /api/admin/events/1/media
+          check_unauthorized PATCH /api/admin/event-media/00000000-0000-4000-8000-000000000000
+          check_unauthorized GET /api/admin/event-media/00000000-0000-4000-8000-000000000000/file
+          check_unauthorized GET /api/admin/email-templates
+          check_unauthorized POST /api/admin/email-templates
+          check_unauthorized PATCH /api/admin/email-templates/00000000-0000-4000-8000-000000000000
+          check_unauthorized POST /api/admin/email-templates/00000000-0000-4000-8000-000000000000/publish
+          public_missing=$(curl --silent --show-error -o /tmp/eventhub-public-media.json -w '%{http_code}' "$api/api/public/event-media/00000000-0000-4000-8000-000000000000")
+          test "$public_missing" = "404"
+          echo "Event media and email template routes enforce authorization; public media lookup returns 404 for unknown IDs."
       - name: Confirm internal Maileroo notifications reject unsigned requests
         run: |
           set -euo pipefail
