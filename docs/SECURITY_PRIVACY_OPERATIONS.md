@@ -6,20 +6,30 @@ Protect participant identity and contact information, event eligibility, payment
 
 ## 2. Authentication and account protection
 
-Target controls:
+Approved Primary Owner requirements (20 December 2026):
+- Exactly one protected Primary Owner identity; ordinary Admin and account-management operations cannot delete, suspend, downgrade or transfer it.
+- Email/password, Google Sign-In and WebAuthn passkeys may be linked to the same EventHub identity. Linking/unlinking requires an authenticated session, fresh TOTP and verification of the new method. Never auto-merge solely by email match.
+- **Authenticator-app TOTP is mandatory for the Primary Owner.** It is the selected 2FA method; do not substitute SMS or email codes.
+- Require verified TOTP enrollment before the owner can use full privileged access. Require fresh TOTP for sign-in step-up and sensitive identity, privilege, recovery, security, backup/restore and emergency operations.
+- Encrypt TOTP secrets at rest; do not log or redisplay them. Rate-limit verification and prevent code replay.
+- Issue single-use recovery codes, store only strong hashes, display codes once and invalidate old codes on regeneration. Email-only password reset must not disable or bypass TOTP.
+- Provide owner session/device inventory, per-session revocation and logout-all; never expose raw session tokens.
+- Record successful/failed authentication, MFA outcomes, factor and identity changes, recovery, session revocation and privileged-account changes with minimal sensitive metadata.
+- Require authenticator-app MFA for privileged Admin write accounts before enabling those privileges.
+- Protect recovery against permanent lockout while preventing Admin/support bypass of owner identity proof.
+
+Other baseline controls:
 - Email verification and secure recovery.
 - Password hashing using a modern password KDF with reviewed parameters.
 - Secure, HttpOnly, SameSite cookies; Secure in production.
 - Session expiry, revocation, session inventory and logout-all.
-- Optional TOTP or other MFA with one-time recovery codes.
 - OAuth/OIDC state, nonce, PKCE, issuer/audience/signature/expiry validation.
-- Explicit account linking; never auto-merge solely by email match.
 - Bot protection and layered rate limits.
 - Suspicious-login detection and user notification.
 - Account lockout policy designed to resist denial-of-service abuse.
 - Server-side role and resource authorization.
 
-The current staging auth code is a scaffold. Repository notes identify incomplete bot verification, robust throttling/detection, provider callback coverage, MFA lifecycle and end-to-end security review. Do not enable it for real users until those release gates pass.
+**Current implementation gap from source/schema inspection (20 December 2026):** the inspected repository `cloudflare/auth.js` password-login path creates a session immediately after password verification and contains no TOTP or WebAuthn/passkey flow. Production D1 has `account_totp` and `account_recovery_codes` schema tables, but both have zero rows. The session table exists, but an owner-facing device/session centre was not established by this review. These are approved requirements, not completed features. Verify deployed Worker/source parity before implementation and do not enforce a production MFA gate until enrollment, recovery and isolated acceptance are ready.
 
 ## 3. QR and attendance security
 
@@ -61,7 +71,7 @@ Applicable legal requirements and institutional policies must be confirmed by th
 ## 6. Audit and observability
 
 Record:
-- Account/provider linking and security events.
+- Account/provider linking, successful/failed sign-ins, authenticator enrollment/verification/failure, recovery-code use, factor replacement and session/device events.
 - Role/permission grants and revocations.
 - Event/session/ticket configuration changes.
 - Registration decisions and status changes.
