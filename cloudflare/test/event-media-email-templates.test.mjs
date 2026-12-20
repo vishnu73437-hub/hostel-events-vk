@@ -45,6 +45,11 @@ test("event media manager supports upload, metadata editing, cover selection and
  assert.ok(frontend.includes("function renderEventDetail(id){"));
  assert.ok(frontend.includes("const gallery=Array.isArray(e.media)?e.media:[]"));
  assert.ok(frontend.includes('"/admin/media"'));
+ const loaderStart=frontend.indexOf("function loadWorkspaceData(path){");
+ const loaderEnd=frontend.indexOf("function header(){",loaderStart);
+ const loader=frontend.slice(loaderStart,loaderEnd);
+ assert.ok(loader.includes('path==="/admin/media"?"adminMedia"'));
+ assert.ok(loader.includes('path==="/admin/email-templates"?"emailTemplates"'));
 });
 
 test("email templates are bilingual, versioned, plain-text-only and safely rendered by the Maileroo auth Worker",()=>{
