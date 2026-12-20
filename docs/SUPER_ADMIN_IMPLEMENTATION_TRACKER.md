@@ -9,7 +9,7 @@
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — TOTP crypto, owner enrollment/login/recovery flow and UI are committed and CI-tested; production migration, secret binding, deployment and owner enrollment remain open** |
+| 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — owner TOTP enrollment/login and one-time recovery are implemented; fresh five-minute, session-bound TOTP/recovery step-up now guards sensitive Super Admin mutations in source with automatic UI challenge; migration 0021, fresh restore, MFA secret configuration, deployment and live Owner enrollment remain** |
 | 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are now implemented in source with contract coverage; production migration/rollout and wider granular scope matrix remain** |
 | 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; the global Super Admin navigation entry is now role-gated; broader adaptive navigation and production acceptance remain** |
 | 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — owner-only provider readiness inventory is merged and passes Worker contracts, static build and Chromium/WebKit checks; account-level GitHub/Cloudflare controls and provider configuration actions remain open** |
@@ -195,3 +195,17 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - Existing storage navigation remains global-Super-Admin-only.
 - Added a Worker contract test for the role-based sidebar gate.
 - The Control Centre route continues to enforce a server-side Primary Owner/MFA check; hiding a link is not treated as an authorization control.
+
+
+### Session-bound Owner MFA step-up — 20 December 2026
+
+- Added additive migration `0021_owner_mfa_step_up.sql`: stores the session ID on an MFA challenge and adds `account_sessions.mfa_step_up_at` (epoch seconds) for freshness.
+- Auth Worker now accepts the existing bearer session token (and cookie fallback) for authenticated MFA step-up requests.
+- Added `POST /auth/mfa/step-up/start` and `POST /auth/mfa/step-up/verify`. Start requires an active Primary Owner session and enabled TOTP. Challenges are bound to that exact session and expire after five minutes.
+- Verification accepts a fresh RFC 6238 TOTP code or a single-use hashed recovery code. It enforces the existing five-attempt limit, TOTP replay counter, single-use challenge consumption, session ownership and active-session/expiry checks.
+- Successful Primary Owner MFA login marks the newly issued session as freshly verified. Step-up verification refreshes the timestamp for five minutes.
+- Web API auth proxy now forwards only a syntactically valid bearer token/cookie to the Auth Worker and explicitly allow-lists the two new step-up routes.
+- Web API sensitive mutations now return HTTP 428 with `MFA_STEP_UP_REQUIRED` when the Owner's MFA verification is older than five minutes. This applies to invitations, account status, access-review decisions, incident changes, operations alerts, platform settings, manual restore rehearsals, backup creation and B2 provider probes. Read-only Control Centre actions remain available without repeated prompts.
+- Dashboard requests automatically prompt for authenticator or recovery code when a protected action needs step-up, then retry the original action once. Cancelled or invalid verification does not perform the requested mutation.
+- Contract tests cover schema, challenge/session binding, expiry, attempt limit, TOTP/recovery validation, auth-proxy bearer forwarding, guarded mutations and frontend retry behaviour.
+- Source-only until merge/deploy. Migration 0021 has not been applied to production. Fresh restore of the latest production backup, production `MFA_ENCRYPTION_KEY`, coordinated migrations 0017–0021, deployment and live Owner enrollment remain mandatory.
