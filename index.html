@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="description" content="Discover events, people and shared moments at KSMU Hostel 5. Find your community and make your next moment memorable.">
-  <meta property="og:title" content="Hostel Five — Events & Community">
+  <meta property="og:title" content="KSMU Hostel 5 — Events & Community">
   <meta property="og:description" content="A place for your next great moment. Discover gatherings, people and ideas at KSMU Hostel 5.">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="/assets/hostel5-mark.svg">
@@ -17,8 +17,8 @@
   <link rel="apple-touch-icon" href="/assets/pwa-icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="/assets/hostel5.css?v=20261220-2">
-  <title>Hostel Five — Events & Community</title>
+  <link rel="stylesheet" href="/assets/hostel5.css?v=20261220-3">
+  <title>KSMU Hostel 5 — Events & Community</title>
 </head>
 <body>
   <div class="ambient one" aria-hidden="true"></div>
@@ -34,7 +34,7 @@
           .catch(error=>console.warn("EventHub offline support could not be enabled:",error?.message||"registration failed"));
       });
     }</script>
-  <script src="/assets/hostel5.js?v=20261220-2" defer></script>
+  <script src="/assets/hostel5.js?v=20261220-3" defer></script>
   <script type="module">
     import qrcode from "/assets/qrcode.mjs";
     window.createHostel5QR = (value) => { const qr = qrcode(0, "M"); qr.addData(String(value)); qr.make(); return qr.createDataURL(5, 4); };
