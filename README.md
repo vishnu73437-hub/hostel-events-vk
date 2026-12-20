@@ -2,7 +2,13 @@
 
 EventHub is the public event-registration platform for KSMU Hostel 5. The frontend source and production hosting are GitHub and GitHub Pages. Backend services, account authentication and persistence run on Cloudflare Workers and D1.
 
-## Current verified production state — 19 December 2026
+## Current project authority and production handover — 20 December 2026
+
+The owner-approved 30-decision baseline is documented in [MASTER_DECISION_HANDOVER_2026-12-20.md](docs/MASTER_DECISION_HANDOVER_2026-12-20.md). The latest production reconciliation is [PRODUCTION_RECONCILIATION_CHECKPOINT_2026-12-20.md](docs/PRODUCTION_RECONCILIATION_CHECKPOINT_2026-12-20.md), and the detailed implementation ledger is [MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md). The handover is the authority for the owner's 30 approved decisions; older discovery notes are historical where they conflict.
+
+**Current audit note (20 December):** GitHub Pages and both primary Cloudflare Workers have successful production deployment evidence. A live read-only D1 inventory observed 80 user tables, 2 accounts, 1 registration, 0 verified attendance rows and 0 scheduled backup-job rows. Active role grants observed: one Super Admin and one event-scoped Volunteer. EventHub is deployed but not fully accepted against the approved scope. See the handover for exact evidence and remaining acceptance work.
+
+## Historical production snapshot — 19 December 2026 (superseded by the 20 December checkpoint)
 
 The latest verified release baseline is recorded in the [production checkpoint](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md) and [master traceability ledger](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md). The older v42/v142 notes later in this file are historical and are superseded by this current section.
 
