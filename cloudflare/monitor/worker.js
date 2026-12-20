@@ -10,8 +10,8 @@ async function notifyOwner(env,alertId,details,stamp){
  const emailEnabled=preferences?Number(preferences.email_enabled)!==0:true;
  const dedupe="ai-platform-alert:"+alertId;
  if(inboxEnabled){
-  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,'platform_alert',?,?,?, ?,?)")
-   .bind(id(),owner.account_id,details.title,details.message,"/admin/control-centre",dedupe,stamp).run();
+  await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,notification_type,title,body,target_url,dedupe_key,created_at) SELECT ?,?,'platform_alert',?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM eventhub_web_inbox WHERE account_id=? AND dedupe_key=?)")
+   .bind(id(),owner.account_id,details.title,details.message,"/admin/control-centre",dedupe,stamp,owner.account_id,dedupe).run();
  }
  if(emailEnabled){
   await env.DB.prepare("INSERT OR IGNORE INTO eventhub_ai_alert_email_outbox(id,alert_id,recipient_account_id,dedupe_key,payload_json,status,attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,'pending',0,?,?,?)")
