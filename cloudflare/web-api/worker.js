@@ -1770,8 +1770,29 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),raw=String(b?.token||"");
   if(!/^[A-Za-z0-9_-]{40,60}$/.test(raw))return fail("Invalid invitation token.");
-  const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(await digest(raw),now()).first();
-  if(!inv||String(inv.invited_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
+  const tokenHash=await digest(raw),stamp=now();
+  const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,stamp).first();
+  if(!inv){
+   const managed=await env.DB.prepare("SELECT * FROM eventhub_admin_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,stamp).first();
+   if(!managed||String(managed.email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
+   if(!["admin","volunteer"].includes(managed.role))return fail("This invitation role is not supported by the active permission model.",409);
+   if((managed.role==="admin"&&managed.event_id!==null)||(managed.role==="volunteer"&&!Number.isInteger(Number(managed.event_id))))return fail("Invitation scope is invalid.",409);
+   const verified=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE id=? AND lower(email)=lower(?)").bind(u.id,u.email).first();
+   if(!verified||verified.status!=="active"||!verified.email_verified_at)return fail("Accepting an invitation requires an active account with a verified matching email address.",403);
+   const consumedAt=now();
+   const statements=[
+    env.DB.prepare("UPDATE eventhub_admin_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND token_hash=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? AND lower(email)=lower(?) AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND status='active' AND email_verified_at IS NOT NULL AND lower(email)=lower(?))").bind(u.id,consumedAt,managed.id,tokenHash,consumedAt,u.email,u.id,u.email),
+    env.DB.prepare("UPDATE eventhub_web_roles SET active=1,assigned_by=?,created_at=? WHERE account_id=? AND role=? AND event_id IS ? AND active=0 AND EXISTS(SELECT 1 FROM eventhub_admin_invitations WHERE id=? AND accepted_by=? AND accepted_at=?)").bind(managed.invited_by,consumedAt,u.id,managed.role,managed.event_id,managed.id,u.id,consumedAt),
+    env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_roles(id,account_id,role,event_id,active,assigned_by,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM eventhub_admin_invitations WHERE id=? AND accepted_by=? AND accepted_at=?) AND NOT EXISTS(SELECT 1 FROM eventhub_web_roles WHERE account_id=? AND role=? AND event_id IS ? AND active=1)").bind(id(),u.id,managed.role,managed.event_id,1,managed.invited_by,consumedAt,managed.id,u.id,consumedAt,u.id,managed.role,managed.event_id)
+   ];
+   if(managed.role==="volunteer")statements.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM eventhub_admin_invitations WHERE id=? AND accepted_by=? AND accepted_at=?)").bind(id(),managed.event_id,u.id,managed.role,managed.invited_by,consumedAt,managed.id,u.id,consumedAt));
+   const results=await env.DB.batch(statements);
+   if(!(results[0]?.meta?.changes>0))return fail("Invitation was already used, expired or revoked.",409);
+   await audit(env,u.id,"admin_invitation_accepted","admin_invitation",managed.id,{role:managed.role,eventId:managed.event_id});
+   await recordSecurityEvent(env,{actor:u.id,category:"admin_invitation_accepted",severity:"medium",details:{invitationId:managed.id,role:managed.role,eventId:managed.event_id}});
+   return json({ok:true,eventId:managed.event_id,role:managed.role});
+  }
+  if(String(inv.invited_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
   if(inv.role!=="volunteer")return fail("This legacy staff invitation is no longer valid. Ask an Admin for a new Volunteer invitation.",410);
   const stamp=now();
   const result=await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(u.id,stamp,inv.id).run();
