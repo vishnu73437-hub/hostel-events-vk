@@ -124,3 +124,18 @@ Maintain runbooks for:
 - Offline scanner backlog and reconciliation.
 
 Every incident runbook should specify detection, containment, evidence preservation, owner notification, recovery, validation and post-incident review.
+
+
+## 10. Owner-only Platform & Infrastructure Control Centre
+
+The approved control-centre scope is recorded in [MASTER_DECISION_HANDOVER_2026-12-20.md](MASTER_DECISION_HANDOVER_2026-12-20.md), section 9. It covers GitHub source/CI, GitHub Pages releases, Cloudflare Workers, D1, secret lifecycle, Cloudflare AI, backups/restore, monitoring and emergency operations.
+
+- Primary Owner only: production deployments/rollbacks, production D1 writes/migrations, secret rotation/revocation, production restore and emergency lockdown.
+- Admin has no infrastructure or provider-account authority by default.
+- Require backend authorization, fresh authenticator-app TOTP, impact preview, explicit confirmation, reason and immutable audit for privileged operations.
+- Never reveal secret values, recovery keys, access tokens or raw session credentials. Show secret inventory by name/status only.
+- Read-only inventory and truthful monitoring precede write controls. Distinguish configured, attempted, completed, integrity-verified and restore-verified backups.
+- Worker code rollback does not roll back D1 data or restore previous secrets/configuration. Production restore must be separately gated and rehearsed against an isolated database first.
+- Keep GitHub Pages as frontend host, Cloudflare Workers/D1 as backend and Cloudflare AI as the sole AI provider dependency.
+
+This is an approved specification, not evidence that these controls exist in production. Implementation requires a live resource/API inventory, explicit control-to-provider mapping, isolated tests, owner MFA acceptance and verified production evidence.
