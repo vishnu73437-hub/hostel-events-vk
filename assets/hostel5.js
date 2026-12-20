@@ -995,6 +995,15 @@ function renderRoute(path){
  if(path.startsWith("/system/"))return renderSystem(path);
  if(path.startsWith("/me")){if(!state.account)return authGate();state.role="guest";return renderWorkspace(path,"guest");}
  if(path.startsWith("/volunteer")){if(!state.account)return authGate();if(!hasWebRole("volunteer"))return noPermission();state.role="volunteer";return renderWorkspace(path,"volunteer");}
+ if(path.startsWith("/organizer")){
+  if(!state.account)return authGate();
+  if(!hasWebRole("organizer"))return noPermission();
+  const alternatives=[];
+  if(hasWebRole("admin"))alternatives.push('<a class="btn btn-primary btn-small" href="#/admin" data-route="/admin">Open Admin workspace</a>');
+  if(hasWebRole("volunteer"))alternatives.push('<a class="btn btn-ghost btn-small" href="#/volunteer" data-route="/volunteer">Open Volunteer workspace</a>');
+  const content=pageHead("ORGANIZER ACCESS","Organizer workspace retired","The legacy Organizer workspace is no longer available. Event access is now managed through the Admin or Volunteer workspace.")+'<section class="glass panel stack"><div class="notice warning">Your Organizer role is still recorded, but the old workspace API has been retired. Ask a platform administrator to review your event assignment and grant the correct current role before continuing.</div><p class="muted">No event permissions have been changed by this message.</p><div class="toolbar">'+(alternatives.join("")||'<a class="btn btn-ghost btn-small" href="#/me/support" data-route="/me/support">Contact support</a>')+'</div></section>';
+  return workspaceLayout("organizer",path,content);
+ }
  if(path.startsWith("/admin")){if(!state.account)return authGate();if(!hasWebRole("admin"))return noPermission();state.role="admin";return renderWorkspace(path,"admin");}
  return pageShell('<div class="glass panel" style="max-width:580px;margin:50px auto;text-align:center"><div style="font-size:38px">⌕</div><h2>'+t("notFound")+'</h2><a class="btn btn-primary" href="#/" data-route="/">'+t("goHome")+'</a></div>');
 }
