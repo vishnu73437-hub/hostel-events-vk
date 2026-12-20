@@ -1736,6 +1736,11 @@ test("Super Admin provider inventory is owner-gated and exposes readiness withou
   assert.ok(route.includes("githubBranch?.protected"));
   assert.ok(route.includes('runState(pagesBuild)'));
   assert.ok(route.includes('runState(workerCi)'));
+  assert.ok(route.includes('env.AI.run("@cf/zai-org/glm-4.7-flash"'));
+  assert.ok(route.includes("max_completion_tokens:4"));
+  assert.ok(route.includes('content:"Reply with exactly OK."'));
+  assert.ok(route.includes('output.trim()?"verified":"unexpected_response"'));
+  assert.ok(route.includes("no EventHub user data was sent"));
   assert.ok(route.includes("return json({ok:true,checkedAt:now(),providers}"));
   assert.ok(frontend.includes("/api/super-admin/providers"));
   assert.ok(frontend.includes("superAdminProviders"));
