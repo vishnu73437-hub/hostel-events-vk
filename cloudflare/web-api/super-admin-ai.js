@@ -73,6 +73,51 @@ async function listConversations(env,ownerId,limit){
 async function handle(request,env,url,path,method){
  if(!path.startsWith("/api/super-admin/ai/"))return null;
  const user=await owner(request,env);if(!user)return safeError("Primary Owner MFA authentication required.",403);
+ if(path==="/api/super-admin/ai/overview"&&method==="GET"){
+  const platform=await snapshot(env);
+  const [alerts,runs,security]=await Promise.all([
+   env.DB.prepare("SELECT id,severity,status,title,message,created_at,updated_at FROM eventhub_ops_alerts WHERE status IN ('open','acknowledged') ORDER BY created_at DESC LIMIT 20").all(),
+   env.DB.prepare("SELECT automation_key,status,started_at,completed_at,summary FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 12").all(),
+   env.DB.prepare("SELECT category,severity,source,created_at FROM eventhub_security_events ORDER BY created_at DESC LIMIT 12").all()
+  ]);
+  return json({ok:true,platform,alerts:alerts.results||[],runs:runs.results||[],securityEvents:security.results||[]});
+ }
+ if(path==="/api/super-admin/ai/intelligence"&&method==="GET"){
+  const kind=String(url.searchParams.get("kind")||"overview");
+  const queries={
+   security:[
+    ["openIncidents","SELECT COUNT(*) AS count FROM eventhub_security_incidents WHERE status IN ('open','investigating','contained')"],
+    ["recentEvents","SELECT category,severity,source,created_at FROM eventhub_security_events ORDER BY created_at DESC LIMIT 25"],
+    ["severityBreakdown","SELECT severity,COUNT(*) AS count FROM eventhub_security_events WHERE created_at>=datetime('now','-30 days') GROUP BY severity"]
+   ],
+   database:[
+    ["tables","SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"],
+    ["recentOperations","SELECT automation_key,status,started_at,completed_at,summary FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 15"]
+   ],
+   analytics:[
+    ["registrationsByStatus","SELECT status,COUNT(*) AS count FROM eventhub_web_registrations GROUP BY status"],
+    ["registrationsByDay","SELECT date(created_at) AS day,COUNT(*) AS count FROM eventhub_web_registrations WHERE created_at>=datetime('now','-30 days') GROUP BY date(created_at) ORDER BY day"],
+    ["eventCounts","SELECT status,COUNT(*) AS count FROM events WHERE archived_at IS NULL GROUP BY status"]
+   ],
+   deployments:[
+    ["recentDeployments","SELECT automation_key,status,started_at,completed_at,summary,details_json FROM eventhub_ops_runs WHERE automation_key LIKE '%deploy%' OR automation_key LIKE '%release%' ORDER BY started_at DESC LIMIT 20"],
+    ["recentOperations","SELECT automation_key,status,started_at,completed_at,summary FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 20"]
+   ],
+   backups:[
+    ["backupHistory","SELECT id,status,size_bytes,checksum_sha256,created_at,completed_at,error_message FROM eventhub_web_backup_jobs ORDER BY created_at DESC LIMIT 20"],
+    ["backupObjects","SELECT purpose,status,size_bytes,created_at,updated_at FROM eventhub_web_storage_objects WHERE purpose='backup' ORDER BY created_at DESC LIMIT 20"]
+   ],
+   access:[
+    ["owner","SELECT a.id,a.email,a.status,s.mfa_step_up_at FROM eventhub_primary_owner p JOIN accounts a ON a.id=p.account_id LEFT JOIN account_sessions s ON s.account_id=a.id AND s.revoked_at IS NULL WHERE p.singleton=1 LIMIT 1"],
+    ["roleGrants","SELECT role,event_id,active,COUNT(*) AS count FROM eventhub_web_roles GROUP BY role,event_id,active ORDER BY role,event_id"],
+    ["activeSessions","SELECT COUNT(*) AS count FROM account_sessions WHERE revoked_at IS NULL AND expires_at>strftime('%s','now')"]
+   ]
+  };
+  if(kind==="overview")return json({ok:true,platform:await snapshot(env)});
+  if(!Object.prototype.hasOwnProperty.call(queries,kind))return safeError("Unknown intelligence module.",400);
+  const entries=await Promise.all(queries[kind].map(async([key,sql])=>{try{const result=await env.DB.prepare(sql).all();return [key,result.results||[]];}catch{return [key,{unavailable:true,error:"Evidence query unavailable"}];}}));
+  return json({ok:true,kind,source:"EventHub production D1 read-only evidence",observedAt:now(),data:Object.fromEntries(entries)});
+ }
  if(path==="/api/super-admin/ai/status"&&method==="GET"){
   const [config,spend]=await Promise.all([settings(env),usage(env,user.id)]);
   return json({ok:true,status:{model:MODEL,provider:"Cloudflare Workers AI",bindingAvailable:typeof env.AI?.run==="function",enabled:!!config?.ai_enabled,emergencyShutdown:!!config?.emergency_shutdown,retentionDays:Number(config?.retention_days||90),dailyBudgetUsd:Number(config?.daily_budget_usd||5),monthlyBudgetUsd:Number(config?.monthly_budget_usd||50),usage:spend,ready:!!config&&!config.emergency_shutdown&&!!config.ai_enabled&&typeof env.AI?.run==="function"}});
@@ -166,7 +211,8 @@ async function handle(request,env,url,path,method){
   if(!row)return safeError("Approval not found.",404);
   if(row.status!=="pending"||Date.parse(row.expires_at)<=Date.now())return safeError("This proposal is no longer pending or has expired.",409);
   const decision=approvalMatch[2]==="approve"?"approved":"rejected",body=await request.json().catch(()=>({})),reason=String(body?.reason||"").slice(0,1000),stamp=now();
-  await env.DB.prepare("UPDATE eventhub_ai_approvals SET status=?,execution_status='not_executed',decision_reason=?,decided_at=?,decided_by=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(decision,reason,stamp,user.id,stamp,row.id,user.id).run();
+  const changed=env.DB.prepare("UPDATE eventhub_ai_approvals SET status=?,execution_status='not_executed',decision_reason=?,decided_at=?,decided_by=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(decision,reason,stamp,user.id,stamp,row.id,user.id).run();;
+  if(Number(changed?.meta?.changes||0)!==1)return safeError("This proposal was already decided. Refresh the approval queue.",409);
   await audit(env,user.id,"ai_approval_"+decision,"approval",row.id,{executionStatus:"not_executed",reason});
   return json({ok:true,approval:{id:row.id,status:decision,executionStatus:"not_executed"},message:decision==="approved"?"Approved for implementation review only; no production action was executed.":"Proposal rejected; no action was executed."});
  }
