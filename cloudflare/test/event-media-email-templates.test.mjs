@@ -39,7 +39,7 @@ test("event media manager supports upload, metadata editing, cover selection and
  assert.ok(frontend.includes('data-form="event-media-upload"'));
  assert.ok(frontend.includes('data-form="event-media-edit"'));
  assert.ok(frontend.includes('data-action="event-media-delete"'));
- assert.ok(frontend.includes('data-action="event-media-cover"'));
+ assert.ok(frontend.includes('name="is_cover"'));
  assert.ok(frontend.includes("createImageBitmap(file)"));
  assert.ok(frontend.includes("canvas.toBlob(resolve,\"image/webp\",0.86)"));
  assert.ok(frontend.includes("function renderEventDetail(id){"));
