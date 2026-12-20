@@ -3,6 +3,13 @@ main = "worker.js"
 compatibility_date = "2026-11-17"
 workers_dev = true
 
+# Adaptive placement can reduce round trips when this API performs multiple
+# database/service operations during one request. Cloudflare keeps the
+# default request-near-user location unless a better backend-near placement
+# is measured from real traffic.
+[placement]
+mode = "smart"
+
 [ai]
 binding = "AI"
 
