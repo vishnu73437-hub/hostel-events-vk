@@ -23,7 +23,7 @@ const routes=[
 ];
 const participantRoutes=[
  ["/me","Upcoming registrations"],
- ["/me/registrations","Your current and previous event registrations"],
+ ["/me/registrations","My registrations"],
  ["/me/pass","Only approved registrations"],
  ["/me/profile","Update the name and phone number"],
  ["/me/tickets","My tickets"],
