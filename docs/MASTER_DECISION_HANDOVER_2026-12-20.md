@@ -363,3 +363,21 @@ The owner approved proceeding with the recommended Platform & Infrastructure Con
 10. Deploy in stages, verify every control against the live provider and update the production checkpoint with commit, deployment and test evidence.
 
 **Status:** scope approved; implementation, provider-operation mapping and end-to-end acceptance remain open. No GitHub workflow, production Worker, D1 record, secret, backup or production configuration was changed by this documentation update.
+
+
+## 10. User Management & Permissions — owner-approved boundary, 20 December 2026
+
+The owner explicitly approved this authority boundary:
+
+- Only the Primary Owner may create/invite, activate, promote, demote, change permissions for, suspend, restore or revoke an Admin account.
+- Admins cannot create or promote other Admins, change their own privileges, manage the Primary Owner, or alter global/platform-level roles.
+- Admins may manage Volunteers only within events to which those Admins are assigned and only for the volunteer-management actions explicitly granted to their Admin role.
+- Admins cannot manage Volunteers assigned exclusively to another Admin's events or make a Volunteer a global Admin.
+- The Primary Owner retains global authority over all accounts, roles, event assignments and access reviews.
+- Guest accounts may manage their own profile and permitted account settings; they cannot view or modify another user's private records.
+- Enforce every permission on the backend, scoped by event and action. Frontend visibility is not authorization.
+- Record invitations, role/permission changes, event assignments, suspension/restoration and revocations in the audit trail, including actor, target, scope, reason and timestamp.
+- Require fresh authenticator-app TOTP and explicit confirmation for privileged Admin authority changes and other sensitive account-security actions. Never allow self-elevation.
+- Use least privilege, clear role descriptions and simple controls. Temporary/event-scoped access should expire or be revoked when the assignment ends.
+
+**Status:** authority boundary approved; implementation and end-to-end authorization tests remain open. This documentation update does not claim that the controls are implemented and does not change production accounts or grants.
