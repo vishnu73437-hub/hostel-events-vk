@@ -2,7 +2,7 @@
 
 ## 1. Vision and goals
 
-Create a public-facing, bilingual event discovery and registration platform for KSMU Hostel 5. Visitors can discover public events without an account. Participants sign in to register and manage passes. Volunteers use an event-scoped dashboard and scanner. Organizers manage their assigned events. Administrators control the platform through granular permissions.
+Create a public-facing, bilingual event discovery and registration platform for KSMU Hostel 5. Visitors can discover public events without an account. Participants sign in to register and manage passes. Volunteers use an event-scoped dashboard and scanner. Admins manage only the events and capabilities explicitly assigned to them. The Primary Owner (the Super Admin role) controls the platform through the highest authorized permissions.
 
 The website, role dashboards and existing VK Mini App must use shared authoritative event and attendance data. The product should feel like a premium community destination, not a generic student portal.
 
@@ -42,11 +42,11 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 6. If offline, captures are queued locally and visibly marked pending; the UI must never claim attendance is recorded before server verification.
 7. When online, queued scans are verified and synchronized with duplicate protection and an auditable result.
 
-### Organizer
-1. Is assigned to one or more events by an authorized administrator.
-2. Receives only event-specific capabilities.
+### Event-scoped Admin
+1. Is assigned to one or more events by the Primary Owner or an authorized administrator.
+2. Receives only explicitly granted event-specific capabilities.
 3. Manages permitted event content, sessions, ticket inventory, participants, announcements and operational tasks.
-4. Can review activity and reports within their scope, without acquiring platform-wide privileges.
+4. Reviews activity and reports only within the assigned scope, without acquiring platform-wide privileges.
 
 ### Administrator
 1. Uses the same sign-in entry point.
@@ -159,7 +159,7 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Super Admin and custom permission sets.
 
 ### FR-14 — Notifications and reminders
-- Email and in-site notifications for participants, volunteers, organizers and admins.
+- Email and in-site notifications for participants, volunteers and authorized admins.
 - Event-configurable schedules and personalized reminders.
 - Registration confirmation, approval/rejection, QR availability, payment, waitlist, cancellation, transfer, schedule/venue changes and event announcements.
 - Delivery status/history, retries and user notification preferences.
@@ -239,3 +239,45 @@ A feature is accepted only when:
 5. Failure and offline states are tested.
 6. Existing VK Mini App behavior and historical data remain intact.
 7. Evidence is recorded in the release checklist.
+
+
+## 6. Primary Owner — Events & Registrations Management Centre
+
+The **Primary Owner** is the product-facing designation for the existing **Super Admin** role. It is not a fifth role and must not introduce a separate or client-selectable privilege tier. The platform retains the agreed four roles: Super Admin (Primary Owner), Admin, Volunteer and Guest. The Primary Owner receives the highest authorized platform control; all other roles remain least-privilege and event-scoped as applicable.
+
+The Primary Owner dashboard must provide one coherent **Events & Registrations Management Centre** with these areas:
+
+- **Events:** create, view, edit, duplicate where safe, publish/unpublish, schedule, cancel, archive and restore eligible archived events; manage event details, visibility, sessions, venues, capacity, ticket rules and event-level access.
+- **Forms:** create and version event registration forms; manage field types, labels in English/Russian, required/optional rules, validation, conditional logic where supported, consent text and submission windows. Preserve submitted answers against the form version used at submission.
+- **Registrations:** search, filter, inspect, review, approve, reject, cancel and correct registrations; manage waitlists and capacity; perform authorized bulk actions and exports. Corrections and overrides require a reason and immutable audit history. Never silently overwrite submitted answers or erase historical registration records.
+- **Tickets:** issue and reissue eligible tickets, inspect status, revoke or invalidate credentials, manage ticket types/transfers and verify check-in eligibility. Ticket credentials must be opaque, unique, revocable and validated server-side; never expose participant personal data in QR payloads. A ticket must not become valid before the event's approval and payment conditions are satisfied.
+- **Volunteers:** invite and manage volunteer assignments, shifts, stations and event-scoped permissions; review verified attendance/hours and correct records only with a reason and audit trail. Volunteers see only assigned duties and the minimum participant information needed to perform them.
+- **Communications:** compose, preview, schedule and send authorized event communications and announcements using configured email, in-app and Telegram channels; manage bilingual templates, target audiences, delivery status, retries and suppression/preferences. Delivery must be tracked and deduplicated; never display an unverified send as delivered.
+- **Analytics:** view real Cloudflare-backed event and platform metrics, registration funnels, capacity, waitlists, attendance, ticket status, volunteer activity, communications and feedback; filter by event/date and export only authorized data. Never fabricate or infer missing metrics as facts.
+- **Settings:** manage permitted event configuration, platform defaults, localization, integrations, access policies, security controls, audit records, backup/recovery operations and emergency controls. Destructive or security-sensitive actions require explicit confirmation, appropriate authorization and audit logging.
+
+### Editing and operating modes
+
+All applicable management areas must offer consistent, clearly labeled modes:
+
+1. **View:** inspect records without mutation.
+2. **Create:** create a new event, form, registration-related configuration, ticket type, volunteer assignment or communication.
+3. **Edit:** update existing records with validation, change preview where appropriate and audit history.
+4. **Bulk edit:** apply explicitly selected changes to multiple eligible records, with a preview, count, permission check and per-record outcome. Bulk operations must be idempotent or safely retryable.
+5. **Review / approval:** process pending registrations, form changes, ticket/payment verification and other approval workflows with decision reasons where applicable.
+6. **Archive / restore:** remove items from active views while retaining required history; restore only where the underlying lifecycle and policy permit. Do not equate archive with deletion.
+7. **Export:** generate role-authorized, privacy-minimized reports with export audit records.
+
+Modes and controls must be contextual: do not show actions that cannot apply to the selected resource or the current user's permissions. Use clear confirmation for irreversible or high-impact actions, show validation errors beside the affected fields, and provide loading, empty, success, partial-failure and retry states. Do not make the interface complicated by exposing every advanced control at once; use progressive disclosure and sensible defaults.
+
+### Authorization, data integrity and production safeguards
+
+- Enforce every permission in Cloudflare Worker APIs, not only in frontend navigation or button visibility. The Primary Owner's platform-wide access must still be authenticated, audited and protected against accidental lockout.
+- Admin permissions are limited to assigned events and explicitly granted capabilities. Volunteer permissions are limited to assigned events/stations and duties. Guests can access only their own registrations, tickets and profile data.
+- Every event-scoped API must verify the actor's role, event assignment, capability and target resource relationship server-side. Never trust an event ID, role, owner ID or permission supplied by the browser without authorization checks.
+- Preserve all existing production registrations, registration answers, ticket records, payment states, attendance history, volunteer records and audit history. No reset, destructive reseed, unsafe migration or bulk rewrite is permitted.
+- Ticket issuance, transfer, revocation and check-in must remain transactionally safe and idempotent, with uniqueness and replay/duplicate protection. A revoked or superseded QR credential must never remain usable.
+- Offline QR scanning must use the existing secure event-specific signed manifest and encrypted local pending queue. Each scan carries a unique operation ID and capture timestamp; the UI clearly distinguishes local/pending, synchronized/server-confirmed and rejected states. Cloudflare reconciliation is authoritative and idempotent. Offline mode must not claim global duplicate prevention before synchronization.
+- Keep the established architecture unchanged: GitHub repository and GitHub Pages for the frontend; Cloudflare Workers and production D1 for backend and authoritative data; existing configured integrations and private backup/recovery arrangements. Do not migrate the frontend to Vercel or introduce another backend/database as a substitute.
+- All sensitive actions, permission changes, overrides, ticket lifecycle changes, exports, communications and recovery operations must produce protected audit records with actor, action, resource, timestamp, outcome and reason/context.
+- This specification adds management-centre scope; it does not assert that any feature is already implemented or production-verified. Acceptance requires real tests against the relevant APIs and isolated test data, followed by documented production verification without modifying genuine registrations.
