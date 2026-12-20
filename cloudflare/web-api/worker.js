@@ -977,6 +977,77 @@ async function handle(request,env){
  }
 
 
+ const emailTemplateRoute=path.match(/^\\/api\\/admin\\/email-templates(?:\\/([0-9a-f-]{36})\\/(publish|rollback))?$/i);
+ if(emailTemplateRoute){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const templateId=emailTemplateRoute[1]||"",operation=emailTemplateRoute[2]||"";
+  const allowedKeys=new Set(["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","admin_new_registration"]);
+  const canManage=async scopeEventId=>scopeEventId===null?isSuperAdmin(u):hasRole(u,["admin","super_admin"],Number(scopeEventId));
+  const validateFields=b=>{
+   const fields=["subject_en","subject_ru","heading_en","heading_ru","body_en","body_ru"];
+   for(const field of fields){const value=String(b?.[field]||"").trim();if(!value||value.length>(field.startsWith("body")?3000:180))return false;}
+   const allowedPlaceholders=new Set(["name","eventTitle","eventDate","eventTime","venue","status"]);
+   for(const field of ["subject_en","subject_ru","heading_en","heading_ru","body_en","body_ru"]){
+    const value=String(b[field]||"");for(const match of value.matchAll(/\\{\\{([^}]+)\\}\\}/g))if(!allowedPlaceholders.has(match[1]))return false;
+    if(/<\\/?[a-z][^>]*>/i.test(value))return false;
+   }
+   return true;
+  };
+  if(method==="GET"&&!templateId){
+   const rows=await env.DB.prepare("SELECT t.*,e.name AS event_name FROM eventhub_web_email_templates t LEFT JOIN events e ON e.id=t.scope_event_id ORDER BY t.template_key,t.scope_event_id,t.version DESC").all();
+   const visible=[];for(const row of rows.results||[])if(await canManage(row.scope_event_id))visible.push(row);
+   return json({ok:true,templates:visible});
+  }
+  if(method==="POST"&&!templateId){
+   const b=await request.json().catch(()=>null),key=String(b?.template_key||""),scope=b?.eventId==null?null:Number(b.eventId);
+   if(!allowedKeys.has(key))return fail("This system template is locked or unsupported.");
+   if(scope!==null&&(!Number.isInteger(scope)||scope<1))return fail("Invalid event scope.");
+   if(!await canManage(scope))return fail(scope===null?"Only the Primary Owner can create global templates.":"You do not manage this event.",403);
+   if(!validateFields(b))return fail("Complete both languages using plain text and approved placeholders only.");
+   const cta=String(b.cta_route||"notifications");if(!["notifications","event","feedback","support"].includes(cta))return fail("Choose an approved application link.");
+   const prior=await env.DB.prepare("SELECT MAX(version) AS version FROM eventhub_web_email_templates WHERE template_key=? AND ((scope_event_id IS NULL AND ? IS NULL) OR scope_event_id=?)").bind(key,scope,scope).first();
+   const version=Number(prior?.version||0)+1,templateIdNew=id(),stamp=now();
+   await env.DB.prepare("INSERT INTO eventhub_web_email_templates(id,template_key,version,status,scope_event_id,subject_en,subject_ru,heading_en,heading_ru,body_en,body_ru,cta_label_en,cta_label_ru,cta_route,created_by,created_at,updated_at) VALUES(?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(templateIdNew,key,version,scope,String(b.subject_en).trim(),String(b.subject_ru).trim(),String(b.heading_en).trim(),String(b.heading_ru).trim(),String(b.body_en).trim(),String(b.body_ru).trim(),String(b.cta_label_en||"").trim().slice(0,80),String(b.cta_label_ru||"").trim().slice(0,80),cta,u.id,stamp,stamp).run();
+   await env.DB.prepare("INSERT INTO eventhub_web_email_template_audit(id,template_id,actor_account_id,action,details_json,created_at) VALUES(?,?,?,'draft_created',?,?)").bind(id(),templateIdNew,u.id,JSON.stringify({templateKey:key,version,scopeEventId:scope}),stamp).run();
+   return json({ok:true,templateId:templateIdNew,version,status:"draft"},201);
+  }
+  if(templateId&&operation==="publish"&&method==="POST"){
+   const row=await env.DB.prepare("SELECT * FROM eventhub_web_email_templates WHERE id=?").bind(templateId).first();if(!row)return fail("Template not found.",404);
+   if(!await canManage(row.scope_event_id))return fail("Template permission required.",403);
+   if(row.status!=="draft")return fail("Only a draft template can be published.",409);
+   const stamp=now();
+   await env.DB.batch([
+    env.DB.prepare("UPDATE eventhub_web_email_templates SET status='retired',updated_at=? WHERE template_key=? AND ((scope_event_id IS NULL AND ? IS NULL) OR scope_event_id=?) AND status='published'").bind(stamp,row.template_key,row.scope_event_id,row.scope_event_id),
+    env.DB.prepare("UPDATE eventhub_web_email_templates SET status='published',published_by=?,published_at=?,updated_at=? WHERE id=? AND status='draft'").bind(u.id,stamp,stamp,row.id)
+   ]);
+   await env.DB.prepare("INSERT INTO eventhub_web_email_template_audit(id,template_id,actor_account_id,action,details_json,created_at) VALUES(?,?,?,'published',?,?)").bind(id(),row.id,u.id,JSON.stringify({version:row.version}),stamp).run();
+   await audit(env,u.id,"email_template_published","email_template",row.id,{templateKey:row.template_key,version:row.version,scopeEventId:row.scope_event_id});
+   return json({ok:true,status:"published",version:row.version});
+  }
+  if(templateId&&operation==="rollback"&&method==="POST"){
+   if(!isSuperAdmin(u))return fail("Only the Primary Owner can roll back global email templates.",403);
+   const source=await env.DB.prepare("SELECT * FROM eventhub_web_email_templates WHERE id=? AND status='retired'").bind(templateId).first();if(!source)return fail("A retired template version is required for rollback.",404);
+   const latest=await env.DB.prepare("SELECT MAX(version) AS version FROM eventhub_web_email_templates WHERE template_key=? AND scope_event_id IS NULL").bind(source.template_key).first();
+   const version=Number(latest?.version||0)+1,copyId=id(),stamp=now();
+   await env.DB.batch([
+    env.DB.prepare("UPDATE eventhub_web_email_templates SET status='retired',updated_at=? WHERE template_key=? AND scope_event_id IS NULL AND status='published'").bind(stamp,source.template_key),
+    env.DB.prepare("INSERT INTO eventhub_web_email_templates(id,template_key,version,status,scope_event_id,subject_en,subject_ru,heading_en,heading_ru,body_en,body_ru,cta_label_en,cta_label_ru,cta_route,created_by,published_by,created_at,updated_at,published_at) VALUES(?,?,?,'published',NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(copyId,source.template_key,version,source.subject_en,source.subject_ru,source.heading_en,source.heading_ru,source.body_en,source.body_ru,source.cta_label_en,source.cta_label_ru,source.cta_route,u.id,u.id,stamp,stamp,stamp),
+    env.DB.prepare("INSERT INTO eventhub_web_email_template_audit(id,template_id,actor_account_id,action,details_json,created_at) VALUES(?,?,?,'rollback_published',?,?)").bind(id(),copyId,u.id,JSON.stringify({sourceTemplateId:source.id,sourceVersion:source.version,newVersion:version}),stamp)
+   ]);
+   await audit(env,u.id,"email_template_rolled_back","email_template",copyId,{sourceTemplateId:source.id,version});
+   return json({ok:true,status:"published",version,templateId:copyId});
+  }
+  if(templateId&&method==="PATCH"){
+   const row=await env.DB.prepare("SELECT * FROM eventhub_web_email_templates WHERE id=?").bind(templateId).first();if(!row)return fail("Template not found.",404);
+   if(!await canManage(row.scope_event_id))return fail("Template permission required.",403);if(row.status!=="draft")return fail("Published templates are immutable. Create a new draft version.",409);
+   const b=await request.json().catch(()=>null);if(!b||!validateFields(b))return fail("Complete both languages using plain text and approved placeholders only.");
+   const cta=String(b.cta_route||row.cta_route);if(!["notifications","event","feedback","support"].includes(cta))return fail("Choose an approved application link.");
+   const stamp=now();await env.DB.prepare("UPDATE eventhub_web_email_templates SET subject_en=?,subject_ru=?,heading_en=?,heading_ru=?,body_en=?,body_ru=?,cta_label_en=?,cta_label_ru=?,cta_route=?,updated_at=? WHERE id=? AND status='draft'").bind(String(b.subject_en).trim(),String(b.subject_ru).trim(),String(b.heading_en).trim(),String(b.heading_ru).trim(),String(b.body_en).trim(),String(b.body_ru).trim(),String(b.cta_label_en||"").trim().slice(0,80),String(b.cta_label_ru||"").trim().slice(0,80),cta,stamp,row.id).run();
+   await env.DB.prepare("INSERT INTO eventhub_web_email_template_audit(id,template_id,actor_account_id,action,details_json,created_at) VALUES(?,?,?,'draft_updated','{}',?)").bind(id(),row.id,u.id,stamp).run();
+   return json({ok:true,status:"draft"});
+  }
+  return fail("Template operation not found.",404);
+ }
  const adminEventMediaMatch=path.match(/^\/api\/admin\/events\/(\d+)\/media$/);
  if(adminEventMediaMatch&&(method==="GET"||method==="POST")){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
