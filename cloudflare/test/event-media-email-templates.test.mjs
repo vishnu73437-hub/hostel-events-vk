@@ -56,7 +56,7 @@ test("email templates are bilingual, versioned, plain-text-only and safely rende
  assert.ok(auth.includes("async function managedEventNotificationEmail(env,type,payload)"));
  assert.ok(auth.includes("escapeEmailHtml(heading)"));
  assert.ok(auth.includes("escapeEmailHtml(body)"));
- assert.ok(auth.includes("row.scope_event_id IS NULL OR scope_event_id=?"));
+ assert.ok(auth.includes("scope_event_id IS NULL OR scope_event_id=?"));
  assert.ok(auth.includes("MAILEROO_API_KEY"));
  assert.ok(frontend.includes('data-form="email-template"'));
  assert.ok(frontend.includes('data-action="email-template-publish"'));
