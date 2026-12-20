@@ -919,6 +919,7 @@ function header(){
  return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#/" data-route="/" aria-label="'+t("brand")+'"><span class="brand-mark"><img src="/assets/hostel5-building.webp" alt="" aria-hidden="true" loading="eager"></span><span><span class="brand-title">'+t("brand")+'</span><span class="brand-sub">'+t("sub")+'</span></span></a><nav class="topnav" aria-label="Main navigation">'+links.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(path===x[0]?'active':'')+'">'+t(x[1])+'</a>').join("")+'</nav><div class="header-actions"><button class="lang-btn" data-action="language">'+(state.lang==="en"?"EN":"RU")+'</button><button class="theme-btn" data-action="theme">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button>'+roles.join("")+(state.account?'<span class="muted" style="font-size:10px;max-width:130px;overflow:hidden;text-overflow:ellipsis">'+safeText(state.account.email)+'</span><button class="btn btn-ghost btn-small" data-action="logout">'+(state.lang==="en"?"Sign out":"Выйти")+'</button>':'<a class="btn btn-primary btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a>')+'</div></div></header>';
 }
 function workspaceLayout(role,path,content){
+ const accountEmail=state.account?.email||"";
  const desc=role==="participant"?(state.lang==="en"?"Your registrations, passes and account details.":"Ваши регистрации, пропуска и данные аккаунта."):role==="volunteer"?t("volunteerText"):role==="organizer"?t("organizerText"):t("adminText");
  return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(state.account?.email||"")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div></div>'+content+'</div></div></div>'+footer();
 }
@@ -1785,7 +1786,7 @@ function roleSidebar(role,path){
  const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
-function accountRoleIdentity(){
+function accountRoleIdentity(accountEmail){
  if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
  const labels={super_admin:"Super Admin",admin:"Admin",volunteer:"Volunteer",participant:"Participant"};
  const grants=Array.isArray(state.roles)?state.roles:[];
@@ -1804,11 +1805,11 @@ function accountRoleIdentity(){
   }
  }
  if(!visibleRoles.length)visibleRoles.push("Participant");
- return '<div class="account-identity"><span class="tiny">SIGNED IN</span><b>'+safeText(state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
+ return '<div class="account-identity"><span class="tiny">SIGNED IN</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
 }
 function workspaceLayout(role,path,content){
  const desc=role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, shifts, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.";
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity()+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>'+content+'</div></div></div>'+footer();
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>'+content+'</div></div></div>'+footer();
 }
 function loadWorkspaceData(path){
  let key="",job=null;
