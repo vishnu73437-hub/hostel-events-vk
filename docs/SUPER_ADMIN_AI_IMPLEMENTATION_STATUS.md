@@ -41,7 +41,7 @@
 Implemented on the feature branch:
 - Additive migration `0023_super_admin_ai.sql` for owner-scoped settings, conversations, messages, usage, approval records and hashed AI audit records.
 - Owner-only API module, reusing the immutable Primary Owner identity, active authenticated session, enabled TOTP and active global Super Admin grant.
-- Cloudflare Workers AI model integration using the documented model ID `@cf/zai-org/glm-4.7-flash`.
+- Cloudflare Workers AI model integration using the documented model ID `@cf/zai-org/glm-4.7-flash`. A direct inference smoke test confirmed the model is available. The first call returned reasoning-only metadata at a very small token limit; the documented `chat_template_kwargs: { enable_thinking: false }` setting produced the expected final message content, and the feature code now uses that setting.
 - AI disabled by default; AI-only emergency shutdown; bounded prompts/output; common email, phone and credential-pattern masking; request-rate and daily/monthly spend checks.
 - Aggregate-only production snapshot context. The model has no tools and cannot execute operations, access secrets or change production.
 - MFA step-up for AI settings and approval decisions.
