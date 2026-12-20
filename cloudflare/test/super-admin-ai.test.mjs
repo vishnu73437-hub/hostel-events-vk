@@ -101,8 +101,7 @@ test("Read-only intelligence endpoints are owner-scoped and expose only allowlis
  assert.match(moduleSource,/api\\/super-admin\\/ai\\/overview/);
 });
 test("AI dashboard renders intelligence workspaces and loads evidence",()=>{
- const ui=readFileSync(new URL("../../assets/super-admin-ai.js",import.meta.url),"utf8");
- for(const tab of ["security","database","analytics","deployments","backups","access"])assert.ok(ui.includes("['"+tab+"'"));
- assert.match(ui,/function intelligence\(\)/);
- assert.match(ui,/api\/super-admin\/ai\/overview/);
+ for(const tab of ["security","database","analytics","deployments","backups","access"])assert.ok(uiSource.includes("['"+tab+"'"));
+ assert.match(uiSource,/function intelligence\(\)/);
+ assert.match(uiSource,/api\/super-admin\/ai\/overview/);
 });
