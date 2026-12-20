@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — TOTP crypto, owner enrollment/login/recovery flow and UI are committed and CI-tested; production migration, secret binding, deployment and owner enrollment remain open** |
 | 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are now implemented in source with contract coverage; production migration/rollout and wider granular scope matrix remain** |
-| 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; adaptive navigation and production acceptance remain open** |
+| 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; the global Super Admin navigation entry is now role-gated; broader adaptive navigation and production acceptance remain** |
 | 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — owner-only provider readiness inventory is merged and passes Worker contracts, static build and Chromium/WebKit checks; account-level GitHub/Cloudflare controls and provider configuration actions remain open** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **In progress — scheduled encrypted B2 backups, checksum/size/AES-GCM/manifest verification, Owner-triggered restore and daily 03:15 UTC automated isolated restore rehearsal are implemented in source; backup freshness alerts also run; successful runtime restore evidence after deployment remains required** |
 | 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **In progress — owner-only security events/incidents and session revocation foundations exist; scheduled privacy-safe detection for login/recovery/registration failure bursts, 36-hour backup freshness alerts, and an audited emergency write lockdown are implemented in source with tests; coordinated migration/deployment and incident drill remain** |
@@ -186,3 +186,12 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - Scheduled rehearsal results are recorded in the existing operations tracker when migration 0020 is available; before that migration, the restore itself can still run and its audit is recorded through the existing web audit table.
 - Added contract coverage for backup selection, checksum/size checks, freshness bounds, shared restore routine, isolated DB usage and scheduled cadence.
 - The code has not been merged/deployed yet. It does not itself prove a restore. Runtime evidence will only be recorded after the scheduled job runs on the deployed Worker against a real completed production backup.
+
+
+### Primary Owner adaptive navigation — 20 December 2026
+
+- Added a dedicated Super Admin Control Centre entry to the active Admin sidebar.
+- The item is added only when the current account has the global `super_admin` role. Ordinary Admin and Volunteer sidebars do not receive the owner-control entry.
+- Existing storage navigation remains global-Super-Admin-only.
+- Added a Worker contract test for the role-based sidebar gate.
+- The Control Centre route continues to enforce a server-side Primary Owner/MFA check; hiding a link is not treated as an authorization control.

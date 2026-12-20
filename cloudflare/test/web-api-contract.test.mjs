@@ -1530,6 +1530,17 @@ test("Super Admin control APIs require Primary Owner MFA and protect owner ident
   assert.ok(api.includes("primaryOwnerMfaEnabled(user,env)"));
 });
 
+test("Primary Owner navigation exposes the Control Centre only to global Super Admin", () => {
+  const start = frontend.lastIndexOf("function roleSidebar(role,path){");
+  const end = frontend.indexOf("function workspaceLayout(role,path,content){", start);
+  assert.ok(start >= 0 && end > start);
+  const sidebar = frontend.slice(start, end);
+  assert.ok(sidebar.includes('role==="admin"&&hasWebRole("super_admin")'));
+  assert.ok(sidebar.includes('["/admin/control-centre","⚙","Super Admin Control Centre"]'));
+  assert.ok(sidebar.includes("visible.map(item=>"));
+  assert.ok(!sidebar.includes('role==="admin"?items.unshift'), "ordinary Admin navigation must not receive the Owner entry");
+});
+
 test("Super Admin global search is owner-gated, bounded, parameterized and audited", () => {
   const start = api.indexOf('if(path==="/api/super-admin/search"&&method==="GET")');
   const end = api.indexOf('if(path==="/api/super-admin/invitations"&&method==="GET")', start);

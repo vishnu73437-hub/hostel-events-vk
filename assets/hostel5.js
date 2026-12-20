@@ -1690,8 +1690,10 @@ function roleSidebar(role,path){
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/shifts","▦","shifts"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
   admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/shifts","▦","shifts"],["/admin/analytics","▥","analytics"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/email-templates","✉","Email templates"],["/admin/storage","▣","Storage & backups"],["/admin/payments","◈","adminPayments"]]
  };
- const items=(groups[role]||groups.guest).filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
- return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+items.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
+ const items=[...(groups[role]||groups.guest)];
+ if(role==="admin"&&hasWebRole("super_admin"))items.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
+ const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
+ return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
 function workspaceLayout(role,path,content){
  const desc=role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, shifts, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.";
