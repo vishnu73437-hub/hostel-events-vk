@@ -1536,6 +1536,15 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(frontend.includes('data-form="super-admin-invitation"'));
   assert.ok(frontend.includes('data-form="super-admin-invitation-revoke"'));
   assert.ok(frontend.includes('sessionStorage.setItem("eventhub-return-to",location.hash.slice(1)||"/invite")'), "invitation token must survive the sign-in redirect");
+  const returnStart = frontend.indexOf("function consumeReturnTo(){");
+  const returnEnd = frontend.indexOf("function saveSessionToken", returnStart);
+  assert.ok(returnStart >= 0 && returnEnd > returnStart);
+  const makeConsume = new Function("sessionStorage", frontend.slice(returnStart, returnEnd) + "; return consumeReturnTo;");
+  const goodToken = "A".repeat(43);
+  const goodStore = { getItem: () => "/invite?token=" + goodToken, removeItem: () => {} };
+  const badStore = { getItem: () => "/invite?token=short", removeItem: () => {} };
+  assert.equal(makeConsume(goodStore)(), "/invite?token=" + goodToken);
+  assert.equal(makeConsume(badStore)(), "/me");
   assert.ok(frontend.includes("/api/super-admin/invitations"));
   assert.ok(frontend.includes("/api/staff/invitations/accept"));
   const migration = readFileSync(join(root, "migrations", "0020_super_admin_governance_operations.sql"), "utf8");
