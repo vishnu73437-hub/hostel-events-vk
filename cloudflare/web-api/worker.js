@@ -991,8 +991,8 @@ async function handle(request,env){
    for(const field of fields){const value=String(b?.[field]||"").trim();if(!value||value.length>(field.startsWith("body")?3000:180))return false;}
    const allowedPlaceholders=new Set(["name","eventTitle","eventDate","eventTime","venue","status"]);
    for(const field of ["subject_en","subject_ru","heading_en","heading_ru","body_en","body_ru"]){
-    const value=String(b[field]||"");for(const match of value.matchAll(/\\{\\{([^}]+)\\}\\}/g))if(!allowedPlaceholders.has(match[1]))return false;
-    if(/<\\/?[a-z][^>]*>/i.test(value))return false;
+    const value=String(b[field]||"");for(const match of value.matchAll(/\{\{([^}]+)\}\}/g))if(!allowedPlaceholders.has(match[1]))return false;
+    if(/<\/?[a-z][^>]*>/i.test(value))return false;
    }
    return true;
   };
