@@ -285,3 +285,81 @@ These schema foundations and counts do not prove working MFA, passkeys, session-
 8. Deploy only after automated security tests and explicit controlled acceptance; verify the live owner can sign in, enroll TOTP, use recovery safely and revoke sessions.
 
 **Current status:** requirements approved; existing schema has partial foundations; authenticator-app 2FA, passkeys and complete owner security workflows are not yet verified as implemented. No production authentication code, account, session or D1 record was changed by this decision update.
+
+
+## 9. Platform & Infrastructure Control Centre — owner-approved scope, 20 December 2026
+
+The owner approved proceeding with the recommended Platform & Infrastructure Control Centre. This is a product and authorization requirement; it does not claim that these controls are already implemented or that every provider API is currently available.
+
+### 9.1 GitHub source and CI/CD
+- Show the canonical repository, default branch, current commit, recent commits, workflow status, failed jobs, test summaries, artifacts and release history.
+- Permit the Primary Owner to inspect workflow runs, rerun eligible workflows, review build/deploy logs and initiate approved releases through the existing GitHub Actions path.
+- Keep source edits/reviews traceable to commits and pull requests. Protect the default branch and production workflow permissions.
+- Do not expose GitHub tokens, installation credentials or secret values. Never treat a successful build as proof of production acceptance.
+
+### 9.2 GitHub Pages and frontend release control
+- Show current production URL, custom-domain/CNAME and HTTPS status, latest deployed commit, deployment timestamp/status and post-deploy verification.
+- Provide safe release history and rollback to a previously verified frontend artifact/commit through the existing GitHub Pages workflow.
+- Before rollback, show the target commit, changes being reversed, expected impact and verification plan. Preserve domain configuration and workflow settings.
+- GitHub Pages remains the only approved frontend hosting path. Do not migrate the frontend to Vercel, Render or Workers as part of this control-centre work.
+
+### 9.3 Cloudflare Workers
+- Inventory the approved production Workers, deployed versions, traffic percentages, deployment history, health/error indicators, bindings by name/type and available logs/metrics.
+- Allow the owner to inspect source/version metadata, compare releases, view runtime errors and initiate a verified rollback or staged deployment where the Cloudflare API and existing release process support it.
+- Treat code rollback and connected-resource/data rollback as separate operations; a Worker rollback does not reverse D1 writes or restore prior secret/configuration values.
+- Preserve production bindings, routes, domains, service bindings, compatibility settings, secrets and scheduled triggers. Show configuration names and status, never secret contents.
+
+### 9.4 Cloudflare D1
+- Provide read-only database health, schema/table inventory, migration history, row-count summaries and safe query/inspection tools.
+- Any write-capable SQL console must be owner-only, clearly identify the target environment/database, use parameterized statements where applicable, preview the operation/affected rows and require explicit confirmation plus fresh TOTP.
+- Block or separately gate destructive SQL, schema drops, bulk deletion, production restore and irreversible operations. Record actor, target, reason, query/migration identifier, result and timestamp without logging sensitive values.
+- Require backup verification and isolated restore rehearsal before production migrations or destructive recovery. Never reset, reseed or rehearse restore against production.
+
+### 9.5 Secrets and credentials
+- Display a name-only inventory of required/optional secrets, binding location, environment, last-rotation metadata when available, and missing/expired/healthy status where verifiable.
+- Support controlled set/rotate/revoke workflows only where provider APIs permit them. Never read back, reveal, export, copy, log or place secret values in frontend code or Git.
+- Require fresh owner TOTP, reason, confirmation and audit for production credential changes. Verify dependent service health after rotation and provide a safe rollback/recovery plan without revealing old values.
+- Keep development, test and production credentials separated; rotate suspected exposures promptly.
+
+### 9.6 Cloudflare AI
+- Show the configured Cloudflare AI provider/model bindings, availability, usage/limits and error/latency information only where supported by actual telemetry.
+- Permit owner-approved configuration changes with validation and version history. Cloudflare AI remains the only approved AI provider dependency; do not add paid OpenAI, Gemini or Claude API keys.
+- Label estimates and AI-generated operational recommendations clearly. AI must not silently deploy code, change permissions, run destructive SQL, rotate secrets or execute emergency actions.
+
+### 9.7 Backups and disaster recovery
+- Show backup schedule/configuration, last attempt, last verified success, age, size, integrity result, retention, storage destination and restore-test history where real evidence exists.
+- Distinguish configured, attempted, completed, integrity-verified and restore-verified states. Never display a green “protected” status based only on a configured cron or an uploaded object.
+- Allow owner-triggered backup and isolated restore rehearsal through existing supported mechanisms. Production restore must be a separate emergency workflow with explicit target/database identification, fresh TOTP, typed confirmation, pre-restore backup, impact preview, audit and post-restore validation.
+- Preserve independent recovery material and keep encryption recovery keys outside the same failure domain as the backup. Never expose recovery key material in the UI.
+
+### 9.8 Monitoring and operational health
+- Present real GitHub workflow, Pages, Worker, D1, backup, integration and Cloudflare AI status with timestamps, freshness and source attribution.
+- Show outages, elevated errors, latency, quota/resource warnings and failed scheduled jobs only when supported by real metrics/logs. Clearly label unavailable telemetry rather than inventing health scores.
+- Support alert acknowledgement, incident notes, owner notifications and links to relevant evidence. Routine checks may be automated only when a real schedule/monitor is configured and observed working.
+
+### 9.9 Emergency operations
+- Provide owner-only controls for maintenance banner/mode, supported service isolation, privileged session revocation, compromised credential response, feature disablement and incident recovery.
+- Every emergency action must show exact scope, user impact, dependencies, reversibility and recovery path before execution. Require fresh authenticator-app TOTP, explicit confirmation and a reason.
+- Keep an independently protected owner recovery path available during lockdown. Do not disable the only owner authentication/recovery method or lock the owner out.
+- Emergency actions must be idempotent where possible and generate immutable audit events plus a post-action health check.
+
+### 9.10 Authorization and usability rules
+- The Primary Owner receives full authorized control of all listed modules.
+- Admins receive no GitHub, Cloudflare account, production secrets, production D1 console, deployment, backup restore or emergency infrastructure authority by default.
+- Any future delegated infrastructure operator must be a separately approved, narrowly scoped capability with expiry, step-up authentication and complete audit; delegation never grants Primary Owner ownership.
+- Use one coherent module with simple status summaries, clear labels, guided safe actions and an advanced-details area. Hide unavailable actions, explain why they are unavailable and never render inert/demo controls as operational.
+- Backend authorization is mandatory for every action. Hiding a button in the frontend is not security.
+
+### 9.11 Required implementation and acceptance gates
+1. Inventory the actual GitHub repository/workflows and live Cloudflare resources, API permissions, bindings, schedules and telemetry before implementation.
+2. Map each displayed control to its provider operation/API, owner authorization check, TOTP/confirmation requirement, audit event, error handling and automated test.
+3. Implement read-only inventory and monitoring first; do not begin with production write controls.
+4. Implement safe reversible actions next, then separately gated destructive/emergency workflows.
+5. Test against mocks and isolated resources; verify provider API permission boundaries and failure handling.
+6. Verify that no secret values, session tokens, recovery material or unnecessary personal data appear in UI, logs or audit payloads.
+7. Test GitHub Pages rollback and Worker rollback without implying that D1 data/configuration is rolled back with code.
+8. Complete a fresh backup integrity check and isolated restore rehearsal before enabling production database recovery controls.
+9. Complete owner TOTP enrollment and recovery acceptance before enabling high-risk production operations.
+10. Deploy in stages, verify every control against the live provider and update the production checkpoint with commit, deployment and test evidence.
+
+**Status:** scope approved; implementation, provider-operation mapping and end-to-end acceptance remain open. No GitHub workflow, production Worker, D1 record, secret, backup or production configuration was changed by this documentation update.
