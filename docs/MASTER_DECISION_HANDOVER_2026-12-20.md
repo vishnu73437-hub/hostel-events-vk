@@ -459,3 +459,14 @@ Requirements:
 - Test detection, false positives, alert delivery failures, rate limits, containment rollback and incident audit before production acceptance.
 
 **Status:** monitoring and alerting approved; detection coverage, integrations, thresholds, containment rules, tests and production acceptance remain open.
+
+
+## 15. Event photos and email templates — implementation decisions, 20 December 2026
+
+The project owner delegated the remaining product/technical decisions for event photos and email templates to implementation ownership. The authoritative detailed specification is docs/EVENT_MEDIA_AND_EMAIL_TEMPLATES_SPEC.md.
+
+**Event photos:** use the existing private Backblaze B2 bucket and Cloudflare Worker authorization boundary; R2 stays disabled. Deliver one event cover plus an ordered multi-photo gallery with localized captions/alt text. Only Primary Owner/Super Admin and assigned event Admins can manage photos. Public visitors can view only media linked to published active events through a controlled Worker streaming route. JPEG/PNG/WebP only, 10 MiB per image, 20 images per event, client-side optimization with independent server signature/size checks, SHA-256 verification, audit, safe removal and mobile/accessibility support. Never expose B2 credentials or make the bucket public.
+
+**Email templates:** retain Maileroo through the existing auth Worker. Build a bilingual EN/RU template catalogue for registration, event, volunteer, feedback, support, announcement and approved security notifications. Use structured text fields rendered in a code-controlled accessible HTML shell, strict escaped placeholder allowlists, plain-text alternatives, versioning, preview, owner-verified test send, publish and rollback. Authentication verification/password-reset templates remain locked code-managed templates. Global templates are Primary Owner-only; assigned Admins may manage only allowed event-specific overrides. Bulk sends require audience/count preview, explicit confirmation, idempotent outbox, suppression and rate limits. Track provider acceptance separately from actual delivery; never label an accepted message as inbox-delivered without verified provider evidence.
+
+**Current gap:** existing B2 upload routes and Maileroo code/templates are foundations, not proof of completed photo galleries or an editable template-management workflow. Implementation and end-to-end production acceptance remain open. No production service, data, object or email was changed by this decision record.
