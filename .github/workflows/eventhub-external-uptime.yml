@@ -1,6 +1,11 @@
 name: EventHub external uptime monitor
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/eventhub-external-uptime.yml"
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
