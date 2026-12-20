@@ -1596,7 +1596,7 @@ test("Emergency write lockdown blocks non-owner mutations but preserves sign-in,
   assert.ok(handle.includes('!path.startsWith("/auth/")'));
   assert.ok(handle.includes('/restore-test$/i.test(path)'));
   assert.ok(handle.includes('setting_key=\'emergency_lockdown\''));
-  assert.ok(handle.includes("Emergency write lockdown"));
+  assert.ok(handle.includes("emergency write lockdown"));
   assert.ok(handle.includes(",423)"));
   const settings = api.slice(routeStart, api.indexOf('if(path==="/api/admin/summary"', routeStart));
   assert.ok(settings.includes('emergency_lockdown:"boolean"'));
