@@ -398,3 +398,21 @@ The owner confirmed that registration must remain correct under duplicate submis
 - Preserve existing registration, ticket, QR and attendance records during implementation and migrations.
 
 **Status:** requirement confirmed; the repository already contains registration/capacity/ticket safeguards, but full concurrency, retry, ticket-issuance and physical QR acceptance must be evidenced by tests. This decision update does not modify production registrations or ticket data.
+
+
+## 12. Backup and disaster recovery — owner-confirmed mandatory requirement, 20 December 2026
+
+The owner confirmed that production backups and recoverability are mandatory, not optional.
+
+- Run automated encrypted backups daily at a documented schedule, with an owner-configurable retention policy and monitored execution.
+- Store backup copies independently from the primary production database and protect them with encryption and access controls. Keep encryption recovery material separately, offline and outside the backup failure domain.
+- Back up the full set of required recovery data: D1 database and schema/migration context, required private object storage, configuration metadata and recovery documentation. Never include secret values in ordinary backup manifests.
+- Record every backup attempt and result durably: started, completed, failed, integrity-verified and restore-verified are distinct states.
+- Verify backup integrity after creation; alert the owner on missed schedules, failures, stale backups, integrity errors or insufficient retention.
+- Perform regular isolated restore rehearsals (at least monthly) using a separate non-production database/storage target. Verify schema, row counts, foreign keys, critical application invariants and required private objects before marking a restore successful.
+- Provide an owner-triggered backup and restore-rehearsal action. A production restore is a separate emergency operation requiring a pre-restore backup, explicit target confirmation, impact preview, fresh authenticator-app TOTP, typed confirmation, immutable audit and post-restore validation.
+- Never restore a rehearsal backup into production. Never use a production restore as a test. Preserve existing registrations, accounts, tickets, attendance and audit history.
+- Define and publish measurable recovery point objective (RPO) and recovery time objective (RTO) only after backup frequency, storage, restore duration and data coverage have been measured. Do not promise zero data loss or instant recovery without evidence.
+- Backup monitoring must verify actual backup objects and restore outcomes; a configured cron trigger or “success” log alone is insufficient.
+
+**Status:** mandatory requirement confirmed; production backup schedule/job evidence and fresh isolated restore acceptance remain open. The earlier live audit observed zero scheduled backup-job rows, so do not mark production as protected until real scheduled runs and a successful isolated restore are evidenced. This decision update does not modify production data or backup configuration.
