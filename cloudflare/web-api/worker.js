@@ -1085,9 +1085,12 @@ async function handle(request,env){
   if(!altEn||!altRu)return fail("Provide accessible image descriptions in English and Russian.");
   const mediaId=id(),stamp=now(),sortOrder=Number(count?.n||0),makeCover=!!b.is_cover||sortOrder===0;
   try{
-   const statements=[];if(makeCover)statements.push(env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,eventId));
-   statements.push(env.DB.prepare("INSERT INTO eventhub_web_event_media(id,event_id,object_id,sort_order,is_cover,alt_en,alt_ru,caption_en,caption_ru,created_by,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM eventhub_web_event_media WHERE event_id=?)<20").bind(mediaId,eventId,objectId,sortOrder,makeCover?1:0,altEn,altRu,captionEn,captionRu,u.id,stamp,stamp,eventId));
-   const results=await env.DB.batch(statements);if(Number(results?.[results.length-1]?.meta?.changes||0)!==1)return fail("An event can contain at most 20 photos.",409);
+   const inserted=await env.DB.prepare("INSERT INTO eventhub_web_event_media(id,event_id,object_id,sort_order,is_cover,alt_en,alt_ru,caption_en,caption_ru,created_by,created_at,updated_at) SELECT ?,?,?,?,0,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM eventhub_web_event_media WHERE event_id=?)<20").bind(mediaId,eventId,objectId,sortOrder,altEn,altRu,captionEn,captionRu,u.id,stamp,stamp,eventId).run();
+   if(Number(inserted?.meta?.changes||0)!==1)return fail("An event can contain at most 20 photos.",409);
+   if(makeCover)await env.DB.batch([
+    env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,eventId),
+    env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=1,updated_at=? WHERE id=?").bind(stamp,mediaId)
+   ]);
   }catch{return fail("This image is already attached or the gallery could not be updated.",409);}
   await audit(env,u.id,"event_media_attached","event_media",mediaId,{eventId,objectId,isCover:makeCover});return json({ok:true,mediaId,isCover:makeCover},201);
  }
