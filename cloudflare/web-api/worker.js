@@ -715,6 +715,21 @@ async function handle(request,env){
   return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"public, max-age=300, stale-while-revalidate=3600","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
  } 
 
+ if(path==="/api/super-admin/search"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const query=String(url.searchParams.get("q")||"").trim().toLowerCase().slice(0,100),normalized=query.replace(/[%_]/g,"");
+  if(normalized.length<2)return json({ok:true,query,results:{accounts:[],events:[],registrations:[],incidents:[]}});
+  const needle="%"+normalized+"%";
+  const [accounts,events,registrations,incidents]=await Promise.all([
+   env.DB.prepare("SELECT id,email,full_name,status,last_login_at FROM accounts WHERE lower(email) LIKE ? OR lower(COALESCE(full_name,'')) LIKE ? ORDER BY created_at DESC LIMIT 8").bind(needle,needle).all(),
+   env.DB.prepare("SELECT id,name,event_date,status FROM events WHERE archived_at IS NULL AND (lower(name) LIKE ? OR CAST(id AS TEXT) LIKE ?) ORDER BY event_date DESC,id DESC LIMIT 8").bind(needle,needle).all(),
+   env.DB.prepare("SELECT r.id,r.event_id,r.status,r.created_at,a.email,a.full_name,e.name AS event_name FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id WHERE lower(a.email) LIKE ? OR lower(COALESCE(a.full_name,'')) LIKE ? OR lower(e.name) LIKE ? OR lower(r.id) LIKE ? ORDER BY r.created_at DESC LIMIT 8").bind(needle,needle,needle,needle).all(),
+   env.DB.prepare("SELECT id,title,severity,status,updated_at FROM eventhub_security_incidents WHERE lower(title) LIKE ? ORDER BY updated_at DESC LIMIT 8").bind(needle).all()
+  ]);
+  const results={accounts:accounts.results||[],events:events.results||[],registrations:registrations.results||[],incidents:incidents.results||[]};
+  await audit(env,u.id,"super_admin_global_search","search",await digest(normalized),{queryLength:normalized.length,counts:Object.fromEntries(Object.entries(results).map(([key,value])=>[key,value.length]))});
+  return json({ok:true,query,results});
+ }
  if(path==="/api/super-admin/invitations"&&method==="GET"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const [rows,events]=await Promise.all([
