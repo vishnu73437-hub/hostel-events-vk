@@ -7,6 +7,35 @@ const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
 const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
+
+// Cache only anonymous, successful public catalogue responses at the edge.
+// Authenticated/cookie-bearing requests always bypass this cache. Browser
+// caching remains disabled; the 15-second TTL applies only to the Worker cache.
+async function cachedPublicJson(request,cachePath,load){
+ if(request.method!=="GET"||request.headers.has("Authorization")||request.headers.has("Cookie"))return load();
+ const cacheKey=new Request(new URL(cachePath,request.url).toString(),{method:"GET"});
+ try{
+  const hit=await caches.default.match(cacheKey);
+  if(hit){
+   const headers=new Headers(hit.headers);
+   headers.set("Cache-Control","no-store");
+   headers.set("X-EventHub-Cache","HIT");
+   return new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers});
+  }
+ }catch(error){console.warn("EventHub public cache read bypassed:",error?.message||"unknown");}
+ const response=await load();
+ if(response.status!==200)return response;
+ try{
+  const clone=response.clone(),headers=new Headers(clone.headers);
+  headers.set("Cache-Control","public, max-age=15");
+  headers.delete("Set-Cookie");
+  await caches.default.put(cacheKey,new Response(clone.body,{status:clone.status,statusText:clone.statusText,headers}));
+ }catch(error){console.warn("EventHub public cache write bypassed:",error?.message||"unknown");}
+ const headers=new Headers(response.headers);
+ headers.set("Cache-Control","no-store");
+ headers.set("X-EventHub-Cache","MISS");
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 const now = () => new Date().toISOString();
 function eventEndTimestamp(event){
  const date=String(event?.event_date||"").slice(0,10),time=String(event?.event_time||"23:59").slice(0,5),zone=String(event?.timezone||"Europe/Moscow");
@@ -950,8 +979,8 @@ async function handle(request,env){
  }
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
  if(path.startsWith("/auth/"))return authProxy(request,env,url);
- if(path==="/api/public/events"&&method==="GET")return json({ok:true,events:await publicEvents(env)});
- if(path==="/api/public/announcements"&&method==="GET")return json({ok:true,announcements:await publicAnnouncements(env)});
+ if(path==="/api/public/events"&&method==="GET")return cachedPublicJson(request,"/api/public/events",async()=>json({ok:true,events:await publicEvents(env)}));
+ if(path==="/api/public/announcements"&&method==="GET")return cachedPublicJson(request,"/api/public/announcements",async()=>json({ok:true,announcements:await publicAnnouncements(env)}));
  const publicEventMediaMatch=path.match(/^\/api\/public\/event-media\/([0-9a-f-]{36})$/i);
  if(publicEventMediaMatch&&method==="GET"){
   const row=await env.DB.prepare("SELECT o.object_key,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE m.id=? AND o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL").bind(publicEventMediaMatch[1]).first();
