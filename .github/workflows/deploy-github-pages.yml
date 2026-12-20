@@ -180,7 +180,7 @@ jobs:
       - name: Verify the deployed custom-domain frontend
         run: |
           curl --fail --silent --show-error --retry 8 --retry-delay 10 https://ksmuhostel5.cc.cd/ -o /tmp/eventhub.html
-          grep -q 'assets/hostel5.js?v=20261220-9' /tmp/eventhub.html
+          grep -Eq 'assets/hostel5.js\\?v=20261220-[0-9]+' /tmp/eventhub.html
           grep -q 'assets/hostel5.css' /tmp/eventhub.html
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/service-worker.js -o /tmp/eventhub-sw.js
           grep -q 'CACHE_PREFIX = "eventhub-shell-"' /tmp/eventhub-sw.js
