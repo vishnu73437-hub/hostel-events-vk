@@ -84,5 +84,5 @@ test("Owner alert emails reuse signed internal Auth notification delivery",()=>{
 });
 
 test("GLM-4.7-Flash runs with thinking disabled so the API returns final answer content",()=>{
- assert.match(moduleSource,/chat_template_kwargs:\\{enable_thinking:false\\}/);
+ assert.match(moduleSource,/chat_template_kwargs:\{enable_thinking:false\}/);
 });
