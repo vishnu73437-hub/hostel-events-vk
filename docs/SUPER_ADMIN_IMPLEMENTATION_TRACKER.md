@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — TOTP crypto, owner enrollment/login/recovery flow and UI are committed and CI-tested; production migration, secret binding, deployment and owner enrollment remain open** |
 | 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are now implemented in source with contract coverage; production migration/rollout and wider granular scope matrix remain** |
-| 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **Partially implemented — Control Centre UI and live API data contracts committed; navigation held back until backend rollout; global search/adaptive navigation remain open** |
+| 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; adaptive navigation and production acceptance remain open** |
 | 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — owner-only provider readiness inventory is merged and passes Worker contracts, static build and Chromium/WebKit checks; account-level GitHub/Cloudflare controls and provider configuration actions remain open** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **Partially implemented — one scheduled backup completed and passed in-Worker byte/AES-GCM/manifest verification; fresh isolated restore of that backup remains open** |
 | 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **Partially implemented — append-only security event schema, incident APIs and account-session revocation foundations staged; anomaly detection and emergency lockdown remain open** |
@@ -151,3 +151,14 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - Added Control Centre invite, list, status and revoke UI plus contract tests for Owner gating, verified email, role restrictions, replay prevention and secret/token handling.
 - Preserved the one-time token through the unauthenticated invitee sign-in round trip, while allowing only a valid `/invite?token=` return URL. Tests cover token retention and reject malformed paths.
 - These source changes are on a review branch. They are not yet merged, deployed or tested against production D1. The invitation table is in migration 0020, which is currently present only in the isolated restore-rehearsal D1. Do not expose the new routes in production until migration 0020 is safely applied as part of the coordinated release.
+
+
+### Unified Control Centre global search — 20 December 2026
+
+- Added `GET /api/super-admin/search?q=...`, protected by Primary Owner MFA.
+- Search covers account name/email/status, active event name/ID, registration participant/event/status, and security incident title/severity/status.
+- Each result category is capped at eight records. SQL values are parameterized and wildcard characters are normalized. Arbitrary registration form JSON is deliberately excluded.
+- Search queries are audited using a SHA-256 digest of the normalized query; the raw search text is not stored in the audit record.
+- Added the global-search form and categorized result tables to the Super Admin Control Centre.
+- Contract tests cover Owner gating, result limits, parameterization, audit behavior and data-minimization boundaries.
+- This change is staged on the Phase 3 branch and awaits complete CI and merge. The endpoint must not be deployed before migration 0020 and the owner-MFA release gate.
