@@ -22,7 +22,7 @@ function shell(){
  return '<section class="glass panel eventhub-ai-panel" style="margin:22px 0;padding:22px;border:1px solid rgba(124,92,255,.35)">'+
  '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap"><div><div class="eyebrow">EVENTHUB · OWNER INTELLIGENCE</div><h2 style="margin:6px 0">Super Admin AI</h2><p class="muted" style="margin:0">Enterprise operational intelligence · '+MODEL_LABEL+'</p></div><span class="badge" id="eh-ai-state">Connecting…</span></div>'+
  '<nav class="toolbar" aria-label="Super Admin AI navigation" style="margin:18px 0;gap:8px;flex-wrap:wrap">'+
- [['overview','Overview'],['assistant','AI Assistant'],['approvals','Approval Centre'],['settings','AI Settings']].map(([key,label])=>'<button type="button" class="btn btn-small '+(state.tab===key?'btn-primary':'btn-ghost')+'" data-ai-tab="'+key+'">'+label+'</button>').join("")+'</nav>'+
+ [['overview','Overview'],['assistant','AI Assistant'],['security','Security'],['database','Database'],['analytics','Analytics'],['deployments','Deployments'],['backups','Backups'],['access','Access audit'],['approvals','Approval Centre'],['settings','AI Settings']].map(([key,label])=>'<button type="button" class="btn btn-small '+(state.tab===key?'btn-primary':'btn-ghost')+'" data-ai-tab="'+key+'">'+label+'</button>').join("")+'</nav>'+
  '<div id="eh-ai-content"><p class="muted">Loading owner-only AI services…</p></div>'+
  '<p class="tiny muted" style="margin:16px 0 0">AI suggestions are advisory. Approval does not execute a production action. EventHub core services and deterministic monitoring remain independent of AI.</p></section>';
 }
@@ -56,9 +56,13 @@ function settings(){
  [['Daily budget',money(s.dailyBudgetUsd)],['Monthly budget',money(s.monthlyBudgetUsd)],['Retention',String(s.retentionDays||90)+' days']].map(([a,b])=>'<article class="stat"><span class="stat-label">'+a+'</span><div class="stat-value" style="font-size:18px">'+b+'</div></article>').join("")+
  '</div><p class="tiny muted">Budget values are currently conservative defaults; live model pricing is checked against Cloudflare documentation before production activation.</p></div>';
 }
+function intelligence(){
+ const data=state.intelligence?.data||{};
+ return '<div class="glass panel"><div class="panel-head"><h3>'+esc(state.tab.charAt(0).toUpperCase()+state.tab.slice(1))+' intelligence</h3><span class="tiny muted">'+esc(state.intelligence?.observedAt||'Loading')+'</span></div><p class="tiny muted">Read-only production evidence. Each section is returned from EventHub D1; unavailable queries are explicitly marked.</p>'+Object.entries(data).map(([key,value])=>'<section style="margin:14px 0"><h4>'+esc(key.replace(/([A-Z])/g,' $1'))+'</h4>'+(Array.isArray(value)?(value.length?'<div style="overflow:auto"><table class="data-table"><tbody>'+value.map(row=>'<tr>'+Object.entries(row).map(([k,v])=>'<td><b>'+esc(k)+'</b><br>'+esc(typeof v==='object'?JSON.stringify(v):v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted">No records returned.</p>'):'<p class="notice">'+esc(value.error||'Unavailable')+'</p>')+'</section>').join('')+'</div>';
+}
 function renderContent(root){
  const target=root.querySelector("#eh-ai-content");if(!target)return;
- const content=state.tab==="assistant"?assistant():state.tab==="approvals"?approvals():state.tab==="settings"?settings():overview();
+ const content=state.tab==="assistant"?assistant():state.tab==="approvals"?approvals():state.tab==="settings"?settings():["security","database","analytics","deployments","backups","access"].includes(state.tab)?intelligence():overview();
  target.innerHTML=(state.error?'<div class="notice">'+esc(state.error)+'</div>':"")+content;
 }
 async function refresh(root){
@@ -85,7 +89,7 @@ async function mount(){
  if(!root.dataset.bound){
   root.dataset.bound="1";
   root.addEventListener("click",async ev=>{
-   const tab=ev.target.closest("[data-ai-tab]");if(tab){state.error="";state.tab=tab.dataset.aiTab;renderContent(root);if(state.tab==="approvals")await refresh(root);return;}
+   const tab=ev.target.closest("[data-ai-tab]");if(tab){state.error="";state.tab=tab.dataset.aiTab;renderContent(root);if(state.tab==="approvals")await refresh(root);else if(["security","database","analytics","deployments","backups","access"].includes(state.tab)){try{state.intelligence=await request("/api/super-admin/ai/intelligence?kind="+state.tab);renderContent(root);}catch(e){state.error=e.message;renderContent(root);}}return;}
    if(ev.target.closest("[data-ai-new]")){try{const r=await request("/api/super-admin/ai/conversations",{method:"POST",body:{}});state.conversationId=r.conversation.id;state.messages=[];await refresh(root);state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
    const conv=ev.target.closest("[data-ai-conversation]");if(conv){state.conversationId=conv.dataset.aiConversation;try{const r=await request("/api/super-admin/ai/conversations/"+state.conversationId+"/messages");state.messages=r.messages||[];state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
    if(ev.target.closest("[data-ai-refresh-approvals]")){await refresh(root);return;}
