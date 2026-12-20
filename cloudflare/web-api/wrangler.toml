@@ -32,4 +32,4 @@ B2_REGION = "eu-central-003"
 # Keep secret values out of GitHub.
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["* * * * *"]
