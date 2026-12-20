@@ -1911,7 +1911,7 @@ function renderSuperAdminControlCentre(){
   const action=status==="Pending"?'<form data-form="super-admin-invitation-revoke" class="toolbar"><input type="hidden" name="invitationId" value="'+safeText(inv.id)+'"><button class="btn btn-ghost btn-small" type="submit">Revoke</button></form>':"—";
   return [safeText(inv.email),safeText(inv.role),safeText(inv.event_name||"All events"),safeText(status),displayDateTime(inv.created_at),displayDateTime(inv.expires_at),action];
  });
- return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.")+
+ return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.")+(state.superAdminLoadErrors?.length?'<div class="notice error"><b>Some sections could not load.</b><ul>'+state.superAdminLoadErrors.map(x=>'<li>'+safeText(x.section)+': '+safeText(x.message)+'</li>').join('')+'</ul></div>':'')+
  '<div class="stats">'+statCard("Accounts",money(o.accounts||0),"Registered identities","♙")+statCard("Assigned users",money(o.assignedUsers||0),"Users with roles","◎")+statCard("Open incidents",money(o.openIncidents||0),"Security cases","⚑")+statCard("Open alerts",money(o.openAlerts||0),"Operations alerts","◷")+'</div>'+
 
  '<section class="glass panel"><div class="panel-head"><h3>Global search</h3><span class="badge">Primary Owner only</span></div>'+
