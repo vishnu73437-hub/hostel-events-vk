@@ -64,6 +64,52 @@ for (const engine of [
       await context.close();
     }
 
+    // The Primary Owner control centre must render core controls without waiting
+    // for the slower external provider inventory (B2, GitHub and Workers AI).
+    const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ownerContext.addInitScript(() => sessionStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token"));
+    const ownerPage = await ownerContext.newPage();
+    const ownerErrors = [];
+    ownerPage.on("pageerror", error => ownerErrors.push(String(error.message).slice(0, 180)));
+    await ownerPage.route("https://eventhub-web-api.ksmu.workers.dev/**", async route => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      let payload = { ok: true };
+      if (path === "/api/me") {
+        payload = { ok: true, account: { id: "smoke-owner", email: "owner-smoke@example.invalid", full_name: "Smoke Owner", status: "active" }, roles: [{ role: "super_admin", active: 1, event_id: null }] };
+      } else if (path === "/api/super-admin/overview") {
+        payload = { ok: true, overview: { accounts: 2, assignedUsers: 1, openIncidents: 0, openAlerts: 0 } };
+      } else if (path === "/api/super-admin/users") {
+        payload = { ok: true, users: [] };
+      } else if (path === "/api/super-admin/providers") {
+        await new Promise(resolve => setTimeout(resolve, 6000));
+        payload = { ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] };
+      } else if (path === "/api/super-admin/invitations") {
+        payload = { ok: true, invitations: [], events: [] };
+      } else if (path === "/api/super-admin/security/events") {
+        payload = { ok: true, events: [] };
+      } else if (path === "/api/super-admin/security/incidents") {
+        payload = { ok: true, incidents: [] };
+      } else if (path === "/api/super-admin/operations") {
+        payload = { ok: true, alerts: [], runs: [], backups: [] };
+      } else if (path === "/api/super-admin/settings") {
+        payload = { ok: true, settings: [] };
+      } else if (path === "/api/super-admin/access-reviews") {
+        payload = { ok: true, reviews: [] };
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
+    });
+    const ownerStarted = Date.now();
+    await ownerPage.goto(target + "#/admin/control-centre", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Super Admin Control Centre"), null, { timeout: 5000 });
+    const ownerCoreLoadMs = Date.now() - ownerStarted;
+    assert.ok(ownerCoreLoadMs < 4000, "Super Admin core controls blocked for " + ownerCoreLoadMs + "ms by provider probes");
+    assert.ok((await ownerPage.locator("#app").innerText()).includes("Checking provider health in the background. Core controls remain available."));
+    await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Mock provider"), null, { timeout: 12000 });
+    assert.equal(ownerErrors.length, 0, engine.name + ": Super Admin mock workspace produced browser errors: " + ownerErrors.join("; "));
+    results.push({ engine: engine.name, device: "Super Admin delayed-provider isolation", status: "passed", coreLoadMs: ownerCoreLoadMs, providerProbe: "background" });
+    await ownerContext.close();
+
     // PWA lifecycle is tested in a clean browser context, separately from
     // responsive layout checks, so cached state cannot hide first-install bugs.
     const pwaContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
