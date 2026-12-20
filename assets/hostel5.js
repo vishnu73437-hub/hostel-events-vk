@@ -27,6 +27,8 @@ const state = {
   volunteerShifts: [],
   adminAnalytics: null,
   superAdminProviders: [],
+  superAdminInvitations: [],
+  superAdminInvitationEvents: [],
   eventMediaEventId: "",
   adminEventMedia: [],
   emailTemplates: [],
@@ -743,7 +745,7 @@ Object.assign(state, {
 });
 function sessionToken(){ try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";} }
 function consumeReturnTo(){
- try{const path=sessionStorage.getItem("eventhub-return-to")||"";sessionStorage.removeItem("eventhub-return-to");return /^\/events\/[^/]+\/register$/.test(path)?path:"/me";}catch{return "/me";}
+ try{const path=sessionStorage.getItem("eventhub-return-to")||"";sessionStorage.removeItem("eventhub-return-to");return /^\/events\/[^/]+\/register$/.test(path)||/^\/invite\?token=[A-Za-z0-9_-]{40,60}$/.test(path)?path:"/me";}catch{return "/me";}
 }
 function saveSessionToken(value){try{if(value)sessionStorage.setItem("eventhub-access-token",value);else sessionStorage.removeItem("eventhub-access-token");}catch{}}
 async function accountRequest(path,data){
@@ -831,7 +833,7 @@ function loadWorkspaceData(path){
    adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
    adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
    adminRoles:async()=>{const [p,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=p.roles||[];state.adminEvents=e.events||[];},
-   announcements:async()=>{const [p,e]=await Promise.all([apiRequest("/api/admin/announcements"),apiRequest("/api/admin/events")]);state.adminAnnouncements=p.announcements||[];state.adminEvents=e.events||[];},adminAnalytics:async()=>{const p=await apiRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},adminAudit:async()=>{const p=await apiRequest("/api/admin/audit");state.adminAudit=p.audit||[];},adminShifts:async()=>{const [r,e,sh]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events"),apiRequest("/api/admin/shifts")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];state.volunteerShifts=sh.shifts||[];},superAdminControl:async()=>{const [o,u,se,si,op,st,rv,pv]=await Promise.all([apiRequest("/api/super-admin/overview"),apiRequest("/api/super-admin/users"),apiRequest("/api/super-admin/security/events"),apiRequest("/api/super-admin/security/incidents"),apiRequest("/api/super-admin/operations"),apiRequest("/api/super-admin/settings"),apiRequest("/api/super-admin/access-reviews"),apiRequest("/api/super-admin/providers").catch(()=>({providers:[]}))]);state.superAdminOverview=o.overview;state.superAdminUsers=u.users||[];state.superAdminSecurityEvents=se.events||[];state.superAdminIncidents=si.incidents||[];state.superAdminOperations={alerts:op.alerts||[],runs:op.runs||[],backups:op.backups||[]};state.superAdminSettings=st.settings||[];state.superAdminReviews=rv.reviews||[];state.superAdminProviders=pv.providers||[];},adminAttendance:async()=>{const q=new URLSearchParams(location.hash.split("?")[1]||"");const eventId=q.get("eventId");const p=await apiRequest("/api/admin/attendance"+(eventId?"?eventId="+encodeURIComponent(eventId):""));state.adminAttendance=p.attendance||[];}
+   announcements:async()=>{const [p,e]=await Promise.all([apiRequest("/api/admin/announcements"),apiRequest("/api/admin/events")]);state.adminAnnouncements=p.announcements||[];state.adminEvents=e.events||[];},adminAnalytics:async()=>{const p=await apiRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},adminAudit:async()=>{const p=await apiRequest("/api/admin/audit");state.adminAudit=p.audit||[];},adminShifts:async()=>{const [r,e,sh]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events"),apiRequest("/api/admin/shifts")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];state.volunteerShifts=sh.shifts||[];},superAdminControl:async()=>{const [o,u,se,si,op,st,rv,pv,iv]=await Promise.all([apiRequest("/api/super-admin/overview"),apiRequest("/api/super-admin/users"),apiRequest("/api/super-admin/security/events"),apiRequest("/api/super-admin/security/incidents"),apiRequest("/api/super-admin/operations"),apiRequest("/api/super-admin/settings"),apiRequest("/api/super-admin/access-reviews"),apiRequest("/api/super-admin/providers").catch(()=>({providers:[]})),apiRequest("/api/super-admin/invitations").catch(()=>({invitations:[],events:[]}))]);state.superAdminOverview=o.overview;state.superAdminUsers=u.users||[];state.superAdminSecurityEvents=se.events||[];state.superAdminIncidents=si.incidents||[];state.superAdminOperations={alerts:op.alerts||[],runs:op.runs||[],backups:op.backups||[]};state.superAdminSettings=st.settings||[];state.superAdminReviews=rv.reviews||[];state.superAdminProviders=pv.providers||[];state.superAdminInvitations=iv.invitations||[];state.superAdminInvitationEvents=iv.events||[];},adminAttendance:async()=>{const q=new URLSearchParams(location.hash.split("?")[1]||"");const eventId=q.get("eventId");const p=await apiRequest("/api/admin/attendance"+(eventId?"?eventId="+encodeURIComponent(eventId):""));state.adminAttendance=p.attendance||[];}
   };
   job=jobs[key];
  }
@@ -857,7 +859,7 @@ function workspaceLayout(role,path,content){
  return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(state.account?.email||"")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div></div>'+content+'</div></div></div>'+footer();
 }
 function renderStaffInviteAccept(){
- if(!state.account){try{sessionStorage.setItem("eventhub-return-to","/invite");}catch{}return authGate();}
+ if(!state.account){try{sessionStorage.setItem("eventhub-return-to",location.hash.slice(1)||"/invite");}catch{}return authGate();}
  const token=new URLSearchParams(location.hash.split("?")[1]||"").get("token")||"";
  return pageShell(pageHead("STAFF INVITATION","Accept an event staff invitation","Sign in using the invited email address, then enter the one-time invitation token.")+'<form class="glass panel" style="max-width:620px" data-form="staff-invitation-accept"><div class="field"><label>Invitation token</label><input class="input" name="token" value="'+safeText(token)+'" required minlength="40" maxlength="60" autocomplete="off"></div><button class="btn btn-primary" type="submit">Accept invitation</button></form>');
 }
@@ -1503,6 +1505,17 @@ if(form.id==="manual-scan"){
    await apiRequest("/api/super-admin/settings",{method:"PATCH",body:{key,value}});
    refreshWorkspaceCache();render();toast("Platform setting saved.");return;
   }
+  if(kind==="super-admin-invitation"){
+   const email=String(fd.get("email")||"").trim().toLowerCase(),role=String(fd.get("role")||""),eventValue=String(fd.get("eventId")||"");
+   if(role==="volunteer"&&!eventValue)throw new Error("Choose an event for the Volunteer invitation.");
+   await apiRequest("/api/super-admin/invitations",{method:"POST",body:{email,role,eventId:eventValue?Number(eventValue):null}});
+   refreshWorkspaceCache();render();toast("Invitation email sent.");return;
+  }
+  if(kind==="super-admin-invitation-revoke"){
+   const invitationId=String(fd.get("invitationId")||"");
+   await apiRequest("/api/super-admin/invitations/"+encodeURIComponent(invitationId)+"/revoke",{method:"POST"});
+   refreshWorkspaceCache();render();toast("Invitation revoked.");return;
+  }
   if(kind==="super-admin-access-review"){
    await apiRequest("/api/super-admin/access-reviews",{method:"POST",body:{subjectAccountId:String(fd.get("subjectAccountId")||""),period:String(fd.get("period")||""),decision:String(fd.get("decision")||"pending"),notes:String(fd.get("notes")||"")}});
    refreshWorkspaceCache();render();toast("Access review saved.");return;
@@ -1756,14 +1769,31 @@ function loadWorkspaceData(path){
  .finally(()=>{state.workspaceLoading[key]=false;if(currentRoute()===path)render();});
 }
 function renderSuperAdminControlCentre(){
- const en=state.lang!=="ru",o=state.superAdminOverview||{},users=state.superAdminUsers||[],events=state.superAdminSecurityEvents||[],incidents=state.superAdminIncidents||[],providers=state.superAdminProviders||[],ops=state.superAdminOperations||{alerts:[],runs:[],backups:[]};
+ const en=state.lang!=="ru",o=state.superAdminOverview||{},users=state.superAdminUsers||[],events=state.superAdminSecurityEvents||[],incidents=state.superAdminIncidents||[],providers=state.superAdminProviders||[],invitations=state.superAdminInvitations||[],invitationEvents=state.superAdminInvitationEvents||[],ops=state.superAdminOperations||{alerts:[],runs:[],backups:[]};
  const userRows=users.map(user=>[safeText(user.full_name||"—"),safeText(user.email),safeText(user.status),safeText((user.roles||[]).filter(r=>r.active).map(r=>r.role+(r.event_id?" · event "+r.event_id:"")).join(", ")||"Participant"),'<form data-form="super-admin-user-status" class="toolbar"><input type="hidden" name="accountId" value="'+safeText(user.id)+'"><select class="select" name="status"><option value="active" '+(user.status==="active"?"selected":"")+'>Active</option><option value="locked" '+(user.status==="locked"?"selected":"")+'>Locked</option><option value="disabled" '+(user.status==="disabled"?"selected":"")+'>Disabled</option></select><button class="btn btn-ghost btn-small" type="submit">Save</button></form>']);
  const eventRows=events.slice(0,12).map(e=>[safeText(e.category),safeText(e.severity),safeText(e.actor_email||"System"),safeText(e.subject_email||"—"),displayDateTime(e.created_at)]);
  const incidentRows=incidents.map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.updated_at)]);
  const alertRows=(ops.alerts||[]).map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.created_at)]);
  const backup=ops.backups?.[0]||o.latestBackup||null;
+
+ const invitationRows=invitations.map(inv=>{
+  const status=inv.accepted_at?"Accepted":inv.revoked_at?"Revoked":Date.parse(inv.expires_at)<=Date.now()?"Expired":"Pending";
+  const action=status==="Pending"?'<form data-form="super-admin-invitation-revoke" class="toolbar"><input type="hidden" name="invitationId" value="'+safeText(inv.id)+'"><button class="btn btn-ghost btn-small" type="submit">Revoke</button></form>':"—";
+  return [safeText(inv.email),safeText(inv.role),safeText(inv.event_name||"All events"),safeText(status),displayDateTime(inv.created_at),displayDateTime(inv.expires_at),action];
+ });
  return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.")+
  '<div class="stats">'+statCard("Accounts",money(o.accounts||0),"Registered identities","♙")+statCard("Assigned users",money(o.assignedUsers||0),"Users with roles","◎")+statCard("Open incidents",money(o.openIncidents||0),"Security cases","⚑")+statCard("Open alerts",money(o.openAlerts||0),"Operations alerts","◷")+'</div>'+
+
+ '<section class="glass panel"><div class="panel-head"><h3>Admin invitations</h3><span class="badge">Primary Owner only</span></div>'+
+ '<p class="tiny">Invite an Admin for global event management or a Volunteer for one selected event. The recipient must sign in with the invited, verified email address. Invitation links are single-use and expire after 7 days.</p>'+
+ '<form data-form="super-admin-invitation" class="field-row">'+
+ '<div class="field"><label>Invitee email</label><input class="input" type="email" name="email" maxlength="254" required autocomplete="email"></div>'+
+ '<div class="field"><label>Role</label><select class="select" name="role"><option value="admin">Admin · all events</option><option value="volunteer">Volunteer · selected event</option></select></div>'+
+ '<div class="field"><label>Event scope (Volunteer only)</label><select class="select" name="eventId"><option value="">Choose an event</option>'+invitationEvents.map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.name)+' · '+safeText(e.status)+'</option>').join("")+'</select></div>'+
+ '<button class="btn btn-primary" type="submit">Send invitation</button></form>'+
+ (invitationRows.length?table(["Email","Role","Scope","Status","Created","Expires","Action"],invitationRows):'<p class="muted">No Admin or Volunteer invitations have been created.</p>')+
+ '<p class="tiny">Organizer invitations are not enabled in the current production role schema; this form only grants the verified Admin and event-scoped Volunteer roles.</p></section>'+
+
  '<section class="glass panel"><div class="panel-head"><h3>Provider readiness</h3><span class="badge">Live · read-only</span></div>'+(providers.length?table(["Provider","Status","Details"],providers.map(p=>[safeText(p.label),safeText(p.status),safeText(p.detail)+(p.latencyMs==null?"":" · "+money(p.latencyMs)+" ms")])):'<p class="muted">Provider inventory is not available.</p>')+'<p class="tiny">This view reports configured bindings and safe connectivity checks only. It never displays credentials or changes provider settings.</p></section>'+
  '<div class="split"><section class="glass panel"><div class="panel-head"><h3>Identity & access</h3><span class="badge">Owner only</span></div>'+ (users.length?table(["Name","Email","Status","Roles","Account action"],userRows):'<p class="muted">No accounts found.</p>')+'</section><aside class="stack"><article class="glass panel"><h3>Latest backup</h3>'+(backup?'<p><b>'+safeText(backup.status)+'</b></p><p class="muted">'+safeText(backup.id||"")+' · '+safeText(backup.size_bytes||"")+' bytes</p><p class="muted">'+displayDateTime(backup.completed_at||backup.created_at)+'</p>':'<p class="muted">No backup record is available.</p>')+'</article><article class="glass panel"><h3>Global settings</h3>'+['registration_paused'].map(key=>{const item=(state.superAdminSettings||[]).find(x=>x.setting_key===key),value=item?.value;return '<form data-form="super-admin-setting" class="field"><input type="hidden" name="key" value="'+key+'"><label>'+key.replace(/_/g," ")+'</label>'+(key==="public_banner"?'<input class="input" name="value" maxlength="240" value="'+safeText(typeof value==="string"?value:"")+'">':'<select class="select" name="value"><option value="false" '+(value===true?"":"selected")+'>Off</option><option value="true" '+(value===true?"selected":"")+'>On</option></select>')+'<button class="btn btn-ghost btn-small" type="submit">Save</button></form>';}).join("")+'</article></aside></div>'+
  '<div class="split"><section class="glass panel"><h3>Security incidents</h3><form data-form="super-admin-incident" class="stack"><div class="field"><label>Incident title</label><input class="input" name="title" minlength="4" maxlength="160" required></div><div class="field"><label>Severity</label><select class="select" name="severity"><option>low</option><option selected>medium</option><option>high</option><option>critical</option></select></div><div class="field"><label>Summary</label><textarea class="textarea" name="summary" maxlength="4000"></textarea></div><button class="btn btn-primary" type="submit">Open incident</button></form>'+(incidentRows.length?table(["Incident","Severity","Status","Updated"],incidentRows):'<p class="muted">No incidents recorded.</p>')+'</section><section class="glass panel"><h3>Operations alerts</h3>'+(alertRows.length?table(["Alert","Severity","Status","Created"],alertRows):'<p class="muted">No operations alerts recorded.</p>')+'<h3 style="margin-top:22px">Recent automation runs</h3>'+((ops.runs||[]).length?table(["Automation","Status","Started"],ops.runs.slice(0,8).map(x=>[safeText(x.automation_key),safeText(x.status),displayDateTime(x.started_at)])):'<p class="muted">No automation runs recorded.</p>')+'</section></div>'+

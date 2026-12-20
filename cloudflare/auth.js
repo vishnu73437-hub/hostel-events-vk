@@ -156,16 +156,28 @@ async function managedEventNotificationEmail(env,type,payload){
  const plain=body+"\n\n"+label+": "+href;
  return {subject,plain,html};
 }
+function adminInvitationEmail(payload){
+ const token=String(payload.token||""),role=String(payload.role||""),eventName=String(payload.eventName||"All events"),name=String(payload.name||"EventHub account");
+ if(!/^[A-Za-z0-9_-]{40,60}$/.test(token)||!["admin","volunteer"].includes(role))throw new Error("Invalid administrator invitation.");
+ const inviteUrl="https://ksmuhostel5.cc.cd/#/invite?token="+encodeURIComponent(token);
+ const roleLabel=role==="admin"?"EventHub Administrator":"Event Volunteer";
+ const scope=role==="admin"?"This invitation grants global EventHub Admin access across events.":"This invitation grants Volunteer access only for the selected event: "+eventName+".";
+ const subject="EventHub · Invitation to join as "+roleLabel;
+ const intro="You have been invited to join KSMU Hostel 5 EventHub.";
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#14243a"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden"><tr><td style="padding:28px 32px;background:#10243e;color:#fff"><div style="font-size:12px;letter-spacing:2px;font-weight:bold;color:#8ee8ee">KSMU HOSTEL 5</div><div style="font-size:26px;font-weight:bold;margin-top:8px">EventHub</div></td></tr><tr><td style="padding:32px"><h1 style="font-size:22px;line-height:1.3;margin:0 0 16px;color:#10243e">You are invited</h1><p style="font-size:14px;line-height:1.65;color:#53657b">Hello '+escapeEmailHtml(name)+',</p><p style="font-size:14px;line-height:1.65;color:#53657b">'+escapeEmailHtml(intro)+'</p><p style="font-size:15px;font-weight:bold;color:#10243e">'+escapeEmailHtml(roleLabel)+'</p><p style="font-size:14px;line-height:1.65;color:#53657b">'+escapeEmailHtml(scope)+'</p><p style="font-size:14px;line-height:1.65;color:#53657b">Sign in or create an EventHub account using this exact email address, verify it, and then accept the invitation. The link can be used once and expires in 7 days.</p><p style="margin:24px 0"><a href="'+escapeEmailHtml(inviteUrl)+'" style="display:inline-block;background:#10243e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">Review invitation</a></p><p style="font-size:12px;color:#718096;line-height:1.6">If you were not expecting this invitation, you can ignore this email. Do not forward the link; it is a one-time access token.</p></td></tr><tr><td style="padding:18px 32px;background:#f8fafc;color:#8190a3;font-size:11px;line-height:1.5">KSMU Hostel 5 EventHub · Automated message. Please do not reply.</td></tr></table></body></html>';
+ const plain=["Hello "+name+",","",intro,"","Role: "+roleLabel,scope,"","Sign in or create an EventHub account with this exact email address, verify it, then accept the invitation within 7 days: "+inviteUrl,"","Do not forward this one-time link."].join("\n");
+ return {subject,plain,html};
+}
 async function handleInternalNotification(request,env){
  const raw=await request.text();
  if(!await verifyInternalSignature(env,raw,request.headers.get("x-eventhub-signature")||""))return fail("Unauthorized internal notification.",401);
  let payload;try{payload=JSON.parse(raw);}catch{return fail("Invalid notification payload.");}
  const type=String(payload.type||"");
- if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification","template_preview"].includes(type))return fail("Unsupported notification type.");
+ if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification","template_preview","admin_invitation"].includes(type))return fail("Unsupported notification type.");
  const to=String(payload.to||"").trim().toLowerCase();if(!validEmail(to))return fail("Invalid notification recipient.");
  const managed=await managedEventNotificationEmail(env,type,payload);
  if(type==="template_preview"&&!managed)return fail("Template preview was not found.",404);
- const mail=managed||(type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload));
+ const mail=managed||(type==="admin_invitation"?adminInvitationEmail(payload):type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload));
  await sendMail(env,to,mail.subject,mail.plain,mail.html);
  return json({ok:true});
 }

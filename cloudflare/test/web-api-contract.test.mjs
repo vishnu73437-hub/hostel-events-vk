@@ -1504,6 +1504,53 @@ test("Super Admin control APIs require Primary Owner MFA and protect owner ident
   assert.ok(api.includes("primaryOwnerMfaEnabled(user,env)"));
 });
 
+test("Primary Owner invitations are emailed, scoped, single-use and verified-email bound", () => {
+  const inviteStart = api.indexOf('if(path==="/api/super-admin/invitations"&&method==="GET")');
+  const inviteEnd = api.indexOf('if(path==="/api/super-admin/providers"', inviteStart);
+  assert.ok(inviteStart >= 0 && inviteEnd > inviteStart);
+  const routes = api.slice(inviteStart, inviteEnd);
+  assert.ok(routes.includes("requireSuperAdmin(request,env)"));
+  assert.ok(routes.includes('["admin","volunteer"].includes(role)'));
+  assert.ok(routes.includes("eventhub_admin_invitations"));
+  assert.ok(routes.includes("sendAdminInvitationEmail"));
+  assert.ok(routes.includes("revoked_at"));
+  assert.ok(routes.includes("expires_at"));
+  assert.ok(!routes.includes("acceptanceToken"), "raw invitation token must never be returned to the browser");
+  assert.ok(routes.includes("admin_invitation_sent"));
+  assert.ok(routes.includes("admin_invitation_revoked"));
+
+  const acceptStart = api.indexOf('if(path==="/api/staff/invitations/accept"&&method==="POST")');
+  const acceptEnd = api.indexOf('if((path==="/api/admin/shifts"', acceptStart);
+  assert.ok(acceptStart >= 0 && acceptEnd > acceptStart);
+  const accept = api.slice(acceptStart, acceptEnd);
+  assert.ok(accept.includes("eventhub_admin_invitations"));
+  assert.ok(accept.includes("email_verified_at IS NOT NULL"));
+  assert.ok(accept.includes('["admin","volunteer"].includes(managed.role)'));
+  assert.ok(accept.includes("UPDATE eventhub_admin_invitations SET accepted_by=?,accepted_at=?"));
+  assert.ok(accept.includes("eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at)"));
+  assert.ok(accept.includes("await env.DB.batch(statements)"));
+  assert.ok(!accept.includes("managed.role===\"super_admin\""));
+
+  assert.ok(auth.includes("function adminInvitationEmail(payload)"));
+  assert.ok(auth.includes('"admin_invitation"'));
+  assert.ok(frontend.includes('data-form="super-admin-invitation"'));
+  assert.ok(frontend.includes('data-form="super-admin-invitation-revoke"'));
+  assert.ok(frontend.includes('sessionStorage.setItem("eventhub-return-to",location.hash.slice(1)||"/invite")'), "invitation token must survive the sign-in redirect");
+  const returnStart = frontend.indexOf("function consumeReturnTo(){");
+  const returnEnd = frontend.indexOf("function saveSessionToken", returnStart);
+  assert.ok(returnStart >= 0 && returnEnd > returnStart);
+  const makeConsume = new Function("sessionStorage", frontend.slice(returnStart, returnEnd) + "; return consumeReturnTo;");
+  const goodToken = "A".repeat(43);
+  const goodStore = { getItem: () => "/invite?token=" + goodToken, removeItem: () => {} };
+  const badStore = { getItem: () => "/invite?token=short", removeItem: () => {} };
+  assert.equal(makeConsume(goodStore)(), "/invite?token=" + goodToken);
+  assert.equal(makeConsume(badStore)(), "/me");
+  assert.ok(frontend.includes("/api/super-admin/invitations"));
+  assert.ok(frontend.includes("/api/staff/invitations/accept"));
+  const migration = readFileSync(join(root, "migrations", "0020_super_admin_governance_operations.sql"), "utf8");
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_admin_invitations"));
+});
+
 test("Super Admin provider inventory is owner-gated and exposes readiness without secret values", () => {
   const start = api.indexOf('if(path==="/api/super-admin/providers"');
   const end = api.indexOf('if(path==="/api/super-admin/overview"', start);

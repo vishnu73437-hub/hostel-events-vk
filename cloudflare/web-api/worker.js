@@ -118,6 +118,17 @@ async function sendEventNotification(env,registrationId,recipientAccountId,notif
   return false;
  }
 }
+async function sendAdminInvitationEmail(env,{to,name,role,eventName,invitationToken}){
+ if(!env.AUTH?.fetch||!env.EVENTHUB_INTERNAL_SECRET)throw new Error("Invitation email delivery is not configured.");
+ if(!/^[A-Za-z0-9_-]{40,60}$/.test(String(invitationToken||"")))throw new Error("Invalid invitation token.");
+ const body=JSON.stringify({type:"admin_invitation",to,name,role,eventName,token:invitationToken,expiresInDays:7});
+ const key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+ const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||result.ok!==true)throw new Error("Invitation email could not be delivered.");
+ return true;
+}
 async function sendRegistrationEmails(env,registrationId,user,event,status){
  const payload={eventTitle:event.title_en||event.name||"Event",eventDate:event.event_date||"",eventTime:event.event_time||"",venue:event.venue||"",status};
  await sendEventNotification(env,registrationId,user.id,"registration_confirmation",{...payload,type:"registration_confirmation",to:user.email,name:user.full_name||user.email});
@@ -704,6 +715,45 @@ async function handle(request,env){
   return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"public, max-age=300, stale-while-revalidate=3600","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
  } 
 
+ if(path==="/api/super-admin/invitations"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const [rows,events]=await Promise.all([
+   env.DB.prepare("SELECT i.id,i.email,i.role,i.event_id,e.name AS event_name,i.invited_by,a.email AS invited_by_email,i.created_at,i.expires_at,i.accepted_at,i.accepted_by,accepted.email AS accepted_by_email,i.revoked_at FROM eventhub_admin_invitations i LEFT JOIN events e ON e.id=i.event_id JOIN accounts a ON a.id=i.invited_by LEFT JOIN accounts accepted ON accepted.id=i.accepted_by ORDER BY i.created_at DESC LIMIT 200").all(),
+   env.DB.prepare("SELECT id,name,event_date,status FROM events WHERE archived_at IS NULL ORDER BY event_date DESC,id DESC LIMIT 200").all()
+  ]);
+  return json({ok:true,invitations:rows.results||[],events:events.results||[]});
+ }
+ if(path==="/api/super-admin/invitations"&&method==="POST"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),rawEvent=b?.eventId;
+  const emailParts=email.split("@"),localPart=emailParts[0]||"",domainPart=emailParts[1]||"",hasControl=Array.from(email).some(character=>character.charCodeAt(0)<=32||character.charCodeAt(0)===127);
+  if(email.length>254||emailParts.length!==2||localPart.length<1||localPart.length>64||!domainPart.includes(".")||domainPart.startsWith(".")||domainPart.endsWith(".")||hasControl)return fail("Enter a valid invitation email address.");
+  if(!["admin","volunteer"].includes(role))return fail("Choose a supported role: Admin or event Volunteer.");
+  let eventId=null,eventName="All events";
+  if(role==="volunteer"){
+   eventId=Number(rawEvent);if(!Number.isInteger(eventId)||eventId<1)return fail("Choose an event for this Volunteer invitation.");
+   const event=await env.DB.prepare("SELECT id,name FROM events WHERE id=? AND archived_at IS NULL").bind(eventId).first();
+   if(!event)return fail("The selected event is unavailable.",404);eventName=event.name;
+  }
+  const stamp=now(),existing=await env.DB.prepare("SELECT id FROM eventhub_admin_invitations WHERE lower(email)=? AND role=? AND event_id IS ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? LIMIT 1").bind(email,role,eventId,stamp).first();
+  if(existing)return fail("An active invitation already exists for this email and role.",409);
+  const rawToken=token(32),invitationId=id(),expires=new Date(Date.now()+7*86400000).toISOString();
+  await env.DB.prepare("INSERT INTO eventhub_admin_invitations(id,email,role,event_id,token_hash,invited_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)").bind(invitationId,email,role,eventId,await digest(rawToken),u.id,stamp,expires).run();
+  try{await sendAdminInvitationEmail(env,{to:email,name:email,role,eventName,invitationToken:rawToken});}
+  catch(error){await env.DB.prepare("UPDATE eventhub_admin_invitations SET revoked_at=? WHERE id=? AND accepted_at IS NULL").bind(now(),invitationId).run();console.error("EventHub invitation delivery failed:",error?.message||"unknown");return fail("Invitation email could not be delivered. Check the email service configuration and try again.",503);}
+  await audit(env,u.id,"admin_invitation_sent","admin_invitation",invitationId,{email,role,eventId});
+  await recordSecurityEvent(env,{actor:u.id,category:"admin_invitation_sent",severity:"medium",details:{invitationId,email,role,eventId}});
+  return json({ok:true,invitation:{id:invitationId,email,role,eventId,eventName,createdAt:stamp,expiresAt:expires},message:"The invitation email has been sent. The recipient must sign in with this verified email address to accept it."},201);
+ }
+ const invitationRevokeMatch=path.match(new RegExp("^/api/super-admin/invitations/([0-9a-f-]{36})/revoke$","i"));
+ if(invitationRevokeMatch&&method==="POST"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stamp=now(),result=await env.DB.prepare("UPDATE eventhub_admin_invitations SET revoked_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING email,role,event_id").bind(stamp,invitationRevokeMatch[1],stamp).first();
+  if(!result)return fail("Invitation not found, expired, already accepted or already revoked.",409);
+  await audit(env,u.id,"admin_invitation_revoked","admin_invitation",invitationRevokeMatch[1],{email:result.email,role:result.role,eventId:result.event_id});
+  await recordSecurityEvent(env,{actor:u.id,category:"admin_invitation_revoked",severity:"medium",details:{invitationId:invitationRevokeMatch[1],email:result.email,role:result.role,eventId:result.event_id}});
+  return json({ok:true,revoked:true});
+ }
  if(path==="/api/super-admin/providers"&&method==="GET"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const checkDatabase=async database=>{
@@ -1721,15 +1771,36 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),raw=String(b?.token||"");
   if(!/^[A-Za-z0-9_-]{40,60}$/.test(raw))return fail("Invalid invitation token.");
-  const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(await digest(raw),now()).first();
-  if(!inv||String(inv.invited_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
+  const tokenHash=await digest(raw),lookupAt=now();
+  const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,lookupAt).first();
+  if(!inv){
+   const managed=await env.DB.prepare("SELECT * FROM eventhub_admin_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,lookupAt).first();
+   if(!managed||String(managed.email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
+   if(!["admin","volunteer"].includes(managed.role))return fail("This invitation role is not supported by the active permission model.",409);
+   if((managed.role==="admin"&&managed.event_id!==null)||(managed.role==="volunteer"&&(managed.event_id===null||!Number.isInteger(Number(managed.event_id))||Number(managed.event_id)<1)))return fail("Invitation scope is invalid.",409);
+   const verified=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE id=? AND lower(email)=lower(?)").bind(u.id,u.email).first();
+   if(!verified||verified.status!=="active"||!verified.email_verified_at)return fail("Accepting an invitation requires an active account with a verified matching email address.",403);
+   const consumedAt=now();
+   const statements=[
+    env.DB.prepare("UPDATE eventhub_admin_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND token_hash=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? AND lower(email)=lower(?) AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND status='active' AND email_verified_at IS NOT NULL AND lower(email)=lower(?))").bind(u.id,consumedAt,managed.id,tokenHash,consumedAt,u.email,u.id,u.email),
+    env.DB.prepare("UPDATE eventhub_web_roles SET active=1,assigned_by=?,created_at=? WHERE account_id=? AND role=? AND event_id IS ? AND active=0 AND EXISTS(SELECT 1 FROM eventhub_admin_invitations WHERE id=? AND accepted_by=? AND accepted_at=?)").bind(managed.invited_by,consumedAt,u.id,managed.role,managed.event_id,managed.id,u.id,consumedAt),
+    env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_roles(id,account_id,role,event_id,active,assigned_by,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM eventhub_admin_invitations WHERE id=? AND accepted_by=? AND accepted_at=?) AND NOT EXISTS(SELECT 1 FROM eventhub_web_roles WHERE account_id=? AND role=? AND event_id IS ? AND active=1)").bind(id(),u.id,managed.role,managed.event_id,1,managed.invited_by,consumedAt,managed.id,u.id,consumedAt,u.id,managed.role,managed.event_id)
+   ];
+   if(managed.role==="volunteer")statements.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM eventhub_admin_invitations WHERE id=? AND accepted_by=? AND accepted_at=?)").bind(id(),managed.event_id,u.id,managed.role,managed.invited_by,consumedAt,managed.id,u.id,consumedAt));
+   const results=await env.DB.batch(statements);
+   if(!(results[0]?.meta?.changes>0))return fail("Invitation was already used, expired or revoked.",409);
+   await audit(env,u.id,"admin_invitation_accepted","admin_invitation",managed.id,{role:managed.role,eventId:managed.event_id});
+   await recordSecurityEvent(env,{actor:u.id,category:"admin_invitation_accepted",severity:"medium",details:{invitationId:managed.id,role:managed.role,eventId:managed.event_id}});
+   return json({ok:true,eventId:managed.event_id,role:managed.role});
+  }
+  if(String(inv.invited_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
   if(inv.role!=="volunteer")return fail("This legacy staff invitation is no longer valid. Ask an Admin for a new Volunteer invitation.",410);
   const stamp=now();
   const result=await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(u.id,stamp,inv.id).run();
   if(!(result.meta?.changes>0))return fail("Invitation was already used.",409);
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO eventhub_web_roles(id,account_id,role,event_id,active,created_at) VALUES(?,?,?,?,1,?)").bind(id(),u.id,inv.role,inv.event_id,stamp),
-   env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,created_at) VALUES(?,?,?,?,?)").bind(id(),inv.event_id,u.id,inv.role,stamp)
+   env.DB.prepare("INSERT INTO eventhub_web_roles(id,account_id,role,event_id,active,assigned_by,created_at) VALUES(?,?,?,?,1,?,?)").bind(id(),u.id,inv.role,inv.event_id,inv.invited_by,stamp),
+   env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) VALUES(?,?,?,?,?,?)").bind(id(),inv.event_id,u.id,inv.role,inv.invited_by,stamp)
   ]);
   await audit(env,u.id,"staff_invitation_accepted","staff_invitation",inv.id,{eventId:inv.event_id,role:inv.role});
   return json({ok:true,eventId:inv.event_id,role:inv.role});
