@@ -134,6 +134,9 @@ for (const engine of [
     });
     assert.equal(qr, "EVENTHUB-PWA-QR-SMOKE", engine.name + ": local QR fallback failed its round-trip test");
 
+    // Return to the cacheable shell URL before deliberately going offline.
+    await pwaPage.goto(target, { waitUntil: "domcontentloaded", timeout: 20000 });
+    await pwaPage.waitForSelector("#site-header .topbar", { timeout: 15000 });
     await pwaContext.setOffline(true);
     await pwaPage.reload({ waitUntil: "domcontentloaded", timeout: 20000 });
     await pwaPage.waitForSelector("#site-header .topbar", { timeout: 15000 });
