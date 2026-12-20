@@ -310,3 +310,10 @@ The owner confirmed mandatory unique ticket/QR issuance for successful eligible 
 The owner confirmed mandatory daily encrypted production backups, independent protected storage, integrity verification, owner alerts on failures/staleness, durable backup attempt/result history and at least monthly isolated restore rehearsals. Backup state must distinguish configured, attempted, completed, integrity-verified and restore-verified. Production restoration is a separately gated emergency operation with a pre-restore backup, explicit target/impact preview, fresh authenticator-app TOTP, typed confirmation, audit and post-restore validation. Encryption recovery material must be held separately from backups. RPO/RTO claims require measured evidence.
 
 **Acceptance blocker:** the prior live audit observed zero scheduled backup-job rows. The feature remains unaccepted until actual scheduled backups and a fresh isolated restore are demonstrated. No production backup, database or configuration was changed by this documentation update.
+
+
+## Addendum — Emergency protection approval, 20 December 2026
+
+The owner approved an owner-only emergency control system to pause new registrations, enable website maintenance mode, revoke compromised sessions, suspend compromised accounts without deleting their data, and restore service after security checks. Every action requires backend enforcement, scope/impact preview, fresh authenticator-app TOTP, explicit confirmation and reason/audit; session invalidation must occur server-side. Maintenance must preserve a secure owner recovery path and essential health endpoints. Reopening service is a separate owner-confirmed action after health and data-integrity checks.
+
+**Status:** requirement approved; implementation, owner recovery readiness, automated tests and production acceptance remain open. No production service or user data was changed by this documentation update.
