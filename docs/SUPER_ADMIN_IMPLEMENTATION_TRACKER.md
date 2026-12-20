@@ -55,6 +55,14 @@ A direct Cloudflare API and production D1 recheck confirms the rollout gate is s
 
 This recheck deliberately made no production D1 writes, Worker deployments, secret changes or user/session changes.
 
+
+### Owner MFA schema foundation — 20 December 2026
+
+- Added `cloudflare/migrations/0019_owner_mfa_challenges.sql` on GitHub main.
+- Applied the migration statements only to the isolated restore-rehearsal D1 database. It adds a TOTP replay-counter column and short-lived, rate-limited MFA challenge records. Schema verification confirmed the new column and table.
+- Production D1 was not modified. No MFA login flow is yet implemented or deployed; the migration alone does not provide MFA protection.
+- Auth source review mapped both sign-in paths: password login currently issues a session directly, while Google/Telegram OAuth uses a one-time handoff that is exchanged for a session. Both paths must enforce the same owner MFA gate. The frontend currently has no MFA challenge form, so backend-only enforcement would strand the owner; coordinated frontend and backend implementation is required.
+
 ## Deployment and safety gates
 
 1. Preserve all existing accounts, events, registrations, tickets, attendance, support history, audit history, bindings, secrets and scheduled triggers.
