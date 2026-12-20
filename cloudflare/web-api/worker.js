@@ -1770,10 +1770,10 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),raw=String(b?.token||"");
   if(!/^[A-Za-z0-9_-]{40,60}$/.test(raw))return fail("Invalid invitation token.");
-  const tokenHash=await digest(raw),stamp=now();
-  const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,stamp).first();
+  const tokenHash=await digest(raw),lookupAt=now();
+  const inv=await env.DB.prepare("SELECT * FROM eventhub_web_staff_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,lookupAt).first();
   if(!inv){
-   const managed=await env.DB.prepare("SELECT * FROM eventhub_admin_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,stamp).first();
+   const managed=await env.DB.prepare("SELECT * FROM eventhub_admin_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,lookupAt).first();
    if(!managed||String(managed.email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
    if(!["admin","volunteer"].includes(managed.role))return fail("This invitation role is not supported by the active permission model.",409);
    if((managed.role==="admin"&&managed.event_id!==null)||(managed.role==="volunteer"&&(managed.event_id===null||!Number.isInteger(Number(managed.event_id))||Number(managed.event_id)<1)))return fail("Invitation scope is invalid.",409);
