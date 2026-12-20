@@ -101,3 +101,44 @@ The current main-branch source contains a scheduled isolated-restore rehearsal, 
 ## Change safety
 
 This checkpoint is documentation based on read-only GitHub and Cloudflare inspection. It performed no production D1 writes, no Worker uploads, no secret changes, no DNS changes and no account/session changes.
+
+
+## Addendum — later 20 December 2026 production execution
+
+This addendum supersedes the earlier "not evidenced / not applied" statuses above where noted. The original section remains as a historical snapshot of the earlier read-only checkpoint.
+
+### Fresh backup and exact isolated restore
+
+A later backup/restore verification completed successfully:
+
+- Backup ID: `40bdfb35-367a-4814-adc3-6585a3ccc799`
+- Provider: Backblaze B2
+- Encryption: AES-256-GCM, key version `v1`
+- Archive: 82 tables, 756 rows, 583,967 bytes
+- Backup verification: passed
+- Isolated restore: passed; 82 tables and 756 rows verified
+- Provider upload, HEAD, download and delete checks: passed
+- Authenticated file upload/download byte-for-byte match and cleanup: passed
+
+This is a distinct later backup from the earlier `daily-2026-12-20` ledger row described above. The successful restore applies to the new backup ID listed here.
+
+### Production D1 migrations
+
+After the fresh restore rehearsal, migrations `0017` through `0022` were executed in order against production D1 `eventhub-db`. All six migration requests succeeded. The same six migrations were first rehearsed against the isolated restored database and succeeded there.
+
+Post-migration read-only verification confirmed:
+
+- `eventhub_primary_owner` identifies the same account as the sole active global `super_admin` grant; no account or role was promoted or replaced.
+- MFA replay counter, challenge/session binding and session step-up schema exists.
+- Governance, security and operations tables exist.
+- Volunteer permission and assignment-window fields exist on staff and invitation records.
+
+### Remaining release blockers
+
+- The production Auth Worker still needs the latest `auth.js` + `mfa-crypto.js` source deployed.
+- A dedicated `MFA_ENCRYPTION_KEY` secret is not yet configured on `eventhub-vk`. Production currently has zero TOTP factor rows, so the new key can be established before owner enrollment.
+- The production Web API Worker still needs the latest `web-api/worker.js`, `b2-storage.js` and `backup-crypto.js` source deployed.
+- Owner password/OAuth login, TOTP enrollment, recovery-code use, replay rejection and session step-up still require live acceptance after deployment.
+- Volunteer permission and QR workflows, scheduled restore rehearsal and the broader production acceptance programme remain to be tested after Worker deployment.
+
+No Worker source upload or secret change was performed during this later execution. Production D1 schema changes are complete and verified; application release is not yet complete.
