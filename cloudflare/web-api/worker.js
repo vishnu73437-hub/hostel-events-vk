@@ -963,16 +963,55 @@ async function handle(request,env){
   };
   const [productionDb,restoreDb]=await Promise.all([checkDatabase(env.DB),checkDatabase(env.DB_RESTORE_TEST)]);
   const configured=value=>Boolean(value);
+  let b2Health={status:"missing",latencyMs:null,detail:"B2 configuration or latest backup object is missing"};
+  try{
+   const backupObject=await env.DB.prepare("SELECT object_key,size_bytes FROM eventhub_web_storage_objects WHERE purpose='backup' AND status='active' ORDER BY created_at DESC LIMIT 1").first();
+   if(backupObject&&configured(env.B2_ENDPOINT)&&configured(env.B2_BUCKET)){
+    const started=Date.now(),signed=await createB2PresignedUrl(env,{method:"HEAD",key:backupObject.object_key,expiresIn:60});
+    const response=await fetch(signed,{method:"HEAD",signal:AbortSignal.timeout(6000)}),actualSize=Number(response.headers.get("Content-Length"));
+    if(response.ok&&Number.isFinite(actualSize)&&actualSize===Number(backupObject.size_bytes))
+     b2Health={status:"verified",latencyMs:Date.now()-started,detail:"Latest encrypted backup object is reachable and its stored byte length matches D1"};
+    else
+     b2Health={status:response.ok?"size_mismatch":"unavailable",latencyMs:Date.now()-started,detail:response.ok?"Backup object byte length differs from its D1 record":"B2 did not confirm the latest backup object"};
+   }else if(!backupObject)b2Health={status:"no_backup_object",latencyMs:null,detail:"No active encrypted backup object is recorded"};
+  }catch{
+   b2Health={status:"unavailable",latencyMs:null,detail:"A read-only check of the latest backup object could not be completed"};
+  }
+  let githubRepository=null,githubBranch=null,githubActions=null;
+  try{
+   const githubHeaders={Accept:"application/vnd.github+json","User-Agent":"EventHub-Super-Admin-Readiness/1.0"};
+   const base="https://api.github.com/repos/vishnu73437-hub/hostel-events-vk";
+   const [repoResponse,branchResponse,actionsResponse]=await Promise.all([
+    fetch(base,{headers:githubHeaders,signal:AbortSignal.timeout(6000)}),
+    fetch(base+"/branches/main",{headers:githubHeaders,signal:AbortSignal.timeout(6000)}),
+    fetch(base+"/actions/runs?branch=main&per_page=8",{headers:githubHeaders,signal:AbortSignal.timeout(6000)})
+   ]);
+   if(repoResponse.ok)githubRepository=await repoResponse.json();
+   if(branchResponse.ok)githubBranch=await branchResponse.json();
+   if(actionsResponse.ok)githubActions=await actionsResponse.json();
+  }catch{}
+  const runs=Array.isArray(githubActions?.workflow_runs)?githubActions.workflow_runs:[];
+  const latestRun=name=>runs.find(run=>run.name===name)||null;
+  const workerCi=latestRun("EventHub Cloudflare Worker CI"),pagesBuild=latestRun("Build and deploy EventHub to GitHub Pages"),browserRun=latestRun("EventHub responsive browser smoke tests"),apiSmoke=latestRun("EventHub web API live smoke test");
+  const runState=run=>!run?"not_found":run.status!=="completed"?"running":run.conclusion==="success"?"success":"failure";
+  const githubDetail=githubRepository?("Public repository · default branch "+String(githubRepository.default_branch||"unknown")+" · last push "+String(githubRepository.pushed_at||"unknown")):"GitHub public repository API is unreachable or rate limited";
   const providers=[
    {key:"production_d1",label:"Production D1",status:productionDb.status,detail:"Primary EventHub database · read-only connectivity check",latencyMs:productionDb.latencyMs},
    {key:"restore_d1",label:"Restore rehearsal D1",status:restoreDb.status,detail:"Isolated rehearsal database · reachability does not prove a fresh restore",latencyMs:restoreDb.latencyMs},
    {key:"cloudflare_ai",label:"Cloudflare AI",status:configured(env.AI)?"configured":"missing",detail:"Workers AI binding availability; model invocation is not tested here"},
    {key:"auth_worker",label:"Authentication Worker",status:configured(env.AUTH?.fetch)?"configured":"missing",detail:"Internal service binding availability"},
-   {key:"b2_storage",label:"Backblaze B2 storage",status:configured(env.B2_BUCKET)&&configured(env.B2_ENDPOINT)?"configuration_present":"missing",detail:"Bucket and endpoint are present; credential health is deliberately not exposed by this inventory"},
+   {key:"b2_storage",label:"Backblaze B2 storage",status:b2Health.status,detail:b2Health.detail,latencyMs:b2Health.latencyMs},
    {key:"backup_encryption",label:"Backup encryption",status:configured(env.BACKUP_ENCRYPTION_KEY)?"configured":"missing",detail:"Dedicated backup encryption key presence; key material is never returned"},
    {key:"pass_signing",label:"Event pass signing",status:configured(env.PASS_SIGNING_SECRET)?"configured":"missing",detail:"Pass-signing secret presence; key material is never returned"},
    {key:"internal_signing",label:"Internal service signing",status:configured(env.EVENTHUB_INTERNAL_SECRET)?"configured":"missing",detail:"Worker-to-Worker request signing secret presence"},
-   {key:"github_control",label:"GitHub repository controls",status:"external",detail:"Repository and Actions controls remain owner-managed in GitHub; no runtime GitHub token is configured"},
+   {key:"github_repository",label:"GitHub repository",status:githubRepository?"reachable":"unavailable",detail:githubDetail},
+   {key:"github_branch_protection",label:"Main branch protection",status:githubBranch?.protected?"enabled":githubBranch?"disabled":"unknown",detail:githubBranch?.protected?"GitHub reports protection enabled for main":"GitHub reports main as unprotected; enable PR and required-check rules in repository settings"},
+   {key:"github_pages",label:"GitHub Pages",status:githubRepository?.has_pages?"enabled":"disabled",detail:githubRepository?.has_pages?"GitHub Pages is enabled for this repository":"GitHub Pages is not enabled in the repository metadata"},
+   {key:"github_worker_ci",label:"Worker CI",status:runState(workerCi),detail:workerCi?workerCi.display_title+" · "+workerCi.status+"/"+String(workerCi.conclusion||"pending"):"No recent Worker CI run returned"},
+   {key:"github_pages_build",label:"GitHub Pages deployment",status:runState(pagesBuild),detail:pagesBuild?pagesBuild.display_title+" · "+pagesBuild.status+"/"+String(pagesBuild.conclusion||"pending"):"No recent Pages build run returned"},
+   {key:"github_browser_tests",label:"Responsive browser tests",status:runState(browserRun),detail:browserRun?browserRun.display_title+" · "+browserRun.status+"/"+String(browserRun.conclusion||"pending"):"No recent browser test run returned"},
+   {key:"github_api_smoke",label:"Live API smoke test",status:runState(apiSmoke),detail:apiSmoke?apiSmoke.display_title+" · "+apiSmoke.status+"/"+String(apiSmoke.conclusion||"pending"):"No recent API smoke run returned"},
+   {key:"github_control",label:"GitHub write controls",status:"external",detail:"Read-only repository and Actions status is available; protected settings, secrets and workflow dispatch still require a separately scoped GitHub credential"},
    {key:"cloudflare_account_control",label:"Cloudflare account controls",status:"external",detail:"Account-level settings and deployment controls require a separately scoped Cloudflare API credential"}
   ];
   return json({ok:true,checkedAt:now(),providers});

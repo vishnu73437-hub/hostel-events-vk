@@ -1721,11 +1721,21 @@ test("Super Admin provider inventory is owner-gated and exposes readiness withou
   assert.ok(start >= 0 && end > start);
   const route = api.slice(start, end);
   assert.ok(route.includes("requireSuperAdmin(request,env)"));
-  for (const key of ["production_d1","restore_d1","cloudflare_ai","auth_worker","b2_storage","backup_encryption","pass_signing","internal_signing","github_control","cloudflare_account_control"]) {
+  for (const key of ["production_d1","restore_d1","cloudflare_ai","auth_worker","b2_storage","backup_encryption","pass_signing","internal_signing","github_repository","github_branch_protection","github_pages","github_worker_ci","github_pages_build","github_browser_tests","github_api_smoke","github_control","cloudflare_account_control"]) {
     assert.ok(route.includes('key:"'+key+'"'), "missing provider inventory entry: "+key);
   }
   for (const secret of ["BACKUP_ENCRYPTION_KEY","PASS_SIGNING_SECRET","EVENTHUB_INTERNAL_SECRET"]) assert.ok(route.includes(secret));
   assert.ok(!route.includes("B2_APPLICATION_KEY"), "B2 credential material must remain encapsulated by the storage adapter");
+  assert.ok(route.includes('createB2PresignedUrl(env,{method:"HEAD"'));
+  assert.ok(route.includes('fetch(signed,{method:"HEAD"'));
+  assert.ok(route.includes('response.headers.get("Content-Length")'));
+  assert.ok(route.includes("size_mismatch"));
+  assert.ok(route.includes("https://api.github.com/repos/vishnu73437-hub/hostel-events-vk"));
+  assert.ok(route.includes('base+"/branches/main"'));
+  assert.ok(route.includes('base+"/actions/runs?branch=main&per_page=8"'));
+  assert.ok(route.includes("githubBranch?.protected"));
+  assert.ok(route.includes('runState(pagesBuild)'));
+  assert.ok(route.includes('runState(workerCi)'));
   assert.ok(route.includes("return json({ok:true,checkedAt:now(),providers}"));
   assert.ok(frontend.includes("/api/super-admin/providers"));
   assert.ok(frontend.includes("superAdminProviders"));
