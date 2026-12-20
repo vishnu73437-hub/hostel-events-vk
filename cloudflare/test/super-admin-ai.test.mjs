@@ -105,3 +105,9 @@ test("AI dashboard renders intelligence workspaces and loads evidence",()=>{
  assert.ok(uiSource.includes("function intelligence()"));
  assert.ok(uiSource.includes("/api/super-admin/ai/overview"));
 });
+
+test("AI model context contains bounded operational, security and alert evidence without user records",()=>{
+ assert.match(moduleSource,/output\.signals=\{openAlerts:alerts\.results\|\|\[\],recentOperations:runs\.results\|\|\[\],recentSecurityEvents:security\.results\|\|\[\]\}/);
+ assert.match(moduleSource,/LIMIT 8/);
+ assert.doesNotMatch(moduleSource,/SELECT .*email.*FROM eventhub_web_registrations/);
+});
