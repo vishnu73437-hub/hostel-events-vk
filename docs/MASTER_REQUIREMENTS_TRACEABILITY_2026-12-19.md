@@ -337,3 +337,14 @@ The project owner delegated product/technical decisions to implementation owners
 - Existing B2 and Maileroo code are foundations only. Complete UI/API journeys and end-to-end acceptance remain open.
 
 No production services, records, objects or email deliveries were changed by this decision record.
+
+## Implementation status addendum — event photos and email templates, 20 December 2026
+
+Initial implementation is deployed to production. See docs/EVENT_MEDIA_AND_EMAIL_TEMPLATES_SPEC.md section 4 for detailed evidence and remaining acceptance work.
+
+- Migrations 0015 and 0016 applied to production and isolated restore-test D1.
+- Event media APIs and UI, private B2 storage, published-event image streaming, cover/gallery rendering and image validation deployed.
+- Bilingual email template editor, seven seeded draft templates, versioning, publish/rollback and verified-owner-only test sends deployed.
+- Workers at 100%: web API version 2689eaba-4a50-4fdd-a5a6-12a2d28cfe62; auth version 54b8ed7b-39be-4eec-9289-f494f0039789.
+- GitHub Pages deployment commit fdf8c30402e7d582b6331efa34a82332ed12cfe9; Worker CI, browser smoke and post-deployment API live smoke passed.
+- Existing records preserved. No photo upload or test email was performed; all seven seeded templates remain drafts pending owner review. Full authenticated acceptance remains open.
