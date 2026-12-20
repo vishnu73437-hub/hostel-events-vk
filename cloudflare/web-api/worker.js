@@ -1798,8 +1798,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const result=await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(u.id,stamp,inv.id).run();
   if(!(result.meta?.changes>0))return fail("Invitation was already used.",409);
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO eventhub_web_roles(id,account_id,role,event_id,active,created_at) VALUES(?,?,?,?,1,?)").bind(id(),u.id,inv.role,inv.event_id,stamp),
-   env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,created_at) VALUES(?,?,?,?,?)").bind(id(),inv.event_id,u.id,inv.role,stamp)
+   env.DB.prepare("INSERT INTO eventhub_web_roles(id,account_id,role,event_id,active,assigned_by,created_at) VALUES(?,?,?,?,1,?,?)").bind(id(),u.id,inv.role,inv.event_id,inv.invited_by,stamp),
+   env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) VALUES(?,?,?,?,?,?)").bind(id(),inv.event_id,u.id,inv.role,inv.invited_by,stamp)
   ]);
   await audit(env,u.id,"staff_invitation_accepted","staff_invitation",inv.id,{eventId:inv.event_id,role:inv.role});
   return json({ok:true,eventId:inv.event_id,role:inv.role});
