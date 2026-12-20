@@ -86,3 +86,5 @@ test("Owner alert emails reuse signed internal Auth notification delivery",()=>{
 test("GLM-4.7-Flash runs with thinking disabled so the API returns final answer content",()=>{
  assert.match(moduleSource,/chat_template_kwargs:\{enable_thinking:false\}/);
 });
+
+test("AI emergency shutdown can disable an already-enabled AI service",()=>{ assert.match(moduleSource,/let enabled=body\.aiEnabled/); assert.match(moduleSource,/if\(shutdown===1\)enabled=0/); });
