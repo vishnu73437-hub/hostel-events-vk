@@ -1020,6 +1020,8 @@ async function handle(request,env){
    if(!template||!["draft","published"].includes(template.status))return fail("Template version is not available for testing.",404);
    const owner=await env.DB.prepare("SELECT email,email_verified_at,preferred_language,full_name FROM accounts WHERE id=? AND status='active'").bind(u.id).first();
    if(!owner?.email||!owner.email_verified_at)return fail("A verified Primary Owner email address is required for a test send.",409);
+   const cutoff=new Date(Date.now()-15*60*1000).toISOString(),recentTests=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_email_template_audit WHERE actor_account_id=? AND action='email_template_test_sent' AND created_at>?").bind(u.id,cutoff).first();
+   if(Number(recentTests?.n||0)>=5)return fail("Template test-send limit reached. Try again later.",429);
    if(!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return fail("Maileroo notification service is not configured.",503);
    const payload={type:"template_preview",to:owner.email,language:owner.preferred_language||"en",name:owner.full_name||"EventHub owner",eventTitle:"Sample Event",eventDate:"20 December 2026",eventTime:"18:00",venue:"Hostel 5",status:"approved",eventId:template.scope_event_id||null,previewTemplateId:template.id};
    const body=JSON.stringify(payload),key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
