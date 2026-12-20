@@ -326,3 +326,14 @@ The owner approved proactive detection of suspicious sign-in/recovery activity, 
 Automatic containment is limited to narrow, reversible actions such as rate limiting, additional verification or flagging a credential. Do not automatically delete accounts, cancel registrations, revoke all sessions, suspend the owner or change ticket/event records based only on anomaly scoring. High-impact actions remain explicit owner-authorized emergency operations with fresh TOTP, preview, confirmation, reason and audit. Monitoring must expose stale/missing coverage and truthful delivery status.
 
 **Status:** approved requirement; implementation, tuning, tests and production acceptance remain open.
+
+
+## Addendum — Event photos and email templates, 20 December 2026
+
+The project owner delegated product/technical decisions to implementation ownership. The detailed approved specification is docs/EVENT_MEDIA_AND_EMAIL_TEMPLATES_SPEC.md.
+
+- Event photos: private Backblaze B2 only (R2 remains disabled), event cover plus ordered gallery, bilingual captions/alt text, event-scoped Admin/Super Admin permissions, public delivery only for published active events through an authorized Worker route, JPEG/PNG/WebP, 10 MiB per image, maximum 20 images/event, server signature and checksum verification, audit and safe deletion.
+- Email: Maileroo via the existing auth Worker; bilingual EN/RU structured templates and fixed safe HTML shell; strict escaped placeholders; locked authentication templates; owner-only global template administration; event-scoped Admin overrides; draft/preview/owner-verified test/publish/version rollback; audience confirmation, outbox idempotency, rate limits and suppression. Distinguish provider acceptance from confirmed delivery.
+- Existing B2 and Maileroo code are foundations only. Complete UI/API journeys and end-to-end acceptance remain open.
+
+No production services, records, objects or email deliveries were changed by this decision record.
