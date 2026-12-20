@@ -3,6 +3,10 @@ main = "web-api/worker.js"
 compatibility_date = "2026-11-17"
 workers_dev = true
 
+# Keep the alternate config aligned with the primary API Worker config.
+[placement]
+mode = "smart"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "eventhub-db"
