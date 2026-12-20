@@ -2,7 +2,7 @@
 
 **Decision owner:** EventHub project implementation  
 **Decision date:** 20 December 2026  
-**Status:** Architecture and product decisions approved for implementation; not yet implemented or production-accepted.
+**Status:** Initial implementation deployed to production; final end-to-end acceptance remains open.
 
 This specification is authoritative for event photo management and email templates. Preserve the existing GitHub Pages + Cloudflare Workers + D1 architecture, private Backblaze B2 object storage and Maileroo email provider. Cloudflare R2 remains disabled. Do not introduce another paid provider.
 
@@ -84,3 +84,32 @@ The repository currently contains:
 - Existing email template rendering is code-controlled; a secure owner-managed template catalogue/editor, versioning, preview/test/publish workflow and complete delivery event reconciliation are not yet established.
 
 Do not mark event photos or editable email templates as complete until the full user journey and end-to-end acceptance criteria above pass. Preserve existing notification, support and announcement flows while extending them.
+
+## 4. Production implementation checkpoint — 20 December 2026
+
+**Initial implementation is deployed. Final end-to-end acceptance remains open.**
+
+### Delivered
+- Cloudflare Worker event media APIs: authenticated event-scoped upload, metadata, ordering, cover selection, removal, private admin preview, published-event public streaming and image signature checks.
+- Public event payloads now include cover URL and ordered gallery metadata; event cards and event detail pages render uploaded photos.
+- Event photo manager supports upload, WebP optimization where available, bilingual alt text/captions, cover selection, ordering and removal.
+- Bilingual email template editor and versioned draft/publish/rollback APIs. Authentication and password-reset templates remain locked.
+- Seven bilingual global draft templates seeded for registration received/updates/cancellation, event reminders, feedback invitation/reminder and new-registration admin alerts.
+- Owner-only test-send endpoint sends only to the active Primary Owner's verified email address, with a five-per-15-minute rate limit. The interface accurately reports provider acceptance, not inbox delivery.
+- Maileroo remains the outbound provider. Backblaze B2 remains private. Existing secret and service/D1 bindings were verified preserved after deployment.
+
+### Production deployment and data evidence
+- D1 migrations 0015_event_media_and_email_templates.sql and 0016_seed_bilingual_email_template_drafts.sql were applied successfully to production D1 and the isolated restore-test D1.
+- Production D1 currently contains 2 accounts, 3 events, 1 registration, 0 attendance rows, 0 event-media associations and 7 email-template drafts. No existing account, event, registration or attendance rows were deleted or rewritten by these migrations.
+- eventhub-web-api deployed version 2689eaba-4a50-4fdd-a5a6-12a2d28cfe62, 100% traffic.
+- eventhub-vk deployed version 54b8ed7b-39be-4eec-9289-f494f0039789, 100% traffic.
+- GitHub Pages deployed from commit fdf8c30402e7d582b6331efa34a82332ed12cfe9.
+- Worker CI, responsive browser smoke tests and the post-deployment API live smoke rerun passed. Live checks verified public event media metadata, unauthorized admin media/template routes, owner test-send route authorization and 404 for an unknown public media ID.
+
+### Still required before declaring the features fully accepted
+- Upload actual event photos through the authenticated Admin workspace and verify B2 bytes, cover display and gallery display on the public event page.
+- Sign in as Primary Owner, inspect the seven seeded drafts, send a test to the verified owner address, review both languages, then publish only approved templates.
+- Verify real recipient-language behavior and provider delivery/bounce/complaint webhooks; a provider-accepted test is not proof of inbox delivery.
+- Perform authenticated role-journey tests for event-scoped Admin restrictions and mobile photo workflows.
+
+No sample image or test email was fabricated or sent during deployment. Existing code-managed transactional emails remain active until a custom template is explicitly published.
