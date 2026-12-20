@@ -500,3 +500,12 @@ The owner authorized implementation of the complete eight-phase Super Admin prog
 - Phases 5 and 7 have partial existing foundations but remain open. Phase 8 is the final acceptance gate.
 
 **Overall status:** Super Admin implementation in progress; not production-accepted. Preserve all production records and existing provider bindings. Do not apply production owner-protection migrations or enable high-risk owner operations until a fresh backup and isolated restore are verified and the MFA/recovery workflow is complete.
+
+
+## Live continuation checkpoint — owner MFA and Super Admin control plane
+
+**20 December 2026.** The ongoing eight-phase implementation has added migration `0019_owner_mfa_challenges.sql` to GitHub main and applied its additive schema changes only to the isolated restore-rehearsal D1 database. It adds a TOTP replay counter and short-lived MFA challenge table. Production D1 has not been changed by this migration. No TOTP enrollment, login challenge, OAuth MFA enforcement, recovery-code lifecycle or owner step-up flow is yet active.
+
+A further source inventory confirms that the current Admin workspace already has real APIs/pages for events, registrations, roles, staff invitations, support, attendance, analytics, communications, media, templates, storage/backups and audit. Dedicated user-directory, security-centre and operations-centre pages/APIs were not found in the inspected source. The unified Super Admin Control Centre is therefore not complete.
+
+Tracker: `docs/SUPER_ADMIN_IMPLEMENTATION_TRACKER.md`. Production release remains gated on full MFA across password and OAuth sign-in, a fresh isolated restore of the latest production backup, migration verification, CI, staged Worker deployment and end-to-end acceptance. No production secrets or sessions were changed in this checkpoint.
