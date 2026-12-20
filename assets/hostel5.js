@@ -1553,7 +1553,7 @@ if(form.id==="manual-scan"){
   if(kind==="super-admin-invitation"){
    const email=String(fd.get("email")||"").trim().toLowerCase(),role=String(fd.get("role")||""),eventValue=String(fd.get("eventId")||"");
    if(role==="volunteer"&&!eventValue)throw new Error("Choose an event for the Volunteer invitation.");
-   await apiRequest("/api/super-admin/invitations",{method:"POST",body:{email,role,eventId:eventValue?Number(eventValue):null}});
+   await apiRequest("/api/super-admin/invitations",{method:"POST",body:{email,role,eventId:eventValue?Number(eventValue):null,permissions:fd.getAll("permissions").map(String),startsAt:String(fd.get("startsAt")||""),expiresAt:String(fd.get("expiresAt")||"")}});
    refreshWorkspaceCache();render();toast("Invitation email sent.");return;
   }
   if(kind==="super-admin-invitation-revoke"){
@@ -1661,8 +1661,8 @@ if(form.id==="manual-scan"){
    state.volunteerPermissionEditor=null;refreshWorkspaceCache();render();toast("Volunteer permissions and expiry saved.");return;
   }
   if(kind==="staff-invitation"){
-   const result=await apiRequest("/api/admin/staff/invitations",{method:"POST",body:{eventId:Number(fd.get("eventId")),email,role:String(fd.get("role")||"volunteer")}});
-   state.staffInvitation={email:result.invitation.email,role:result.invitation.role,eventId:result.invitation.eventId,token:result.invitation.acceptanceToken,expiresAt:result.invitation.expiresAt};
+   const result=await apiRequest("/api/admin/staff/invitations",{method:"POST",body:{eventId:Number(fd.get("eventId")),email,role:String(fd.get("role")||"volunteer"),permissions:fd.getAll("permissions").map(String),startsAt:String(fd.get("startsAt")||""),expiresAt:String(fd.get("expiresAt")||"")}});
+   state.staffInvitation={email:result.invitation.email,role:result.invitation.role,eventId:result.invitation.eventId,token:result.invitation.acceptanceToken,expiresAt:result.invitation.expiresAt,assignmentExpiresAt:result.invitation.assignmentExpiresAt};
    refreshWorkspaceCache();render();toast("Staff invitation token created.");return;
   }
   if(kind==="staff-invitation-accept"){
@@ -1674,7 +1674,7 @@ if(form.id==="manual-scan"){
    refreshWorkspaceCache();render();toast("Volunteer shift created: "+String(result.shift?.id||""));return;
   }
   if(kind==="role-assignment"){
-   await apiRequest("/api/admin/roles",{method:"POST",body:{email,role:fd.get("role"),eventId:fd.get("eventId")?Number(fd.get("eventId")):null}});
+   await apiRequest("/api/admin/roles",{method:"POST",body:{email,role:fd.get("role"),eventId:fd.get("eventId")?Number(fd.get("eventId")):null,permissions:fd.getAll("permissions").map(String),startsAt:String(fd.get("startsAt")||""),expiresAt:String(fd.get("expiresAt")||"")}});
    refreshWorkspaceCache();render();toast(state.lang==="en"?"Role assigned.":"Роль назначена.");return;
   }
   if(kind==="announcement"){
@@ -1845,6 +1845,8 @@ function renderSuperAdminControlCentre(){
  const incidentRows=incidents.map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.updated_at)]);
  const alertRows=(ops.alerts||[]).map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.created_at)]);
  const backup=ops.backups?.[0]||o.latestBackup||null;
+ const invitationDefaultExpiry=new Date(Date.now()+30*86400000),invitationDefaultExpiryLocal=new Date(invitationDefaultExpiry.getTime()-invitationDefaultExpiry.getTimezoneOffset()*60000).toISOString().slice(0,16);
+ const ownerVolunteerPermissions=["attendance.view","qr.entry","qr.proof","qr.exit","shift.view"];
 
  const searchGroups=searchResults?([
   (searchResults.accounts||[]).length?'<h4>Accounts</h4>'+table(["Name","Email","Status"],searchResults.accounts.map(x=>[safeText(x.full_name||"—"),safeText(x.email),safeText(x.status)])):"",
@@ -1873,6 +1875,9 @@ function renderSuperAdminControlCentre(){
  '<div class="field"><label>Invitee email</label><input class="input" type="email" name="email" maxlength="254" required autocomplete="email"></div>'+
  '<div class="field"><label>Role</label><select class="select" name="role"><option value="admin">Admin · all events</option><option value="volunteer">Volunteer · selected event</option></select></div>'+
  '<div class="field"><label>Event scope (Volunteer only)</label><select class="select" name="eventId"><option value="">Choose an event</option>'+invitationEvents.map(e=>'<option value="'+safeText(e.id)+'">'+safeText(e.name)+' · '+safeText(e.status)+'</option>').join("")+'</select></div>'+
+ '<fieldset class="field"><legend>Volunteer permissions</legend><div class="stack">'+ownerVolunteerPermissions.map(key=>'<label class="check-row"><input type="checkbox" name="permissions" value="'+key+'" checked><span><b>'+key+'</b></span></label>').join("")+'</div></fieldset>'+
+ '<div class="field"><label>Volunteer assignment starts (optional)</label><input class="input" type="datetime-local" name="startsAt"></div>'+
+ '<div class="field"><label>Volunteer assignment expires</label><input class="input" type="datetime-local" name="expiresAt" value="'+invitationDefaultExpiryLocal+'" required><p class="tiny">Default is 30 days. Invitation links still expire after 7 days.</p></div>'+
  '<button class="btn btn-primary" type="submit">Send invitation</button></form>'+
  (invitationRows.length?table(["Email","Role","Scope","Status","Created","Expires","Action"],invitationRows):'<p class="muted">No Admin or Volunteer invitations have been created.</p>')+
  '<p class="tiny">Organizer invitations are not enabled in the current production role schema; this form only grants the verified Admin and event-scoped Volunteer roles.</p></section>'+
