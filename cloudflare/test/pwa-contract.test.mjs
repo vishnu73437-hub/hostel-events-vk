@@ -68,6 +68,9 @@ test("service worker has a versioned network-first offline shell and never cache
   assert.ok(worker.includes('url.pathname.startsWith("/api/")'));
   assert.ok(worker.includes('url.pathname.startsWith("/auth/")'));
   assert.ok(worker.includes('request.headers.has("Authorization")'));
+  assert.ok(worker.includes('request.mode === "navigate" && url.search'));
+  assert.ok(worker.includes('event.respondWith(fetch(request, { cache: "no-store" }))'));
+
   assert.ok(!worker.includes("caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE)"));
   assert.ok(!worker.includes("cache.match(request).then(cached=>cached||fetch(request)"));
 });
