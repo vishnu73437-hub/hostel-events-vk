@@ -827,7 +827,7 @@ async function handle(request,env){
  if(path==="/api/super-admin/settings"&&method==="PATCH"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const b=await request.json().catch(()=>null),key=String(b?.key||""),value=b?.value;
-  const allowed={maintenance_mode:"boolean",registration_paused:"boolean",public_banner:"string"};
+  const allowed={registration_paused:"boolean"};
   if(!Object.hasOwn(allowed,key)||typeof value!==allowed[key]||(key==="public_banner"&&value.length>240))return fail("Unsupported setting or invalid value.");
   const stamp=now();
   await env.DB.prepare("INSERT INTO eventhub_platform_settings(setting_key,value_json,revision,updated_by,updated_at) VALUES(?,?,1,?,?) ON CONFLICT(setting_key) DO UPDATE SET value_json=excluded.value_json,revision=eventhub_platform_settings.revision+1,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
@@ -895,6 +895,8 @@ async function handle(request,env){
   return json({ok:true,registrations:(rows.results||[]).map(r=>({...r,form_data:parseJson(r.form_data_json,[]),title_en:r.title_en||"",title_ru:r.title_ru||""}))});
  }
  if(path==="/api/register"&&method==="POST"){
+  const pause=await env.DB.prepare("SELECT value_json FROM eventhub_platform_settings WHERE setting_key=?").bind("registration_paused").first().catch(()=>null);
+  if(pause&&parseJson(pause.value_json,false)===true)return fail("Registrations are temporarily paused by the platform owner.",503);
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const body=await request.json().catch(()=>null),eventId=Number(body?.eventId),formData=body?.formData;
   if(!Number.isInteger(eventId)||!formData||typeof formData!=="object"||Array.isArray(formData))return fail("Complete the registration form.");
