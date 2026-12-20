@@ -726,7 +726,8 @@ async function handle(request,env){
  if(path==="/api/super-admin/invitations"&&method==="POST"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),rawEvent=b?.eventId;
-  if(email.length>254||email.split("@").length!==2||!email.split("@")[0]||!email.split("@")[1]?.includes(".")||email.includes(" ")||email.includes("\t")||email.includes("\n"))return fail("Enter a valid invitation email address.");
+  const emailParts=email.split("@"),localPart=emailParts[0]||"",domainPart=emailParts[1]||"",hasControl=Array.from(email).some(character=>character.charCodeAt(0)<=32||character.charCodeAt(0)===127);
+  if(email.length>254||emailParts.length!==2||localPart.length<1||localPart.length>64||!domainPart.includes(".")||domainPart.startsWith(".")||domainPart.endsWith(".")||hasControl)return fail("Enter a valid invitation email address.");
   if(!["admin","volunteer"].includes(role))return fail("Choose a supported role: Admin or event Volunteer.");
   let eventId=null,eventName="All events";
   if(role==="volunteer"){
