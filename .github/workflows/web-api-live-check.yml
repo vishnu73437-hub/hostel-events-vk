@@ -203,6 +203,34 @@ jobs:
           echo "unsigned Support Maileroo notification rejected before provider delivery";
 
 
+      - name: Verify Primary Owner APIs and MFA endpoints reject anonymous access
+        run: |
+          set -euo pipefail
+          origin='https://ksmuhostel5.cc.cd'
+          api='https://eventhub-web-api.ksmu.workers.dev'
+          check_owner_only() {
+            method="$1"; path="$2"
+            code=$(curl --silent --show-error -o /tmp/eventhub-owner-only.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
+            case "$code" in 401|403) ;; *) echo "Expected owner-only rejection for $method $path, received $code"; cat /tmp/eventhub-owner-only.json; exit 1;; esac
+          }
+          check_owner_only GET /api/super-admin/overview
+          check_owner_only GET /api/super-admin/users?limit=1
+          check_owner_only GET /api/super-admin/providers
+          check_owner_only GET /api/super-admin/invitations
+          check_owner_only GET /api/super-admin/security/events
+          check_owner_only GET /api/super-admin/security/incidents
+          check_owner_only GET /api/super-admin/operations
+          check_owner_only GET /api/super-admin/settings
+          check_owner_only GET /api/super-admin/access-reviews
+          check_owner_only GET /api/super-admin/search?q=event
+          check_owner_only POST /api/super-admin/invitations
+          check_owner_only POST /api/super-admin/access-reviews
+          check_owner_only POST /auth/mfa/enroll/start
+          check_owner_only POST /auth/mfa/enroll/confirm
+          check_owner_only POST /auth/mfa/verify
+          check_owner_only POST /auth/mfa/step-up/start
+          check_owner_only POST /auth/mfa/step-up/verify
+          echo "Primary Owner control-plane data and all TOTP enrollment, login and step-up routes reject anonymous access."
       - name: Verify private storage and backup endpoints fail closed for anonymous users
         run: |
           set -euo pipefail
