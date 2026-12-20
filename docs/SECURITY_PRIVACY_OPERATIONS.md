@@ -148,3 +148,12 @@ The owner requires daily encrypted backups, independent protected copies, integr
 Production restore is an emergency-only, owner-authorized operation: create a pre-restore backup, show the exact database and impact, require fresh authenticator-app TOTP and typed confirmation, write an immutable audit record, then validate the restored service and data. Never rehearse against production. Define RPO/RTO only from measured evidence.
 
 **Acceptance status:** pending actual scheduled backup evidence and a successful isolated restore rehearsal. A cron configuration alone is not proof of recoverability.
+
+
+## 12. Emergency protection controls
+
+Provide the Primary Owner with separate emergency actions to pause new registrations, enable maintenance mode, revoke sessions and suspend compromised accounts without deleting their records. Require backend authorization, fresh authenticator-app TOTP, impact/scope preview, explicit confirmation and reason. Preserve a secure owner recovery path and essential health endpoints during maintenance. Reopening registrations/service must be a separate owner-confirmed action after security, Worker/D1 and data-integrity checks.
+
+Emergency actions must be idempotent where possible, server-confirmed, audited and followed by health verification. Never claim success based only on a frontend response. Do not lock out the owner or destroy existing registration/ticket/attendance data.
+
+**Acceptance status:** approved requirement; implementation and production acceptance remain open.
