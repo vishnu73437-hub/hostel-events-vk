@@ -1480,7 +1480,7 @@ if(form.id==="manual-scan"){
       const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
       const context=canvas.getContext("2d");context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.86));
-      if(blob&&blob.type==="image/webp")uploadFile=new File([blob],file.name.replace(/\\.[^.]+$/,"")+".webp",{type:"image/webp"});
+      if(blob&&blob.type==="image/webp")uploadFile=new File([blob],file.name.replace(/\.[^.]+$/,"")+".webp",{type:"image/webp"});
      }else bitmap.close?.();
     }
    }catch{}
