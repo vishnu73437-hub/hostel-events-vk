@@ -8,6 +8,7 @@ const authSource=await readFile(new URL("../auth.js",import.meta.url),"utf8");
 const monitorSource=await readFile(new URL("../monitor/worker.js",import.meta.url),"utf8");
 const uiSource=await readFile(new URL("../../assets/super-admin-ai.js",import.meta.url),"utf8");
 const migration=await readFile(new URL("../migrations/0023_super_admin_ai.sql",import.meta.url),"utf8");
+const neuronMigration=await readFile(new URL("../migrations/0024_super_admin_ai_free_neurons.sql",import.meta.url),"utf8");
 test("Super Admin AI is owner-only and requires the immutable Primary Owner plus enabled TOTP",()=>{
  assert.match(moduleSource,/eventhub_primary_owner WHERE singleton=1/);
  assert.match(moduleSource,/enabled_at/);
@@ -126,11 +127,10 @@ test("Free-Neuron migration sets a 7,000-Neuron EventHub cap and supports reserv
  const db=new DatabaseSync(":memory:");
  db.exec("CREATE TABLE accounts(id TEXT PRIMARY KEY); INSERT INTO accounts(id) VALUES('owner');");
  db.exec(migration);
- db.exec("CREATE TABLE eventhub_ai_settings(singleton INTEGER PRIMARY KEY, ai_enabled INTEGER DEFAULT 0, emergency_shutdown INTEGER DEFAULT 0, daily_budget_usd REAL DEFAULT 5, monthly_budget_usd REAL DEFAULT 50, retention_days INTEGER DEFAULT 90, updated_at TEXT, revision INTEGER DEFAULT 1); INSERT INTO eventhub_ai_settings(singleton,updated_at) VALUES(1,'now');");
- db.exec("CREATE TABLE eventhub_ai_usage(id TEXT PRIMARY KEY, owner_account_id TEXT, conversation_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, estimated_cost_usd REAL, created_at TEXT);");
- db.exec(migration);
+ db.exec(neuronMigration);
  const settings=db.prepare("SELECT daily_neuron_limit FROM eventhub_ai_settings WHERE singleton=1").get();
  assert.equal(settings.daily_neuron_limit,7000);
- assert.equal(db.prepare("SELECT neuron_usage FROM pragma_table_info('eventhub_ai_usage') WHERE name='neuron_usage'").get().neuron_usage,1);
+ assert.ok(db.prepare("SELECT neuron_usage FROM pragma_table_info('eventhub_ai_usage') WHERE name='neuron_usage'").get());
+ assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='eventhub_ai_neuron_reservations'").get());
  db.close();
 });
