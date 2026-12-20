@@ -1472,3 +1472,45 @@ test("Primary Owner identity and global Super Admin authority are protected", ()
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
   assert.ok(api.slice(helperStart, helperEnd).includes("rows.length===1&&rows[0].account_id===user.id"));
 });
+
+test("Primary Owner MFA is enforced across password, OAuth exchange and Telegram identity sign-in", () => {
+  const ownerGate = auth.slice(auth.indexOf("async function ownerMfaGate"), auth.indexOf("async function readMfaChallenge"));
+  assert.ok(ownerGate.includes("isPrimaryOwnerAccount"));
+  assert.ok(ownerGate.includes("MFA_ENCRYPTION_KEY"));
+  assert.ok(ownerGate.includes("mfaRequired:true"));
+  assert.ok(ownerGate.includes("mfaSetupRequired:true"));
+  const login = auth.slice(auth.indexOf('if(path==="/auth/login")'), auth.indexOf('if(path==="/auth/logout")'));
+  const exchange = auth.slice(auth.indexOf('if(path==="/auth/oauth/exchange")'), auth.indexOf('if(path==="/auth/oauth/telegram/email")'));
+  const telegram = auth.slice(auth.indexOf("async function createProviderSessionJson"), auth.indexOf("async function oauthCallback"));
+  assert.ok(login.includes("ownerMfaGate(account.id,account.email,env)"));
+  assert.ok(exchange.includes("ownerMfaGate(account.id,account.email,env)"));
+  assert.ok(telegram.includes("ownerMfaGate(accountId,email,env)"));
+  for (const route of ['/auth/mfa/enroll/start','/auth/mfa/enroll/confirm','/auth/mfa/verify']) assert.ok(auth.includes(route));
+  for (const route of ['"mfa/enroll/start"','"mfa/enroll/confirm"','"mfa/verify"']) assert.ok(api.includes(route), "auth proxy must allow "+route);
+  assert.ok(frontend.includes("handleOwnerMfaGate(authResult)"));
+  assert.ok(frontend.includes('data-form="mfa-challenge"'));
+  assert.ok(frontend.includes('data-form="mfa-enroll-confirm"'));
+});
+
+test("Super Admin control APIs require Primary Owner MFA and protect owner identity", () => {
+  const start = api.indexOf('if(path==="/api/super-admin/overview"');
+  const end = api.indexOf('if(path==="/api/admin/summary"', start);
+  assert.ok(start >= 0 && end > start);
+  const routes = api.slice(start, end);
+  for (const route of ["/api/super-admin/users","/api/super-admin/access-reviews","/api/super-admin/security/events","/api/super-admin/security/incidents","/api/super-admin/operations","/api/super-admin/settings"]) assert.ok(routes.includes(route));
+  assert.ok(routes.includes("requireSuperAdmin(request,env)"));
+  assert.ok(routes.includes("The Primary Owner identity is protected."));
+  assert.ok(routes.includes("account_sessions SET revoked_at"));
+  assert.ok(api.includes("primaryOwnerMfaEnabled(user,env)"));
+});
+
+test("Super Admin governance migration is additive and security event history is append-only", () => {
+  const migration = readFileSync(join(root, "migrations", "0020_super_admin_governance_operations.sql"), "utf8");
+  for (const table of ["eventhub_admin_invitations","eventhub_access_reviews","eventhub_security_events","eventhub_security_incidents","eventhub_ops_alerts","eventhub_ops_runs","eventhub_platform_settings"]) {
+    assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS "+table));
+  }
+  assert.ok(migration.includes("eventhub_security_events_no_update"));
+  assert.ok(migration.includes("eventhub_security_events_no_delete"));
+  assert.ok(!migration.includes("DROP TABLE"));
+  assert.ok(!migration.includes("DELETE FROM"));
+});
