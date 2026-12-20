@@ -1920,6 +1920,7 @@ function loadWorkspaceData(path){
     state.adminAttendance=p.attendance||[];
    },
    adminAudit:async()=>{const p=await apiRequest("/api/admin/audit");state.adminAudit=p.audit||[];},
+   emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
    adminSupport:async()=>{
     const [queue,roles,settings]=await Promise.all([apiRequest("/api/admin/support"),apiRequest("/api/admin/roles"),hasWebRole("super_admin")?apiRequest("/api/admin/support/settings"):Promise.resolve({settings:null})]);
     state.adminSupportThreads=queue.threads||[];state.adminRoles=roles.roles||[];state.adminSupportSettings=settings.settings||null;
