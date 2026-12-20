@@ -57,8 +57,8 @@ function settings(){
 }
 function renderContent(root){
  const target=root.querySelector("#eh-ai-content");if(!target)return;
- if(state.error){target.innerHTML='<div class="notice">'+esc(state.error)+'</div>';return;}
- target.innerHTML=state.tab==="assistant"?assistant():state.tab==="approvals"?approvals():state.tab==="settings"?settings():overview();
+ const content=state.tab==="assistant"?assistant():state.tab==="approvals"?approvals():state.tab==="settings"?settings():overview();
+ target.innerHTML=(state.error?'<div class="notice">'+esc(state.error)+'</div>':"")+content;
 }
 async function refresh(root){
  state.loading=true;state.error="";
@@ -84,7 +84,7 @@ async function mount(){
  if(!root.dataset.bound){
   root.dataset.bound="1";
   root.addEventListener("click",async ev=>{
-   const tab=ev.target.closest("[data-ai-tab]");if(tab){state.tab=tab.dataset.aiTab;renderContent(root);if(state.tab==="approvals")await refresh(root);return;}
+   const tab=ev.target.closest("[data-ai-tab]");if(tab){state.error="";state.tab=tab.dataset.aiTab;renderContent(root);if(state.tab==="approvals")await refresh(root);return;}
    if(ev.target.closest("[data-ai-new]")){try{const r=await request("/api/super-admin/ai/conversations",{method:"POST",body:{}});state.conversationId=r.conversation.id;state.messages=[];await refresh(root);state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
    const conv=ev.target.closest("[data-ai-conversation]");if(conv){state.conversationId=conv.dataset.aiConversation;try{const r=await request("/api/super-admin/ai/conversations/"+state.conversationId+"/messages");state.messages=r.messages||[];state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
    if(ev.target.closest("[data-ai-refresh-approvals]")){await refresh(root);return;}
