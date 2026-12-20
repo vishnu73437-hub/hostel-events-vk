@@ -675,7 +675,7 @@ test("scheduled encrypted B2 backups are durable, idempotent and recorded in D1"
   assert.ok(api.includes("verifiedRows!==totalRows"));
   const scheduledStart=api.indexOf("},async scheduled(controller,env){");
   const scheduled=api.slice(scheduledStart);
-  assert.ok(scheduled.includes("await runScheduledBackup(env,scheduledAt)"));
+  assert.ok(scheduled.includes('runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt),monitorTick)'));
   assert.ok(scheduled.includes("getUTCHours()===2"));
   assert.ok(scheduled.includes("[15,30,45].includes(scheduledDate.getUTCMinutes())"));
   assert.ok(scheduled.includes("retryFailedNotifications(env)"));
