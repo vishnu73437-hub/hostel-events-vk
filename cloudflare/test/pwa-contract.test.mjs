@@ -147,3 +147,15 @@ test("System error screens use production-safe messaging instead of preview and 
   assert.ok(screen.includes("data-action=\"system-retry\""));
   assert.ok(frontend.includes('if(action==="system-retry"){location.reload();return;}'));
 });
+
+test("Live role workspaces do not display demo-role or sample-data badges", () => {
+  const start = frontend.lastIndexOf("function workspaceLayout(role,path,content){");
+  const end = frontend.indexOf("function statCard(", start);
+  assert.ok(start >= 0 && end > start);
+  const layout = frontend.slice(start, end);
+  assert.ok(layout.includes("KSMU HOSTEL 5"));
+  assert.ok(!layout.includes('t("demoRole")'));
+  assert.ok(!layout.includes('t("sampleOnly")'));
+  assert.ok(layout.includes("Your registrations, tickets and account updates."));
+  assert.ok(layout.includes("Manage events, registrations, attendance, support and platform operations."));
+});
