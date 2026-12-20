@@ -10,13 +10,13 @@
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — TOTP crypto, owner enrollment/login/recovery flow and UI are committed and CI-tested; production migration, secret binding, deployment and owner enrollment remain open** |
-| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **Partially implemented — owner-only user directory, account status and access-review APIs/UI foundations staged; invitation delivery and granular permission scopes remain open** |
+| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are now implemented in source with contract coverage; production migration/rollout and wider granular scope matrix remain** |
 | 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **Partially implemented — Control Centre UI and live API data contracts committed; navigation held back until backend rollout; global search/adaptive navigation remain open** |
-| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — owner-only live binding/readiness inventory and database connectivity checks staged with secret-safe output; account-level GitHub/Cloudflare controls and provider configuration actions remain open** |
+| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — owner-only provider readiness inventory is merged and passes Worker contracts, static build and Chromium/WebKit checks; account-level GitHub/Cloudflare controls and provider configuration actions remain open** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **Partially implemented — one scheduled backup completed and passed in-Worker byte/AES-GCM/manifest verification; fresh isolated restore of that backup remains open** |
 | 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **Partially implemented — append-only security event schema, incident APIs and account-session revocation foundations staged; anomaly detection and emergency lockdown remain open** |
 | 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **Partially implemented — owner operations APIs/UI foundations, backup visibility and a functional registration-pause setting staged; monitoring and bounded automation remain open** |
-| 8 | End-to-end testing, staged deployment, mobile/accessibility acceptance, rollback and operational handover | **Not started — final acceptance gate** |
+| 8 | End-to-end testing, staged deployment, mobile/accessibility acceptance, rollback and operational handover | **In progress — scheduler contract was repaired and CI passed; provider readiness change passed 149 Worker contracts plus static build and Chromium/WebKit tests; invitation lifecycle is under test; complete security, role, end-to-end, deployment/rollback and owner acceptance remain** |
 
 ## Verified implementation checkpoint — 20 December 2026
 
@@ -138,3 +138,15 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - GitHub repository controls and Cloudflare account-level controls are explicitly labelled external because no runtime management credential is configured for those services.
 - Added the provider readiness panel to the Super Admin Control Centre and contract tests for the owner gate, provider inventory entries and secret-safe response construction.
 - This is a staged source change. It has not yet been merged, deployed or verified against the production owner session. It does not claim that external provider control is complete.
+
+
+### Super Admin invitation lifecycle — 20 December 2026
+
+- Added Primary Owner MFA-protected invitation listing, creation and revocation APIs using the additive `eventhub_admin_invitations` table.
+- Invitations are single-use, hashed at rest, expire after seven days and are delivered through the authenticated Worker-to-Worker notification channel. The raw invitation token is only placed in the recipient email and is never returned to the Control Centre.
+- Acceptance is tied to an active account with a verified email matching the invitation address. Consumption and role grant are performed in one D1 batch, guarded against replay and concurrent acceptance.
+- Supported grants are global `admin` and event-scoped `volunteer`. No `super_admin` role is ever issued by invitation. Organizer grants are explicitly excluded until the production role/scope model supports them.
+- Volunteer grants preserve inviter attribution in both the role record and staff record. The legacy volunteer invitation path was also corrected to populate the existing required `assigned_by` column.
+- Added the invitation email template to the Auth Worker internal notification allow-list, with HTML escaping and a one-time acceptance URL.
+- Added Control Centre invite, list, status and revoke UI plus contract tests for Owner gating, verified email, role restrictions, replay prevention and secret/token handling.
+- These source changes are on a review branch. They are not yet merged, deployed or tested against production D1. The invitation table is in migration 0020, which is currently present only in the isolated restore-rehearsal D1. Do not expose the new routes in production until migration 0020 is safely applied as part of the coordinated release.
