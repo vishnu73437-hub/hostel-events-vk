@@ -1924,3 +1924,22 @@ test("authenticated account lookup overlaps independent session-touch and role q
   assert.ok(touch >= 0 && roles >= 0, "both session touch and role lookup must be retained");
   assert.ok(block.indexOf(".run()") < block.indexOf(".all()"), "both operations remain explicit D1 queries");
 });
+
+
+test("public catalogue and announcement reads use D1 replica-capable unconstrained sessions", () => {
+  const helperStart = api.indexOf("function publicReadDatabase(env){");
+  const helperEnd = api.indexOf("async function publicEvents(env){", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "public read database helper must exist");
+  assert.ok(api.slice(helperStart, helperEnd).includes('env.DB.withSession("first-unconstrained")'));
+  const eventsStart = helperEnd;
+  const eventsEnd = api.indexOf("async function publicAnnouncements(env){", eventsStart);
+  const events = api.slice(eventsStart, eventsEnd);
+  assert.ok(events.includes("const db=publicReadDatabase(env)"));
+  assert.ok(events.includes("db.prepare("));
+  assert.ok(!events.includes("env.DB.prepare("));
+  const announcementsEnd = api.indexOf("function backupBlobToBase64", eventsEnd);
+  const announcements = api.slice(eventsEnd, announcementsEnd);
+  assert.ok(announcements.includes("const db=publicReadDatabase(env)"));
+  assert.ok(announcements.includes("db.prepare("));
+  assert.ok(!announcements.includes("env.DB.prepare("));
+});
