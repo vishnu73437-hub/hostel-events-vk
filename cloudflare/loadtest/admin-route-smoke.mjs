@@ -21,6 +21,25 @@ const routes=[
  ["/admin/storage","Storage & encrypted backups"],
  ["/admin/payments","Payment processing"]
 ];
+const participantRoutes=[
+ ["/me","Upcoming registrations"],
+ ["/me/registrations","My registrations"],
+ ["/me/pass","Only approved registrations"],
+ ["/me/profile","Update the name and phone number"],
+ ["/me/tickets","My tickets"],
+ ["/me/tickets/accept","Accept a ticket"],
+ ["/me/certificates","My certificates"],
+ ["/me/notifications","Personal notifications"],
+ ["/me/feedback","Rate events you attended"],
+ ["/me/payments","Online payments are not enabled"],
+ ["/me/support","My support requests"]
+];
+const volunteerRoutes=[
+ ["/volunteer","Volunteer"],
+ ["/volunteer/scan","QR check-in"],
+ ["/volunteer/attendance","Server-confirmed check-ins"],
+ ["/volunteer/shifts","My shifts"]
+];
 
 const browser=await chromium.launch({headless:true});
 try{
@@ -33,8 +52,18 @@ try{
    if(url.hostname!=="eventhub-web-api.ksmu.workers.dev")return originalFetch(input,init);
    const p=url.pathname;
    let payload={ok:true};
-   if(p==="/api/me")payload={ok:true,account:{id:"route-smoke-owner",email:"owner-route-smoke@example.invalid",full_name:"Route Smoke Owner",status:"active"},roles:[{role:"super_admin",active:1,event_id:null}]};
+   if(p==="/api/me")payload={ok:true,account:{id:"route-smoke-owner",email:"owner-route-smoke@example.invalid",full_name:"Route Smoke Owner",status:"active"},roles:[{role:"super_admin",active:1,event_id:null},{role:"participant",active:1,event_id:null},{role:"volunteer",active:1,event_id:12}]};
    else if(p==="/api/public/events"||p==="/api/admin/events")payload={ok:true,events:[]};
+   else if(p==="/api/me/registrations")payload={ok:true,registrations:[]};
+   else if(p==="/api/me/tickets")payload={ok:true,tickets:[]};
+   else if(p==="/api/me/certificates")payload={ok:true,certificates:[]};
+   else if(p==="/api/me/inbox")payload={ok:true,notifications:[]};
+   else if(p==="/api/me/notification-preferences")payload={ok:true,preferences:{email_enabled:1,inbox_enabled:1,reminders_enabled:1}};
+   else if(p==="/api/me/feedback")payload={ok:true,events:[]};
+   else if(p==="/api/me/support")payload={ok:true,threads:[]};
+   else if(p==="/api/volunteer/events")payload={ok:true,events:[{id:12,title_en:"Route Smoke Event",status:"active",active:1,event_date:"2027-01-20",event_time:"18:00",venue:"Test venue"}]};
+   else if(p==="/api/volunteer/shifts")payload={ok:true,shifts:[]};
+   else if(p==="/api/volunteer/attendance")payload={ok:true,attendance:[]};
    else if(p==="/api/public/announcements"||p==="/api/admin/announcements"||p==="/api/admin/announcements/targeted")payload={ok:true,announcements:[]};
    else if(p==="/api/admin/summary")payload={ok:true,summary:{events:0,registrations:0,checkedIn:0,volunteers:0}};
    else if(p==="/api/admin/registrations")payload={ok:true,registrations:[]};
@@ -74,6 +103,9 @@ try{
   assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" did not render expected content: "+text.slice(0,500));
   assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));
  }
- console.log(JSON.stringify({status:"passed",routes:routes.length,viewport:"390x844",engine:"Chromium",productionDataMutated:false,errors},null,2));
+ const runRoutes=async(items,role)=>{for(const [route,expected] of items){await page.evaluate(path=>{location.hash=path;},route);await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});await page.waitForTimeout(100);const text=await page.locator("#app").innerText();assert.ok(!text.includes("This workspace feature is not enabled for production data."),route+" fell through to disabled workspace");assert.ok(!text.includes("This feature is not connected to a production API."),route+" rendered unconnected placeholder");assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" missing expected content: "+text.slice(0,500));assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));}};
+ await runRoutes(participantRoutes,"participant");
+ await runRoutes(volunteerRoutes,"volunteer");
+ console.log(JSON.stringify({status:"passed",adminRoutes:routes.length,participantRoutes:participantRoutes.length,volunteerRoutes:volunteerRoutes.length,totalRoutes:routes.length+participantRoutes.length+volunteerRoutes.length,viewport:"390x844",engine:"Chromium",productionDataMutated:false,errors},null,2));
  await context.close();
 }finally{await browser.close();}
