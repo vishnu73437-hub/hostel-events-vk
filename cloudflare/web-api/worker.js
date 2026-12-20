@@ -258,7 +258,11 @@ async function authProxy(request,env,url){
 }
 async function publicEvents(env){
  const rows=await env.DB.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time").all();
- return (rows.results||[]).map(eventView);
+ const output=(rows.results||[]).map(eventView);if(!output.length)return output;
+ const media=await env.DB.prepare("SELECT m.id,m.event_id,m.sort_order,m.is_cover,m.alt_en,m.alt_ru,m.caption_en,m.caption_ru,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY m.event_id,m.sort_order,m.created_at").all();
+ const byEvent=new Map();for(const item of media.results||[]){const entry={id:item.id,url:"/api/public/event-media/"+item.id,sort_order:item.sort_order,is_cover:!!item.is_cover,alt_en:item.alt_en||"",alt_ru:item.alt_ru||"",caption_en:item.caption_en||"",caption_ru:item.caption_ru||"",content_type:item.content_type,size_bytes:item.size_bytes};if(!byEvent.has(Number(item.event_id)))byEvent.set(Number(item.event_id),[]);byEvent.get(Number(item.event_id)).push(entry);}
+ for(const event of output){event.media=byEvent.get(Number(event.id))||[];event.cover_image_url=event.media.find(item=>item.is_cover)?.url||"";}
+ return output;
 }
 async function publicAnnouncements(env){
  const rows=await env.DB.prepare("SELECT a.*,e.name AS event_name FROM eventhub_web_announcements a LEFT JOIN events e ON e.id=a.event_id WHERE a.active=1 ORDER BY a.created_at DESC LIMIT 50").all();
@@ -652,7 +656,15 @@ async function handle(request,env){
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
  if(path.startsWith("/auth/"))return authProxy(request,env,url);
  if(path==="/api/public/events"&&method==="GET")return json({ok:true,events:await publicEvents(env)});
- if(path==="/api/public/announcements"&&method==="GET")return json({ok:true,announcements:await publicAnnouncements(env)}); 
+ if(path==="/api/public/announcements"&&method==="GET")return json({ok:true,announcements:await publicAnnouncements(env)});
+ const publicEventMediaMatch=path.match(/^\/api\/public\/event-media\/([0-9a-f-]{36})$/i);
+ if(publicEventMediaMatch&&method==="GET"){
+  const row=await env.DB.prepare("SELECT o.object_key,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE m.id=? AND o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL").bind(publicEventMediaMatch[1]).first();
+  if(!row)return fail("Event image not found.",404);
+  const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+  if(!stored.ok)return fail("Event image is temporarily unavailable.",502);
+  return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"public, max-age=300, stale-while-revalidate=3600","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
+ } 
  if(path==="/api/admin/summary"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const [ev,reg,att,vol]=await Promise.all([
@@ -964,6 +976,41 @@ async function handle(request,env){
   return json({ok:true,passCode:r.pass_code,checkedIn:true});
  }
 
+
+ const adminEventMediaMatch=path.match(/^\/api\/admin\/events\/(\d+)\/media$/);
+ if(adminEventMediaMatch&&(method==="GET"||method==="POST")){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const eventId=Number(adminEventMediaMatch[1]);if(!hasRole(u,["admin","super_admin"],eventId))return fail("Event administrator permission required.",403);
+  const event=await eventById(env,eventId,false);if(!event||event.archived_at)return fail("Event not found or archived.",404);
+  if(method==="GET"){
+   const rows=await env.DB.prepare("SELECT m.id,m.object_id,m.sort_order,m.is_cover,m.alt_en,m.alt_ru,m.caption_en,m.caption_ru,m.created_at,o.original_filename,o.content_type,o.size_bytes,o.status FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.event_id=? ORDER BY m.sort_order,m.created_at").bind(eventId).all();
+   return json({ok:true,eventId,media:rows.results||[]});
+  }
+  const b=await request.json().catch(()=>null),objectId=String(b?.objectId||"");if(!/^[0-9a-f-]{36}$/i.test(objectId))return fail("A valid uploaded image is required.");
+  const object=await storageObject(env,objectId);if(!object||object.status!=="active"||object.purpose!=="event_image"||Number(object.event_id)!==eventId||object.owner_account_id!==u.id)return fail("Uploaded image is not available for this event.",403);
+  const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_event_media WHERE event_id=?").bind(eventId).first();if(Number(count?.n||0)>=20)return fail("An event can contain at most 20 photos.",409);
+  const altEn=String(b.alt_en||"").trim().slice(0,250),altRu=String(b.alt_ru||"").trim().slice(0,250),captionEn=String(b.caption_en||"").trim().slice(0,500),captionRu=String(b.caption_ru||"").trim().slice(0,500);
+  if(!altEn||!altRu)return fail("Provide accessible image descriptions in English and Russian.");
+  const mediaId=id(),stamp=now(),sortOrder=Number(count?.n||0),makeCover=!!b.is_cover||sortOrder===0;
+  try{if(makeCover)await env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,eventId).run();await env.DB.prepare("INSERT INTO eventhub_web_event_media(id,event_id,object_id,sort_order,is_cover,alt_en,alt_ru,caption_en,caption_ru,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(mediaId,eventId,objectId,sortOrder,makeCover?1:0,altEn,altRu,captionEn,captionRu,u.id,stamp,stamp).run();}catch{return fail("This image is already attached or the gallery could not be updated.",409);}
+  await audit(env,u.id,"event_media_attached","event_media",mediaId,{eventId,objectId,isCover:makeCover});return json({ok:true,mediaId,isCover:makeCover},201);
+ }
+ const eventMediaItemMatch=path.match(/^\/api\/admin\/event-media\/([0-9a-f-]{36})$/i);
+ if(eventMediaItemMatch&&(method==="PATCH"||method==="DELETE")){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const row=await env.DB.prepare("SELECT m.*,o.object_key,o.status AS object_status,o.purpose,o.event_id AS object_event_id FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.id=?").bind(eventMediaItemMatch[1]).first();
+  if(!row)return fail("Event photo not found.",404);if(!hasRole(u,["admin","super_admin"],Number(row.event_id)))return fail("Event administrator permission required.",403);
+  if(method==="PATCH"){
+   const b=await request.json().catch(()=>null);if(!b)return fail("Invalid photo settings.");const order=Number(b.sort_order);if(!Number.isInteger(order)||order<0||order>19)return fail("Photo order must be between 0 and 19.");
+   const altEn=String(b.alt_en??row.alt_en).trim().slice(0,250),altRu=String(b.alt_ru??row.alt_ru).trim().slice(0,250),captionEn=String(b.caption_en??row.caption_en).trim().slice(0,500),captionRu=String(b.caption_ru??row.caption_ru).trim().slice(0,500);if(!altEn||!altRu)return fail("Both accessible image descriptions are required.");
+   const stamp=now(),makeCover=!!b.is_cover;if(makeCover)await env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,row.event_id).run();
+   await env.DB.prepare("UPDATE eventhub_web_event_media SET sort_order=?,is_cover=?,alt_en=?,alt_ru=?,caption_en=?,caption_ru=?,updated_at=? WHERE id=?").bind(order,makeCover?1:Number(row.is_cover),altEn,altRu,captionEn,captionRu,stamp,row.id).run();
+   await audit(env,u.id,"event_media_updated","event_media",row.id,{eventId:row.event_id,sortOrder:order,isCover:makeCover||!!row.is_cover});return json({ok:true});
+  }
+  const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120}),removed=await fetch(deleteUrl,{method:"DELETE"});if(!removed.ok&&removed.status!==404)return fail("Storage provider could not delete the image. Gallery record was preserved.",502);
+  const stamp=now();await env.DB.batch([env.DB.prepare("DELETE FROM eventhub_web_event_media WHERE id=?").bind(row.id),env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='deleted',deleted_at=?,updated_at=? WHERE id=?").bind(stamp,stamp,row.object_id)]);
+  await audit(env,u.id,"event_media_deleted","event_media",row.id,{eventId:row.event_id,objectId:row.object_id});return json({ok:true,deleted:true});
+ }
  const adminEventMatch=path.match(/^\/api\/admin\/events\/(\d+)$/);
  if(adminEventMatch&&method==="PATCH"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
@@ -1852,6 +1899,11 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    const contentType=String(request.headers.get("Content-Type")||"").toLowerCase(),length=Number(request.headers.get("Content-Length"));
    if(contentType!==row.content_type||!Number.isSafeInteger(length)||length!==Number(row.size_bytes))return fail("Content type or file size does not match the upload request.",400);
    let fileBytes;try{fileBytes=await readBoundedBody(request,Number(row.size_bytes));}catch{return fail("Upload body size is invalid.",400);}
+   if(row.purpose==="event_image"){
+    const b=fileBytes,content=String(row.content_type||"");
+    const jpeg=b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255,png=b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v),webp=b.length>=12&&String.fromCharCode(...b.subarray(0,4))==="RIFF"&&String.fromCharCode(...b.subarray(8,12))==="WEBP";
+    if(!((content==="image/jpeg"&&jpeg)||(content==="image/png"&&png)||(content==="image/webp"&&webp))){await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=? AND status='pending'").bind(now(),row.id).run();return fail("The uploaded bytes do not match a supported image format.",415);}
+   }
    const checksum=[...new Uint8Array(await crypto.subtle.digest("SHA-256",fileBytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
    const putUrl=await createB2PresignedUrl(env,{method:"PUT",key:row.object_key,contentType:row.content_type,expiresIn:300});
    const uploaded=await fetch(putUrl,{method:"PUT",headers:{"Content-Type":row.content_type},body:fileBytes});
