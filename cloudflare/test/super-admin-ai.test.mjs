@@ -52,3 +52,5 @@ test("Super Admin AI frontend provides dashboard, chat, approval and settings vi
  assert.ok(ui.includes('sessionStorage.getItem("eventhub-access-token")'));
  assert.ok(ui.includes('/api/super-admin/ai/chat'));
 });
+
+test("Approval conversation references are constrained to the authenticated owner",()=>{ assert.match(moduleSource,/SELECT id FROM eventhub_ai_conversations WHERE id=\? AND owner_account_id=\?/); });
