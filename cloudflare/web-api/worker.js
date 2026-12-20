@@ -1014,6 +1014,22 @@ async function handle(request,env){
    await env.DB.prepare("INSERT INTO eventhub_web_email_template_audit(id,template_id,actor_account_id,action,details_json,created_at) VALUES(?,?,?,'draft_created',?,?)").bind(id(),templateIdNew,u.id,JSON.stringify({templateKey:key,version,scopeEventId:scope}),stamp).run();
    return json({ok:true,templateId:templateIdNew,version,status:"draft"},201);
   }
+  if(templateId&&operation==="test"&&method==="POST"){
+   if(!isSuperAdmin(u))return fail("Only the Primary Owner can send template tests.",403);
+   const template=await env.DB.prepare("SELECT id,status,scope_event_id FROM eventhub_web_email_templates WHERE id=?").bind(templateId).first();
+   if(!template||!["draft","published"].includes(template.status))return fail("Template version is not available for testing.",404);
+   const owner=await env.DB.prepare("SELECT email,email_verified_at,preferred_language,full_name FROM accounts WHERE id=? AND status='active'").bind(u.id).first();
+   if(!owner?.email||!owner.email_verified_at)return fail("A verified Primary Owner email address is required for a test send.",409);
+   if(!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return fail("Maileroo notification service is not configured.",503);
+   const payload={type:"template_preview",to:owner.email,language:owner.preferred_language||"en",name:owner.full_name||"EventHub owner",eventTitle:"Sample Event",eventDate:"20 December 2026",eventTime:"18:00",venue:"Hostel 5",status:"approved",eventId:template.scope_event_id||null,previewTemplateId:template.id};
+   const body=JSON.stringify(payload),key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+   const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+   const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||result.ok!==true)return fail(result.message||"Maileroo did not accept the template test.",502);
+   await audit(env,u.id,"email_template_test_sent","email_template",template.id,{version:template.version,recipient:"verified_owner"});
+   return json({ok:true,status:"provider_accepted",recipient:owner.email,message:"Mail provider accepted the test message. Inbox delivery is not confirmed by this response."});
+  }
   if(templateId&&operation==="publish"&&method==="POST"){
    const row=await env.DB.prepare("SELECT * FROM eventhub_web_email_templates WHERE id=?").bind(templateId).first();if(!row)return fail("Template not found.",404);
    if(!await canManage(row.scope_event_id))return fail("Template permission required.",403);
