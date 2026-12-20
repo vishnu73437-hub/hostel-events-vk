@@ -38,7 +38,7 @@ jobs:
           echo "AAAA records:"
           dig +short AAAA ksmuhostel5.cc.cd || true
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Validate frontend modules and prepare approved photography
         run: |
