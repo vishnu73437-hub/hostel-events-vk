@@ -75,6 +75,15 @@ The existing platform has a meaningful Admin workspace and several real manageme
 
 This inventory is source evidence only; it does not prove each route's production acceptance or end-to-end usability. Phase 2–8 remain open until each capability is implemented, tested and verified against deployed services.
 
+
+### Production deployment and backup gate recheck — 20 December 2026, 09:25 UTC
+
+Live Cloudflare API evidence confirms the production Web API Worker is still deployed at version `2689eaba-4a50-4fdd-a5a6-12a2d28cfe62` (deployment `a2daca2b-e71a-4539-8798-dc605df01014`) and Auth Worker at version `54b8ed7b-39be-4eec-9289-f494f0039789` (deployment `003a42e1-0067-4686-b626-c30bd9edc9b9`). Neither contains the staged Primary Owner / MFA changes described above.
+
+A read-only production D1 schema check confirms `eventhub_primary_owner` and `account_mfa_challenges` are not present in production. Do not deploy the changed Web API source or enforce owner-only guards until the matching production migration and owner authentication lifecycle are tested together. The latest known completed scheduled backup remains `daily-2026-12-20`, created `2026-12-20T02:15:26Z`, completed `2026-12-20T02:15:49.418Z`, size 560,327 bytes; its ledger checksum is recorded in D1. A fresh restore through the authenticated restore-test workflow is still not evidenced.
+
+GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca8276e` passed (run [50607091816](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50607091816)). This validates the repository CI checks, not a production deployment or MFA end-to-end acceptance.
+
 ## Deployment and safety gates
 
 1. Preserve all existing accounts, events, registrations, tickets, attendance, support history, audit history, bindings, secrets and scheduled triggers.
