@@ -1708,14 +1708,14 @@ test("Volunteer permissions are event-scoped, time-limited, validated and enforc
   const helperEnd = api.indexOf("function ownerStepUpRequired", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
   const helpers = api.slice(helperStart, helperEnd);
-  assert.ok(helpers.includes("hasRole(user,[\\"admin\\"],Number(eventId))"));
+  assert.ok(helpers.includes('hasRole(user,["admin"],Number(eventId))'));
   assert.ok(helpers.includes("isPrimaryOwner(user,env)"));
   assert.ok(helpers.includes("primaryOwnerMfaEnabled(user,env)"));
   assert.ok(helpers.includes("s.permissions_json"));
   assert.ok(helpers.includes("s.starts_at"));
   assert.ok(helpers.includes("s.expires_at"));
   assert.ok(helpers.includes("permissions.includes(permission)"));
-  assert.ok(helpers.includes("hasRole(user,[\\"admin\\"],Number(eventId))"));
+  assert.ok(helpers.includes('hasRole(user,["admin"],Number(eventId))'));
 
   const getStart = api.indexOf('if(path==="/api/admin/staff/permissions"&&method==="GET")');
   const postStart = api.indexOf('if(path==="/api/admin/staff/permissions"&&method==="POST")', getStart);
@@ -1764,7 +1764,7 @@ test("Volunteer permissions are event-scoped, time-limited, validated and enforc
   assert.ok(frontend.includes('data-form="volunteer-permissions-save"'));
   assert.ok(frontend.includes('kind==="volunteer-permissions-load"'));
   assert.ok(frontend.includes('kind==="volunteer-permissions-save"'));
-  assert.ok(frontend.includes("window.confirm(\\"Save these event-scoped Volunteer permissions?"));
+  assert.ok(frontend.includes('window.confirm("Save these event-scoped Volunteer permissions?'));
   assert.ok(frontend.includes('expiresAt:expires.toISOString()'));
 });
 
