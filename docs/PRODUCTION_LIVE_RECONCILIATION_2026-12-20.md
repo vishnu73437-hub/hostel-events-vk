@@ -142,3 +142,8 @@ Post-migration read-only verification confirmed:
 - Volunteer permission and QR workflows, scheduled restore rehearsal and the broader production acceptance programme remain to be tested after Worker deployment.
 
 No Worker source upload or secret change was performed during this later execution. Production D1 schema changes are complete and verified; application release is not yet complete.
+
+
+### Backup ledger qualification
+
+A subsequent read-only lookup of production `eventhub_web_backup_jobs` did not find the supplied test backup ID `40bdfb35-367a-4814-adc3-6585a3ccc799`. The provider/backup/isolated-restore test result supplied during this execution reports success, and the isolated D1 target was populated with the matching 82-table/756-row data set before migration rehearsal. However, until the backup ID is linked to a production backup-job ledger record, it should be described as a successful end-to-end backup/restore test artifact—not as a confirmed scheduled production backup job.
