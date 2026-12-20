@@ -68,12 +68,13 @@ function renderContent(root){
 async function refresh(root){
  state.loading=true;state.error="";
  try{
-  const [status,conversations,approvals]=await Promise.all([
+  const [status,conversations,approvals,platformOverview]=await Promise.all([
    request("/api/super-admin/ai/status"),
    request("/api/super-admin/ai/conversations?limit=30"),
-   request("/api/super-admin/ai/approvals")
+   request("/api/super-admin/ai/approvals"),
+   request("/api/super-admin/ai/overview")
   ]);
-  state.status=status.status;state.conversations=conversations.conversations||[];state.approvals=approvals.approvals||[];
+  state.status=status.status;state.conversations=conversations.conversations||[];state.approvals=approvals.approvals||[];state.platformOverview=platformOverview;
   if(state.conversationId&&!state.conversations.some(c=>c.id===state.conversationId))state.conversationId="";
   if(state.conversationId){const m=await request("/api/super-admin/ai/conversations/"+state.conversationId+"/messages");state.messages=m.messages||[];}
   else state.messages=[];
