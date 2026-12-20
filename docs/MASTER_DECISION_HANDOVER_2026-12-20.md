@@ -483,3 +483,20 @@ The initial event media and email-template implementation is deployed. The detai
 - Worker CI, responsive browser smoke and post-deployment API live smoke passed.
 - Existing records preserved; current production counts: 2 accounts, 3 events, 1 registration, 0 attendance, 0 event-media associations, 7 draft templates.
 - No event photo was uploaded and no test email was sent during deployment. Existing code-managed emails remain active until a custom template is tested and published. Full acceptance still requires authenticated owner/admin journeys and real media/provider verification.
+
+
+
+## Super Admin eight-phase implementation checkpoint — 20 December 2026
+
+The owner authorized implementation of the complete eight-phase Super Admin programme. The authoritative live tracker is [SUPER_ADMIN_IMPLEMENTATION_TRACKER.md](SUPER_ADMIN_IMPLEMENTATION_TRACKER.md). This is an implementation checkpoint, not a declaration of completion.
+
+- Phase 1 has begun. Migrations 0017 and 0018 establish an immutable Primary Owner identity and enforce one active global Primary Super Admin. They have been applied and tested on the isolated restore-test D1 database only.
+- Isolated database tests confirmed that owner role downgrade, promotion of another account, duplicate owner grant, owner suspension and owner deletion are rejected. The final isolated role inventory retained exactly one active global Super Admin.
+- The Web API source now uses a Primary Owner check for privileged Super Admin operations and Admin privilege assignment/revocation. A safe compatibility fallback recognizes only the sole active global Super Admin while the additive production migration remains staged.
+- Worker syntax and contract tests passed in [GitHub Actions run 50606422001](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50606422001). The source is committed on main; this checkpoint does not claim that the Worker update is deployed or that migrations 0017/0018 are applied to production.
+- TOTP, passkey/WebAuthn, MFA step-up, recovery-code lifecycle and owner session protections remain unimplemented. Phase 1 is therefore not complete.
+- Production backup evidence has advanced: `daily-2026-12-20` is recorded as completed. The scheduled Worker routine verified B2 upload size, downloaded bytes, AES-GCM decryption and archive manifest counts before recording completion. A fresh isolated restore of that exact backup is still required; backup completion is not equivalent to restore acceptance.
+- Phases 2–4 and 6 remain implementation work. Existing role, event, registration, support, media, template and storage functionality is a foundation, not a complete owner management or infrastructure control centre.
+- Phases 5 and 7 have partial existing foundations but remain open. Phase 8 is the final acceptance gate.
+
+**Overall status:** Super Admin implementation in progress; not production-accepted. Preserve all production records and existing provider bindings. Do not apply production owner-protection migrations or enable high-risk owner operations until a fresh backup and isolated restore are verified and the MFA/recovery workflow is complete.
