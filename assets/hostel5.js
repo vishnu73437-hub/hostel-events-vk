@@ -1785,9 +1785,31 @@ function roleSidebar(role,path){
  const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
+function accountRoleIdentity(accountEmail){
+ if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
+ const labels={super_admin:"Super Admin",admin:"Admin",volunteer:"Volunteer",participant:"Participant"};
+ const grants=Array.isArray(state.roles)?state.roles:[];
+ const globalSuperAdmin=hasWebRole("super_admin");
+ const visibleRoles=[];
+ if(globalSuperAdmin)visibleRoles.push("Super Admin");
+ else if(hasWebRole("admin"))visibleRoles.push("Admin");
+ if(!globalSuperAdmin&&!hasWebRole("admin")&&hasWebRole("volunteer"))visibleRoles.push("Volunteer");
+ for(const grant of grants){
+  if(!grant||!grant.role||grant.role==="super_admin"&&globalSuperAdmin)continue;
+  if(grant.role==="admin"&&hasWebRole("admin")||grant.role==="volunteer"&&hasWebRole("volunteer")){
+   const label=labels[grant.role]||safeText(grant.role);
+   const scoped=grant.event_id!=null?" · event "+safeText(grant.event_id):"";
+   const value=label+scoped;
+   if(!visibleRoles.includes(value))visibleRoles.push(value);
+  }
+ }
+ if(!visibleRoles.length)visibleRoles.push("Participant");
+ return '<div class="account-identity"><span class="tiny">SIGNED IN</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
+}
 function workspaceLayout(role,path,content){
+ const accountEmail=state.account?.email||"";
  const desc=role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, shifts, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.";
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar"><span class="badge">'+safeText(state.account?.email||"")+'</span><button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>'+content+'</div></div></div>'+footer();
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>'+content+'</div></div></div>'+footer();
 }
 function loadWorkspaceData(path){
  let key="",job=null;
