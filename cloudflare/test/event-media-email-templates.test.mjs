@@ -27,8 +27,8 @@ test("event media APIs enforce event scope, verified image signatures and publis
  assert.ok(api.includes("An event can contain at most 20 photos."));
  assert.ok(api.includes("The uploaded bytes do not match a supported image format."));
  assert.ok(api.includes("const jpeg=b.length>=3"));
- assert.ok(api.includes("const png=b.length>=8"));
- assert.ok(api.includes('const webp=b.length>=12'));
+ assert.ok(api.includes("png=b.length>=8"));
+ assert.ok(api.includes('webp=b.length>=12'));
  assert.ok(api.includes("event_media_attached"));
  assert.ok(api.includes("event_media_deleted"));
  assert.ok(api.includes("eventhub_web_event_media"));
