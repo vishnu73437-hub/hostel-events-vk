@@ -1505,6 +1505,17 @@ if(form.id==="manual-scan"){
    await apiRequest("/api/super-admin/settings",{method:"PATCH",body:{key,value}});
    refreshWorkspaceCache();render();toast("Platform setting saved.");return;
   }
+  if(kind==="super-admin-invitation"){
+   const email=String(fd.get("email")||"").trim().toLowerCase(),role=String(fd.get("role")||""),eventValue=String(fd.get("eventId")||"");
+   if(role==="volunteer"&&!eventValue)throw new Error("Choose an event for the Volunteer invitation.");
+   await apiRequest("/api/super-admin/invitations",{method:"POST",body:{email,role,eventId:eventValue?Number(eventValue):null}});
+   refreshWorkspaceCache();render();toast("Invitation email sent.");return;
+  }
+  if(kind==="super-admin-invitation-revoke"){
+   const invitationId=String(fd.get("invitationId")||"");
+   await apiRequest("/api/super-admin/invitations/"+encodeURIComponent(invitationId)+"/revoke",{method:"POST"});
+   refreshWorkspaceCache();render();toast("Invitation revoked.");return;
+  }
   if(kind==="super-admin-access-review"){
    await apiRequest("/api/super-admin/access-reviews",{method:"POST",body:{subjectAccountId:String(fd.get("subjectAccountId")||""),period:String(fd.get("period")||""),decision:String(fd.get("decision")||"pending"),notes:String(fd.get("notes")||"")}});
    refreshWorkspaceCache();render();toast("Access review saved.");return;
