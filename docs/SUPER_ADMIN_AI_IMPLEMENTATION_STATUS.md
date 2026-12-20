@@ -1,0 +1,78 @@
+# EventHub Super Admin AI — Live implementation status
+
+**Checkpoint:** 20 December 2026  
+**Scope:** Super Admin / Primary Owner only. No other workspace or role is included in this AI release.  
+**Architecture decision:** Existing GitHub Pages/PWA frontend; Cloudflare Workers backend; Cloudflare Workers AI only; approval-based execution; continuous monitoring; English; 90-day retention; dashboard + email + PWA alert channels; AI-only emergency shutdown.
+
+## Phase 0 — production discovery
+
+### Repository
+- Repository: `vishnu73437-hub/hostel-events-vk`
+- Default branch: `main`
+- Audited main commit: `d850a5fd989584d7f58013ca3fc55ccbf167e859`
+- Existing Worker source, Wrangler configuration, migrations, frontend, PWA shell, CI workflows and operational documentation were inspected.
+- A feature branch is used for AI work. No AI feature changes have been deployed to production.
+
+### Live Cloudflare inventory
+- Production Web API Worker: `eventhub-web-api`, 100% traffic on version `909fef37-b6d7-44ae-a92d-36a516cb6970`, deployment `05fded2c-78d8-4a75-90c3-bc1901c70169`.
+- Authentication Worker: `eventhub-vk`, 100% traffic on version `bad84a44-63a7-40c6-bac0-6606bf8c6044`, deployment `6d476d2f-6f09-4830-8dbf-1f874c6fde5b`.
+- Production D1: `eventhub-db`, EU jurisdiction.
+- Isolated restore D1: `eventhub-restore-rehearsal-20261218`.
+- The Web API has a 15-minute Cron schedule and existing deterministic security/operations monitoring. Recent `security-anomaly-monitor` runs completed successfully at the observed 15-minute intervals.
+- The deployed Web API is bound to production D1, isolated restore D1 and the Auth Worker. Its deployed binding inventory does not include Workers AI.
+- The Auth Worker has a Workers AI binding, but it is an authentication service and is not an appropriate place for Super Admin AI orchestration.
+- Existing Web API source already contains a bounded Workers AI provider health probe using GLM-4.7-Flash; source presence alone does not mean the production Web API can invoke the model.
+
+### Live production D1 and owner security
+- Read-only inspection found the Primary Owner table and one owner record.
+- The owner account is active and has an enabled TOTP authenticator.
+- Ten unused recovery-code records and 22 active owner sessions were observed at audit time. Recovery-code values are hashes and were not accessed.
+- The production schema contains the MFA challenge and session step-up fields used by the current owner security paths.
+- The production D1 contains the existing Super Admin governance, security and operations tables; older repository checkpoints describing these tables as absent are stale.
+- Production D1 read-only inspection found 102 historical operations-run records. The latest observed security monitor and scheduled operations runs succeeded.
+
+### Backup / recovery evidence
+- Latest production backup ledger entry: `daily-2026-12-20`, status `completed`, object size 560,327 bytes, with a matching recorded SHA-256 between the backup job and storage metadata.
+- This proves backup creation and recorded integrity metadata only. It does **not** prove that the exact archive can be decrypted and restored.
+- A fresh restore of that exact backup into the isolated restore database has not yet been evidenced in this release sequence. This remains a production migration/deployment gate.
+
+## Phase 1 — AI foundation (feature branch, not production)
+
+Implemented on the feature branch:
+- Additive migration `0023_super_admin_ai.sql` for owner-scoped settings, conversations, messages, usage, approval records and hashed AI audit records.
+- Owner-only API module, reusing the immutable Primary Owner identity, active authenticated session, enabled TOTP and active global Super Admin grant.
+- Cloudflare Workers AI model integration using the documented model ID `@cf/zai-org/glm-4.7-flash`.
+- AI disabled by default; AI-only emergency shutdown; bounded prompts/output; common email, phone and credential-pattern masking; request-rate and daily/monthly spend checks.
+- Aggregate-only production snapshot context. The model has no tools and cannot execute operations, access secrets or change production.
+- MFA step-up for AI settings and approval decisions.
+- Approval decisions are stored as owner decisions only; execution status remains `not_executed`.
+- 90-day scheduled retention for AI conversations, messages (via cascade), usage, approvals and audit records.
+- Per-record SHA-256 audit integrity and update protection. Independent signed audit checkpoints remain future work.
+- Super Admin Control Centre AI dashboard, assistant, approval queue and settings tabs; new static module included in PWA shell cache.
+- Wrangler config adds the Workers AI binding to the existing Web API Worker. This binding has not been applied to production.
+
+### Current review
+- Draft PR: [#62](https://github.com/vishnu73437-hub/hostel-events-vk/pull/62)
+- Worker syntax and contract tests passed on an earlier revision; the latest revision is running its own CI, responsive browser, CodeQL, Pages build, preview and live smoke checks.
+- No production D1 migration, Worker deployment, AI enablement or production configuration change has been made by this AI feature branch.
+
+## Remaining production phases and release gates
+
+1. **Foundation and authorization:** complete staging integration tests, verify AI binding on Web API, enforce owner-only access and test the AI kill switch.
+2. **Monitoring and alerts:** define deterministic health checks, incident lifecycle, deduplication, retries and delivery to dashboard/email/PWA. Current Web API deterministic checks run every 15 minutes; the approved one-minute critical-health cadence is not yet implemented.
+3. **Assistant:** complete authenticated end-to-end chat tests, evidence display, conversation management, prompt-injection tests and inference-failure handling.
+4. **Intelligence modules:** implement and validate platform, security, database, analytics, troubleshooting, deployment, backup and access-audit capabilities.
+5. **Approval Centre:** implement exact-operation binding, expiry, fresh MFA, independent approval and post-execution verification. Do not execute AI-generated production actions until each executor is separately allowlisted and tested.
+6. **Privacy and resilience:** validate 90-day deletion, PII minimization, audit checkpoints, backups, restore, queue/notification retries and AI-only emergency shutdown.
+7. **Quality and security:** run authorization-boundary, prompt-injection, cost/rate, duplicate delivery, approval-tampering, mobile/PWA, accessibility and regression tests.
+8. **Production rollout:** fresh verified backup restore, additive migration, coordinated Worker release preserving all bindings/secrets/Cron, Pages release, authenticated owner E2E, notification drills, rollback rehearsal and evidence-based acceptance.
+
+## Explicit non-completion statements
+- This checkpoint is not a production-ready declaration.
+- The AI migration is not applied to production.
+- The Web API Workers AI binding is not attached in production.
+- AI is not enabled.
+- AI chat has not been validated against live production inference.
+- Email/PWA alert delivery for AI incidents is not implemented.
+- AI-generated action execution is intentionally disabled.
+- A successful exact-backup restore rehearsal is still outstanding.
