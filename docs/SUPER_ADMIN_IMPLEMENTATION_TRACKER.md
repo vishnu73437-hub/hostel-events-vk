@@ -43,7 +43,7 @@ The production D1 backup ledger now contains `daily-2026-12-20` with status `com
 **Still open:** restore this exact fresh production backup into the isolated `DB_RESTORE_TEST` database and verify foreign keys, schema and row counts. The currently bound restore database was previously found to contain stale test data; the existence of the backup job alone is not proof of disaster-recovery readiness. Production restore remains disabled as an implementation target until all safeguards are verified.
 
 
-### Production-state recheck — 20 December 2026, 05:xx UTC
+### Production-state recheck — 20 December 2026
 
 A direct Cloudflare API and production D1 recheck confirms the rollout gate is still closed:
 
