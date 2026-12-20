@@ -1504,6 +1504,20 @@ test("Super Admin control APIs require Primary Owner MFA and protect owner ident
   assert.ok(api.includes("primaryOwnerMfaEnabled(user,env)"));
 });
 
+test("Super Admin provider inventory is owner-gated and exposes readiness without secret values", () => {
+  const start = api.indexOf('if(path==="/api/super-admin/providers"');
+  const end = api.indexOf('if(path==="/api/super-admin/overview"', start);
+  assert.ok(start >= 0 && end > start);
+  const route = api.slice(start, end);
+  assert.ok(route.includes("requireSuperAdmin(request,env)"));
+  for (const key of ["production_d1","restore_d1","cloudflare_ai","auth_worker","b2_storage","backup_encryption","pass_signing","internal_signing","github_control","cloudflare_account_control"]) {
+    assert.ok(route.includes('key:"'+key+'"'), "missing provider inventory entry: "+key);
+  }
+  for (const secret of ["B2_APPLICATION_KEY","BACKUP_ENCRYPTION_KEY","PASS_SIGNING_SECRET","EVENTHUB_INTERNAL_SECRET"]) assert.ok(route.includes(secret));
+  assert.ok(route.includes("return json({ok:true,checkedAt:now(),providers}"));
+  assert.ok(frontend.includes("/api/super-admin/providers"));
+  assert.ok(frontend.includes("superAdminProviders"));
+});
 test("Super Admin governance migration is additive and security event history is append-only", () => {
   const migration = readFileSync(join(root, "migrations", "0020_super_admin_governance_operations.sql"), "utf8");
   for (const table of ["eventhub_admin_invitations","eventhub_access_reviews","eventhub_security_events","eventhub_security_incidents","eventhub_ops_alerts","eventhub_ops_runs","eventhub_platform_settings"]) {
