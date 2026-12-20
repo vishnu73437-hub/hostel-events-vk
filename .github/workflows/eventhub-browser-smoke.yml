@@ -84,7 +84,7 @@ jobs:
         env:
           EVENTHUB_TARGET_URL: http://127.0.0.1:4173
         run: node cloudflare/loadtest/browser-layout-smoke.mjs
-      - name: Test every authenticated Admin workspace route
+      - name: Test every authenticated Admin, Participant and Volunteer workspace route
         env:
           EVENTHUB_TARGET_URL: http://127.0.0.1:4173
         run: node cloudflare/loadtest/admin-route-smoke.mjs
