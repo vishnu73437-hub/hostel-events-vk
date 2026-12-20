@@ -27,6 +27,8 @@ const state = {
   volunteerShifts: [],
   adminAnalytics: null,
   superAdminProviders: [],
+  superAdminSearchQuery: "",
+  superAdminSearchResults: null,
   superAdminInvitations: [],
   superAdminInvitationEvents: [],
   eventMediaEventId: "",
@@ -1769,12 +1771,21 @@ function loadWorkspaceData(path){
  .finally(()=>{state.workspaceLoading[key]=false;if(currentRoute()===path)render();});
 }
 function renderSuperAdminControlCentre(){
- const en=state.lang!=="ru",o=state.superAdminOverview||{},users=state.superAdminUsers||[],events=state.superAdminSecurityEvents||[],incidents=state.superAdminIncidents||[],providers=state.superAdminProviders||[],invitations=state.superAdminInvitations||[],invitationEvents=state.superAdminInvitationEvents||[],ops=state.superAdminOperations||{alerts:[],runs:[],backups:[]};
+ const en=state.lang!=="ru",o=state.superAdminOverview||{},users=state.superAdminUsers||[],events=state.superAdminSecurityEvents||[],incidents=state.superAdminIncidents||[],providers=state.superAdminProviders||[],invitations=state.superAdminInvitations||[],invitationEvents=state.superAdminInvitationEvents||[],searchResults=state.superAdminSearchResults,ops=state.superAdminOperations||{alerts:[],runs:[],backups:[]};
  const userRows=users.map(user=>[safeText(user.full_name||"—"),safeText(user.email),safeText(user.status),safeText((user.roles||[]).filter(r=>r.active).map(r=>r.role+(r.event_id?" · event "+r.event_id:"")).join(", ")||"Participant"),'<form data-form="super-admin-user-status" class="toolbar"><input type="hidden" name="accountId" value="'+safeText(user.id)+'"><select class="select" name="status"><option value="active" '+(user.status==="active"?"selected":"")+'>Active</option><option value="locked" '+(user.status==="locked"?"selected":"")+'>Locked</option><option value="disabled" '+(user.status==="disabled"?"selected":"")+'>Disabled</option></select><button class="btn btn-ghost btn-small" type="submit">Save</button></form>']);
  const eventRows=events.slice(0,12).map(e=>[safeText(e.category),safeText(e.severity),safeText(e.actor_email||"System"),safeText(e.subject_email||"—"),displayDateTime(e.created_at)]);
  const incidentRows=incidents.map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.updated_at)]);
  const alertRows=(ops.alerts||[]).map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.created_at)]);
  const backup=ops.backups?.[0]||o.latestBackup||null;
+
+ const searchGroups=searchResults?[
+  (searchResults.accounts||[]).length?'<h4>Accounts</h4>'+table(["Name","Email","Status"],searchResults.accounts.map(x=>[safeText(x.full_name||"—"),safeText(x.email),safeText(x.status)])):"",
+  (searchResults.events||[]).length?'<h4>Events</h4>'+table(["Event","Date","Status"],searchResults.events.map(x=>[safeText(x.name),safeText(x.event_date||"—"),safeText(x.status)])):"",
+  (searchResults.registrations||[]).length?'<h4>Registrations</h4>'+table(["Participant","Email","Event","Status","Created"],searchResults.registrations.map(x=>[safeText(x.full_name||"—"),safeText(x.email),safeText(x.event_name),safeText(x.status),displayDateTime(x.created_at)])):"",
+  (searchResults.incidents||[]).length?'<h4>Security incidents</h4>'+table(["Incident","Severity","Status","Updated"],searchResults.incidents.map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.updated_at)])):""
+ ].filter(Boolean).join(""):'<p class="muted">Search across accounts, events, registrations and security incidents. Enter at least two characters.</p>';
+ if(searchResults&&!searchGroups)searchGroups='<p class="muted">No matching records found.</p>';
+
 
  const invitationRows=invitations.map(inv=>{
   const status=inv.accepted_at?"Accepted":inv.revoked_at?"Revoked":Date.parse(inv.expires_at)<=Date.now()?"Expired":"Pending";
@@ -1783,6 +1794,11 @@ function renderSuperAdminControlCentre(){
  });
  return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.")+
  '<div class="stats">'+statCard("Accounts",money(o.accounts||0),"Registered identities","♙")+statCard("Assigned users",money(o.assignedUsers||0),"Users with roles","◎")+statCard("Open incidents",money(o.openIncidents||0),"Security cases","⚑")+statCard("Open alerts",money(o.openAlerts||0),"Operations alerts","◷")+'</div>'+
+
+ '<section class="glass panel"><div class="panel-head"><h3>Global search</h3><span class="badge">Primary Owner only</span></div>'+
+ '<form data-form="super-admin-global-search" class="field-row"><div class="field"><label>Search the platform</label><input class="input" type="search" name="q" minlength="2" maxlength="100" value="'+safeText(state.superAdminSearchQuery||"")+'" placeholder="Email, name, event, registration or incident" required></div><button class="btn btn-primary" type="submit">Search</button></form>'+
+ '<div class="stack">'+searchGroups+'</div><p class="tiny">Results are limited per category. Search activity is audited without storing the search text.</p></section>'+
+
 
  '<section class="glass panel"><div class="panel-head"><h3>Admin invitations</h3><span class="badge">Primary Owner only</span></div>'+
  '<p class="tiny">Invite an Admin for global event management or a Volunteer for one selected event. The recipient must sign in with the invited, verified email address. Invitation links are single-use and expire after 7 days.</p>'+
