@@ -434,3 +434,28 @@ The owner approved an emergency control system for the Primary Owner.
 - Do not claim an emergency action succeeded until the backend confirms it and a post-action health check passes. Provide safe failure handling and idempotent retries.
 
 **Status:** emergency protection approved as a requirement; controls, owner TOTP readiness, recovery path, tests and production acceptance remain open. No production service, registration, account or session was changed by this documentation update.
+
+
+## 14. Security monitoring, anomaly detection and owner alerts — approved 20 December 2026
+
+The owner approved proactive security monitoring for suspicious activity, with alerts and carefully bounded automatic containment.
+
+Monitor, with privacy-minimizing signals and configurable thresholds:
+- Repeated failed sign-ins, credential-stuffing patterns, unusual login velocity and suspicious recovery attempts.
+- New or unusual device/session activity, impossible or anomalous access patterns where reliable signals exist, and unexpected session/token behavior.
+- Repeated QR validation, replay attempts, suspicious check-in patterns and unusual ticket-validation failures.
+- Admin privilege changes, role/permission changes, event-scope changes, owner identity/authentication changes and other privileged actions.
+- Unexpected changes to security settings, integrations, Worker configuration, backup health or production operational state.
+
+Requirements:
+- Use server-side event sources and correlation; do not rely on frontend-only signals. Distinguish observed facts from risk scores or inferred anomalies.
+- Alert the Primary Owner promptly for high-severity events through verified available channels and the in-dashboard security centre. Include event type, time, affected account/resource, evidence summary, severity, recommended response and a safe link to investigate.
+- Avoid exposing passwords, session tokens, TOTP secrets, recovery codes, full QR credentials or unnecessary personal data in alerts or logs.
+- Apply rate limits, deduplication, alert grouping and escalation to avoid alert floods. Record delivery state honestly; provider acceptance is not proof of inbox delivery.
+- Automatic containment must be narrow, reversible and risk-based: for example, rate-limit abusive sign-in attempts, temporarily challenge a suspicious session, or flag a QR credential for review. Do not automatically delete accounts, cancel registrations, revoke all users' sessions, suspend the Primary Owner or alter event/ticket records based only on an anomaly score.
+- High-impact account suspension, global session revocation, maintenance mode and registration lockdown remain explicit Primary Owner actions through the emergency controls, with fresh TOTP, impact preview, confirmation, reason and audit.
+- Preserve evidence with bounded retention, access controls and immutable audit records. Provide owner review, false-positive handling and a documented recovery path.
+- Monitoring must fail visibly: show source, freshness, coverage and last successful processing time; never display fabricated green/healthy status when signals are missing or stale.
+- Test detection, false positives, alert delivery failures, rate limits, containment rollback and incident audit before production acceptance.
+
+**Status:** monitoring and alerting approved; detection coverage, integrations, thresholds, containment rules, tests and production acceptance remain open.
