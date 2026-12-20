@@ -102,6 +102,6 @@ test("Read-only intelligence endpoints are owner-scoped and expose only allowlis
 });
 test("AI dashboard renders intelligence workspaces and loads evidence",()=>{
  for(const tab of ["security","database","analytics","deployments","backups","access"])assert.ok(uiSource.includes("['"+tab+"'"));
- assert.match(uiSource,/function intelligence\(\)/);
- assert.match(uiSource,/api\/super-admin\/ai\/overview/);
+ assert.ok(uiSource.includes("function intelligence()"));
+ assert.ok(uiSource.includes("/api/super-admin/ai/overview"));
 });
