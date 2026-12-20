@@ -1405,4 +1405,49 @@ test("Targeted bilingual announcements create private campaigns and a retryable 
   assert.ok(frontend.includes("targetedAnnouncements"));
 });
 
+test("Event Community route is connected to published discussions, comments and polls", () => {
+  const routeStart = frontend.lastIndexOf("function renderRoute(path){");
+  const routeEnd = frontend.indexOf("function render(){", routeStart);
+  const route = frontend.slice(routeStart, routeEnd);
+  assert.ok(route.includes('path.endsWith("/community")'));
+  assert.ok(route.includes("renderCommunity(path.split(\"/\")[2])"));
+  const communityStart = frontend.lastIndexOf("function renderCommunity(eventId){");
+  const communityEnd = frontend.indexOf("function renderRoute(path){", communityStart);
+  const community = frontend.slice(communityStart, communityEnd);
+  assert.ok(community.includes('apiRequest("/api/events/discussions?eventId="'));
+  assert.ok(community.includes('apiRequest("/api/events/discussion-comments?eventId="'));
+  assert.ok(community.includes('apiRequest("/api/events/polls?eventId="'));
+  assert.ok(community.includes('apiRequest("/api/events/poll-results?eventId="'));
+  assert.ok(community.includes('data-form="community-discussion"'));
+  assert.ok(community.includes('data-form="community-comment"'));
+  assert.ok(community.includes('data-form="community-poll-vote"'));
+  assert.ok(community.includes('data-action="community-retry"'));
+  assert.ok(frontend.includes('apiRequest("/api/events/discussions",{method:"POST"'));
+  assert.ok(frontend.includes('apiRequest("/api/events/discussion-comments",{method:"POST"'));
+  assert.ok(frontend.includes('apiRequest("/api/events/polls/vote",{method:"POST"'));
+  const apiPaths = [
+    'if(path==="/api/events/discussions"&&method==="GET")',
+    'if(path==="/api/events/discussions"&&method==="POST")',
+    'if(path==="/api/events/discussion-comments"&&method==="GET")',
+    'if(path==="/api/events/discussion-comments"&&method==="POST")',
+    'if(path==="/api/events/polls"&&method==="GET")',
+    'if(path==="/api/events/polls/vote"&&method==="POST")'
+  ];
+  for (const routePath of apiPaths) assert.ok(api.includes(routePath), "missing live community endpoint " + routePath);
+});
 
+test("Public certificate verification calls the production endpoint instead of rendering a demo placeholder", () => {
+  const routeStart = frontend.lastIndexOf("function renderRoute(path){");
+  const routeEnd = frontend.indexOf("function render(){", routeStart);
+  const route = frontend.slice(routeStart, routeEnd);
+  assert.ok(route.includes('renderCertificate(decodeURIComponent(path.split("/")[2]||""))'));
+  const certificateStart = frontend.lastIndexOf("function renderCertificate(verificationCode){");
+  const certificateEnd = frontend.indexOf("function renderWorkspace(path,role){", certificateStart);
+  const certificate = frontend.slice(certificateStart, certificateEnd);
+  assert.ok(certificate.includes('apiRequest("/api/public/certificates/"+encodeURIComponent(code))'));
+  assert.ok(certificate.includes("lookup.certificate?.valid"));
+  assert.ok(certificate.includes("certificate.participant"));
+  assert.ok(certificate.includes("certificate.verificationCode||code"));
+  assert.ok(certificate.includes('data-action="certificate-retry"'));
+  assert.ok(api.includes('const certificateMatch=path.match(/^\\/api\\/public\\/certificates\\/([A-Z0-9_-]+)$/i)'));
+});
