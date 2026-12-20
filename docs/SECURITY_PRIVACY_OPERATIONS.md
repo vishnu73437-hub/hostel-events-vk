@@ -139,3 +139,12 @@ The approved control-centre scope is recorded in [MASTER_DECISION_HANDOVER_2026-
 - Keep GitHub Pages as frontend host, Cloudflare Workers/D1 as backend and Cloudflare AI as the sole AI provider dependency.
 
 This is an approved specification, not evidence that these controls exist in production. Implementation requires a live resource/API inventory, explicit control-to-provider mapping, isolated tests, owner MFA acceptance and verified production evidence.
+
+
+## 11. Mandatory backup and recovery controls
+
+The owner requires daily encrypted backups, independent protected copies, integrity checks, owner alerts for failed or stale backups and at least monthly isolated restore rehearsals. Track configured, attempted, completed, integrity-verified and restore-verified as separate states. Store encryption recovery material separately from backup data.
+
+Production restore is an emergency-only, owner-authorized operation: create a pre-restore backup, show the exact database and impact, require fresh authenticator-app TOTP and typed confirmation, write an immutable audit record, then validate the restored service and data. Never rehearse against production. Define RPO/RTO only from measured evidence.
+
+**Acceptance status:** pending actual scheduled backup evidence and a successful isolated restore rehearsal. A cron configuration alone is not proof of recoverability.
