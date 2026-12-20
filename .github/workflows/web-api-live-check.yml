@@ -182,6 +182,7 @@ jobs:
           check_unauthorized POST /api/admin/email-templates
           check_unauthorized PATCH /api/admin/email-templates/00000000-0000-4000-8000-000000000000
           check_unauthorized POST /api/admin/email-templates/00000000-0000-4000-8000-000000000000/publish
+          check_unauthorized POST /api/admin/email-templates/00000000-0000-4000-8000-000000000000/test
           public_missing=$(curl --silent --show-error -o /tmp/eventhub-public-media.json -w '%{http_code}' "$api/api/public/event-media/00000000-0000-4000-8000-000000000000")
           test "$public_missing" = "404"
           echo "Event media and email template routes enforce authorization; public media lookup returns 404 for unknown IDs."
