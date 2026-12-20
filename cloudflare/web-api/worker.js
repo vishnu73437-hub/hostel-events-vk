@@ -747,6 +747,128 @@ async function monitorSecurityAndOperations(env,scheduledTime){
  return {status:"completed",checkedAt:created,signals};
 }
 
+async function restoreBackupToIsolatedDatabase(env,row){
+ if(!env.DB_RESTORE_TEST)throw new Error("Isolated restore-test database is not configured.");
+ if(!env.BACKUP_ENCRYPTION_KEY)throw new Error("Encrypted backup key is not configured.");
+ let restoreStage="download";
+ try{
+   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
+   if(!stored.ok)throw new Error("Backup archive is unavailable.");
+   const payload=await stored.text();if(payload.length>22*1024*1024)throw new Error("Backup archive exceeds the restore-test limit.");
+   if(row.size_bytes!=null&&encoder.encode(payload).byteLength!==Number(row.size_bytes))throw new Error("Backup archive size does not match the storage record.");
+   if(row.checksum_sha256&&await digest(payload)!==row.checksum_sha256)throw new Error("Backup archive checksum does not match the storage record.");
+   const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
+   if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))throw new Error("Backup archive format is invalid.");
+   const db=env.DB_RESTORE_TEST;
+   restoreStage="clear isolated rehearsal database";
+   await db.prepare("PRAGMA foreign_keys=OFF").run();
+   // Rehearsals are repeatable: clear only user-owned objects in the isolated
+   // DB_RESTORE_TEST binding before applying this archive. Never touch env.DB.
+   const existingObjects=await db.prepare("SELECT type,name FROM sqlite_master WHERE type IN ('view','trigger','table') AND name NOT LIKE 'sqlite_%' AND name<>'_cf_KV' ORDER BY CASE type WHEN 'view' THEN 0 WHEN 'trigger' THEN 1 ELSE 2 END,name").all();
+   const existingViews=(existingObjects.results||[]).filter(object=>object.type==="view");
+   const existingTriggers=(existingObjects.results||[]).filter(object=>object.type==="trigger");
+   const existingTables=(existingObjects.results||[]).filter(object=>object.type==="table"&&/^[A-Za-z0-9_]+$/.test(String(object.name||""))&&!String(object.name).startsWith("sqlite_")&&object.name!=="_cf_KV");
+   for(const object of [...existingViews,...existingTriggers]){
+    const kind=object.type.toUpperCase(),name=String(object.name);
+    await db.prepare("DROP "+kind+" IF EXISTS \""+name+"\"").run();
+   }
+   // D1 enforces foreign keys during DROP TABLE. Drop referencing (child)
+   // tables before their parents, otherwise dropping accounts first can fail
+   // with SQLITE_ERROR: no such table: main.accounts.
+   const existingTableNames=new Set(existingTables.map(object=>String(object.name)));
+   const childrenByParent=new Map();
+   for(const object of existingTables){
+    const child=String(object.name);
+    const refs=await db.prepare("SELECT \"table\" AS parent FROM pragma_foreign_key_list(?)").bind(child).all();
+    for(const relation of refs.results||[]){
+     const parent=String(relation.parent||"");
+     if(!existingTableNames.has(parent))continue;
+     if(!childrenByParent.has(parent))childrenByParent.set(parent,[]);
+     childrenByParent.get(parent).push(child);
+    }
+   }
+   const dropOrder=[],dropVisiting=new Set(),dropVisited=new Set();
+   const visitDrop=table=>{
+    if(dropVisited.has(table))return;
+    if(dropVisiting.has(table))return;
+    dropVisiting.add(table);
+    for(const child of childrenByParent.get(table)||[])visitDrop(child);
+    dropVisiting.delete(table);dropVisited.add(table);dropOrder.push(table);
+   };
+   for(const table of existingTableNames)visitDrop(table);
+   for(const name of dropOrder)await db.prepare("DROP TABLE IF EXISTS \""+name+"\"").run();
+   restoreStage="create table schema";
+   for(const table of archive.tables){
+    if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
+    await db.prepare(table.createSql).run();
+   }
+   const restoreOrder=[],visiting=new Set(),visited=new Set(),tableNames=new Set(archive.tables.map(table=>table.name));
+   const visitTable=async table=>{
+    if(visited.has(table.name))return;
+    if(visiting.has(table.name))throw new Error("Restore schema contains a cyclic foreign-key dependency");
+    visiting.add(table.name);
+    const foreign=await db.prepare("SELECT \"table\" AS parent FROM pragma_foreign_key_list(?)").bind(table.name).all();
+    for(const relation of foreign.results||[])if(tableNames.has(relation.parent))await visitTable(archive.tables.find(item=>item.name===relation.parent));
+    visiting.delete(table.name);visited.add(table.name);restoreOrder.push(table);
+   };
+   for(const table of archive.tables)await visitTable(table);
+   let restoredRows=0;
+   restoreStage="restore rows";
+   for(const table of restoreOrder){
+    const records=table.rows||[];
+    if(!records.length)continue;
+    const columns=Object.keys(records[0]);
+    if(!columns.length)continue;
+    if(columns.some(column=>!/^[A-Za-z0-9_]+$/.test(column)))throw new Error("Backup contains an invalid column name");
+    const sql='INSERT INTO "'+table.name+'" ('+columns.map(column=>'"'+column+'"').join(",")+') VALUES ('+columns.map(() => "?").join(",")+')';
+    const statements=[];
+    for(const record of records){
+     if(Object.keys(record).length!==columns.length||Object.keys(record).some(column=>!columns.includes(column)))throw new Error("Backup row has inconsistent columns");
+     const values=columns.map(column=>{
+      const value=record[column];
+      return value&&typeof value==="object"&&typeof value.$eventhubBlob==="string"?backupBase64ToBytes(value.$eventhubBlob):value;
+     });
+     statements.push(db.prepare(sql).bind(...values));
+    }
+    for(let offset=0;offset<statements.length;offset+=50)await db.batch(statements.slice(offset,offset+50));
+    restoredRows+=records.length;
+   }
+   restoreStage="restore indexes and schema objects";
+   for(const object of archive.schemaObjects||[]){
+    if(typeof object.sql==="string"&&/^(CREATE (UNIQUE )?INDEX|CREATE VIEW|CREATE TRIGGER)/i.test(object.sql))await db.prepare(object.sql).run();
+   }
+   restoreStage="verify foreign keys and row counts";
+   await db.prepare("PRAGMA foreign_keys=ON").run();
+   const foreignKeyErrors=await db.prepare("PRAGMA foreign_key_check").all();
+   if((foreignKeyErrors.results||[]).length)throw new Error("Restore foreign-key verification failed ("+(foreignKeyErrors.results||[]).length+" violations)");
+   let verifiedRows=0;
+   for(const table of archive.tables){
+    const count=await db.prepare('SELECT COUNT(*) AS n FROM "'+table.name+'"').first();
+    if(Number(count?.n)!==(table.rows||[]).length)throw new Error("Restore row-count verification failed for "+table.name);
+    verifiedRows+=Number(count.n);
+   }
+   if(verifiedRows!==Number(archive.rowCount)||restoredRows!==verifiedRows)throw new Error("Restored database totals do not match backup manifest");
+   return {verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true};
+
+ }catch(error){
+  console.error("EventHub isolated restore rehearsal failed",restoreStage,error?.message||"unknown");
+  throw new Error("Isolated restore rehearsal failed during "+restoreStage+": "+String(error?.message||"unknown").slice(0,240));
+ }
+}
+
+async function runScheduledRestoreRehearsal(env,scheduledTime){
+ if(!env.DB_RESTORE_TEST||!env.BACKUP_ENCRYPTION_KEY)return {status:"restore_rehearsal_not_configured"};
+ const row=await env.DB.prepare("SELECT o.id,o.object_key,o.purpose,o.status,o.size_bytes,o.checksum_sha256,j.id AS backup_job_id,j.completed_at FROM eventhub_web_backup_jobs j JOIN eventhub_web_storage_objects o ON o.object_key=j.object_key WHERE j.status='completed' AND o.purpose='backup' AND o.status='active' ORDER BY j.completed_at DESC LIMIT 1").first();
+ if(!row)return {status:"no_completed_backup"};
+ const completed=Date.parse(row.completed_at||"");
+ if(!Number.isFinite(completed)||Number(scheduledTime||Date.now())-completed>12*60*60*1000)return {status:"no_recent_completed_backup",backupJobId:row.backup_job_id||null};
+ const owner=await env.DB.prepare("SELECT account_id FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1 ORDER BY created_at LIMIT 1").first();
+ if(!owner?.account_id)throw new Error("No active global Super Admin is available for restore audit attribution.");
+ const result=await restoreBackupToIsolatedDatabase(env,row);
+ await audit(env,owner.account_id,"scheduled_encrypted_database_restore_test_passed","storage_object",row.id,{backupJobId:row.backup_job_id,tableCount:result.tableCount,rowCount:result.rowCount,completedAt:row.completed_at});
+ return {status:"verified",backupJobId:row.backup_job_id,storageObjectId:row.id,backupCompletedAt:row.completed_at,...result};
+}
+
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
  if(method!=="GET"&&method!=="HEAD"&&method!=="OPTIONS"&&!path.startsWith("/api/super-admin/")&&!path.startsWith("/auth/")&&path!=="/api/health"&&!/^\/api\/admin\/storage\/backups\/[0-9a-f-]{36}\/restore-test$/i.test(path)){
@@ -2479,113 +2601,17 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   }
 
 
-  const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
+    const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
   if(backupRestoreMatch&&method==="POST"){
    const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
-   if(!env.DB_RESTORE_TEST)return fail("Isolated restore-test database is not configured.",503);
-   if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
-   let restoreStage="download";
    try{
-   const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
-   if(!stored.ok)return fail("Backup archive is unavailable.",502);
-   const payload=await stored.text();if(payload.length>22*1024*1024)return fail("Backup archive exceeds the restore-test limit.",413);
-   const envelope=JSON.parse(payload),plaintext=await decryptBackup(env,envelope),archive=JSON.parse(plaintext);
-   if(archive.format!=="eventhub-d1-backup"||archive.version!==1||!Array.isArray(archive.tables))return fail("Backup archive format is invalid.",422);
-   const db=env.DB_RESTORE_TEST;
-   restoreStage="clear isolated rehearsal database";
-   await db.prepare("PRAGMA foreign_keys=OFF").run();
-   // Rehearsals are repeatable: clear only user-owned objects in the isolated
-   // DB_RESTORE_TEST binding before applying this archive. Never touch env.DB.
-   const existingObjects=await db.prepare("SELECT type,name FROM sqlite_master WHERE type IN ('view','trigger','table') AND name NOT LIKE 'sqlite_%' AND name<>'_cf_KV' ORDER BY CASE type WHEN 'view' THEN 0 WHEN 'trigger' THEN 1 ELSE 2 END,name").all();
-   const existingViews=(existingObjects.results||[]).filter(object=>object.type==="view");
-   const existingTriggers=(existingObjects.results||[]).filter(object=>object.type==="trigger");
-   const existingTables=(existingObjects.results||[]).filter(object=>object.type==="table"&&/^[A-Za-z0-9_]+$/.test(String(object.name||""))&&!String(object.name).startsWith("sqlite_")&&object.name!=="_cf_KV");
-   for(const object of [...existingViews,...existingTriggers]){
-    const kind=object.type.toUpperCase(),name=String(object.name);
-    await db.prepare("DROP "+kind+" IF EXISTS \""+name+"\"").run();
-   }
-   // D1 enforces foreign keys during DROP TABLE. Drop referencing (child)
-   // tables before their parents, otherwise dropping accounts first can fail
-   // with SQLITE_ERROR: no such table: main.accounts.
-   const existingTableNames=new Set(existingTables.map(object=>String(object.name)));
-   const childrenByParent=new Map();
-   for(const object of existingTables){
-    const child=String(object.name);
-    const refs=await db.prepare("SELECT \"table\" AS parent FROM pragma_foreign_key_list(?)").bind(child).all();
-    for(const relation of refs.results||[]){
-     const parent=String(relation.parent||"");
-     if(!existingTableNames.has(parent))continue;
-     if(!childrenByParent.has(parent))childrenByParent.set(parent,[]);
-     childrenByParent.get(parent).push(child);
-    }
-   }
-   const dropOrder=[],dropVisiting=new Set(),dropVisited=new Set();
-   const visitDrop=table=>{
-    if(dropVisited.has(table))return;
-    if(dropVisiting.has(table))return;
-    dropVisiting.add(table);
-    for(const child of childrenByParent.get(table)||[])visitDrop(child);
-    dropVisiting.delete(table);dropVisited.add(table);dropOrder.push(table);
-   };
-   for(const table of existingTableNames)visitDrop(table);
-   for(const name of dropOrder)await db.prepare("DROP TABLE IF EXISTS \""+name+"\"").run();
-   restoreStage="create table schema";
-   for(const table of archive.tables){
-    if(!/^[A-Za-z0-9_]+$/.test(table.name)||typeof table.createSql!=="string"||!table.createSql.startsWith("CREATE TABLE"))throw new Error("Backup contains an invalid table definition");
-    await db.prepare(table.createSql).run();
-   }
-   const restoreOrder=[],visiting=new Set(),visited=new Set(),tableNames=new Set(archive.tables.map(table=>table.name));
-   const visitTable=async table=>{
-    if(visited.has(table.name))return;
-    if(visiting.has(table.name))throw new Error("Restore schema contains a cyclic foreign-key dependency");
-    visiting.add(table.name);
-    const foreign=await db.prepare("SELECT \"table\" AS parent FROM pragma_foreign_key_list(?)").bind(table.name).all();
-    for(const relation of foreign.results||[])if(tableNames.has(relation.parent))await visitTable(archive.tables.find(item=>item.name===relation.parent));
-    visiting.delete(table.name);visited.add(table.name);restoreOrder.push(table);
-   };
-   for(const table of archive.tables)await visitTable(table);
-   let restoredRows=0;
-   restoreStage="restore rows";
-   for(const table of restoreOrder){
-    const records=table.rows||[];
-    if(!records.length)continue;
-    const columns=Object.keys(records[0]);
-    if(!columns.length)continue;
-    if(columns.some(column=>!/^[A-Za-z0-9_]+$/.test(column)))throw new Error("Backup contains an invalid column name");
-    const sql='INSERT INTO "'+table.name+'" ('+columns.map(column=>'"'+column+'"').join(",")+') VALUES ('+columns.map(() => "?").join(",")+')';
-    const statements=[];
-    for(const record of records){
-     if(Object.keys(record).length!==columns.length||Object.keys(record).some(column=>!columns.includes(column)))throw new Error("Backup row has inconsistent columns");
-     const values=columns.map(column=>{
-      const value=record[column];
-      return value&&typeof value==="object"&&typeof value.$eventhubBlob==="string"?backupBase64ToBytes(value.$eventhubBlob):value;
-     });
-     statements.push(db.prepare(sql).bind(...values));
-    }
-    for(let offset=0;offset<statements.length;offset+=50)await db.batch(statements.slice(offset,offset+50));
-    restoredRows+=records.length;
-   }
-   restoreStage="restore indexes and schema objects";
-   for(const object of archive.schemaObjects||[]){
-    if(typeof object.sql==="string"&&/^(CREATE (UNIQUE )?INDEX|CREATE VIEW|CREATE TRIGGER)/i.test(object.sql))await db.prepare(object.sql).run();
-   }
-   restoreStage="verify foreign keys and row counts";
-   await db.prepare("PRAGMA foreign_keys=ON").run();
-   const foreignKeyErrors=await db.prepare("PRAGMA foreign_key_check").all();
-   if((foreignKeyErrors.results||[]).length)throw new Error("Restore foreign-key verification failed ("+(foreignKeyErrors.results||[]).length+" violations)");
-   let verifiedRows=0;
-   for(const table of archive.tables){
-    const count=await db.prepare('SELECT COUNT(*) AS n FROM "'+table.name+'"').first();
-    if(Number(count?.n)!==(table.rows||[]).length)throw new Error("Restore row-count verification failed for "+table.name);
-    verifiedRows+=Number(count.n);
-   }
-   if(verifiedRows!==Number(archive.rowCount)||restoredRows!==verifiedRows)throw new Error("Restored database totals do not match backup manifest");
-   await audit(env,u.id,"encrypted_database_restore_test_passed","storage_object",row.id,{tableCount:archive.tables.length,rowCount:verifiedRows});
-   return json({ok:true,restoreTest:true,verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true});
+    const result=await restoreBackupToIsolatedDatabase(env,row);
+    await audit(env,u.id,"encrypted_database_restore_test_passed","storage_object",row.id,{tableCount:result.tableCount,rowCount:result.rowCount});
+    return json({ok:true,restoreTest:true,...result});
    }catch(error){
-    console.error("EventHub isolated restore rehearsal failed",restoreStage,error?.message||"unknown");
-    return fail("Isolated restore rehearsal failed during "+restoreStage+": "+String(error?.message||"unknown").slice(0,240),422);
+    console.error("EventHub isolated restore rehearsal failed",error?.message||"unknown");
+    return fail(String(error?.message||"Isolated restore rehearsal failed").slice(0,400),422);
    }
   }
 
@@ -2659,6 +2685,10 @@ export default {async fetch(request,env){
  if(monitorTick){
   try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}
   catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
+ }
+ if(scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15){
+  try{await runTrackedOperation(env,"daily-isolated-restore-rehearsal",()=>runScheduledRestoreRehearsal(env,scheduledAt),true);}
+  catch(error){console.error("EventHub scheduled isolated restore rehearsal failed:",error?.message||"unknown");}
  }
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
   try{await runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt),monitorTick);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
