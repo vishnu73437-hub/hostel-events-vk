@@ -65,7 +65,7 @@ let announcements = [];
 const menu = {
  guest:[{label:"workspace",items:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]]}],
  volunteer:[{label:"workspace",items:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▦","scanner"],["/volunteer/attendance","▤","attendance"]]}],
- admin:[{label:"workspace",items:[["/admin","⌂","adminHome"],["/admin/control-centre","✦","Super Admin Control Centre"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/communications","✉","communications"],["/admin/email-templates","✉","Email templates"],["/admin/storage","▣","Storage & backups"]]}]
+ admin:[{label:"workspace",items:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/communications","✉","communications"],["/admin/email-templates","✉","Email templates"],["/admin/storage","▣","Storage & backups"]]}]
 };
 const roleHome = {guest:"/me",volunteer:"/volunteer",admin:"/admin"};
 const roleName = (role) => t(role === "admin" ? "admin" : role);
