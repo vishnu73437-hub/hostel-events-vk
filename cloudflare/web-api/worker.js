@@ -71,7 +71,11 @@ const hasRole=(user,roles,eventId=null)=>!!user?.roles?.some(r=>roles.includes(r
 const isAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null);
 const isSuperAdmin=user=>!!user?.roles?.some(r=>r.role==="super_admin"&&r.event_id==null);
 async function requireUser(request,env){const u=await account(request,env);return u||null;}
-async function requireAdmin(request,env){const u=await account(request,env);return isAdmin(u)?u:null;}
+async function requireAdmin(request,env){
+ const u=await account(request,env);if(!isAdmin(u))return null;
+ if(isSuperAdmin(u)&&(!await isPrimaryOwner(u,env)||!await primaryOwnerMfaEnabled(u,env)))return null;
+ return u;
+}
 async function audit(env,actor,action,type,target,details={}){await env.DB.prepare("INSERT INTO eventhub_web_audit(id,actor_account_id,action,target_type,target_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),actor,action,type,String(target),JSON.stringify(details),now()).run();}
 async function sendEventNotification(env,registrationId,recipientAccountId,notificationType,payload){
  const preferences=await env.DB.prepare("SELECT email_enabled,inbox_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(recipientAccountId).first();
@@ -308,7 +312,11 @@ async function readBoundedBody(request,limit){
 
 
 const isGlobalAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null);
-async function requirePlatformAdmin(request,env){const u=await account(request,env);return isGlobalAdmin(u)?u:null;}
+async function requirePlatformAdmin(request,env){
+ const u=await account(request,env);if(!isGlobalAdmin(u))return null;
+ if(isSuperAdmin(u)&&(!await isPrimaryOwner(u,env)||!await primaryOwnerMfaEnabled(u,env)))return null;
+ return u;
+}
 async function isPrimaryOwner(user,env){
  if(!isSuperAdmin(user))return false;
  try{
@@ -321,7 +329,17 @@ async function isPrimaryOwner(user,env){
  const rows=grants.results||[];
  return rows.length===1&&rows[0].account_id===user.id;
 }
-async function requireSuperAdmin(request,env){const u=await account(request,env);return await isPrimaryOwner(u,env)?u:null;}
+async function primaryOwnerMfaEnabled(user,env){
+ if(!user?.id)return false;
+ try{
+  const factor=await env.DB.prepare("SELECT enabled_at FROM account_totp WHERE account_id=?").bind(user.id).first();
+  return !!factor?.enabled_at;
+ }catch{return false;}
+}
+async function requireSuperAdmin(request,env){
+ const u=await account(request,env);
+ return await isPrimaryOwner(u,env)&&await primaryOwnerMfaEnabled(u,env)?u:null;
+}
 
 async function storageAccess(user,row){
  if(!user||!row)return false;
