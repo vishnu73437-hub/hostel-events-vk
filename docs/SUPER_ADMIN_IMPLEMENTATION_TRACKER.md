@@ -1,0 +1,69 @@
+# EventHub Super Admin — Eight-Phase Production Implementation Tracker
+
+**Started:** 20 December 2026  
+**Authority:** Owner-approved decisions 1–30 and detailed Super Admin requirements in `MASTER_DECISION_HANDOVER_2026-12-20.md`, sections 8–9.  
+**Architecture:** GitHub Pages frontend; Cloudflare Workers and D1 backend; Cloudflare AI only.  
+**Rule:** A phase is not complete because its UI exists, its code is committed, or a deployment succeeds. Completion requires backend authorization, tests, production evidence and documented acceptance.
+
+## Phase status
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — owner protection staged and isolated-tested; MFA and production rollout open** |
+| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **Not started — existing role endpoints are only a partial foundation** |
+| 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **Not started — current Admin workspace is not the approved Control Centre** |
+| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **Not started — provider APIs and permission boundaries need mapping** |
+| 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **Partially implemented — one scheduled backup completed and passed in-Worker byte/AES-GCM/manifest verification; fresh isolated restore of that backup remains open** |
+| 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **Not started — approved requirements only** |
+| 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **Partially implemented foundations exist; unified owner workflows and live monitoring acceptance remain open** |
+| 8 | End-to-end testing, staged deployment, mobile/accessibility acceptance, rollback and operational handover | **Not started — final acceptance gate** |
+
+## Verified implementation checkpoint — 20 December 2026
+
+### Primary Owner protection work
+
+- Added `cloudflare/migrations/0017_primary_owner_protection.sql`.
+- Added `cloudflare/migrations/0018_single_primary_super_admin.sql` to close a duplicate-grant edge case discovered during isolated testing.
+- Applied both migrations to the isolated D1 restore-rehearsal database only.
+- Bound the existing active global Super Admin to one immutable `eventhub_primary_owner` record. No new account or role was created.
+- Database triggers reject deletion, downgrade or deactivation of the Primary Owner grant; suspension or deletion of the Primary Owner account; and any second active global Super Admin grant.
+- Isolated D1 tests attempted owner role downgrade, another account's promotion, duplicate owner grant, owner suspension and owner deletion. All five were rejected. A final read confirmed exactly one active global Super Admin grant remained.
+- Updated `cloudflare/web-api/worker.js` so privileged Super Admin operations and Admin privilege assignment/revocation require the Primary Owner identity. While the additive migration is staged, a compatibility fallback recognizes only the sole active global Super Admin.
+- Added source-contract tests. Worker syntax checks passed and the latest Worker CI run passed: [run 50606422001](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50606422001).
+- These changes are committed on `main`, but the Primary Owner migrations have **not** been applied to production and the Worker change has **not** been deployed.
+
+### Authentication gaps still open
+
+The current Auth Worker source does not implement TOTP, WebAuthn/passkeys, MFA login challenges or recovery-code verification. The production database has `account_totp` and `account_recovery_codes` tables, but both were empty at the previous read-only check. Existing email/password and Google login paths can issue a normal session without an owner TOTP challenge. Do not mark Phase 1 complete or enable privileged production operations until the MFA enrollment, verification, step-up and recovery lifecycle is implemented and tested.
+
+### Backup evidence update
+
+The production D1 backup ledger now contains `daily-2026-12-20` with status `completed`, created at `2026-12-20T02:15:26Z` and completed at `2026-12-20T02:15:49.418Z`. The deployed scheduled backup routine performs B2 upload, HEAD size verification, GET byte-for-byte comparison, AES-GCM decrypt round-trip and archive manifest/table/row-count checks before marking the job complete. This supersedes older snapshots that reported zero scheduled backup-job rows.
+
+**Still open:** restore this exact fresh production backup into the isolated `DB_RESTORE_TEST` database and verify foreign keys, schema and row counts. The currently bound restore database was previously found to contain stale test data; the existence of the backup job alone is not proof of disaster-recovery readiness. Production restore remains disabled as an implementation target until all safeguards are verified.
+
+## Deployment and safety gates
+
+1. Preserve all existing accounts, events, registrations, tickets, attendance, support history, audit history, bindings, secrets and scheduled triggers.
+2. Keep the Primary Owner identity stable and immutable. No alternate account may self-promote.
+3. Require verified authenticator-app TOTP for owner sign-in and sensitive operations; Google and passkeys must not bypass it.
+4. Never reveal secrets, session tokens, TOTP seeds after enrollment or recovery codes after their one-time display.
+5. Apply additive migrations only after a fresh verified backup and a successful isolated restore rehearsal.
+6. Implement read-only provider inventory before write-capable infrastructure controls.
+7. Require impact preview, fresh TOTP, explicit confirmation, reason and audit for protected changes.
+8. Keep GitHub Pages as frontend host and Cloudflare Workers/D1 as backend. Keep Cloudflare AI as the only AI provider.
+9. Deploy only after CI passes; verify deployed Worker bindings, versions, traffic and live API behavior.
+10. Keep each phase's status truthful: planned, implemented, tested, deployed and accepted are separate states.
+
+## Next implementation order
+
+1. Complete Phase 1 TOTP enrollment/login/step-up/recovery and immutable owner identity checks.
+2. Add protected Admin invitations, granular permission scopes, account lifecycle and audit/access review.
+3. Build the actual unified Control Centre from real APIs, not sample/demo cards.
+4. Add read-only GitHub/Cloudflare inventory and observability, then gated operations.
+5. Complete scheduled backup and fresh isolated restore evidence.
+6. Add security monitoring and emergency command workflows.
+7. Connect real operations, alerting, analytics and bounded automation.
+8. Complete cross-role, mobile, accessibility, security, failure and rollback acceptance.
+
+**Current overall status: implementation in progress; not production-accepted.**
