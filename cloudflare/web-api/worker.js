@@ -704,6 +704,30 @@ async function handle(request,env){
   return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"public, max-age=300, stale-while-revalidate=3600","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
  } 
 
+ if(path==="/api/super-admin/providers"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const checkDatabase=async database=>{
+   if(!database?.prepare)return {status:"missing",latencyMs:null};
+   const started=Date.now();
+   try{await database.prepare("SELECT 1 AS ok").first();return {status:"reachable",latencyMs:Date.now()-started};}
+   catch{return {status:"unavailable",latencyMs:Date.now()-started};}
+  };
+  const [productionDb,restoreDb]=await Promise.all([checkDatabase(env.DB),checkDatabase(env.DB_RESTORE_TEST)]);
+  const configured=value=>Boolean(value);
+  const providers=[
+   {key:"production_d1",label:"Production D1",status:productionDb.status,detail:"Primary EventHub database · read-only connectivity check",latencyMs:productionDb.latencyMs},
+   {key:"restore_d1",label:"Restore rehearsal D1",status:restoreDb.status,detail:"Isolated rehearsal database · reachability does not prove a fresh restore",latencyMs:restoreDb.latencyMs},
+   {key:"cloudflare_ai",label:"Cloudflare AI",status:configured(env.AI)?"configured":"missing",detail:"Workers AI binding availability; model invocation is not tested here"},
+   {key:"auth_worker",label:"Authentication Worker",status:configured(env.AUTH?.fetch)?"configured":"missing",detail:"Internal service binding availability"},
+   {key:"b2_storage",label:"Backblaze B2 storage",status:configured(env.B2_BUCKET)&&configured(env.B2_ENDPOINT)?"configuration_present":"missing",detail:"Bucket and endpoint are present; credential health is deliberately not exposed by this inventory"},
+   {key:"backup_encryption",label:"Backup encryption",status:configured(env.BACKUP_ENCRYPTION_KEY)?"configured":"missing",detail:"Dedicated backup encryption key presence; key material is never returned"},
+   {key:"pass_signing",label:"Event pass signing",status:configured(env.PASS_SIGNING_SECRET)?"configured":"missing",detail:"Pass-signing secret presence; key material is never returned"},
+   {key:"internal_signing",label:"Internal service signing",status:configured(env.EVENTHUB_INTERNAL_SECRET)?"configured":"missing",detail:"Worker-to-Worker request signing secret presence"},
+   {key:"github_control",label:"GitHub repository controls",status:"external",detail:"Repository and Actions controls remain owner-managed in GitHub; no runtime GitHub token is configured"},
+   {key:"cloudflare_account_control",label:"Cloudflare account controls",status:"external",detail:"Account-level settings and deployment controls require a separately scoped Cloudflare API credential"}
+  ];
+  return json({ok:true,checkedAt:now(),providers});
+ }
  if(path==="/api/super-admin/overview"&&method==="GET"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const [accounts,admins,incidents,alerts,backup,events,roles]=await Promise.all([

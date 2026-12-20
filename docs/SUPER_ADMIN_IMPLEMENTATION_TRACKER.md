@@ -12,7 +12,7 @@
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — TOTP crypto, owner enrollment/login/recovery flow and UI are committed and CI-tested; production migration, secret binding, deployment and owner enrollment remain open** |
 | 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **Partially implemented — owner-only user directory, account status and access-review APIs/UI foundations staged; invitation delivery and granular permission scopes remain open** |
 | 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **Partially implemented — Control Centre UI and live API data contracts committed; navigation held back until backend rollout; global search/adaptive navigation remain open** |
-| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **Not started — provider APIs and permission boundaries need mapping** |
+| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — owner-only live binding/readiness inventory and database connectivity checks staged with secret-safe output; account-level GitHub/Cloudflare controls and provider configuration actions remain open** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **Partially implemented — one scheduled backup completed and passed in-Worker byte/AES-GCM/manifest verification; fresh isolated restore of that backup remains open** |
 | 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **Partially implemented — append-only security event schema, incident APIs and account-session revocation foundations staged; anomaly detection and emergency lockdown remain open** |
 | 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **Partially implemented — owner operations APIs/UI foundations, backup visibility and a functional registration-pause setting staged; monitoring and bounded automation remain open** |
@@ -128,3 +128,13 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 **Remaining Phase 2–3 work:** invitation creation and trusted delivery/acceptance, full role/scope matrix and expiry/review workflows, global search, adaptive navigation, mobile usability and complete owner-only UI actions.
 
 **Remaining Phase 6–7 work:** real anomaly signals, security alerts, emergency lockdown/recovery workflow, provider health/latency monitoring, operational alert ingestion, bounded automation with approval limits, and owner reporting. The new schema alone does not provide these services.
+
+
+### Provider readiness inventory — 20 December 2026
+
+- Added an owner-MFA-gated `GET /api/super-admin/providers` endpoint to the Web API source.
+- The endpoint runs read-only `SELECT 1` checks against production D1 and the restore-rehearsal D1 and reports response latency without reading or changing application data.
+- It reports presence-only readiness for the Cloudflare AI binding, Auth Worker service binding, B2 credentials/configuration, backup encryption key, pass-signing secret and internal service-signing secret. Secret values are never serialized.
+- GitHub repository controls and Cloudflare account-level controls are explicitly labelled external because no runtime management credential is configured for those services.
+- Added the provider readiness panel to the Super Admin Control Centre and contract tests for the owner gate, provider inventory entries and secret-safe response construction.
+- This is a staged source change. It has not yet been merged, deployed or verified against the production owner session. It does not claim that external provider control is complete.
