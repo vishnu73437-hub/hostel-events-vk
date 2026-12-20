@@ -18,7 +18,7 @@
 - Authentication Worker: `eventhub-vk`, 100% traffic on version `bad84a44-63a7-40c6-bac0-6606bf8c6044`, deployment `6d476d2f-6f09-4830-8dbf-1f874c6fde5b`.
 - Production D1: `eventhub-db`, EU jurisdiction.
 - Isolated restore D1: `eventhub-restore-rehearsal-20261218`.
-- The Web API has a 15-minute Cron schedule and existing deterministic security/operations monitoring. Recent `security-anomaly-monitor` runs completed successfully at the observed 15-minute intervals.
+- The feature branch changes the Web API Cron to every minute for prompt email-outbox dispatch and 90-day cleanup; existing 15-minute security checks and daily backup/restore tasks remain guarded by their original minute conditions. Production is still on its previous 15-minute schedule.
 - The deployed Web API is bound to production D1, isolated restore D1 and the Auth Worker. Its deployed binding inventory does not include Workers AI.
 - The Auth Worker has a Workers AI binding, but it is an authentication service and is not an appropriate place for Super Admin AI orchestration.
 - Existing Web API source already contains a bounded Workers AI provider health probe using GLM-4.7-Flash; source presence alone does not mean the production Web API can invoke the model.
@@ -49,24 +49,26 @@ Implemented on the feature branch:
 - 90-day scheduled retention for AI conversations, messages (via cascade), usage, approvals and audit records.
 - Per-record SHA-256 audit integrity and update protection. Independent signed audit checkpoints remain future work.
 - Super Admin Control Centre AI dashboard, assistant, approval queue and settings tabs; new static module included in PWA shell cache.
+- Read-only evidence workspaces for Security, Database, Analytics, Deployments, Backups and Access Audit, with owner-only allowlisted D1 queries. Dashboard overview includes live aggregate counts and open operational alerts with source and observation time.
+- Approval decisions use an atomic conditional state transition to prevent concurrent double decisions. An approved proposal remains review-only and is never executed.
 - Separate `eventhub-platform-monitor` Worker foundation with a one-minute Cron, read-only frontend/API/D1/backup/heartbeat checks, deduplicated operational alerts and 90-day run-history cleanup. It has no AI binding and is designed to keep deterministic monitoring independent of AI.
 - Monitor alerts enqueue owner PWA inbox notifications immediately and retryable email notifications through the existing signed Auth Worker internal-notification route. Email respects the owner notification preference and uses the existing Maileroo configuration; no new mail secret is introduced.
 - Wrangler config adds the Workers AI binding to the existing Web API Worker. This binding has not been applied to production.
 
 ### Current review
 - Draft PR: [#62](https://github.com/vishnu73437-hub/hostel-events-vk/pull/62)
-- Latest Worker syntax and contract tests passed: **181 tests, 0 failures**. Cloudflare contract validation, live API smoke, responsive Chromium/WebKit browser tests (including authenticated workspace/PWA lifecycle checks), CodeQL, Hostel 5 preview validation and GitHub Pages static build all passed on the latest fully checked revision. Pages deployment was correctly skipped because this is still a draft pull request.
+- Latest Worker syntax and contract tests passed: **186 tests, 0 failures**. Cloudflare contract validation, live API smoke, responsive Chromium/WebKit browser tests (including authenticated workspace/PWA lifecycle checks), CodeQL, Hostel 5 preview validation and GitHub Pages static build all passed on the latest fully checked revision. Pages deployment was correctly skipped because this is still a draft pull request.
 - No production D1 migration, Worker deployment, AI enablement or production configuration change has been made by this AI feature branch.
 
 ## Remaining production phases and release gates
 
-1. **Foundation and authorization:** complete staging integration tests, verify AI binding on Web API, enforce owner-only access and test the AI kill switch.
-2. **Monitoring and alerts:** define deterministic health checks, incident lifecycle, deduplication, retries and delivery to dashboard/email/PWA. Current Web API deterministic checks run every 15 minutes; the approved one-minute critical-health cadence is not yet implemented.
-3. **Assistant:** complete authenticated end-to-end chat tests, evidence display, conversation management, prompt-injection tests and inference-failure handling.
-4. **Intelligence modules:** implement and validate platform, security, database, analytics, troubleshooting, deployment, backup and access-audit capabilities.
-5. **Approval Centre:** implement exact-operation binding, expiry, fresh MFA, independent approval and post-execution verification. Do not execute AI-generated production actions until each executor is separately allowlisted and tested.
-6. **Privacy and resilience:** validate 90-day deletion, PII minimization, audit checkpoints, backups, restore, queue/notification retries and AI-only emergency shutdown.
-7. **Quality and security:** run authorization-boundary, prompt-injection, cost/rate, duplicate delivery, approval-tampering, mobile/PWA, accessibility and regression tests.
+1. **Foundation and authorization:** complete staging integration tests, verify AI binding on Web API, enforce owner-only access and test the AI kill switch. Owner-only access checks are implemented and covered by tests; live authenticated owner E2E and deployed kill-switch drills remain.
+2. **Monitoring and alerts:** core one-minute frontend/API/D1/backup/security-heartbeat checks, deduplication, alert lifecycle recovery, PWA inbox and retryable email are implemented on the feature branch. Advanced 5-minute security correlation, 15-minute D1 consistency, 6-hour full assessment, daily/weekly reports, deployment/backup event verification and native Web Push remain.
+3. **Assistant:** basic chat, conversation history, aggregate evidence, prompt-injection boundaries and inference-failure handling are implemented. Authenticated owner E2E, full evidence citations, archive/delete controls and adversarial prompt-injection testing remain.
+4. **Intelligence modules:** platform overview plus read-only Security, Database, Analytics, Deployments, Backups and Access Audit panels are implemented. Dedicated troubleshooting workflows and deeper operational analytics remain.
+5. **Approval Centre:** proposal creation, expiry, fresh MFA, owner decision and atomic double-decision protection are implemented. Exact immutable operation/version binding, independent approval, allowlisted executors and post-execution verification remain; production action execution stays disabled.
+6. **Privacy and resilience:** common PII/credential redaction, 90-day retention, retryable email and AI-only shutdown are implemented in code. Restore rehearsal, signed independent audit checkpoints, legal holds, notification drills and disaster-recovery tests remain.
+7. **Quality and security:** 186 Worker contract/security tests, CodeQL, responsive browser and preview checks pass on the latest fully checked revision. Live AI owner E2E, native push, approval tampering, restore/rollback and production alert drills remain.
 8. **Production rollout:** fresh verified backup restore, additive migration, coordinated Worker release preserving all bindings/secrets/Cron, Pages release, authenticated owner E2E, notification drills, rollback rehearsal and evidence-based acceptance.
 
 ## Explicit non-completion statements
@@ -75,7 +77,7 @@ Implemented on the feature branch:
 - The independent one-minute platform monitor is implemented in the feature branch but is not deployed or scheduled in production.
 - The Web API Workers AI binding is not attached in production.
 - AI is not enabled.
-- AI chat has not been validated against live production inference.
+- AI chat has not been validated through an authenticated owner session against the deployed Web API.
 - PWA in-app inbox and email delivery are implemented in the feature branch but have not been deployed or end-to-end tested. Native browser Web Push subscriptions are not included in this slice.
 - AI-generated action execution is intentionally disabled.
 - A successful exact-backup restore rehearsal is still outstanding.
