@@ -137,9 +137,11 @@ async function verifyInternalSignature(env,raw,signature){
 }
 async function managedEventNotificationEmail(env,type,payload){
  const templateKey=({registration_confirmation:"registration_confirmation",registration_update:"registration_update",registration_cancelled:"registration_cancelled",event_reminder:"event_reminder",feedback_invite:"feedback_invite",feedback_reminder:"feedback_reminder",admin_new_registration:"admin_new_registration"})[type];
- if(!templateKey)return null;
+ if(type!=="template_preview"&&!templateKey)return null;
  const eventId=Number(payload.eventId||payload.event_id||0)||null;
- const row=await env.DB.prepare("SELECT subject_en,subject_ru,heading_en,heading_ru,body_en,body_ru,cta_label_en,cta_label_ru,cta_route FROM eventhub_web_email_templates WHERE template_key=? AND status='published' AND (scope_event_id IS NULL OR scope_event_id=?) ORDER BY CASE WHEN scope_event_id=? THEN 0 ELSE 1 END,version DESC LIMIT 1").bind(templateKey,eventId,eventId).first();
+ const row=type==="template_preview"
+  ?await env.DB.prepare("SELECT subject_en,subject_ru,heading_en,heading_ru,body_en,body_ru,cta_label_en,cta_label_ru,cta_route FROM eventhub_web_email_templates WHERE id=? AND status IN ('draft','published')").bind(String(payload.previewTemplateId||"")).first()
+  :await env.DB.prepare("SELECT subject_en,subject_ru,heading_en,heading_ru,body_en,body_ru,cta_label_en,cta_label_ru,cta_route FROM eventhub_web_email_templates WHERE template_key=? AND status='published' AND (scope_event_id IS NULL OR scope_event_id=?) ORDER BY CASE WHEN scope_event_id=? THEN 0 ELSE 1 END,version DESC LIMIT 1").bind(templateKey,eventId,eventId).first();
  if(!row)return null;
  const ru=String(payload.language||"en").toLowerCase().startsWith("ru");
  const values={name:String(payload.name||"EventHub participant"),eventTitle:String(payload.eventTitle||"Event"),eventDate:String(payload.eventDate||""),eventTime:String(payload.eventTime||""),venue:String(payload.venue||""),status:String(payload.status||"")};
@@ -150,7 +152,7 @@ async function managedEventNotificationEmail(env,type,payload){
  const label=fill((ru?row.cta_label_ru:row.cta_label_en)||labels[row.cta_route]||labels.notifications);
  const href="https://ksmuhostel5.cc.cd/#"+route;
  const html='<!doctype html><html lang="'+(ru?"ru":"en")+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#14243a"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden"><tr><td style="padding:28px 32px;background:#10243e;color:#fff"><div style="font-size:12px;letter-spacing:2px;font-weight:bold;color:#8ee8ee">KSMU HOSTEL 5</div><div style="font-size:26px;font-weight:bold;margin-top:8px">EventHub</div></td></tr><tr><td style="padding:32px"><h1 style="font-size:22px;line-height:1.3;margin:0 0 16px;color:#10243e">'+escapeEmailHtml(heading)+'</h1><p style="font-size:14px;line-height:1.75;color:#53657b;white-space:pre-wrap">'+escapeEmailHtml(body)+'</p><p style="margin:24px 0"><a href="'+escapeEmailHtml(href)+'" style="display:inline-block;background:#10243e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">'+escapeEmailHtml(label)+'</a></p></td></tr><tr><td style="padding:18px 32px;background:#f8fafc;color:#8190a3;font-size:11px;line-height:1.5">KSMU Hostel 5 EventHub · Automated message. Please do not reply.</td></tr></table></body></html>';
- const plain=body+"\\n\\n"+label+": "+href;
+ const plain=body+"\n\n"+label+": "+href;
  return {subject,plain,html};
 }
 async function handleInternalNotification(request,env){
@@ -158,9 +160,9 @@ async function handleInternalNotification(request,env){
  if(!await verifyInternalSignature(env,raw,request.headers.get("x-eventhub-signature")||""))return fail("Unauthorized internal notification.",401);
  let payload;try{payload=JSON.parse(raw);}catch{return fail("Invalid notification payload.");}
  const type=String(payload.type||"");
- if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification"].includes(type))return fail("Unsupported notification type.");
+ if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification","template_preview"].includes(type))return fail("Unsupported notification type.");
  const to=String(payload.to||"").trim().toLowerCase();if(!validEmail(to))return fail("Invalid notification recipient.");
- const managed=await managedEventNotificationEmail(env,type,payload);
+ const managed=await managedEventNotificationEmail(env,type,payload);\n if(type==="template_preview"&&!managed)return fail("Template preview was not found.",404);
  const mail=managed||(type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload));
  await sendMail(env,to,mail.subject,mail.plain,mail.html);
  return json({ok:true});
