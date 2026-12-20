@@ -82,3 +82,7 @@ test("Owner alert emails reuse signed internal Auth notification delivery",()=>{
  assert.match(authSource,/"ai_alert"/);
  assert.match(authSource,/aiAlertEmail\(payload\)/);
 });
+
+test("GLM-4.7-Flash runs with thinking disabled so the API returns final answer content",()=>{
+ assert.match(moduleSource,/chat_template_kwargs:\\{enable_thinking:false\\}/);
+});
