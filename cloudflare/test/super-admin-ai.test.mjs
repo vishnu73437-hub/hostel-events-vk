@@ -6,6 +6,7 @@ const moduleSource=await readFile(new URL("../web-api/super-admin-ai.js",import.
 const workerSource=await readFile(new URL("../web-api/worker.js",import.meta.url),"utf8");
 const authSource=await readFile(new URL("../auth.js",import.meta.url),"utf8");
 const monitorSource=await readFile(new URL("../monitor/worker.js",import.meta.url),"utf8");
+const uiSource=await readFile(new URL("../../assets/super-admin-ai.js",import.meta.url),"utf8");
 const migration=await readFile(new URL("../migrations/0023_super_admin_ai.sql",import.meta.url),"utf8");
 test("Super Admin AI is owner-only and requires the immutable Primary Owner plus enabled TOTP",()=>{
  assert.match(moduleSource,/eventhub_primary_owner WHERE singleton=1/);
@@ -50,7 +51,7 @@ test("AI requests never run when spending limits have been reached",()=>{
 
 test("Super Admin AI frontend provides dashboard, chat, approval and settings views with escaped model output", async () => {
  const ui = await readFile(new URL("../../assets/super-admin-ai.js", import.meta.url), "utf8");
- for (const label of ["overview", "assistant", "approvals", "settings"]) assert.ok(ui.includes(label));
+ for (const label of ["overview", "assistant", "approvals", "settings"]) assert.ok(uiSource.includes(label));
  assert.ok(ui.includes('esc(m.content)'));
  assert.ok(ui.includes('sessionStorage.getItem("eventhub-access-token")'));
  assert.ok(ui.includes('/api/super-admin/ai/chat'));
