@@ -700,8 +700,59 @@ async function recordSecurityEvent(env,{actor=null,subject=null,category,severit
   .bind(id(),actor,subject,category,severity,source,JSON.stringify(details),now()).run();
 }
 
+
+async function monitorSecurityAndOperations(env,scheduledTime){
+ const schema=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('account_auth_attempts','eventhub_security_events','eventhub_ops_alerts','eventhub_ops_runs','eventhub_web_backup_jobs')").all();
+ const available=new Set((schema.results||[]).map(row=>row.name));
+ if(["account_auth_attempts","eventhub_security_events","eventhub_ops_alerts","eventhub_ops_runs","eventhub_web_backup_jobs"].some(name=>!available.has(name)))return {status:"governance_schema_not_ready"};
+ const currentSeconds=Math.floor(Number(scheduledTime||Date.now())/1000),windowStart=currentSeconds-900;
+ const cutoff=new Date(Number(scheduledTime||Date.now())-60*60*1000).toISOString();
+ const created=now(),signals=[];
+ const authSignals=[
+  {action:"login",threshold:20,severity:"high",alertSeverity:"error",label:"Login failures"},
+  {action:"recovery",threshold:8,severity:"medium",alertSeverity:"warning",label:"Account recovery failures"},
+  {action:"register",threshold:30,severity:"medium",alertSeverity:"warning",label:"Registration abuse signals"}
+ ];
+ for(const signal of authSignals){
+  const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM account_auth_attempts WHERE action=? AND success=0 AND created_at>=? AND created_at<=?").bind(signal.action,windowStart,currentSeconds).first();
+  const failures=Math.floor(Number(row?.n||0)/2);
+  const source="auth-anomaly:"+signal.action;
+  if(failures>=signal.threshold){
+   const existing=await env.DB.prepare("SELECT id FROM eventhub_ops_alerts WHERE source=? AND status IN ('open','acknowledged') LIMIT 1").bind(source).first();
+   if(!existing)await env.DB.prepare("INSERT INTO eventhub_ops_alerts(id,source,severity,status,title,message,details_json,created_at,updated_at) VALUES(?,?,?,'open',?,?,?, ?,?)")
+    .bind(id(),source,signal.alertSeverity,signal.label+" exceeded the 15-minute safety threshold",failures+" estimated failed attempts in the last 15 minutes.",JSON.stringify({windowMinutes:15,estimatedFailures:failures,threshold:signal.threshold}),created,created).run();
+   const recent=await env.DB.prepare("SELECT id FROM eventhub_security_events WHERE category=? AND created_at>=? LIMIT 1").bind("auth_failure_burst_"+signal.action,cutoff).first();
+   if(!recent)await recordSecurityEvent(env,{category:"auth_failure_burst_"+signal.action,severity:signal.severity,source:"auth-anomaly-monitor",details:{windowMinutes:15,estimatedFailures:failures,threshold:signal.threshold}});
+   signals.push({category:signal.action,estimatedFailures:failures,status:"alert"});
+  }else{
+   await env.DB.prepare("UPDATE eventhub_ops_alerts SET status='resolved',updated_at=?,resolved_at=? WHERE source=? AND status='open'").bind(created,created,source).run();
+   signals.push({category:signal.action,estimatedFailures:failures,status:"normal"});
+  }
+ }
+ const latest=await env.DB.prepare("SELECT id,status,completed_at FROM eventhub_web_backup_jobs ORDER BY created_at DESC LIMIT 1").first();
+ const lastBackupAt=latest?.status==="completed"&&latest.completed_at?Date.parse(latest.completed_at):NaN;
+ const backupStale=!Number.isFinite(lastBackupAt)||Number(scheduledTime||Date.now())-lastBackupAt>36*60*60*1000;
+ if(backupStale){
+  const source="backup-freshness-monitor";
+  const existing=await env.DB.prepare("SELECT id FROM eventhub_ops_alerts WHERE source=? AND status IN ('open','acknowledged') LIMIT 1").bind(source).first();
+  if(!existing)await env.DB.prepare("INSERT INTO eventhub_ops_alerts(id,source,severity,status,title,message,details_json,created_at,updated_at) VALUES(?,?,'error','open',?,?,?, ?,?)")
+   .bind(id(),source,"Encrypted backup is overdue","No completed encrypted production backup is recorded within the 36-hour freshness window.",JSON.stringify({maximumAgeHours:36,lastBackupStatus:latest?.status||"missing"}),created,created).run();
+  const recent=await env.DB.prepare("SELECT id FROM eventhub_security_events WHERE category='backup_freshness_overdue' AND created_at>=? LIMIT 1").bind(cutoff).first();
+  if(!recent)await recordSecurityEvent(env,{category:"backup_freshness_overdue",severity:"high",source:"backup-freshness-monitor",details:{maximumAgeHours:36,lastBackupStatus:latest?.status||"missing"}});
+  signals.push({category:"backup_freshness",status:"overdue"});
+ }else{
+  await env.DB.prepare("UPDATE eventhub_ops_alerts SET status='resolved',updated_at=?,resolved_at=? WHERE source='backup-freshness-monitor' AND status='open'").bind(created,created).run();
+  signals.push({category:"backup_freshness",status:"normal",lastCompletedAt:latest.completed_at});
+ }
+ return {status:"completed",checkedAt:created,signals};
+}
+
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
+ if(method!=="GET"&&method!=="HEAD"&&method!=="OPTIONS"&&!path.startsWith("/api/super-admin/")&&!path.startsWith("/auth/")&&path!=="/api/health"&&!/^\/api\/admin\/storage\/backups\/[0-9a-f-]{36}\/restore-test$/i.test(path)){
+  const lockdown=await env.DB.prepare("SELECT value_json FROM eventhub_platform_settings WHERE setting_key='emergency_lockdown'").first().catch(()=>null);
+  if(lockdown&&parseJson(lockdown.value_json,false)===true)return fail("EventHub is in emergency write lockdown. Owner recovery controls remain available.",423);
+ }
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
  if(path.startsWith("/auth/"))return authProxy(request,env,url);
  if(path==="/api/public/events"&&method==="GET")return json({ok:true,events:await publicEvents(env)});
@@ -916,12 +967,13 @@ async function handle(request,env){
  if(path==="/api/super-admin/settings"&&method==="PATCH"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const b=await request.json().catch(()=>null),key=String(b?.key||""),value=b?.value;
-  const allowed={registration_paused:"boolean"};
-  if(!Object.hasOwn(allowed,key)||typeof value!==allowed[key]||(key==="public_banner"&&value.length>240))return fail("Unsupported setting or invalid value.");
+  const allowed={registration_paused:"boolean",emergency_lockdown:"boolean"};
+  if(!Object.hasOwn(allowed,key)||typeof value!==allowed[key])return fail("Unsupported setting or invalid value.");
   const stamp=now();
   await env.DB.prepare("INSERT INTO eventhub_platform_settings(setting_key,value_json,revision,updated_by,updated_at) VALUES(?,?,1,?,?) ON CONFLICT(setting_key) DO UPDATE SET value_json=excluded.value_json,revision=eventhub_platform_settings.revision+1,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
    .bind(key,JSON.stringify(value),u.id,stamp).run();
   await audit(env,u.id,"platform_setting_updated","platform_setting",key,{value});
+  if(key==="emergency_lockdown")await recordSecurityEvent(env,{actor:u.id,category:value?"emergency_lockdown_enabled":"emergency_lockdown_disabled",severity:value?"critical":"medium",source:"platform-control",details:{writeOperationsBlocked:value}});
   return json({ok:true,key,value});
  }
  if(path==="/api/admin/summary"&&method==="GET"){
@@ -2604,6 +2656,10 @@ export default {async fetch(request,env){
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
  const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
+ if(monitorTick){
+  try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}
+  catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
+ }
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
   try{await runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt),monitorTick);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
  }

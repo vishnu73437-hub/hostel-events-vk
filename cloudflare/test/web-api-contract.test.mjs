@@ -1569,6 +1569,44 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_admin_invitations"));
 });
 
+test("Scheduled security monitoring detects aggregate auth abuse and stale encrypted backups without exposing identifiers", () => {
+  const start = api.indexOf("async function monitorSecurityAndOperations");
+  const end = api.indexOf("async function handle(request,env)", start);
+  assert.ok(start >= 0 && end > start);
+  const monitor = api.slice(start, end);
+  for (const action of ["login","recovery","register"]) assert.ok(monitor.includes('action:"'+action+'"'));
+  for (const threshold of ["threshold:20","threshold:8","threshold:30","maximumAgeHours:36"]) assert.ok(monitor.includes(threshold));
+  assert.ok(monitor.includes("account_auth_attempts"));
+  assert.ok(monitor.includes("Math.floor(Number(row?.n||0)/2)"));
+  assert.ok(monitor.includes("backup-freshness-monitor"));
+  assert.ok(monitor.includes("eventhub_security_events"));
+  assert.ok(monitor.includes("eventhub_ops_alerts"));
+  assert.ok(!monitor.includes("subject_hash"), "security monitoring must not expose pseudonymous account or IP identifiers");
+  assert.ok(!monitor.includes("ipHash"), "security monitoring must not retain raw or hashed IP values in alerts");
+  assert.ok(api.includes('if(monitorTick){'));
+  assert.ok(api.includes('runTrackedOperation(env,"security-anomaly-monitor"'));
+});
+
+test("Emergency write lockdown blocks non-owner mutations but preserves sign-in, owner controls and restore tests", () => {
+  const handleStart = api.indexOf("async function handle(request,env)");
+  const routeStart = api.indexOf('if(path==="/api/super-admin/settings"&&method==="PATCH")', handleStart);
+  const handle = api.slice(handleStart, routeStart);
+  assert.ok(handle.includes('method!=="GET"&&method!=="HEAD"&&method!=="OPTIONS"'));
+  assert.ok(handle.includes('!path.startsWith("/api/super-admin/")'));
+  assert.ok(handle.includes('!path.startsWith("/auth/")'));
+  assert.ok(handle.includes('/restore-test$/i.test(path)'));
+  assert.ok(handle.includes('setting_key=\'emergency_lockdown\''));
+  assert.ok(handle.includes("emergency write lockdown"));
+  assert.ok(handle.includes(",423)"));
+  const settings = api.slice(routeStart, api.indexOf('if(path==="/api/admin/summary"', routeStart));
+  assert.ok(settings.includes('emergency_lockdown:"boolean"'));
+  assert.ok(settings.includes("emergency_lockdown_enabled"));
+  assert.ok(settings.includes("emergency_lockdown_disabled"));
+  assert.ok(frontend.includes("'registration_paused','emergency_lockdown'"));
+  assert.ok(frontend.includes("window.confirm(value?"));
+  assert.ok(frontend.includes("Owner recovery controls"));
+});
+
 test("Super Admin provider inventory is owner-gated and exposes readiness without secret values", () => {
   const start = api.indexOf('if(path==="/api/super-admin/providers"');
   const end = api.indexOf('if(path==="/api/super-admin/overview"', start);
