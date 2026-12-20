@@ -2,7 +2,7 @@ const API="https://eventhub-web-api.ksmu.workers.dev";
 const MODEL_LABEL="Cloudflare Workers AI · GLM-4.7-Flash";
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const token=()=>{try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";}};
-const state={tab:"overview",status:null,conversations:[],conversationId:"",messages:[],approvals:[],loading:false,error:""};
+const state={tab:"overview",status:null,platformOverview:null,intelligence:null,conversations:[],conversationId:"",messages:[],approvals:[],loading:false,error:""};
 async function request(path,options={},retry=false){
  const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(token()?{"Authorization":"Bearer "+token()}:{} )};
  const response=await fetch(API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store"});
@@ -27,11 +27,11 @@ function shell(){
  '<p class="tiny muted" style="margin:16px 0 0">AI suggestions are advisory. Approval does not execute a production action. EventHub core services and deterministic monitoring remain independent of AI.</p></section>';
 }
 function overview(){
- const s=state.status||{},u=s.usage||{};
+ const s=state.status||{},u=s.usage||{},p=state.platformOverview||{},facts=p.platform?.facts||{};
  const readiness=s.ready?"Ready":s.emergencyShutdown?"Emergency shutdown active":!s.bindingAvailable?"AI binding unavailable":!s.enabled?"AI disabled":"Unavailable";
  return '<div class="stats">'+
  [['AI service',readiness,'Cloudflare Workers AI','✦'],['Daily spend',money(u.todayUsd),'Budget '+money(s.dailyBudgetUsd),'◷'],['Monthly spend',money(u.monthUsd),'Budget '+money(s.monthlyBudgetUsd),'◫'],['Retention',String(s.retentionDays||90)+' days','Conversation and audit lifecycle','⌁']].map(([l,v,d,i])=>'<article class="stat glass"><div class="stat-label">'+l+'</div><div class="stat-value" style="font-size:20px">'+esc(v)+'</div><div class="stat-foot">'+esc(d)+'</div></article>').join("")+
- '</div><div class="glass panel" style="margin-top:16px"><h3>Platform intelligence</h3><p class="muted">The assistant can analyze aggregate EventHub production signals supplied by the backend. Personal registration records, secrets, session credentials and MFA material are not sent as model context.</p><div class="toolbar"><span class="badge">'+(s.bindingAvailable?'Workers AI binding detected':'Workers AI binding missing')+'</span><span class="badge">'+(s.enabled?'AI enabled':'AI disabled by default')+'</span><span class="badge">'+(s.emergencyShutdown?'AI shutdown ON':'AI shutdown OFF')+'</span></div></div>';
+ '</div><div class="stats" style="margin-top:14px">'+[['Active accounts',facts.accounts?.n],['Events',facts.events?.n],['Registrations',facts.registrations?.n],['Open alerts',p.alerts?.length]].map(([l,v])=>'<article class="stat glass"><span class="stat-label">'+l+'</span><div class="stat-value" style="font-size:20px">'+(v==null?'—':esc(v))+'</div></article>').join('')+'</div><div class="glass panel" style="margin-top:16px"><h3>Operational evidence</h3><p class="tiny muted">Source: '+esc(p.platform?.source||'not loaded')+' · Observed: '+esc(p.platform?.observedAt||'—')+'</p>'+(p.alerts?.length?p.alerts.map(a=>'<div class="list-item"><div class="list-main"><b>'+esc(a.title)+'</b><span>'+esc(a.message)+'</span></div><span class="badge">'+esc(a.severity)+'</span></div>').join(''):'<p class="muted">No open operational alerts returned.</p>')+'</div>';
 }
 function assistant(){
  return '<div class="split" style="grid-template-columns:minmax(210px,.7fr) minmax(0,1.8fr);gap:14px">'+
