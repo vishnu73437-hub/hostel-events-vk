@@ -4,7 +4,7 @@ const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function toBase64Url(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).split("+").join("-").split("/").join("_").replace(/=+$/g, "");
 }
 
 function fromBase64Url(value) {
@@ -30,7 +30,7 @@ export function encodeBase32(bytes) {
 }
 
 export function decodeBase32(value) {
-  const input = String(value || "").toUpperCase().replace(/[=\\s-]/g, "");
+  const input = String(value || "").toUpperCase().replace(/[=\s-]/g, "");
   if (!input || /[^A-Z2-7]/.test(input)) throw new Error("Invalid Base32 secret.");
   let output = [];
   let buffer = 0;
@@ -64,7 +64,7 @@ export async function totpAt(secret, counter, digits = 6) {
 }
 
 export async function verifyTotp(secret, token, lastCounter = null, nowMs = Date.now(), window = 1) {
-  if (!/^\\d{6}$/.test(String(token || ""))) return null;
+  if (!/^\d{6}$/.test(String(token || ""))) return null;
   const current = Math.floor(nowMs / 30000);
   const last = Number.isSafeInteger(lastCounter) ? lastCounter : -1;
   for (let offset = -window; offset <= window; offset++) {
