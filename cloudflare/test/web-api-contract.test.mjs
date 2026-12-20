@@ -493,7 +493,7 @@ test("participant inbox and session controls call authenticated server routes", 
 
 test("offline volunteer scans remain pending locally until server verification", () => {
   const start = frontend.indexOf('const OFFLINE_SCAN_DB="eventhub-offline-scans-v1"');
-  const end = frontend.indexOf("function renderCertificate()", start);
+  const end = frontend.indexOf("function renderCertificate(verificationCode)", start);
   const block = frontend.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.ok(block.includes("indexedDB.open"));
