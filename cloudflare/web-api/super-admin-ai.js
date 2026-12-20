@@ -44,7 +44,7 @@ async function audit(env,actor,action,type,entityId,details={}){
   .bind(idValue,actor,action,type,entityId||null,detailsJson,recordHash,created).run();
 }
 async function settings(env){
- return await env.DB.prepare("SELECT ai_enabled,emergency_shutdown,daily_budget_usd,monthly_budget_usd,retention_days,revision,updated_at FROM eventhub_ai_settings WHERE singleton=1").first();
+ return await env.DB.prepare("SELECT ai_enabled,emergency_shutdown,daily_budget_usd,monthly_budget_usd,daily_neuron_limit,retention_days,revision,updated_at FROM eventhub_ai_settings WHERE singleton=1").first();
 }
 async function usage(env,ownerId){
  const today=new Date().toISOString().slice(0,10),dayStart=today+"T00:00:00.000Z",monthStart=today.slice(0,7)+"-01T00:00:00.000Z";
