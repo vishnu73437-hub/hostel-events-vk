@@ -1,5 +1,7 @@
 # KSMU Hostel 5 EventHub — Documentation
 
+> **Current authority:** [Master Decision & Production Progress Handover — 20 December 2026](MASTER_DECISION_HANDOVER_2026-12-20.md) records all 30 owner-confirmed decisions and the current audit baseline. Older discovery notes and decision registers remain for history but are superseded wherever they conflict with the approved 30-decision scope.
+
 **Product name:** KSMU Hostel 5 — Events & Community  
 **Russian name:** Общежитие № 5 КГМУ — События и сообщество  
 **Documentation status:** Requirements baseline, hosting decision and architecture discovery  
@@ -11,6 +13,7 @@ This documentation records the decisions gathered for the public-facing KSMU Hos
 ## Document map
 
 | Document | Purpose |
+| [Master decision and production handover](MASTER_DECISION_HANDOVER_2026-12-20.md) | Authoritative 30-decision owner-approved scope, live audit baseline, gaps and next execution order |
 |---|---|
 | [Product requirements](PRODUCT_REQUIREMENTS.md) | Scope, user journeys, functional requirements and acceptance criteria |
 | [Architecture](ARCHITECTURE.md) | Existing system, target architecture, boundaries and decisions |
