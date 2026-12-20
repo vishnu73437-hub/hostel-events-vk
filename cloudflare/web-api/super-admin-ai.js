@@ -134,7 +134,7 @@ async function handle(request,env,url,path,method){
   const answer=typeof result?.response==="string"?result.response:typeof result?.choices?.[0]?.message?.content==="string"?result.choices[0].message.content:"";
   if(!answer.trim())return safeError("The AI model returned an empty or unsupported response.",502);
   const usageInfo=result?.usage||result?.response_metadata?.usage||{},inputTokens=Math.max(0,Number(usageInfo.prompt_tokens??usageInfo.input_tokens??Math.ceil(prompt.reduce((n,m)=>n+m.content.length,0)/4))||0),outputTokens=Math.max(0,Number(usageInfo.completion_tokens??usageInfo.output_tokens??Math.ceil(answer.length/4))||0);
-  const cost=inputTokens*0.0605/1000000+outputTokens*0.40/1000000,stamp=now(),userMessageId=id(),assistantMessageId=id();
+  const cost=inputTokens*0.060/1000000+outputTokens*0.40/1000000,stamp=now(),userMessageId=id(),assistantMessageId=id();
   await env.DB.batch([
    env.DB.prepare("INSERT INTO eventhub_ai_messages(id,conversation_id,owner_account_id,role,content,created_at) VALUES(?,?,?,'user',?,?)").bind(userMessageId,conversation.id,user.id,safeMessage,stamp),
    env.DB.prepare("INSERT INTO eventhub_ai_messages(id,conversation_id,owner_account_id,role,content,model,input_tokens,output_tokens,estimated_cost_usd,evidence_json,created_at) VALUES(?,?,?,'assistant',?,?,?,?,?,?,?)").bind(assistantMessageId,conversation.id,user.id,answer,MODEL,inputTokens,outputTokens,cost,JSON.stringify([{source:platform.source,observedAt:platform.observedAt}]),stamp),
