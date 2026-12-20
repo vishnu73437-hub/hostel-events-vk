@@ -219,17 +219,17 @@ test("global Admin scope is based on a platform-wide role grant, not any event-s
   assert.ok(api.includes('const isSuperAdmin=user=>!!user?.roles?.some(r=>r.role==="super_admin"&&r.event_id==null)'));
 });
 
-test("only Super Admin can assign or revoke Admin privileges and the last Super Admin is protected", () => {
+test("only the Primary Owner can assign or revoke Admin privileges and the last Super Admin is protected", () => {
   const assignStart = api.indexOf('if(path==="/api/admin/roles"&&method==="POST")');
   const assignEnd = api.indexOf('if(path==="/api/admin/announcements"&&method==="POST")', assignStart);
   const assignment = api.slice(assignStart, assignEnd);
   assert.ok(assignment.includes('!["admin","volunteer"].includes(role)'));
-  assert.ok(assignment.includes('role==="admin"&&!isSuperAdmin(u)'));
+  assert.ok(assignment.includes('role==="admin"&&!await isPrimaryOwner(u,env)'));
   assert.ok(!assignment.includes('"organizer"'));
   const revokeStart = api.indexOf("const revokeRoleMatch=path.match");
   const revokeEnd = api.indexOf('if(path==="/api/organizer/registrations"', revokeStart);
   const revoke = api.slice(revokeStart, revokeEnd);
-  assert.ok(revoke.includes('["admin","super_admin"].includes(role.role)&&!isSuperAdmin(u)'));
+  assert.ok(revoke.includes('["admin","super_admin"].includes(role.role)&&!await isPrimaryOwner(u,env)'));
   assert.ok(revoke.includes("The last active Super Admin cannot be removed"));
   assert.ok(revoke.includes("event_id IS NULL AND (SELECT COUNT(*) FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1)>1"));
   assert.ok(revoke.includes("deactivated?.meta?.changes"));
