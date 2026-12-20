@@ -34,7 +34,7 @@ const participantRoutes=[
  ["/me/payments","Online payments are not enabled"],
  ["/me/support","My support requests"]
 ];
-const volunteerRoutes=[
+const organizerRoutes=[\n ["/organizer","Organizer workspace has been retired"],\n ["/organizer/events","Organizer workspace has been retired"],\n ["/organizer/shifts","Organizer workspace has been retired"]\n];\nconst volunteerRoutes=[
  ["/volunteer","Volunteer"],
  ["/volunteer/scan","QR check-in"],
  ["/volunteer/attendance","Server-confirmed check-ins"],
@@ -52,7 +52,7 @@ try{
    if(url.hostname!=="eventhub-web-api.ksmu.workers.dev")return originalFetch(input,init);
    const p=url.pathname;
    let payload={ok:true};
-   if(p==="/api/me")payload={ok:true,account:{id:"route-smoke-owner",email:"owner-route-smoke@example.invalid",full_name:"Route Smoke Owner",status:"active"},roles:[{role:"super_admin",active:1,event_id:null},{role:"participant",active:1,event_id:null},{role:"volunteer",active:1,event_id:12}]};
+   if(p==="/api/me")payload={ok:true,account:{id:"route-smoke-owner",email:"owner-route-smoke@example.invalid",full_name:"Route Smoke Owner",status:"active"},roles:[{role:"super_admin",active:1,event_id:null},{role:"participant",active:1,event_id:null},{role:"volunteer",active:1,event_id:12},{role:"organizer",active:1,event_id:12}]};
    else if(p==="/api/public/events"||p==="/api/admin/events")payload={ok:true,events:[]};
    else if(p==="/api/me/registrations")payload={ok:true,registrations:[]};
    else if(p==="/api/me/tickets")payload={ok:true,tickets:[]};
@@ -105,7 +105,7 @@ try{
  }
  const runRoutes=async(items,role)=>{for(const [route,expected] of items){await page.evaluate(path=>{location.hash=path;},route);await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});await page.waitForTimeout(100);const text=await page.locator("#app").innerText();assert.ok(!text.includes("This workspace feature is not enabled for production data."),route+" fell through to disabled workspace");assert.ok(!text.includes("This feature is not connected to a production API."),route+" rendered unconnected placeholder");assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" missing expected content: "+text.slice(0,500));assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));}};
  await runRoutes(participantRoutes,"participant");
- await runRoutes(volunteerRoutes,"volunteer");
- console.log(JSON.stringify({status:"passed",adminRoutes:routes.length,participantRoutes:participantRoutes.length,volunteerRoutes:volunteerRoutes.length,totalRoutes:routes.length+participantRoutes.length+volunteerRoutes.length,viewport:"390x844",engine:"Chromium",productionDataMutated:false,errors},null,2));
+ await runRoutes(volunteerRoutes,"volunteer");\n await runRoutes(organizerRoutes,"organizer");
+ console.log(JSON.stringify({status:"passed",adminRoutes:routes.length,participantRoutes:participantRoutes.length,volunteerRoutes:volunteerRoutes.length,organizerRoutes:organizerRoutes.length,totalRoutes:routes.length+participantRoutes.length+volunteerRoutes.length+organizerRoutes.length,viewport:"390x844",engine:"Chromium",productionDataMutated:false,errors},null,2));
  await context.close();
 }finally{await browser.close();}
