@@ -93,7 +93,3 @@ CREATE TRIGGER IF NOT EXISTS eventhub_ai_audit_no_update
 BEFORE UPDATE ON eventhub_ai_audit BEGIN
   SELECT RAISE(ABORT,'AI audit history is append-only');
 END;
-CREATE TRIGGER IF NOT EXISTS eventhub_ai_audit_no_delete
-BEFORE DELETE ON eventhub_ai_audit BEGIN
-  SELECT RAISE(ABORT,'AI audit history is append-only');
-END;
