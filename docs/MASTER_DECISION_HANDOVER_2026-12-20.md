@@ -381,3 +381,20 @@ The owner explicitly approved this authority boundary:
 - Use least privilege, clear role descriptions and simple controls. Temporary/event-scoped access should expire or be revoked when the assignment ends.
 
 **Status:** authority boundary approved; implementation and end-to-end authorization tests remain open. This documentation update does not claim that the controls are implemented and does not change production accounts or grants.
+
+
+## 11. Registration, ticket and capacity integrity — owner-confirmed requirement, 20 December 2026
+
+The owner confirmed that registration must remain correct under duplicate submissions and high concurrency.
+
+- Every successful/approved registration that satisfies event rules and any payment requirement receives one unique ticket/pass and an opaque, securely generated QR credential.
+- Enforce event capacity and ticket-type capacity atomically on the server/database. Concurrent requests must never overbook the configured capacity.
+- Make registration creation idempotent: retries, double-clicks, refreshes, network timeouts and duplicate webhook deliveries must not create duplicate registrations, ticket line items, passes or notifications.
+- Apply duplicate-registration rules using the authenticated account and event eligibility policy; do not rely on browser-side checks.
+- Ticket issuance must be transactional with the approved registration and ticket selection. Never issue a valid ticket for a rejected, cancelled or unpaid paid-event registration.
+- QR credentials must be unguessable and validated server-side against the current ticket/registration state. Prevent replay and duplicate check-in; do not encode sensitive personal data in the QR.
+- A failed or uncertain request must return a truthful pending/retry state and allow safe idempotent retry; never tell the user they are registered until the server confirms the committed result.
+- Capacity release after cancellation/expiry must follow explicit event policy and be safe under concurrency. Waitlist promotion must also be atomic and auditable.
+- Preserve existing registration, ticket, QR and attendance records during implementation and migrations.
+
+**Status:** requirement confirmed; the repository already contains registration/capacity/ticket safeguards, but full concurrency, retry, ticket-issuance and physical QR acceptance must be evidenced by tests. This decision update does not modify production registrations or ticket data.
