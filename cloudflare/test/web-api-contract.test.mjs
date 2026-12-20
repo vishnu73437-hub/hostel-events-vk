@@ -1513,7 +1513,8 @@ test("Super Admin provider inventory is owner-gated and exposes readiness withou
   for (const key of ["production_d1","restore_d1","cloudflare_ai","auth_worker","b2_storage","backup_encryption","pass_signing","internal_signing","github_control","cloudflare_account_control"]) {
     assert.ok(route.includes('key:"'+key+'"'), "missing provider inventory entry: "+key);
   }
-  for (const secret of ["B2_APPLICATION_KEY","BACKUP_ENCRYPTION_KEY","PASS_SIGNING_SECRET","EVENTHUB_INTERNAL_SECRET"]) assert.ok(route.includes(secret));
+  for (const secret of ["BACKUP_ENCRYPTION_KEY","PASS_SIGNING_SECRET","EVENTHUB_INTERNAL_SECRET"]) assert.ok(route.includes(secret));
+  assert.ok(!route.includes("B2_APPLICATION_KEY"), "B2 credential material must remain encapsulated by the storage adapter");
   assert.ok(route.includes("return json({ok:true,checkedAt:now(),providers}"));
   assert.ok(frontend.includes("/api/super-admin/providers"));
   assert.ok(frontend.includes("superAdminProviders"));
