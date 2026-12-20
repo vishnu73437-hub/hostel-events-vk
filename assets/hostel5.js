@@ -792,7 +792,7 @@ function loadWorkspaceData(path){
  }else if(path.startsWith("/organizer")){
   key="organizer";job=async()=>{const p=await apiRequest("/api/organizer/events");state.organizerEvents=p.events||[];};
  }else if(path.startsWith("/admin")){
-  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/analytics"?"adminAnalytics":path==="/admin/audit"?"adminAudit":path==="/admin/shifts"?"adminShifts":path==="/admin/attendance"?"adminAttendance":"";
+  key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/analytics"?"adminAnalytics":path==="/admin/audit"?"adminAudit":path==="/admin/shifts"?"adminShifts":path==="/admin/attendance"?"adminAttendance":"";
   const jobs={
    adminSummary:async()=>{const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];},
    adminMedia:async()=>{
