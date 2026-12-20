@@ -221,6 +221,13 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - These additions are on a review branch and have not yet been merged or deployed to the Web API Worker. The current main branch remains unprotected according to the last GitHub read. No GitHub protection setting, Cloudflare account setting or production Worker was changed by this inventory.
 
 
+### Repository and Worker rollout controls — 20 December 2026
+
+- GitHub reports the `main` branch as **not protected**. The repository currently has no verified required-review/required-status-check enforcement on main. This remains a Phase 4 security gap; the available GitHub integration is read-only for branch-protection writes.
+- The production Auth Worker secret inventory does **not** contain `MFA_ENCRYPTION_KEY`. The Web API Worker does contain `BACKUP_ENCRYPTION_KEY`; these are separate keys and must not be conflated.
+- Production Worker versions remain on the pre-governance runtime. The latest Auth deployment records at 11:12 UTC are secret-configuration version events, not evidence that the merged Auth MFA source was deployed. The Web API production deployment remains the 02:16 UTC version.
+- No production migration or new Auth/Web API source deployment was performed during this checkpoint. The new Owner MFA, security monitor, lockdown, restore rehearsal and live provider checks are merged in GitHub but remain gated from production runtime by schema/restore/secret/branch-protection readiness.
+
 ### Production gate evidence refresh — 20 December 2026
 
 **Verified live main-branch checks**
