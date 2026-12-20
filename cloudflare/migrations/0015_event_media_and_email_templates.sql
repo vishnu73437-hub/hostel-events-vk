@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS eventhub_web_email_templates (
   published_at TEXT,
   UNIQUE(template_key,version,scope_event_id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_eventhub_email_templates_global_version
+  ON eventhub_web_email_templates(template_key,version) WHERE scope_event_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_eventhub_email_templates_event_version
+  ON eventhub_web_email_templates(template_key,version,scope_event_id) WHERE scope_event_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_eventhub_email_templates_lookup
   ON eventhub_web_email_templates(template_key,scope_event_id,status,version DESC);
 CREATE INDEX IF NOT EXISTS idx_eventhub_email_templates_owner
