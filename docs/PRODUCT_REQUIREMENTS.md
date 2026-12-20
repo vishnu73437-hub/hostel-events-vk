@@ -67,7 +67,7 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Email/password and verified email flows; Google and VK sign-in are requested, with linked identities resolving to one account.
 - Preserve existing VK identities and registrations; do not silently merge accounts based only on matching email.
 - Admin-invited volunteer onboarding.
-- Account recovery, session management and optional two-factor authentication.
+- Account recovery and secure session management. Two-factor authentication is not part of the approved current specification.
 - Role assignment is server-controlled; users cannot self-select or elevate roles.
 - **Decision required:** current staging OAuth setup supports Google and Telegram OIDC, while another auth document describes Google/Yandex/VK and the product requirement requests Google/email/VK. Select and implement a single authoritative provider matrix before enabling public OAuth. Telegram notifications are a separate integration and must not be confused with Telegram login.
 
@@ -103,16 +103,16 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 ### FR-07 — Ticket types and transfers
 - Admin-defined ticket types such as Standard, VIP, Guest and custom types.
 - Each type may define price/currency, capacity, benefits, eligibility, sale window and registration rules.
-- Admin controls transfers per event: disabled, participant self-service or admin-approved; transfer deadline and history are configurable.
+- Ticket transfers are outside the currently approved production scope. Preserve existing compatibility tables and records; do not expose transfer controls or claim transfer support unless separately approved and fully verified.
 - On successful transfer, invalidate/reassign the prior holder's credential so the same ticket cannot be used by both people.
 
 ### FR-08 — Payments and refunds
-- Support free events, online payment and in-person payment, configurable per event/ticket.
+- Support free events and controlled manual/in-person payment verification. Online payment gateways remain disabled until a real provider is configured, secured and tested.
 - Payment states: unpaid, pending, paid, failed and refunded (plus partial-refund representation where applicable).
 - Admin verification for in-person payments.
-- Refund policy per event: no refunds, manual requests/approval, automatic policy-based refund, full or partial refunds, deadlines and cancellation fees.
+- Record payment verification and any authorized manual refund decisions with amount, reference, reason and audit history. Do not promise automated gateway refunds while online payments are disabled.
 - QR validity must respect both registration approval and required payment status.
-- Payment providers, currency availability, webhook authenticity, idempotency, reconciliation and refund capabilities must be validated before choosing a provider. No payment processor is assumed by this specification.
+- No payment processor is assumed or enabled. Never store card data directly or issue a confirmed paid ticket before authorized payment verification.
 
 ### FR-09 — QR passes and check-in
 - Issue a pass only after all configured confirmation and payment conditions are met.
@@ -142,11 +142,11 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Cancellation/refund requests according to event policy.
 - Session/ticket detail and transfer history.
 
-### FR-12 — Organizer workspace
-- Multiple organizers/co-organizers per event.
+### FR-12 — Event-scoped Admin workspace
+- Admins may be assigned to multiple events with explicit event-level capabilities.
 - Event-specific permissions, task assignment, deadlines and volunteer coordination.
 - Activity history and event-scoped reports.
-- Organizers cannot access unrelated events or platform-wide account data unless separately authorized.
+- Admins cannot access unrelated events or platform-wide account data unless separately authorized.
 
 ### FR-13 — Admin control centre
 - Event, category, session, ticket and media management.
@@ -156,7 +156,7 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Payment verification and refund tracking.
 - Certificates, surveys, community moderation and announcements.
 - Analytics, platform settings, localization and integration management.
-- Super Admin and custom permission sets.
+- Super Admin and explicit granular permissions within the four-role model; no fifth Organizer role. Only the Primary Owner manages Admin privilege elevation.
 
 ### FR-14 — Notifications and reminders
 - Email and in-site notifications for participants, volunteers and authorized admins.
@@ -215,7 +215,7 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Keyboard navigation, screen-reader semantics, focus visibility and accessible form errors.
 - Contrast, text-size and reduced-motion controls.
 - Manual QR/token fallback for users or devices unable to use a camera.
-- Light, dark and system themes; admin-managed branding and event-level visual themes.
+- Use the approved fully dark Living Titanium design system. Do not introduce a light theme or system theme toggle. Branding and event-level content styling must preserve approved accessibility and brand rules.
 
 ## 4. Non-functional requirements
 
@@ -281,3 +281,21 @@ Modes and controls must be contextual: do not show actions that cannot apply to 
 - Keep the established architecture unchanged: GitHub repository and GitHub Pages for the frontend; Cloudflare Workers and production D1 for backend and authoritative data; existing configured integrations and private backup/recovery arrangements. Do not migrate the frontend to Vercel or introduce another backend/database as a substitute.
 - All sensitive actions, permission changes, overrides, ticket lifecycle changes, exports, communications and recovery operations must produce protected audit records with actor, action, resource, timestamp, outcome and reason/context.
 - This specification adds management-centre scope; it does not assert that any feature is already implemented or production-verified. Acceptance requires real tests against the relevant APIs and isolated test data, followed by documented production verification without modifying genuine registrations.
+
+
+### Approved scope reconciliation note
+
+This document is subordinate to the EventHub Production Master Prompt and the latest production reconciliation checkpoint wherever older product-requirement text conflicts with them. The current approved release scope also retains these decisions:
+
+- Four roles only: Super Admin (Primary Owner), Admin, Volunteer and Guest. Do not introduce or expose an Organizer role; use event-scoped Admin assignments and capabilities.
+- Fully dark Living Titanium visual identity; no light/system theme toggle.
+- No two-factor authentication in the current approved scope.
+- Online payment gateways remain disabled until a real provider is configured and end-to-end tested. Free events and controlled manual payment verification remain supported.
+- Ticket transfers and certificate issuance are not approved current user-facing features. Preserve existing tables, records and compatibility; do not delete data or expose incomplete controls.
+- No personal calendar feature. Public event date browsing remains available.
+- Maileroo remains the existing signup OTP provider. Do not replace it or introduce another email provider unnecessarily. A provider "sent" status is not proof of inbox delivery.
+- Telegram OAuth/login credentials are not Telegram Bot API sending credentials. Telegram bot delivery remains blocked until a real bot token and verified bot-chat mapping are configured.
+- Cloudflare Workers AI is the only permitted AI provider if AI functionality is used; do not require paid OpenAI, Gemini or Claude subscriptions.
+- Frontend remains GitHub Pages from the existing repository. Backend remains Cloudflare Workers and D1. Do not migrate frontend hosting to Vercel.
+- Existing production records, private backup arrangements, Worker bindings/secrets, service connections, custom domain and scheduled jobs must be preserved. Never reset/reseed production or test destructive restores against it.
+- A feature described here is a requirement, not evidence of implementation. Use the latest release checkpoint to distinguish deployed functionality from outstanding authenticated-user, provider and physical-device acceptance.
