@@ -509,3 +509,8 @@ The owner authorized implementation of the complete eight-phase Super Admin prog
 A further source inventory confirms that the current Admin workspace already has real APIs/pages for events, registrations, roles, staff invitations, support, attendance, analytics, communications, media, templates, storage/backups and audit. Dedicated user-directory, security-centre and operations-centre pages/APIs were not found in the inspected source. The unified Super Admin Control Centre is therefore not complete.
 
 Tracker: `docs/SUPER_ADMIN_IMPLEMENTATION_TRACKER.md`. Production release remains gated on full MFA across password and OAuth sign-in, a fresh isolated restore of the latest production backup, migration verification, CI, staged Worker deployment and end-to-end acceptance. No production secrets or sessions were changed in this checkpoint.
+
+
+### Production rollout gate recheck — 20 December 2026, 09:25 UTC
+
+Live Cloudflare inspection confirms the production Web API and Auth Workers are still on their previously deployed versions; the staged owner protection and MFA code/schema are not live. Production D1 does not yet contain `eventhub_primary_owner` or `account_mfa_challenges`. The latest scheduled backup ledger entry is completed (`daily-2026-12-20`, 560,327 bytes), but a fresh isolated restore has not been demonstrated through the authenticated restore-test workflow. GitHub CI for migration 0019 passed (run 50607091816). These checks do not constitute production release acceptance. Keep the owner migrations and Worker deployment gated until owner enrollment/login and both OAuth and password MFA paths pass end-to-end, and the fresh restore rehearsal is evidenced.
