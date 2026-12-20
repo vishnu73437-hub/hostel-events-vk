@@ -1538,7 +1538,7 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   if(!hasRole(u,["volunteer","admin","super_admin"]))return fail("Volunteer permission required.",403);
   const stamp=now();
-  const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) ORDER BY e.event_date").bind(u.id,stamp,stamp).all();
+  const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' AND json_array_length(s.permissions_json)>0 AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) ORDER BY e.event_date").bind(u.id,stamp,stamp).all();
   return json({ok:true,events:rows.results||[]});
  }
  if(path==="/api/volunteer/scan"&&method==="POST"){
