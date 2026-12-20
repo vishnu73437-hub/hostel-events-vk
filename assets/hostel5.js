@@ -1487,6 +1487,25 @@ if(form.id==="manual-scan"){
   if(kind==="forgot"){
    await accountRequest("recovery/complete",{email,code:String(fd.get("code")||""),password:String(fd.get("password")||"")});go("/login");render();authNotice(state.lang==="en"?"Password updated. Sign in with your new password.":"Пароль обновлён. Войдите с новым паролем.");return;
   }
+  if(kind==="super-admin-user-status"){
+   const accountId=String(fd.get("accountId")||""),status=String(fd.get("status")||"");
+   await apiRequest("/api/super-admin/users/"+encodeURIComponent(accountId)+"/status",{method:"PATCH",body:{status}});
+   refreshWorkspaceCache();render();toast("Account status updated.");return;
+  }
+  if(kind==="super-admin-incident"){
+   await apiRequest("/api/super-admin/security/incidents",{method:"POST",body:{title:String(fd.get("title")||""),severity:String(fd.get("severity")||"medium"),summary:String(fd.get("summary")||"")}});
+   refreshWorkspaceCache();render();toast("Security incident opened.");return;
+  }
+  if(kind==="super-admin-setting"){
+   const key=String(fd.get("key")||""),raw=String(fd.get("value")||"");
+   const value=key==="public_banner"?raw:raw==="true";
+   await apiRequest("/api/super-admin/settings",{method:"PATCH",body:{key,value}});
+   refreshWorkspaceCache();render();toast("Platform setting saved.");return;
+  }
+  if(kind==="super-admin-access-review"){
+   await apiRequest("/api/super-admin/access-reviews",{method:"POST",body:{subjectAccountId:String(fd.get("subjectAccountId")||""),period:String(fd.get("period")||""),decision:String(fd.get("decision")||"pending"),notes:String(fd.get("notes")||"")}});
+   refreshWorkspaceCache();render();toast("Access review saved.");return;
+  }
   if(kind==="admin-registration-filter"){
    state.adminRegistrationQuery=String(fd.get("query")||"");
    state.adminRegistrationStatus=String(fd.get("status")||"");
