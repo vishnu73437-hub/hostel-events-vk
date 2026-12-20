@@ -105,7 +105,7 @@ jobs:
           grep -q 'assets/hostel5.css' /tmp/eventhub.html
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/service-worker.js -o /tmp/eventhub-sw.js
           grep -q 'CACHE_PREFIX = "eventhub-shell-"' /tmp/eventhub-sw.js
-          grep -q 'CACHE = CACHE_PREFIX + "v4"' /tmp/eventhub-sw.js
+          grep -q 'CACHE = CACHE_PREFIX + "v5"' /tmp/eventhub-sw.js
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/site.webmanifest -o /tmp/eventhub-manifest.json
           node -e "const m=require('/tmp/eventhub-manifest.json'); for(const s of ['192x192','512x512']) if(!m.icons.some(i=>i.sizes===s&&i.type==='image/png')) process.exit(1); console.log('PWA manifest icons verified')"
           for icon in pwa-icon-180.png pwa-icon-192.png pwa-icon-512.png jsQR.js; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/assets/$icon" -o "/tmp/$icon"; done
