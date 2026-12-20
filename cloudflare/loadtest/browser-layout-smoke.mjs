@@ -104,9 +104,12 @@ for (const engine of [
       } else if (path === "/api/super-admin/users") {
         payload = { ok: true, users: [] };
       } else if (path === "/api/super-admin/providers") {
-        await new Promise(resolve => setTimeout(resolve, 6000));
-        providerProbeCompleted = true;
-        payload = { ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] };
+        setTimeout(() => {
+          providerProbeCompleted = true;
+          route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", body: JSON.stringify({ ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] }) })
+            .catch(error => ownerErrors.push("Delayed provider response failed: " + String(error.message || error)));
+        }, 6000);
+        return;
       } else if (path === "/api/super-admin/invitations") {
         payload = { ok: true, invitations: [], events: [] };
       } else if (path === "/api/super-admin/security/events") {
@@ -124,7 +127,7 @@ for (const engine of [
     });
     const ownerStarted = Date.now();
     await ownerPage.goto(target + "#/admin/control-centre", { waitUntil: "domcontentloaded", timeout: 30000 });
-    await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Super Admin Control Centre"), null, { timeout: 5000 });
+    await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Global search"), null, { timeout: 5000 });
     const ownerCoreLoadMs = Date.now() - ownerStarted;
     assert.ok(ownerCoreLoadMs < 4000, "Super Admin core controls blocked for " + ownerCoreLoadMs + "ms by provider probes");
     const ownerCoreText = await ownerPage.locator("#app").innerText();
