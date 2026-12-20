@@ -1778,13 +1778,12 @@ function renderSuperAdminControlCentre(){
  const alertRows=(ops.alerts||[]).map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.created_at)]);
  const backup=ops.backups?.[0]||o.latestBackup||null;
 
- const searchGroups=searchResults?[
+ const searchGroups=searchResults?([
   (searchResults.accounts||[]).length?'<h4>Accounts</h4>'+table(["Name","Email","Status"],searchResults.accounts.map(x=>[safeText(x.full_name||"—"),safeText(x.email),safeText(x.status)])):"",
   (searchResults.events||[]).length?'<h4>Events</h4>'+table(["Event","Date","Status"],searchResults.events.map(x=>[safeText(x.name),safeText(x.event_date||"—"),safeText(x.status)])):"",
   (searchResults.registrations||[]).length?'<h4>Registrations</h4>'+table(["Participant","Email","Event","Status","Created"],searchResults.registrations.map(x=>[safeText(x.full_name||"—"),safeText(x.email),safeText(x.event_name),safeText(x.status),displayDateTime(x.created_at)])):"",
   (searchResults.incidents||[]).length?'<h4>Security incidents</h4>'+table(["Incident","Severity","Status","Updated"],searchResults.incidents.map(x=>[safeText(x.title),safeText(x.severity),safeText(x.status),displayDateTime(x.updated_at)])):""
- ].filter(Boolean).join(""):'<p class="muted">Search across accounts, events, registrations and security incidents. Enter at least two characters.</p>';
- if(searchResults&&!searchGroups)searchGroups='<p class="muted">No matching records found.</p>';
+ ].filter(Boolean).join("")||'<p class="muted">No matching records found.</p>'):'<p class="muted">Search across accounts, events, registrations and security incidents. Enter at least two characters.</p>';
 
 
  const invitationRows=invitations.map(inv=>{
