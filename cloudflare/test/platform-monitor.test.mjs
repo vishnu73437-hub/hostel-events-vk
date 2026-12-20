@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const source=await readFile(new URL("../monitor/worker.js",import.meta.url),"utf8");
+const config=await readFile(new URL("../monitor/wrangler.toml",import.meta.url),"utf8");
+const apiConfig=await readFile(new URL("../web-api/wrangler.toml",import.meta.url),"utf8");
+const apiWorker=await readFile(new URL("../web-api/worker.js",import.meta.url),"utf8");
+test("Independent monitor runs every minute and uses only D1, not AI",()=>{
+ assert.match(config,/crons = \["\* \* \* \* \*"\]/);
+ assert.match(config,/database_name = "eventhub-db"/);
+ assert.doesNotMatch(source,/env\.AI|Workers AI|\.run\(MODEL/);
+});
+test("Monitor checks frontend, Web API, D1, backup freshness and security monitor heartbeat",()=>{
+ for(const term of ["SITE_URL","API_HEALTH_URL","SELECT 1 AS ok","eventhub_web_backup_jobs","security-anomaly-monitor"])assert.ok(source.includes(term));
+});
+test("Health alerts are deduplicated and resolved on recovery",()=>{
+ assert.match(source,/status IN \('open','acknowledged'\)/);
+ assert.match(source,/UPDATE eventhub_ops_alerts SET status='resolved'/);
+ assert.match(source,/independent-monitor:web-api/);
+});
+test("Monitor persists bounded operations history and 90-day cleanup",()=>{
+ assert.match(source,/independent-core-health-monitor/);
+ assert.match(source,/90\*86400000/);
+});
+
+test("Active alert notifications are retried idempotently and recovery resolves acknowledged alerts",()=>{
+ assert.match(source,/await notifyOwner\(env,active\.id/);
+ assert.match(source,/INSERT OR IGNORE/);
+ assert.match(source,/status IN \('open','acknowledged'\)"/);
+});
+
+test("Owner alert email outbox is dispatched every minute by the existing Web API Cron",()=>{
+ assert.match(apiConfig,/crons = \["\* \* \* \* \*"\]/);
+ assert.match(apiWorker,/processAiAlertEmailOutbox\(env,25\)/);
+});

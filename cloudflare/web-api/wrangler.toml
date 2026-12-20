@@ -3,6 +3,9 @@ main = "worker.js"
 compatibility_date = "2026-11-17"
 workers_dev = true
 
+[ai]
+binding = "AI"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "eventhub-db"
@@ -29,4 +32,4 @@ B2_REGION = "eu-central-003"
 # Keep secret values out of GitHub.
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["* * * * *"]
