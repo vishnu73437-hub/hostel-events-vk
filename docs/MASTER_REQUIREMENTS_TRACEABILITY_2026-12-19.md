@@ -317,3 +317,12 @@ The owner confirmed mandatory daily encrypted production backups, independent pr
 The owner approved an owner-only emergency control system to pause new registrations, enable website maintenance mode, revoke compromised sessions, suspend compromised accounts without deleting their data, and restore service after security checks. Every action requires backend enforcement, scope/impact preview, fresh authenticator-app TOTP, explicit confirmation and reason/audit; session invalidation must occur server-side. Maintenance must preserve a secure owner recovery path and essential health endpoints. Reopening service is a separate owner-confirmed action after health and data-integrity checks.
 
 **Status:** requirement approved; implementation, owner recovery readiness, automated tests and production acceptance remain open. No production service or user data was changed by this documentation update.
+
+
+## Addendum — Security monitoring and anomaly alerting approval, 20 December 2026
+
+The owner approved proactive detection of suspicious sign-in/recovery activity, unusual sessions, QR replay or repeated validation, unexpected Admin/role/scope changes, and security/production configuration changes. Alerts should reach the in-dashboard security centre and verified owner notification channels, with severity, evidence summary, affected resource and recommended response. Logs and alerts must never expose credentials, tokens, TOTP secrets or recovery codes.
+
+Automatic containment is limited to narrow, reversible actions such as rate limiting, additional verification or flagging a credential. Do not automatically delete accounts, cancel registrations, revoke all sessions, suspend the owner or change ticket/event records based only on anomaly scoring. High-impact actions remain explicit owner-authorized emergency operations with fresh TOTP, preview, confirmation, reason and audit. Monitoring must expose stale/missing coverage and truthful delivery status.
+
+**Status:** approved requirement; implementation, tuning, tests and production acceptance remain open.
