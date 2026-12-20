@@ -34,7 +34,7 @@
 ### Backup / recovery evidence
 - Latest production backup ledger entry: `daily-2026-12-20`, status `completed`, object size 560,327 bytes, with a matching recorded SHA-256 between the backup job and storage metadata.
 - This proves backup creation and recorded integrity metadata only. It does **not** prove that the exact archive can be decrypted and restored.
-- A fresh restore of that exact backup into the isolated restore database has not yet been evidenced in this release sequence. This remains a production migration/deployment gate.
+- A fresh restore of the exact latest completed backup into the isolated restore database has not yet been evidenced in this release sequence. Applying migration 0023 to the isolated database is a schema test, not a backup restore. This remains a production migration/deployment gate.
 
 ## Phase 1 — AI foundation (feature branch, not production)
 
@@ -58,7 +58,8 @@ Implemented on the feature branch:
 ### Current review
 - Draft PR: [#62](https://github.com/vishnu73437-hub/hostel-events-vk/pull/62)
 - Latest Worker syntax and contract tests passed: **186 tests, 0 failures**. Cloudflare contract validation, live API smoke, responsive Chromium/WebKit browser tests (including authenticated workspace/PWA lifecycle checks), CodeQL, Hostel 5 preview validation and GitHub Pages static build all passed on the latest fully checked revision. Pages deployment was correctly skipped because this is still a draft pull request.
-- No production D1 migration, Worker deployment, AI enablement or production configuration change has been made by this AI feature branch.
+- Migration `0023_super_admin_ai.sql` was applied successfully to the isolated restore-rehearsal D1 only. The new tables, default-off settings (5 USD daily / 50 USD monthly / 90 days), and foreign-key check were verified there. Production D1 remains unchanged.
+- No production Worker deployment, AI enablement or production configuration change has been made by this AI feature branch.
 
 ## Remaining production phases and release gates
 
