@@ -70,8 +70,21 @@ for (const engine of [
     await ownerContext.addInitScript(() => sessionStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token"));
     const ownerPage = await ownerContext.newPage();
     const ownerErrors = [];
+    const ownerRequests = [];
+    const ownerFailures = [];
+    let providerProbeCompleted = false;
     ownerPage.on("pageerror", error => ownerErrors.push(String(error.message).slice(0, 180)));
-    await ownerPage.route("https://eventhub-web-api.ksmu.workers.dev/**", async route => {
+    ownerPage.on("request", request => {
+      if (request.url().includes("eventhub-web-api.ksmu.workers.dev")) ownerRequests.push({ method: request.method(), path: new URL(request.url()).pathname });
+    });
+    ownerPage.on("requestfailed", request => {
+      if (request.url().includes("eventhub-web-api.ksmu.workers.dev")) ownerFailures.push({ path: new URL(request.url()).pathname, error: request.failure()?.errorText });
+    });
+    await ownerPage.route("**/*", async route => {
+      if (new URL(route.request().url()).hostname !== "eventhub-web-api.ksmu.workers.dev") {
+        await route.continue();
+        return;
+      }
       const corsHeaders = {
         "access-control-allow-origin": new URL(target).origin,
         "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
@@ -92,6 +105,7 @@ for (const engine of [
         payload = { ok: true, users: [] };
       } else if (path === "/api/super-admin/providers") {
         await new Promise(resolve => setTimeout(resolve, 6000));
+        providerProbeCompleted = true;
         payload = { ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] };
       } else if (path === "/api/super-admin/invitations") {
         payload = { ok: true, invitations: [], events: [] };
@@ -113,7 +127,9 @@ for (const engine of [
     await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Super Admin Control Centre"), null, { timeout: 5000 });
     const ownerCoreLoadMs = Date.now() - ownerStarted;
     assert.ok(ownerCoreLoadMs < 4000, "Super Admin core controls blocked for " + ownerCoreLoadMs + "ms by provider probes");
-    assert.ok((await ownerPage.locator("#app").innerText()).includes("Checking provider health in the background. Core controls remain available."));
+    const ownerCoreText = await ownerPage.locator("#app").innerText();
+    assert.ok(ownerCoreText.includes("Checking provider health in the background. Core controls remain available."),
+      "Provider loading state missing. Provider completed=" + providerProbeCompleted + "; app=" + ownerCoreText.slice(0, 1800) + "; requests=" + JSON.stringify(ownerRequests) + "; failures=" + JSON.stringify(ownerFailures));
     await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Mock provider"), null, { timeout: 12000 });
     assert.equal(ownerErrors.length, 0, engine.name + ": Super Admin mock workspace produced browser errors: " + ownerErrors.join("; "));
     results.push({ engine: engine.name, device: "Super Admin delayed-provider isolation", status: "passed", coreLoadMs: ownerCoreLoadMs, providerProbe: "background" });
