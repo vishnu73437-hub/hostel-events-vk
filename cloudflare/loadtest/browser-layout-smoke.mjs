@@ -72,6 +72,15 @@ for (const engine of [
     const ownerErrors = [];
     ownerPage.on("pageerror", error => ownerErrors.push(String(error.message).slice(0, 180)));
     await ownerPage.route("https://eventhub-web-api.ksmu.workers.dev/**", async route => {
+      const corsHeaders = {
+        "access-control-allow-origin": new URL(target).origin,
+        "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
+        "access-control-allow-headers": "Authorization,Content-Type,Accept"
+      };
+      if (route.request().method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
       const url = new URL(route.request().url());
       const path = url.pathname;
       let payload = { ok: true };
@@ -97,7 +106,7 @@ for (const engine of [
       } else if (path === "/api/super-admin/access-reviews") {
         payload = { ok: true, reviews: [] };
       }
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
+      await route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", body: JSON.stringify(payload) });
     });
     const ownerStarted = Date.now();
     await ownerPage.goto(target + "#/admin/control-centre", { waitUntil: "domcontentloaded", timeout: 30000 });
