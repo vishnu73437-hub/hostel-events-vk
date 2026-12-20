@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-const target = process.env.EVENTHUB_TARGET_URL || "https://eventhub-vk.ksmu.workers.dev";
+const target = process.env.EVENTHUB_TARGET_URL || "https://eventhub-web-api.ksmu.workers.dev";
 const vus = Number(process.env.VUS || 600);
 const rounds = Number(process.env.ROUNDS || 3);
 const timeoutMs = Number(process.env.TIMEOUT_MS || 10000);
@@ -9,7 +9,7 @@ const maxP95Ms = Number(process.env.MAX_P95_MS || 5000);
 if (!Number.isInteger(vus) || vus < 1 || vus > 600) throw new Error("VUS must be an integer between 1 and 600.");
 if (!Number.isInteger(rounds) || rounds < 1 || rounds > 10) throw new Error("ROUNDS must be an integer between 1 and 10.");
 
-const url = new URL("/api/health", target).toString();
+const url = new URL("/health", target).toString();
 const samples = [];
 const errors = [];
 const started = performance.now();
@@ -25,7 +25,7 @@ async function hit(user, round) {
     const elapsed = performance.now() - t0;
     if (!response.ok) throw new Error("HTTP " + response.status);
     const data = await response.json();
-    if (data.ok !== true || data.service !== "vk-eventhub-cloudflare") {
+    if (data.ok !== true || data.service !== "eventhub-web-api") {
       throw new Error("Unexpected health payload");
     }
     samples.push(elapsed);
@@ -44,7 +44,7 @@ const elapsedMs = performance.now() - started;
 const total = vus * rounds;
 const report = {
   target: new URL(target).origin,
-  endpoint: "/api/health",
+  endpoint: "/health",
   scenario: "read-only edge health smoke test; no registration, guest, QR or D1 mutation",
   virtual_users: vus,
   rounds,
