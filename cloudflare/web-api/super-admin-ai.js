@@ -178,6 +178,7 @@ export async function pruneSuperAdminAiData(env,scheduledAt=Date.now()){
  const result=await env.DB.prepare("DELETE FROM eventhub_ai_conversations WHERE updated_at<?").bind(cutoff).run();
  await env.DB.prepare("DELETE FROM eventhub_ai_usage WHERE created_at<?").bind(cutoff).run();
  await env.DB.prepare("DELETE FROM eventhub_ai_alert_email_outbox WHERE created_at<?").bind(cutoff).run();
+ await env.DB.prepare("DELETE FROM eventhub_web_inbox WHERE notification_type='platform_alert' AND created_at<?").bind(cutoff).run();
  await env.DB.prepare("DELETE FROM eventhub_ai_approvals WHERE created_at<?").bind(cutoff).run();
  await env.DB.prepare("DELETE FROM eventhub_ai_audit WHERE created_at<?").bind(cutoff).run();
  await env.DB.prepare("UPDATE eventhub_ai_approvals SET status='expired',updated_at=? WHERE status='pending' AND expires_at<=?").bind(new Date(Number(scheduledAt)).toISOString(),new Date(Number(scheduledAt)).toISOString()).run();
