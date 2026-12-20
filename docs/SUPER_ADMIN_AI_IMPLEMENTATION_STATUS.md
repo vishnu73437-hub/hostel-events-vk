@@ -50,6 +50,7 @@ Implemented on the feature branch:
 - Per-record SHA-256 audit integrity and update protection. Independent signed audit checkpoints remain future work.
 - Super Admin Control Centre AI dashboard, assistant, approval queue and settings tabs; new static module included in PWA shell cache.
 - Separate `eventhub-platform-monitor` Worker foundation with a one-minute Cron, read-only frontend/API/D1/backup/heartbeat checks, deduplicated operational alerts and 90-day run-history cleanup. It has no AI binding and is designed to keep deterministic monitoring independent of AI.
+- Monitor alerts enqueue owner PWA inbox notifications immediately and retryable email notifications through the existing signed Auth Worker internal-notification route. Email respects the owner notification preference and uses the existing Maileroo configuration; no new mail secret is introduced.
 - Wrangler config adds the Workers AI binding to the existing Web API Worker. This binding has not been applied to production.
 
 ### Current review
@@ -75,6 +76,6 @@ Implemented on the feature branch:
 - The Web API Workers AI binding is not attached in production.
 - AI is not enabled.
 - AI chat has not been validated against live production inference.
-- Email/PWA alert delivery for AI incidents is not implemented.
+- PWA in-app inbox and email delivery are implemented in the feature branch but have not been deployed or end-to-end tested. Native browser Web Push subscriptions are not included in this slice.
 - AI-generated action execution is intentionally disabled.
 - A successful exact-backup restore rehearsal is still outstanding.
