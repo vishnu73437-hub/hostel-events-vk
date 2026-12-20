@@ -75,6 +75,11 @@ test("service worker has a versioned network-first offline shell and never cache
   assert.ok(!worker.includes("cache.match(request).then(cached=>cached||fetch(request)"));
 });
 
+test("admin dashboards use a defined locale number formatter", () => {
+  assert.match(frontend, /function formatNumber\(/);
+  assert.equal(frontend.includes("money("), false);
+});
+
 test("Super Admin core dashboard does not wait for external provider readiness probes", () => {
   const start = frontend.lastIndexOf("superAdmin:async()=>{");
   const end = frontend.indexOf("adminSummary:async()=>", start);
