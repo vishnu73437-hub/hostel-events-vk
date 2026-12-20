@@ -147,3 +147,20 @@ No Worker source upload or secret change was performed during this later executi
 ### Backup ledger qualification
 
 A subsequent read-only lookup of production `eventhub_web_backup_jobs` did not find the supplied test backup ID `40bdfb35-367a-4814-adc3-6585a3ccc799`. The provider/backup/isolated-restore test result supplied during this execution reports success, and the isolated D1 target was populated with the matching 82-table/756-row data set before migration rehearsal. However, until the backup ID is linked to a production backup-job ledger record, it should be described as a successful end-to-end backup/restore test artifact—not as a confirmed scheduled production backup job.
+
+
+## Addendum — production Worker deployment completed
+
+Both production Worker scripts have now been updated from the repository's `main` source, using the module-content upload path that preserved their existing Worker settings and bindings.
+
+- Auth Worker `eventhub-vk`: production deployment `6d476d2f-6f09-4830-8dbf-1f874c6fde5b`, version 150 (`bad84a44-63a7-40c6-bac0-6606bf8c6044`), routed to 100%.
+- Web API Worker `eventhub-web-api`: production deployment `861fe2ca-8329-4305-a74b-bb8109d46fad`, version 52 (`db4c060c-c5ae-428b-97e8-c05dc647f8d1`), routed to 100%.
+- The Auth Worker source now contains the Owner MFA gate, TOTP/recovery flow and session-bound step-up code.
+- The Web API source now contains the governance/operations monitor, scheduled encrypted backup and isolated restore rehearsal, MFA step-up enforcement and granular Volunteer permission workflow.
+- Existing D1, service, B2, mail, OAuth, pass-signing and internal-secret bindings were checked after upload and remain present.
+- A dedicated randomly generated `MFA_ENCRYPTION_KEY` was added as a Cloudflare Worker secret to `eventhub-vk`. Its value was not printed, committed or shared in chat.
+- The Web API cron trigger remains `*/15 * * * *`; its code gates daily backup and restore tasks on their configured UTC slots.
+
+### Acceptance still outstanding
+
+The Worker uploads and 100% deployments are confirmed through Cloudflare's deployment API. A public HTTP smoke test could not be completed from the available web access path. The Primary Owner must now complete first-login TOTP enrollment and live acceptance: password and OAuth sign-in, TOTP verification/replay rejection, recovery-code single-use, session-bound step-up, and the authenticated Super Admin and Volunteer workflows. The supplied B2/backup test artifact also has not yet been matched to a row in the production backup-job ledger; the scheduled production restore rehearsal will use the latest completed backup recorded in that ledger.
