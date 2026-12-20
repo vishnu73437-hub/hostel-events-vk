@@ -54,7 +54,7 @@ function settings(){
  '<div class="list-item"><div class="list-main"><b>AI-only emergency shutdown</b><span>Stop inference and AI processing; preserve EventHub core services and deterministic monitoring.</span></div><input type="checkbox" data-ai-setting="emergencyShutdown" '+(s.emergencyShutdown?'checked':'')+'></div>'+
  '<div class="stats" style="margin-top:14px">'+
  [['EventHub daily Neuron cap',Number(s.dailyNeuronLimit||7000).toLocaleString()],['Cloudflare free allowance',Number(s.freeAllowanceNeurons||10000).toLocaleString()+' / day'],['Retention',String(s.retentionDays||90)+' days']].map(([a,b])=>'<article class="stat"><span class="stat-label">'+a+'</span><div class="stat-value" style="font-size:18px">'+b+'</div></article>').join("")+
- '</div><p class="tiny muted">Free-first guard: EventHub reserves up to 7,000 Neurons/day for this model, leaving a 3,000-Neuron account-level buffer. This is an application-side estimate, not Cloudflare's live account-wide meter; other Workers AI consumers on the same Cloudflare account share the allowance. On a Paid account, this guard cannot prevent other applications from consuming the shared free quota.</p></div>';
+ '</div><p class="tiny muted">Free-first guard: EventHub reserves up to 7,000 Neurons/day for this model, leaving a 3,000-Neuron account-level buffer. This is an application-side estimate, not Cloudflare&#39;s live account-wide meter; other Workers AI consumers on the same Cloudflare account share the allowance. On a Paid account, this guard cannot prevent other applications from consuming the shared free quota.</p></div>';
 }
 function intelligence(){
  const data=state.intelligence?.data||{};
