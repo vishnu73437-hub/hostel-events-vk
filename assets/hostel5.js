@@ -337,7 +337,7 @@ function workspaceAdmin(path){
   const selected=String(state.eventMediaEventId||events[0]?.id||"");
   const eventOptions=events.filter(e=>e.status!=="archived").map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===selected?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
   const photos=state.adminEventMedia||[];
-  const cards=photos.map(m=>'<article class="glass panel"><img src="'+safeText(m.previewUrl||"")+'" alt="'+safeText(state.lang==="ru"?m.alt_ru:m.alt_en)+'" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px" loading="lazy"><div class="list-item"><div class="list-main"><b>'+safeText(m.original_filename||"Event photo")+'</b><span>'+safeText(m.content_type)+' · '+Math.ceil(Number(m.size_bytes||0)/1024)+' KB '+(m.is_cover?"· Cover":"")+'</span></div></div><div class="toolbar"><button class="btn btn-ghost btn-small" data-action="event-media-cover" data-id="'+safeText(m.id)+'" '+(m.is_cover?"disabled":"")+'>Set cover</button><button class="btn btn-ghost btn-small" data-action="event-media-delete" data-id="'+safeText(m.id)+'">Remove</button></div></article>').join("");
+  const cards=photos.map(m=>'<article class="glass panel"><img src="'+safeText(m.previewUrl||"")+'" alt="'+safeText(state.lang==="ru"?m.alt_ru:m.alt_en)+'" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px" loading="lazy"><div class="list-item"><div class="list-main"><b>'+safeText(m.original_filename||"Event photo")+'</b><span>'+safeText(m.content_type)+' · '+Math.ceil(Number(m.size_bytes||0)/1024)+' KB '+(m.is_cover?"· Cover":"")+'</span></div></div><form data-form="event-media-edit" data-id="'+safeText(m.id)+'"><div class="field"><label>Gallery order</label><input class="input" type="number" name="sort_order" min="0" max="19" value="'+safeText(m.sort_order)+'" required></div><div class="field-row"><div class="field"><label>Alt text (English)</label><input class="input" name="alt_en" maxlength="250" value="'+safeText(m.alt_en||"")+'" required></div><div class="field"><label>Alt text (Russian)</label><input class="input" name="alt_ru" maxlength="250" value="'+safeText(m.alt_ru||"")+'" required></div></div><div class="field-row"><div class="field"><label>Caption (English)</label><input class="input" name="caption_en" maxlength="500" value="'+safeText(m.caption_en||"")+'"></div><div class="field"><label>Caption (Russian)</label><input class="input" name="caption_ru" maxlength="500" value="'+safeText(m.caption_ru||"")+'"></div></div><label><input type="checkbox" name="is_cover" value="true" '+(m.is_cover?"checked":"")+'> Event cover</label><div class="toolbar"><button class="btn btn-ghost btn-small" type="submit">Save photo details</button><button class="btn btn-ghost btn-small" type="button" data-action="event-media-delete" data-id="'+safeText(m.id)+'">Remove</button></div></form></article>').join("");
   return pageHead("EVENT MEDIA","Event photos","Manage event cover images and photo galleries. Images are stored privately and served through Cloudflare.")+'<article class="glass panel"><div class="field"><label>Choose event</label><select class="select" id="event-media-event">'+eventOptions+'</select></div><button class="btn btn-ghost btn-small" data-action="load-event-media" '+(!selected?"disabled":"")+'>Load gallery</button></article>'+(selected?'<form class="glass panel" data-form="event-media-upload" data-event-id="'+safeText(selected)+'"><h3>Upload photos</h3><div class="field"><label>Image (JPEG, PNG or WebP · up to 10 MB)</label><input class="input" type="file" name="file" accept="image/jpeg,image/png,image/webp" required></div><div class="field-row"><div class="field"><label>Accessibility description (English)</label><input class="input" name="alt_en" maxlength="250" required></div><div class="field"><label>Описание изображения (Русский)</label><input class="input" name="alt_ru" maxlength="250" required></div></div><div class="field-row"><div class="field"><label>Caption (English)</label><input class="input" name="caption_en" maxlength="500"></div><div class="field"><label>Подпись (Русский)</label><input class="input" name="caption_ru" maxlength="500"></div></div><label><input type="checkbox" name="is_cover" value="true"> Set as event cover</label><p class="tiny">Maximum 20 images per event. Draft event photos are private to authorized event managers.</p><button class="btn btn-primary" type="submit">Upload photo</button></form>':"")+'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">'+(cards||'<div class="glass panel">No photos loaded for this event yet.</div>')+'</div>';
  }
  if(path==="/admin/storage"){
@@ -1463,12 +1463,29 @@ if(form.id==="manual-scan"){
    else await apiRequest("/api/admin/email-templates",{method:"POST",body});
    state.emailTemplateEditId="";state.emailTemplateDraft=null;state.workspaceLoaded.emailTemplates=false;loadWorkspaceData("/admin/email-templates");render();toast("Email template draft saved.");return;
   }
+  if(kind==="event-media-edit"){
+   const id=String(form.dataset.id||""),body={sort_order:Number(fd.get("sort_order")),alt_en:String(fd.get("alt_en")||""),alt_ru:String(fd.get("alt_ru")||""),caption_en:String(fd.get("caption_en")||""),caption_ru:String(fd.get("caption_ru")||""),is_cover:fd.has("is_cover")};
+   await apiRequest("/api/admin/event-media/"+encodeURIComponent(id),{method:"PATCH",body});
+   state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();toast("Photo details saved.");return;
+  }
   if(kind==="event-media-upload"){
    const eventId=String(form.dataset.eventId||""),file=fd.get("file");
    if(!eventId||!file||!file.size)throw new Error("Choose an event and image first.");
    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>10*1024*1024)throw new Error("Use a JPEG, PNG or WebP image up to 10 MB.");
-   const intent=await apiRequest("/api/storage/uploads",{method:"POST",body:{purpose:"event_image",eventId:Number(eventId),filename:file.name,contentType:file.type,sizeBytes:file.size}});
-   const uploaded=await fetch(EVENTHUB_WEB_API+intent.upload.url,{method:"PUT",headers:{"Authorization":"Bearer "+sessionToken(),"Content-Type":file.type},body:await file.arrayBuffer()});
+   let uploadFile=file;
+   try{
+    if(typeof createImageBitmap==="function"&&typeof document.createElement("canvas").toBlob==="function"){
+     const bitmap=await createImageBitmap(file),scale=Math.min(1,2560/Math.max(bitmap.width,bitmap.height));
+     if(scale<1||file.type!=="image/webp"){
+      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const context=canvas.getContext("2d");context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.86));
+      if(blob&&blob.type==="image/webp")uploadFile=new File([blob],file.name.replace(/\\.[^.]+$/,"")+".webp",{type:"image/webp"});
+     }else bitmap.close?.();
+    }
+   }catch{}
+   const intent=await apiRequest("/api/storage/uploads",{method:"POST",body:{purpose:"event_image",eventId:Number(eventId),filename:uploadFile.name,contentType:uploadFile.type,sizeBytes:uploadFile.size}});
+   const uploaded=await fetch(EVENTHUB_WEB_API+intent.upload.url,{method:"PUT",headers:{"Authorization":"Bearer "+sessionToken(),"Content-Type":file.type},body:await uploadFile.arrayBuffer()});
    const result=await uploaded.json().catch(()=>({ok:false,message:"Image upload returned an invalid response."}));
    if(!uploaded.ok||!result.ok)throw new Error(result.message||"Image upload failed.");
    await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media",{method:"POST",body:{objectId:intent.upload.id,alt_en:String(fd.get("alt_en")||""),alt_ru:String(fd.get("alt_ru")||""),caption_en:String(fd.get("caption_en")||""),caption_ru:String(fd.get("caption_ru")||""),is_cover:fd.has("is_cover")}});
