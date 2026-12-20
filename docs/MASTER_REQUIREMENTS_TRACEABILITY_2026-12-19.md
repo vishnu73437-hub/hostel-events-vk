@@ -303,3 +303,10 @@ All role and event-scope checks must be enforced server-side. Guest private data
 The owner confirmed mandatory unique ticket/QR issuance for successful eligible registrations, server-side atomic capacity enforcement, idempotency across retries/double submissions/webhooks, duplicate-registration prevention, transactional ticket issuance, server-side QR validation and duplicate check-in prevention. Paid-event tickets must not become valid before verified payment. Cancellation and waitlist capacity changes must remain concurrency-safe and audited.
 
 **Status:** approved requirement; existing implementation must be audited and tested for concurrent requests, retries, payment state, cancellation/waitlist races and QR replay. No production registration, ticket or attendance data was changed by this documentation update.
+
+
+## Addendum — Mandatory backup and disaster-recovery confirmation, 20 December 2026
+
+The owner confirmed mandatory daily encrypted production backups, independent protected storage, integrity verification, owner alerts on failures/staleness, durable backup attempt/result history and at least monthly isolated restore rehearsals. Backup state must distinguish configured, attempted, completed, integrity-verified and restore-verified. Production restoration is a separately gated emergency operation with a pre-restore backup, explicit target/impact preview, fresh authenticator-app TOTP, typed confirmation, audit and post-restore validation. Encryption recovery material must be held separately from backups. RPO/RTO claims require measured evidence.
+
+**Acceptance blocker:** the prior live audit observed zero scheduled backup-job rows. The feature remains unaccepted until actual scheduled backups and a fresh isolated restore are demonstrated. No production backup, database or configuration was changed by this documentation update.
