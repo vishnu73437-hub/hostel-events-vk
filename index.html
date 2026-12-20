@@ -34,7 +34,7 @@
           .catch(error=>console.warn("EventHub offline support could not be enabled:",error?.message||"registration failed"));
       });
     }</script>
-  <script src="/assets/hostel5.js?v=20261220-4" defer></script>
+  <script src="/assets/hostel5.js?v=20261220-5" defer></script>
   <script type="module">
     import qrcode from "/assets/qrcode.mjs";
     window.createHostel5QR = (value) => { const qr = qrcode(0, "M"); qr.addData(String(value)); qr.make(); return qr.createDataURL(5, 4); };
