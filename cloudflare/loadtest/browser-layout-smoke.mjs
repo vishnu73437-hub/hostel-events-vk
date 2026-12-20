@@ -67,76 +67,65 @@ for (const engine of [
     // The Primary Owner control centre must render core controls without waiting
     // for the slower external provider inventory (B2, GitHub and Workers AI).
     const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await ownerContext.addInitScript(() => sessionStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token"));
+    await ownerContext.addInitScript(() => {
+      sessionStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token");
+      window.__providerProbeCompleted = false;
+      window.__ownerApiRequests = [];
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(typeof input === "string" ? input : input.url, location.href);
+        if (url.hostname !== "eventhub-web-api.ksmu.workers.dev") return originalFetch(input, init);
+        window.__ownerApiRequests.push(url.pathname);
+        let payload = { ok: true };
+        if (url.pathname === "/api/me") {
+          payload = { ok: true, account: { id: "smoke-owner", email: "owner-smoke@example.invalid", full_name: "Smoke Owner", status: "active" }, roles: [{ role: "super_admin", active: 1, event_id: null }] };
+        } else if (url.pathname === "/api/public/events") {
+          payload = { ok: true, events: [] };
+        } else if (url.pathname === "/api/public/announcements") {
+          payload = { ok: true, announcements: [] };
+        } else if (url.pathname === "/api/super-admin/overview") {
+          payload = { ok: true, overview: { accounts: 2, assignedUsers: 1, openIncidents: 0, openAlerts: 0 } };
+        } else if (url.pathname === "/api/super-admin/users") {
+          payload = { ok: true, users: [] };
+        } else if (url.pathname === "/api/super-admin/providers") {
+          await new Promise(resolve => setTimeout(resolve, 6000));
+          window.__providerProbeCompleted = true;
+          payload = { ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] };
+        } else if (url.pathname === "/api/super-admin/invitations") {
+          payload = { ok: true, invitations: [], events: [] };
+        } else if (url.pathname === "/api/super-admin/security/events") {
+          payload = { ok: true, events: [] };
+        } else if (url.pathname === "/api/super-admin/security/incidents") {
+          payload = { ok: true, incidents: [] };
+        } else if (url.pathname === "/api/super-admin/operations") {
+          payload = { ok: true, alerts: [], runs: [], backups: [] };
+        } else if (url.pathname === "/api/super-admin/settings") {
+          payload = { ok: true, settings: [] };
+        } else if (url.pathname === "/api/super-admin/access-reviews") {
+          payload = { ok: true, reviews: [] };
+        }
+        return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+      };
+    });
     const ownerPage = await ownerContext.newPage();
     const ownerErrors = [];
-    const ownerRequests = [];
-    const ownerFailures = [];
-    let providerProbeCompleted = false;
     ownerPage.on("pageerror", error => ownerErrors.push(String(error.message).slice(0, 180)));
-    ownerPage.on("request", request => {
-      if (request.url().includes("eventhub-web-api.ksmu.workers.dev")) ownerRequests.push({ method: request.method(), path: new URL(request.url()).pathname });
-    });
-    ownerPage.on("requestfailed", request => {
-      if (request.url().includes("eventhub-web-api.ksmu.workers.dev")) ownerFailures.push({ path: new URL(request.url()).pathname, error: request.failure()?.errorText });
-    });
-    await ownerPage.route("**/*", async route => {
-      if (new URL(route.request().url()).hostname !== "eventhub-web-api.ksmu.workers.dev") {
-        await route.continue();
-        return;
-      }
-      const corsHeaders = {
-        "access-control-allow-origin": new URL(target).origin,
-        "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
-        "access-control-allow-headers": "Authorization,Content-Type,Accept"
-      };
-      if (route.request().method() === "OPTIONS") {
-        await route.fulfill({ status: 204, headers: corsHeaders });
-        return;
-      }
-      const url = new URL(route.request().url());
-      const path = url.pathname;
-      let payload = { ok: true };
-      if (path === "/api/me") {
-        payload = { ok: true, account: { id: "smoke-owner", email: "owner-smoke@example.invalid", full_name: "Smoke Owner", status: "active" }, roles: [{ role: "super_admin", active: 1, event_id: null }] };
-      } else if (path === "/api/super-admin/overview") {
-        payload = { ok: true, overview: { accounts: 2, assignedUsers: 1, openIncidents: 0, openAlerts: 0 } };
-      } else if (path === "/api/super-admin/users") {
-        payload = { ok: true, users: [] };
-      } else if (path === "/api/super-admin/providers") {
-        setTimeout(() => {
-          providerProbeCompleted = true;
-          route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", body: JSON.stringify({ ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] }) })
-            .catch(error => ownerErrors.push("Delayed provider response failed: " + String(error.message || error)));
-        }, 6000);
-        return;
-      } else if (path === "/api/super-admin/invitations") {
-        payload = { ok: true, invitations: [], events: [] };
-      } else if (path === "/api/super-admin/security/events") {
-        payload = { ok: true, events: [] };
-      } else if (path === "/api/super-admin/security/incidents") {
-        payload = { ok: true, incidents: [] };
-      } else if (path === "/api/super-admin/operations") {
-        payload = { ok: true, alerts: [], runs: [], backups: [] };
-      } else if (path === "/api/super-admin/settings") {
-        payload = { ok: true, settings: [] };
-      } else if (path === "/api/super-admin/access-reviews") {
-        payload = { ok: true, reviews: [] };
-      }
-      await route.fulfill({ status: 200, headers: corsHeaders, contentType: "application/json", body: JSON.stringify(payload) });
-    });
     const ownerStarted = Date.now();
     await ownerPage.goto(target + "#/admin/control-centre", { waitUntil: "domcontentloaded", timeout: 30000 });
     await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Global search"), null, { timeout: 5000 });
     const ownerCoreLoadMs = Date.now() - ownerStarted;
     assert.ok(ownerCoreLoadMs < 4000, "Super Admin core controls blocked for " + ownerCoreLoadMs + "ms by provider probes");
     const ownerCoreText = await ownerPage.locator("#app").innerText();
+    const providerCompletedEarly = await ownerPage.evaluate(() => window.__providerProbeCompleted);
+    assert.equal(providerCompletedEarly, false, "Provider readiness unexpectedly completed before the core dashboard rendered");
     assert.ok(ownerCoreText.includes("Checking provider health in the background. Core controls remain available."),
-      "Provider loading state missing. Provider completed=" + providerProbeCompleted + "; app=" + ownerCoreText.slice(0, 1800) + "; requests=" + JSON.stringify(ownerRequests) + "; failures=" + JSON.stringify(ownerFailures));
+      "Provider loading state missing. app=" + ownerCoreText.slice(0, 1800) + "; requests=" + JSON.stringify(await ownerPage.evaluate(() => window.__ownerApiRequests)));
     await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Mock provider"), null, { timeout: 12000 });
+    assert.equal(await ownerPage.evaluate(() => window.__providerProbeCompleted), true);
     assert.equal(ownerErrors.length, 0, engine.name + ": Super Admin mock workspace produced browser errors: " + ownerErrors.join("; "));
     results.push({ engine: engine.name, device: "Super Admin delayed-provider isolation", status: "passed", coreLoadMs: ownerCoreLoadMs, providerProbe: "background" });
     await ownerContext.close();
+
 
     // PWA lifecycle is tested in a clean browser context, separately from
     // responsive layout checks, so cached state cannot hide first-install bugs.
