@@ -386,7 +386,7 @@ test("audit and attendance export are connected to the active administrator work
 test("volunteer event switching refreshes checkpoint options and blocks empty/invalid scan submissions", () => {
   const helperStart = frontend.lastIndexOf("function syncVolunteerCheckpointOptions(eventId)");
   const scanStart = frontend.lastIndexOf("async function submitScannedPass(raw)");
-  const scanEnd = frontend.indexOf("function renderCertificate()", scanStart);
+  const scanEnd = frontend.indexOf("function header(){", scanStart);
   const changeStart = frontend.indexOf('window.addEventListener("change",ev=>{');
   assert.ok(helperStart >= 0 && scanStart > helperStart && scanEnd > scanStart && changeStart >= 0);
   const helper = frontend.slice(helperStart, scanStart);
