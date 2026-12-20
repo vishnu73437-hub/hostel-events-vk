@@ -9,13 +9,13 @@
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — owner protection staged and isolated-tested; MFA and production rollout open** |
-| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **Not started — existing role endpoints are only a partial foundation** |
-| 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **Not started — current Admin workspace is not the approved Control Centre** |
+| 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — TOTP crypto, owner enrollment/login/recovery flow and UI are committed and CI-tested; production migration, secret binding, deployment and owner enrollment remain open** |
+| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **Partially implemented — owner-only user directory, account status and access-review APIs/UI foundations staged; invitation delivery and granular permission scopes remain open** |
+| 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **Partially implemented — Control Centre UI and live API data contracts committed; navigation held back until backend rollout; global search/adaptive navigation remain open** |
 | 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **Not started — provider APIs and permission boundaries need mapping** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **Partially implemented — one scheduled backup completed and passed in-Worker byte/AES-GCM/manifest verification; fresh isolated restore of that backup remains open** |
-| 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **Not started — approved requirements only** |
-| 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **Partially implemented foundations exist; unified owner workflows and live monitoring acceptance remain open** |
+| 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **Partially implemented — append-only security event schema, incident APIs and account-session revocation foundations staged; anomaly detection and emergency lockdown remain open** |
+| 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **Partially implemented — owner operations APIs/UI foundations, backup visibility and a functional registration-pause setting staged; monitoring and bounded automation remain open** |
 | 8 | End-to-end testing, staged deployment, mobile/accessibility acceptance, rollback and operational handover | **Not started — final acceptance gate** |
 
 ## Verified implementation checkpoint — 20 December 2026
@@ -109,3 +109,22 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 8. Complete cross-role, mobile, accessibility, security, failure and rollback acceptance.
 
 **Current overall status: implementation in progress; not production-accepted.**
+### Coordinated MFA and Super Admin platform foundations — 20 December 2026, 10:25 UTC
+
+- Added `cloudflare/mfa-crypto.js`: RFC 6238 TOTP (HMAC-SHA1), Base32, ±1 time-step verification, replay-counter support and AES-GCM encryption bound to the account ID. The encryption key is a separate `MFA_ENCRYPTION_KEY`, not the backup encryption key.
+- Added crypto tests for the RFC 6238 known-answer vector, Base32 round-trip, clock skew/replay rejection, account-bound encryption and wrong-key rejection.
+- Updated `cloudflare/auth.js` so the Primary Owner is gated after password login, Google/Telegram OAuth handoff exchange and Telegram email-verification session creation. The owner gets a limited MFA-enrolment challenge before the first session; subsequent sign-ins require TOTP or one-time recovery code. Recovery codes are stored as hashes and shown only once in the frontend.
+- Updated the frontend with owner enrolment, TOTP challenge and one-time recovery-code screens. The existing Google/Telegram flow now routes MFA challenge responses into the same UI.
+- Updated the Web API auth proxy to allow only the three explicit MFA endpoints. Added Primary Owner MFA-protected APIs for overview, user directory, account status/session revocation, access reviews, security event history, incident management, operations/backup visibility and allow-listed platform settings.
+- Added an owner-only Control Centre UI that consumes these APIs. Its sidebar entry is intentionally withheld until the matching backend and database release is deployed.
+- Added `cloudflare/migrations/0020_super_admin_governance_operations.sql` with additive tables for Admin invitations, access reviews, append-only security events, incidents, operations alerts/runs and versioned platform settings. The registration-pause setting is enforced at the registration API boundary.
+- Applied migration 0020 only to the isolated restore-rehearsal D1 and verified all seven new tables. No production D1 data was changed.
+- Worker CI passed after the auth-proxy, user lifecycle, security and operations API changes: [run 50612728213](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50612728213). This is source/contract CI evidence, not proof of a production release.
+
+**Production gate remains closed:** migrations 0017–0020 are not applied to production; `MFA_ENCRYPTION_KEY` has not been configured; neither Worker contains these new source changes; owner MFA has not been enrolled or tested against production. The Control Centre navigation is therefore hidden. Do not deploy the Web API MFA gate before the matching Auth Worker, production schema and separate encryption secret are ready together.
+
+**Remaining Phase 1 work:** verify the complete owner step-up lifecycle for sensitive operations, ensure safe MFA reset/recovery and session revocation, test concurrent/replayed challenge behavior against D1, configure the separate secret, take a fresh backup and complete the staged production rollout with the owner present to enrol. WebAuthn/passkeys and independent break-glass recovery remain future work unless explicitly added to the acceptance scope.
+
+**Remaining Phase 2–3 work:** invitation creation and trusted delivery/acceptance, full role/scope matrix and expiry/review workflows, global search, adaptive navigation, mobile usability and complete owner-only UI actions.
+
+**Remaining Phase 6–7 work:** real anomaly signals, security alerts, emergency lockdown/recovery workflow, provider health/latency monitoring, operational alert ingestion, bounded automation with approval limits, and owner reporting. The new schema alone does not provide these services.
