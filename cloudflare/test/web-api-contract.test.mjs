@@ -1911,3 +1911,16 @@ test("Super Admin governance migration is additive and security event history is
   assert.ok(!migration.includes("DROP TABLE"));
   assert.ok(!migration.includes("DELETE FROM"));
 });
+
+
+test("authenticated account lookup overlaps independent session-touch and role queries", () => {
+  const start = api.indexOf("async function account(request,env){");
+  const end = api.indexOf("const hasRole=", start);
+  assert.ok(start >= 0 && end > start, "account lookup function must exist");
+  const block = api.slice(start, end);
+  assert.ok(block.includes("await Promise.all(["), "independent D1 operations should run concurrently");
+  const touch = block.indexOf("UPDATE account_sessions SET last_seen_at=?");
+  const roles = block.indexOf("SELECT role,event_id FROM eventhub_web_roles");
+  assert.ok(touch >= 0 && roles >= 0, "both session touch and role lookup must be retained");
+  assert.ok(block.indexOf(".run()") < block.indexOf(".all()"), "both operations remain explicit D1 queries");
+});
