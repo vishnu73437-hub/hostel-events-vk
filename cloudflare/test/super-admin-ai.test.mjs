@@ -111,3 +111,26 @@ test("AI model context contains bounded operational, security and alert evidence
  assert.match(moduleSource,/LIMIT 8/);
  assert.doesNotMatch(moduleSource,/SELECT .*email.*FROM eventhub_web_registrations/);
 });
+
+test("Workers AI free-first guard reserves Neurons atomically before inference and fails closed at the EventHub daily cap",()=>{
+ assert.match(moduleSource,/daily_neuron_limit/);
+ assert.match(moduleSource,/eventhub_ai_neuron_reservations/);
+ assert.match(moduleSource,/FREE_NEURON_BUDGET_EXHAUSTED/);
+ assert.match(moduleSource,/5500\/1000000\+maxOutputTokens\*36400\/1000000/);
+ assert.match(moduleSource,/max_tokens:maxOutputTokens/);
+ assert.match(moduleSource,/status='released'/);
+ assert.match(moduleSource,/neuron_usage/);
+});
+
+test("Free-Neuron migration sets a 7,000-Neuron EventHub cap and supports reservation accounting",()=>{
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE accounts(id TEXT PRIMARY KEY); INSERT INTO accounts(id) VALUES('owner');");
+ db.exec(migration);
+ db.exec("CREATE TABLE eventhub_ai_settings(singleton INTEGER PRIMARY KEY, ai_enabled INTEGER DEFAULT 0, emergency_shutdown INTEGER DEFAULT 0, daily_budget_usd REAL DEFAULT 5, monthly_budget_usd REAL DEFAULT 50, retention_days INTEGER DEFAULT 90, updated_at TEXT, revision INTEGER DEFAULT 1); INSERT INTO eventhub_ai_settings(singleton,updated_at) VALUES(1,'now');");
+ db.exec("CREATE TABLE eventhub_ai_usage(id TEXT PRIMARY KEY, owner_account_id TEXT, conversation_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, estimated_cost_usd REAL, created_at TEXT);");
+ db.exec(migration);
+ const settings=db.prepare("SELECT daily_neuron_limit FROM eventhub_ai_settings WHERE singleton=1").get();
+ assert.equal(settings.daily_neuron_limit,7000);
+ assert.equal(db.prepare("SELECT neuron_usage FROM pragma_table_info('eventhub_ai_usage') WHERE name='neuron_usage'").get().neuron_usage,1);
+ db.close();
+});
