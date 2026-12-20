@@ -353,10 +353,10 @@ async function primaryOwnerMfaEnabled(user,env){
 const VOLUNTEER_PERMISSION_KEYS=["attendance.view","qr.entry","qr.proof","qr.exit","shift.view"];
 async function hasVolunteerPermission(user,eventId,permission,env){
  if(!Number.isInteger(Number(eventId))||!VOLUNTEER_PERMISSION_KEYS.includes(permission))return false;
- if(hasRole(user,["admin"],Number(eventId)))return true;
  if(hasRole(user,["super_admin"],Number(eventId))){
   return await isPrimaryOwner(user,env)&&await primaryOwnerMfaEnabled(user,env);
  }
+ if(hasRole(user,["admin"],Number(eventId)))return true;
  if(!hasRole(user,["volunteer"],Number(eventId)))return false;
  const assignment=await env.DB.prepare("SELECT s.permissions_json,s.starts_at,s.expires_at FROM eventhub_web_staff s JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 WHERE s.account_id=? AND s.event_id=? AND s.role='volunteer' LIMIT 1").bind(user.id,Number(eventId)).first();
  if(!assignment)return false;
@@ -2127,6 +2127,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    if((managed.role==="admin"&&managed.event_id!==null)||(managed.role==="volunteer"&&(managed.event_id===null||!Number.isInteger(Number(managed.event_id))||Number(managed.event_id)<1)))return fail("Invitation scope is invalid.",409);
    const verified=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE id=? AND lower(email)=lower(?)").bind(u.id,u.email).first();
    if(!verified||verified.status!=="active"||!verified.email_verified_at)return fail("Accepting an invitation requires an active account with a verified matching email address.",403);
+   if(managed.role==="volunteer"&&managed.volunteer_expires_at&&(!Number.isFinite(Date.parse(managed.volunteer_expires_at))||Date.parse(managed.volunteer_expires_at)<=Date.now()))return fail("This Volunteer assignment window has expired. Ask the Primary Owner for a new invitation.",409);
    const consumedAt=now();
    const statements=[
     env.DB.prepare("UPDATE eventhub_admin_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND token_hash=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? AND lower(email)=lower(?) AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND status='active' AND email_verified_at IS NOT NULL AND lower(email)=lower(?))").bind(u.id,consumedAt,managed.id,tokenHash,consumedAt,u.email,u.id,u.email),
@@ -2144,6 +2145,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const verified=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE id=? AND lower(email)=lower(?)").bind(u.id,u.email).first();
   if(!verified||verified.status!=="active"||!verified.email_verified_at)return fail("Accepting an invitation requires an active account with a verified matching email address.",403);
   if(inv.role!=="volunteer")return fail("This legacy staff invitation is no longer valid. Ask an Admin for a new Volunteer invitation.",410);
+  if(inv.volunteer_expires_at&&(!Number.isFinite(Date.parse(inv.volunteer_expires_at))||Date.parse(inv.volunteer_expires_at)<=Date.now()))return fail("This Volunteer assignment window has expired. Ask an Admin for a new invitation.",409);
   const stamp=now();
   const result=await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(u.id,stamp,inv.id).run();
   if(!(result.meta?.changes>0))return fail("Invitation was already used.",409);
