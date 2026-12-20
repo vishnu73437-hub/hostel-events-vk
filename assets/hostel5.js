@@ -1921,7 +1921,15 @@ function loadWorkspaceData(path){
    },
    adminAudit:async()=>{const p=await apiRequest("/api/admin/audit");state.adminAudit=p.audit||[];},
    emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
-   adminMedia:async()=>{\n    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];\n    const eventId=state.eventMediaEventId||String(state.adminEvents.find(e=>e.status!=="archived")?.id||"");state.eventMediaEventId=eventId;\n    state.adminEventMedia=[];\n    if(eventId){const media=await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];\n     await Promise.all(state.adminEventMedia.map(async item=>{try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/event-media/"+encodeURIComponent(item.id)+"/file",{headers:{"Authorization":"Bearer "+sessionToken()}});if(response.ok)item.previewUrl=URL.createObjectURL(await response.blob());}catch{}}));\n    }\n   },\n   adminSupport:async()=>{
+   adminMedia:async()=>{
+    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const eventId=state.eventMediaEventId||String(state.adminEvents.find(e=>e.status!=="archived")?.id||"");state.eventMediaEventId=eventId;
+    state.adminEventMedia=[];
+    if(eventId){const media=await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];
+     await Promise.all(state.adminEventMedia.map(async item=>{try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/event-media/"+encodeURIComponent(item.id)+"/file",{headers:{"Authorization":"Bearer "+sessionToken()}});if(response.ok)item.previewUrl=URL.createObjectURL(await response.blob());}catch{}}));
+    }
+   },
+   adminSupport:async()=>{
     const [queue,roles,settings]=await Promise.all([apiRequest("/api/admin/support"),apiRequest("/api/admin/roles"),hasWebRole("super_admin")?apiRequest("/api/admin/support/settings"):Promise.resolve({settings:null})]);
     state.adminSupportThreads=queue.threads||[];state.adminRoles=roles.roles||[];state.adminSupportSettings=settings.settings||null;
     const parts=path.split("/").filter(Boolean);state.adminSupportThread=null;state.adminSupportMessages=[];state.adminSupportAssignmentHistory=[];state.adminSupportAttachments=[];
