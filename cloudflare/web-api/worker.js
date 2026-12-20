@@ -83,6 +83,9 @@ async function sendEventNotification(env,registrationId,recipientAccountId,notif
   await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?,?,?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,targetUrl,registrationId+":"+recipientAccountId+":"+notificationType,now()).run();
  }
  if(preferences?.email_enabled===0||!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
+ const recipient=await env.DB.prepare("SELECT preferred_language FROM accounts WHERE id=?").bind(recipientAccountId).first();
+ const registration=await env.DB.prepare("SELECT event_id FROM eventhub_web_registrations WHERE id=?").bind(registrationId).first();
+ payload={...payload,eventId:payload.eventId||registration?.event_id||null,language:payload.language||recipient?.preferred_language||"en"};
  const stamp=now();
  try{
   let row=await env.DB.prepare("SELECT id,status,updated_at FROM eventhub_web_email_notifications WHERE registration_id=? AND recipient_account_id=? AND notification_type=?").bind(registrationId,recipientAccountId,notificationType).first();
