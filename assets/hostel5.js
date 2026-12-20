@@ -326,6 +326,13 @@ function workspaceAdmin(path){
  const regs=Array.isArray(state.adminRegistrations)?state.adminRegistrations:[];
  const roles=Array.isArray(state.adminRoles)?state.adminRoles:[];
  const money=(n)=>Number.isFinite(Number(n))?String(n):"—";
+ if(path==="/admin/media"){
+  const selected=String(state.eventMediaEventId||events[0]?.id||"");
+  const eventOptions=events.filter(e=>e.status!=="archived").map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===selected?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
+  const photos=state.adminEventMedia||[];
+  const cards=photos.map(m=>'<article class="glass panel"><img src="'+safeText(m.previewUrl||"")+'" alt="'+safeText(state.lang==="ru"?m.alt_ru:m.alt_en)+'" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px" loading="lazy"><div class="list-item"><div class="list-main"><b>'+safeText(m.original_filename||"Event photo")+'</b><span>'+safeText(m.content_type)+' · '+Math.ceil(Number(m.size_bytes||0)/1024)+' KB '+(m.is_cover?"· Cover":"")+'</span></div></div><div class="toolbar"><button class="btn btn-ghost btn-small" data-action="event-media-cover" data-id="'+safeText(m.id)+'" '+(m.is_cover?"disabled":"")+'>Set cover</button><button class="btn btn-ghost btn-small" data-action="event-media-delete" data-id="'+safeText(m.id)+'">Remove</button></div></article>').join("");
+  return pageHead("EVENT MEDIA","Event photos","Manage event cover images and photo galleries. Images are stored privately and served through Cloudflare.")+'<article class="glass panel"><div class="field"><label>Choose event</label><select class="select" id="event-media-event">'+eventOptions+'</select></div><button class="btn btn-ghost btn-small" data-action="load-event-media" '+(!selected?"disabled":"")+'>Load gallery</button></article>'+(selected?'<form class="glass panel" data-form="event-media-upload" data-event-id="'+safeText(selected)+'"><h3>Upload photos</h3><div class="field"><label>Image (JPEG, PNG or WebP · up to 10 MB)</label><input class="input" type="file" name="file" accept="image/jpeg,image/png,image/webp" required></div><div class="field-row"><div class="field"><label>Accessibility description (English)</label><input class="input" name="alt_en" maxlength="250" required></div><div class="field"><label>Описание изображения (Русский)</label><input class="input" name="alt_ru" maxlength="250" required></div></div><div class="field-row"><div class="field"><label>Caption (English)</label><input class="input" name="caption_en" maxlength="500"></div><div class="field"><label>Подпись (Русский)</label><input class="input" name="caption_ru" maxlength="500"></div></div><label><input type="checkbox" name="is_cover" value="true"> Set as event cover</label><p class="tiny">Maximum 20 images per event. Draft event photos are private to authorized event managers.</p><button class="btn btn-primary" type="submit">Upload photo</button></form>':"")+'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">'+(cards||'<div class="glass panel">No photos loaded for this event yet.</div>')+'</div>';
+ }
  if(path==="/admin/storage"){
   if(!hasWebRole("super_admin"))return emptyPanel("Super Admin permission required.");
   const backupId=state.storageBackupId||"",output=state.storageOutput?'<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;padding:14px;border-radius:12px;background:var(--panel);font-size:11px">'+safeText(state.storageOutput)+'</pre>':"";
@@ -654,6 +661,10 @@ document.addEventListener("click",async ev=>{
  if(action==="close-modal"){closeModal();return;}
  if(action==="role-choice"){const role=actionEl.dataset.role;state.role=role;closeModal();go(roleHome[role]||"/me");return;}
  if(action==="open-event"){state.selectedEvent=actionEl.dataset.id;go("/events/"+state.selectedEvent);return;}
+ if(action==="load-event-media"){const eventId=$("#event-media-event")?.value||"";if(!eventId)return;state.eventMediaEventId=eventId;state.adminEventMedia=[];state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();return;}
+ if(action==="event-media-cover"){const item=state.adminEventMedia.find(x=>x.id===actionEl.dataset.id);if(!item)return;await apiRequest("/api/admin/event-media/"+encodeURIComponent(item.id),{method:"PATCH",body:{sort_order:Number(item.sort_order||0),is_cover:true,alt_en:item.alt_en,alt_ru:item.alt_ru,caption_en:item.caption_en,caption_ru:item.caption_ru}});state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();toast("Event cover updated.");return;}
+ if(action==="event-media-delete"){const item=state.adminEventMedia.find(x=>x.id===actionEl.dataset.id);if(!item||!confirm("Remove this event photo?"))return;await apiRequest("/api/admin/event-media/"+encodeURIComponent(item.id),{method:"DELETE"});state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();toast("Event photo removed.");return;}
+
  if(action==="register-event"){const eventId=actionEl.dataset.id;if(!sessionToken()){try{sessionStorage.setItem("eventhub-return-to","/events/"+eventId+"/register");}catch{}go("/login");render();}else go("/events/"+eventId+"/register");return;}
  if(action==="category-go"){state.category=actionEl.dataset.category;state.query="";go("/events");return;}
  if(action==="filter-category"){state.category=actionEl.dataset.category;render();return;}
@@ -774,6 +785,14 @@ function loadWorkspaceData(path){
   key=path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/team"?"adminRoles":path==="/admin/communications"?"announcements":path==="/admin/analytics"?"adminAnalytics":path==="/admin/audit"?"adminAudit":path==="/admin/shifts"?"adminShifts":path==="/admin/attendance"?"adminAttendance":"";
   const jobs={
    adminSummary:async()=>{const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];},
+   adminMedia:async()=>{
+    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const eventId=state.eventMediaEventId||String(state.adminEvents.find(e=>e.status!=="archived")?.id||"");state.eventMediaEventId=eventId;
+    if(eventId){const media=await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];
+     await Promise.all(state.adminEventMedia.map(async item=>{try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/event-media/"+encodeURIComponent(item.id)+"/file",{headers:{"Authorization":"Bearer "+sessionToken()}});if(response.ok)item.previewUrl=URL.createObjectURL(await response.blob());}catch{}}));
+    }
+   },
+   emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
    adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
    adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
    adminRoles:async()=>{const [p,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=p.roles||[];state.adminEvents=e.events||[];},
@@ -1428,6 +1447,17 @@ if(form.id==="manual-scan"){
    await apiRequest("/api/admin/ticket-types",{method:"POST",body:{eventId:Number(eventId),name:String(fd.get("name")||"").trim(),description:String(fd.get("description")||""),priceMinor:Math.round(price*100),currency:String(fd.get("currency")||"RUB").trim().toUpperCase(),quantity}});
    state.adminTicketTypes=(await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[];state.workspaceLoaded.adminTickets=true;render();toast("Ticket type created.");return;
   }
+  if(kind==="event-media-upload"){
+   const eventId=String(form.dataset.eventId||""),file=fd.get("file");
+   if(!eventId||!file||!file.size)throw new Error("Choose an event and image first.");
+   if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>10*1024*1024)throw new Error("Use a JPEG, PNG or WebP image up to 10 MB.");
+   const intent=await apiRequest("/api/storage/uploads",{method:"POST",body:{purpose:"event_image",eventId:Number(eventId),filename:file.name,contentType:file.type,sizeBytes:file.size}});
+   const uploaded=await fetch(EVENTHUB_WEB_API+intent.upload.url,{method:"PUT",headers:{"Authorization":"Bearer "+sessionToken(),"Content-Type":file.type},body:await file.arrayBuffer()});
+   const result=await uploaded.json().catch(()=>({ok:false,message:"Image upload returned an invalid response."}));
+   if(!uploaded.ok||!result.ok)throw new Error(result.message||"Image upload failed.");
+   await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media",{method:"POST",body:{objectId:intent.upload.id,alt_en:String(fd.get("alt_en")||""),alt_ru:String(fd.get("alt_ru")||""),caption_en:String(fd.get("caption_en")||""),caption_ru:String(fd.get("caption_ru")||""),is_cover:fd.has("is_cover")}});
+   state.eventMediaEventId=eventId;state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();toast("Event photo uploaded and verified.");return;
+  }
   if(kind==="event-editor"){
    const dt=String(fd.get("dateTime")||""),[event_date,event_time]=dt.split("T");
    let schema;try{schema=JSON.parse(String(fd.get("registrationSchema")||"[]"));}catch{throw new Error("Registration schema must be valid JSON.");}
@@ -1584,7 +1614,7 @@ function loadWorkspaceData(path){
    }
   };
  }else if(path.startsWith("/admin")){
-  key=path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+  key=path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
