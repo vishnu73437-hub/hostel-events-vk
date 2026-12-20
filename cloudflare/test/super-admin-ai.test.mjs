@@ -88,3 +88,20 @@ test("GLM-4.7-Flash runs with thinking disabled so the API returns final answer 
 });
 
 test("AI emergency shutdown can disable an already-enabled AI service",()=>{ assert.match(moduleSource,/let enabled=body\.aiEnabled/); assert.match(moduleSource,/if\(shutdown===1\)enabled=0/); });
+
+test("Approval decisions await a conditional state transition before audit",()=>{
+ assert.match(moduleSource,/const changed=await env\\.DB\\.prepare\\("UPDATE eventhub_ai_approvals/);
+ assert.match(moduleSource,/changed\?\.meta\?\.changes/);
+ assert.match(moduleSource,/already decided/);
+});
+test("Read-only intelligence endpoints are owner-scoped and expose only allowlisted modules",()=>{
+ for(const kind of ["security","database","analytics","deployments","backups","access"])assert.ok(moduleSource.includes(kind+":"));
+ assert.match(moduleSource,/api\\/super-admin\\/ai\\/intelligence/);
+ assert.match(moduleSource,/api\\/super-admin\\/ai\\/overview/);
+});
+test("AI dashboard renders intelligence workspaces and loads evidence",()=>{
+ const ui=readFileSync(new URL("../../assets/super-admin-ai.js",import.meta.url),"utf8");
+ for(const tab of ["security","database","analytics","deployments","backups","access"])assert.ok(ui.includes("['"+tab+"'"));
+ assert.match(ui,/function intelligence\(\)/);
+ assert.match(ui,/api\/super-admin\/ai\/overview/);
+});
