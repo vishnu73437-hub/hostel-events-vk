@@ -1,0 +1,69 @@
+name: EventHub external uptime monitor
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/eventhub-external-uptime.yml"
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eventhub-external-uptime
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Verify public EventHub website, PWA and API
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public website and PWA assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="https://ksmuhostel5.cc.cd"
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 25 "$origin/" -o /tmp/eventhub-home.html
+          grep -q 'assets/hostel5.js' /tmp/eventhub-home.html
+          grep -q 'assets/hostel5.css' /tmp/eventhub-home.html
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 25 "$origin/site.webmanifest" -o /tmp/eventhub-manifest.json
+          node - <<'NODE'
+          const fs=require("node:fs");
+          const m=JSON.parse(fs.readFileSync("/tmp/eventhub-manifest.json","utf8"));
+          if(m.display!=="standalone"||m.scope!=="/"||m.start_url!=="/") throw new Error("PWA manifest scope/install contract failed");
+          for(const size of ["192x192","512x512"]) {
+            if(!m.icons?.some(icon=>icon.sizes===size&&icon.type==="image/png")) throw new Error("Missing PWA icon "+size);
+          }
+          console.log("Website shell and PWA manifest are healthy");
+          NODE
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 25 "$origin/service-worker.js" -o /tmp/eventhub-service-worker.js
+          grep -q 'CACHE_PREFIX = "eventhub-shell-"' /tmp/eventhub-service-worker.js
+          for asset in pwa-icon-180.png pwa-icon-192.png pwa-icon-512.png jsQR.js; do
+            curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 25 "$origin/assets/$asset" -o "/tmp/$asset"
+            test -s "/tmp/$asset"
+          done
+      - name: Check production API health and public event catalogue
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://eventhub-web-api.ksmu.workers.dev"
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 25 "$api/health" -o /tmp/eventhub-health.json
+          node - <<'NODE'
+          const fs=require("node:fs");
+          const h=JSON.parse(fs.readFileSync("/tmp/eventhub-health.json","utf8"));
+          if(h.ok!==true||h.service!=="eventhub-web-api") throw new Error("Production API health contract failed");
+          console.log("Production API health is OK");
+          NODE
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 25 "$api/api/public/events" -o /tmp/eventhub-events.json
+          node - <<'NODE'
+          const fs=require("node:fs");
+          const x=JSON.parse(fs.readFileSync("/tmp/eventhub-events.json","utf8"));
+          if(x.ok!==true||!Array.isArray(x.events)) throw new Error("Public event catalogue contract failed");
+          if(x.events.some(e=>!Array.isArray(e.media)||typeof e.cover_image_url!=="string")) throw new Error("Public event media metadata contract failed");
+          console.log("Public event catalogue is healthy; active events:",x.events.length);
+          NODE

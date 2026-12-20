@@ -7,6 +7,8 @@ on:
     paths:
       - "cloudflare/loadtest/**"
       - ".github/workflows/eventhub-load-test.yml"
+  schedule:
+    - cron: "23 6 * * *"
   workflow_dispatch:
 
 permissions:
