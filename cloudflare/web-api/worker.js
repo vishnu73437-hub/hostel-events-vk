@@ -726,7 +726,7 @@ async function handle(request,env){
  if(path==="/api/super-admin/invitations"&&method==="POST"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),rawEvent=b?.eventId;
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254)return fail("Enter a valid invitation email address.");
+  if(email.length>254||email.split("@").length!==2||!email.split("@")[0]||!email.split("@")[1]?.includes(".")||email.includes(" ")||email.includes("\t")||email.includes("\n"))return fail("Enter a valid invitation email address.");
   if(!["admin","volunteer"].includes(role))return fail("Choose a supported role: Admin or event Volunteer.");
   let eventId=null,eventName="All events";
   if(role==="volunteer"){
@@ -744,7 +744,7 @@ async function handle(request,env){
   await recordSecurityEvent(env,{actor:u.id,category:"admin_invitation_sent",severity:"medium",details:{invitationId,email,role,eventId}});
   return json({ok:true,invitation:{id:invitationId,email,role,eventId,eventName,createdAt:stamp,expiresAt:expires},message:"The invitation email has been sent. The recipient must sign in with this verified email address to accept it."},201);
  }
- const invitationRevokeMatch=path.match(/^\\/api\\/super-admin\\/invitations\\/([0-9a-f-]{36})\\/revoke$/i);
+ const invitationRevokeMatch=path.match(new RegExp("^/api/super-admin/invitations/([0-9a-f-]{36})/revoke$","i"));
  if(invitationRevokeMatch&&method==="POST"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const stamp=now(),result=await env.DB.prepare("UPDATE eventhub_admin_invitations SET revoked_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING email,role,event_id").bind(stamp,invitationRevokeMatch[1],stamp).first();
@@ -1776,7 +1776,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    const managed=await env.DB.prepare("SELECT * FROM eventhub_admin_invitations WHERE token_hash=? AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>?").bind(tokenHash,stamp).first();
    if(!managed||String(managed.email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
    if(!["admin","volunteer"].includes(managed.role))return fail("This invitation role is not supported by the active permission model.",409);
-   if((managed.role==="admin"&&managed.event_id!==null)||(managed.role==="volunteer"&&!Number.isInteger(Number(managed.event_id))))return fail("Invitation scope is invalid.",409);
+   if((managed.role==="admin"&&managed.event_id!==null)||(managed.role==="volunteer"&&(managed.event_id===null||!Number.isInteger(Number(managed.event_id))||Number(managed.event_id)<1)))return fail("Invitation scope is invalid.",409);
    const verified=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE id=? AND lower(email)=lower(?)").bind(u.id,u.email).first();
    if(!verified||verified.status!=="active"||!verified.email_verified_at)return fail("Accepting an invitation requires an active account with a verified matching email address.",403);
    const consumedAt=now();
