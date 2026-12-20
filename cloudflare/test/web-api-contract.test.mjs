@@ -704,6 +704,32 @@ test("global database backups cannot be accessed by event-scoped administrators"
   assert.ok(api.includes("if(row.owner_account_id===user.id||isGlobalAdmin(user))return true"));
 });
 
+test("Daily restore rehearsal verifies the newest completed encrypted backup in the isolated D1 only", () => {
+  const restoreStart = api.indexOf("async function restoreBackupToIsolatedDatabase");
+  const scheduledStart = api.indexOf("async function runScheduledRestoreRehearsal", restoreStart);
+  const handleStart = api.indexOf("async function handle(request,env)", scheduledStart);
+  assert.ok(restoreStart >= 0 && scheduledStart > restoreStart && handleStart > scheduledStart);
+  const restore = api.slice(restoreStart, scheduledStart);
+  const scheduled = api.slice(scheduledStart, handleStart);
+  assert.ok(restore.includes("env.DB_RESTORE_TEST"));
+  assert.ok(restore.includes("BACKUP_ENCRYPTION_KEY"));
+  assert.ok(restore.includes("row.size_bytes"));
+  assert.ok(restore.includes("row.checksum_sha256"));
+  assert.ok(restore.includes("await digest(payload)"));
+  assert.ok(restore.includes("PRAGMA foreign_key_check"));
+  assert.ok(restore.includes("archive.rowCount"));
+  assert.ok(!restore.includes("env.DB.prepare"), "restore writes must stay on the isolated DB binding");
+  assert.ok(scheduled.includes("eventhub_web_backup_jobs"));
+  assert.ok(scheduled.includes("eventhub_web_storage_objects"));
+  assert.ok(scheduled.includes("j.status='completed'"));
+  assert.ok(scheduled.includes("o.purpose='backup'"));
+  assert.ok(scheduled.includes("12*60*60*1000"));
+  assert.ok(scheduled.includes("restoreBackupToIsolatedDatabase(env,row)"));
+  assert.ok(scheduled.includes("scheduled_encrypted_database_restore_test_passed"));
+  assert.ok(api.includes('scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15'));
+  assert.ok(api.includes('runTrackedOperation(env,"daily-isolated-restore-rehearsal"'));
+});
+
 test("backup restore rehearsal writes only to an isolated D1 binding and verifies row counts", () => {
   assert.ok(api.includes('const backupRestoreMatch=path.match'));
   assert.ok(api.includes('if(!env.DB_RESTORE_TEST)'));
