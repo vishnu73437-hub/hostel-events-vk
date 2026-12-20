@@ -250,7 +250,7 @@ async function readMfaChallenge(raw,purpose,env){
   .bind(hash,stamp).run();
  return bumped.meta?.changes>0?{...row,token_hash:hash}:null;
 }
-function normalizedRecoveryCode(value){return String(value||"").toUpperCase().replace(/[\\s-]/g,"");}
+function normalizedRecoveryCode(value){return String(value||"").toUpperCase().replace(/[\s-]/g,"");}
 function createRecoveryCodes(){
  const format=value=>value.match(/.{1,5}/g).join("-");
  return Array.from({length:10},()=>format(encodeBase32(random(12))));
@@ -298,7 +298,7 @@ async function mfaLoginVerify(data,request,env){
  const factor=await env.DB.prepare("SELECT secret_ciphertext,enabled_at,last_counter FROM account_totp WHERE account_id=?").bind(challenge.account_id).first();
  if(!factor?.enabled_at)return fail("Owner MFA is not enabled. Restart sign-in to complete setup.",403);
  let accepted=false;
- if(/^\\d{6}$/.test(code)){
+ if(/^\d{6}$/.test(code)){
   let secret;
   try{secret=await decryptTotpSecret(env.MFA_ENCRYPTION_KEY,challenge.account_id,factor.secret_ciphertext);}catch{return fail("Owner MFA is temporarily unavailable. Contact the platform operator.",503);}
   const counter=await verifyTotp(secret,code,factor.last_counter);
