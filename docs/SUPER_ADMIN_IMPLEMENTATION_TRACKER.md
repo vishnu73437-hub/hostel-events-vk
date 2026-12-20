@@ -10,7 +10,7 @@
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — owner TOTP enrollment/login and one-time recovery are implemented; fresh five-minute, session-bound TOTP/recovery step-up now guards sensitive Super Admin mutations in source with automatic UI challenge; migration 0021, fresh restore, MFA secret configuration, deployment and live Owner enrollment remain** |
-| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are now implemented in source with contract coverage; production migration/rollout and wider granular scope matrix remain** |
+| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are in source; migration 0022 and new API/UI add five event-scoped Volunteer capabilities with scheduled start/expiry and server enforcement; PR #35 checks are in progress; production rollout remains blocked on coordinated migration/deployment** |
 | 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; the global Super Admin navigation entry is now role-gated; broader adaptive navigation and production acceptance remain** |
 | 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — merged owner-only inventory checks D1, live B2 HEAD/size, GitHub repository/Pages/main protection and recent Actions; merged bounded GLM-4.7-Flash inference probe; Web API Worker is not yet deployed with it; main branch is currently unprotected and account-level GitHub/Cloudflare write controls remain external** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **In progress — scheduled encrypted B2 backups, checksum/size/AES-GCM/manifest verification, Owner-triggered restore and daily 03:15 UTC automated isolated restore rehearsal are implemented in source; backup freshness alerts also run; successful runtime restore evidence after deployment remains required** |
@@ -283,3 +283,17 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - These checks validate source/Pages and the currently deployed Web API's smoke surface; they do not prove that new Worker source is deployed or that authenticated Primary Owner E2E is complete.
 
 No production D1 migrations, Worker source deployments, account/session changes or registration writes were made during this checkpoint. The Web API observability configuration change was the only production Worker setting change.
+
+
+### Granular Volunteer permissions — 20 December 2026
+
+- Added source migration `0022_event_staff_permissions.sql`: constrained JSON permission list, optional start, mandatory expiry enforced by the API, update timestamp, lookup index and insert/update validation triggers.
+- Supported permission keys are `attendance.view`, `qr.entry`, `qr.proof`, `qr.exit` and `shift.view`. No unsupported Organizer role or imaginary team/task capabilities were introduced.
+- Existing Volunteer assignments receive a compatibility default preserving current capabilities until an Admin or Primary Owner explicitly changes them.
+- API authorization now checks the active event-scoped Volunteer role, permission key and assignment window for attendance reads, each QR checkpoint, offline scan sync and shift visibility. Offline replay rechecks current permission before returning an idempotent success.
+- Volunteer attendance response no longer returns attendee email addresses.
+- Event Admins can manage only their event's Volunteers. Primary Owner permission changes require MFA enrollment and a fresh session-bound step-up. All changes require a reason and a valid expiry no more than 366 days away.
+- Admin Team now includes a permission editor connected to the existing workspace form handler.
+- Migration 0022 was applied only to the isolated restore database during rehearsal. It has not been applied to production. Existing deployed Worker and frontend do not yet include this branch.
+- Contract tests: 157 passed, 0 failed on the latest Worker CI run. Preview validation and worker-contract checks passed. Browser checks and a clean Pages build are still running/rechecking; do not merge until all required checks are green.
+- PR: `#35` — `feat: add event-scoped temporary Volunteer permissions`.

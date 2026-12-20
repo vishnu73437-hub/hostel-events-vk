@@ -1653,7 +1653,7 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(accept.includes("email_verified_at IS NOT NULL"));
   assert.ok(accept.includes('["admin","volunteer"].includes(managed.role)'));
   assert.ok(accept.includes("UPDATE eventhub_admin_invitations SET accepted_by=?,accepted_at=?"));
-  assert.ok(accept.includes("eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at)"));
+  assert.ok(accept.includes("eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at,permissions_json,starts_at,expires_at,updated_at)"));
   assert.ok(accept.includes("await env.DB.batch(statements)"));
   assert.ok(!accept.includes("managed.role===\"super_admin\""));
 
@@ -1693,6 +1693,162 @@ test("Scheduled security monitoring detects aggregate auth abuse and stale encry
   assert.ok(!monitor.includes("ipHash"), "security monitoring must not retain raw or hashed IP values in alerts");
   assert.ok(api.includes('if(monitorTick){'));
   assert.ok(api.includes('runTrackedOperation(env,"security-anomaly-monitor"'));
+});
+
+test("Volunteer permissions are event-scoped, time-limited, validated and enforced for each live capability", () => {
+  const migration = readFileSync(join(root, "migrations", "0022_event_staff_permissions.sql"), "utf8");
+  for (const column of ["permissions_json","starts_at","expires_at","updated_at"]) assert.ok(migration.includes("ADD COLUMN "+column));
+  assert.ok(migration.includes("eventhub_web_staff_active_window"));
+  assert.ok(migration.includes("eventhub_web_staff_permissions_insert"));
+  assert.ok(migration.includes("eventhub_web_staff_permissions_update"));
+  for (const permission of ["attendance.view","qr.entry","qr.proof","qr.exit","shift.view"]) assert.ok(migration.includes(permission));
+  assert.ok(migration.includes("julianday(NEW.expires_at)<=julianday(NEW.starts_at)"));
+
+  const helperStart = api.indexOf("async function hasVolunteerPermission");
+  const helperEnd = api.indexOf("function ownerStepUpRequired", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helpers = api.slice(helperStart, helperEnd);
+  assert.ok(helpers.includes('hasRole(user,["admin"],Number(eventId))'));
+  assert.ok(helpers.includes("isPrimaryOwner(user,env)"));
+  assert.ok(helpers.includes("primaryOwnerMfaEnabled(user,env)"));
+  assert.ok(helpers.includes("s.permissions_json"));
+  assert.ok(helpers.includes("s.starts_at"));
+  assert.ok(helpers.includes("s.expires_at"));
+  assert.ok(helpers.includes("permissions.includes(permission)"));
+  assert.ok(helpers.includes('hasRole(user,["admin"],Number(eventId))'));
+
+  const getStart = api.indexOf('if(path==="/api/admin/staff/permissions"&&method==="GET")');
+  const postStart = api.indexOf('if(path==="/api/admin/staff/permissions"&&method==="POST")', getStart);
+  const volunteerAttendance = api.indexOf('if(path==="/api/volunteer/attendance"&&method==="GET")', postStart);
+  assert.ok(getStart >= 0 && postStart > getStart && volunteerAttendance > postStart);
+  const listing = api.slice(getStart, postStart);
+  const update = api.slice(postStart, volunteerAttendance);
+  assert.ok(listing.includes("canManageVolunteerEvent(u,eventId,env)"));
+  assert.ok(listing.includes("r.active=1"));
+  assert.ok(listing.includes("s.permissions_json"));
+  assert.ok(update.includes("canManageVolunteerEvent(u,eventId,env)"));
+  assert.ok(update.includes("ownerStepUpRequired(u)"));
+  assert.ok(update.includes("primaryOwnerMfaEnabled(u,env)"));
+  assert.ok(update.includes("new Set(requested).size!==requested.length"));
+  assert.ok(update.includes("expiresMs-startsMs>366*86400000"));
+  assert.ok(update.includes("reason.length<5"));
+  assert.ok(update.includes("volunteer_permissions_changed"));
+  assert.ok(update.includes("UPDATE eventhub_web_staff SET permissions_json"));
+
+  const attendanceEnd = api.indexOf('if(path==="/api/me"&&method==="GET")', volunteerAttendance);
+  const attendance = api.slice(volunteerAttendance, attendanceEnd);
+  assert.ok(attendance.includes('hasVolunteerPermission(u,eventId,"attendance.view",env)'));
+  assert.ok(!attendance.includes("ac.email"), "Volunteer attendance view must not expose attendee email addresses");
+
+  const scanStart = api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")');
+  const scanEnd = api.indexOf("const emailTemplateRoute", scanStart);
+  const scan = api.slice(scanStart, scanEnd);
+  assert.ok(scan.includes('checkpoint==="entry"?"qr.entry":checkpoint==="proof"?"qr.proof":"qr.exit"'));
+  assert.ok(scan.includes("hasVolunteerPermission(u,eventId,requiredPermission,env)"));
+
+  const syncStart = api.indexOf('if(path==="/api/volunteer/scan/sync"&&method==="POST")');
+  const syncEnd = api.indexOf('if(path==="/api/storage/uploads"&&method==="POST")', syncStart);
+  const sync = api.slice(syncStart, syncEnd);
+  assert.ok(sync.includes("hasVolunteerPermission(u,eventId,requiredPermission,env)"));
+  assert.ok(sync.indexOf("hasVolunteerPermission(u,eventId,requiredPermission,env)")<sync.indexOf("const prior="),"offline replay must re-check current permission before returning an idempotent success");
+  assert.ok(sync.includes("checkpoint==="));
+
+  const shiftsStart = api.indexOf('if(path==="/api/volunteer/shifts"&&method==="GET")');
+  const shiftsEnd = api.indexOf("// --- In-app inbox", shiftsStart);
+  const shifts = api.slice(shiftsStart, shiftsEnd);
+  assert.ok(shifts.includes("json_each(s.permissions_json)"));
+  assert.ok(shifts.includes("s.starts_at"));
+  assert.ok(shifts.includes("s.expires_at"));
+  assert.ok(shifts.includes("r.active=1"));
+
+  assert.ok(frontend.includes('data-form="volunteer-permissions-load"'));
+  assert.ok(frontend.includes('data-form="volunteer-permissions-save"'));
+  assert.ok(frontend.includes('kind==="volunteer-permissions-load"'));
+  assert.ok(frontend.includes('kind==="volunteer-permissions-save"'));
+  assert.ok(frontend.includes('window.confirm("Save these event-scoped Volunteer permissions?'));
+  assert.ok(frontend.includes('expiresAt:expires.toISOString()'));
+});
+
+test("Every new Volunteer grant path persists a permission allow-list and bounded assignment window", () => {
+  const migration = readFileSync(join(root, "migrations", "0022_event_staff_permissions.sql"), "utf8");
+  for (const table of ["eventhub_web_staff_invitations","eventhub_admin_invitations"]) {
+    assert.ok(migration.includes("ALTER TABLE "+table));
+    assert.ok(migration.includes("volunteer_permissions_json"));
+    assert.ok(migration.includes("volunteer_starts_at"));
+    assert.ok(migration.includes("volunteer_expires_at"));
+  }
+  for (const trigger of [
+    "eventhub_web_staff_invitation_permissions_insert",
+    "eventhub_web_staff_invitation_permissions_update",
+    "eventhub_admin_invitation_permissions_insert",
+    "eventhub_admin_invitation_permissions_update"
+  ]) assert.ok(migration.includes(trigger));
+
+  const helperStart = api.indexOf("function normalizeVolunteerAssignment");
+  const helperEnd = api.indexOf("async function canManageVolunteerEvent", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helper = api.slice(helperStart, helperEnd);
+  assert.ok(helper.includes("VOLUNTEER_PERMISSION_KEYS"));
+  assert.ok(helper.includes("input.permissions===undefined?VOLUNTEER_PERMISSION_KEYS:input.permissions"));
+  assert.ok(helper.includes("new Set(permissions).size!==permissions.length"));
+  assert.ok(helper.includes("current+30*86400000"), "legacy API clients must get a bounded 30-day assignment, not a permanent grant");
+  assert.ok(helper.includes("expiresMs-startsMs>366*86400000"));
+
+  const roleStart = api.indexOf('if(path==="/api/admin/roles"&&method==="POST")');
+  const roleEnd = api.indexOf('if(path==="/api/admin/roles"&&method==="GET")', roleStart);
+  const roleRoute = api.slice(roleStart, roleEnd);
+  assert.ok(roleRoute.includes("normalizeVolunteerAssignment(b)"));
+  assert.ok(roleRoute.includes("ownerStepUpRequired(u)"));
+  assert.ok(roleRoute.includes("primaryOwnerMfaEnabled(u,env)"));
+  assert.ok(roleRoute.includes("UPDATE eventhub_web_staff SET permissions_json"));
+  assert.ok(roleRoute.includes("permissions_json,starts_at,expires_at,updated_at"));
+  assert.ok(roleRoute.includes("volunteerAssignment"));
+
+  const staffStart = api.indexOf('if(path==="/api/admin/staff/invitations"&&method==="POST")');
+  const staffEnd = api.indexOf('if(path==="/api/staff/invitations/accept"&&method==="POST")', staffStart);
+  const staffRoute = api.slice(staffStart, staffEnd);
+  assert.ok(staffRoute.includes("normalizeVolunteerAssignment(b)"));
+  assert.ok(staffRoute.includes("volunteer_permissions_json,volunteer_starts_at,volunteer_expires_at"));
+  assert.ok(staffRoute.includes("assignmentExpiresAt"));
+  assert.ok(staffRoute.includes("sendAdminInvitationEmail"));
+  assert.ok(staffRoute.includes("revoked_at"));
+  assert.ok(!staffRoute.includes("acceptanceToken"), "raw Volunteer invitation tokens must not be returned after email delivery");
+  assert.ok(staffRoute.includes("email could not be delivered")||staffRoute.includes("Invitation email could not be delivered"));
+
+
+
+  const acceptStart = api.indexOf('if(path==="/api/staff/invitations/accept"&&method==="POST")');
+  const acceptEnd = api.indexOf('if((path==="/api/admin/shifts"', acceptStart);
+  const acceptRoute = api.slice(acceptStart, acceptEnd);
+  assert.ok(acceptRoute.includes("email_verified_at"));
+  assert.ok(acceptRoute.includes("inv.volunteer_permissions_json"));
+  assert.ok(acceptRoute.includes("inv.volunteer_expires_at"));
+  assert.ok(acceptRoute.includes("30*86400000"));
+  assert.ok(acceptRoute.includes("ON CONFLICT(event_id,account_id,role) DO UPDATE"));
+  assert.ok(acceptRoute.includes("managed.volunteer_permissions_json"));
+  assert.ok(acceptRoute.includes("managed.volunteer_expires_at"));
+
+  const ownerStart = api.indexOf('if(path==="/api/super-admin/invitations"&&method==="POST")');
+  const ownerEnd = api.indexOf("const invitationRevokeMatch", ownerStart);
+  const ownerRoute = api.slice(ownerStart, ownerEnd);
+  assert.ok(ownerRoute.includes("normalizeVolunteerAssignment(b)"));
+  assert.ok(ownerRoute.includes("volunteer_permissions_json,volunteer_starts_at,volunteer_expires_at"));
+  assert.ok(ownerRoute.includes("assignmentExpiresAt"));
+
+  const eventsStart = api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
+  const eventsEnd = api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")', eventsStart);
+  assert.ok(api.slice(eventsStart,eventsEnd).includes("json_array_length(s.permissions_json)>0"));
+
+  assert.ok(frontend.includes('grantPermissionOptions.map(([key,label])=>'));
+  assert.ok(frontend.includes(`name="permissions" value="'+key+'" checked`));
+  assert.ok(frontend.includes('ownerVolunteerPermissions.map(key=>'));
+  assert.ok(frontend.includes(`name="permissions" value="'+key+'" checked`));
+  assert.ok(frontend.includes('name="expiresAt"'));
+  assert.ok(frontend.includes('fd.getAll("permissions")'));
+  assert.ok(frontend.includes('expiresAt:String(fd.get("expiresAt")||"")'));
+  assert.ok(frontend.includes('data-form="role-assignment"'));
+  assert.ok(frontend.includes('data-form="staff-invitation"'));
+  assert.ok(frontend.includes('data-form="super-admin-invitation"'));
 });
 
 test("Emergency write lockdown blocks non-owner mutations but preserves sign-in, owner controls and restore tests", () => {
