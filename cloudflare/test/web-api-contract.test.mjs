@@ -1695,6 +1695,79 @@ test("Scheduled security monitoring detects aggregate auth abuse and stale encry
   assert.ok(api.includes('runTrackedOperation(env,"security-anomaly-monitor"'));
 });
 
+test("Volunteer permissions are event-scoped, time-limited, validated and enforced for each live capability", () => {
+  const migration = readFileSync(join(root, "migrations", "0022_event_staff_permissions.sql"), "utf8");
+  for (const column of ["permissions_json","starts_at","expires_at","updated_at"]) assert.ok(migration.includes("ADD COLUMN "+column));
+  assert.ok(migration.includes("eventhub_web_staff_active_window"));
+  assert.ok(migration.includes("eventhub_web_staff_permissions_insert"));
+  assert.ok(migration.includes("eventhub_web_staff_permissions_update"));
+  for (const permission of ["attendance.view","qr.entry","qr.proof","qr.exit","shift.view"]) assert.ok(migration.includes(permission));
+  assert.ok(migration.includes("julianday(NEW.expires_at)<=julianday(NEW.starts_at)"));
+
+  const helperStart = api.indexOf("async function hasVolunteerPermission");
+  const helperEnd = api.indexOf("function ownerStepUpRequired", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helpers = api.slice(helperStart, helperEnd);
+  assert.ok(helpers.includes("hasRole(user,[\\"admin\\"],Number(eventId))"));
+  assert.ok(helpers.includes("isPrimaryOwner(user,env)"));
+  assert.ok(helpers.includes("primaryOwnerMfaEnabled(user,env)"));
+  assert.ok(helpers.includes("s.permissions_json"));
+  assert.ok(helpers.includes("s.starts_at"));
+  assert.ok(helpers.includes("s.expires_at"));
+  assert.ok(helpers.includes("permissions.includes(permission)"));
+  assert.ok(helpers.includes("hasRole(user,[\\"admin\\"],Number(eventId))"));
+
+  const getStart = api.indexOf('if(path==="/api/admin/staff/permissions"&&method==="GET")');
+  const postStart = api.indexOf('if(path==="/api/admin/staff/permissions"&&method==="POST")', getStart);
+  const volunteerAttendance = api.indexOf('if(path==="/api/volunteer/attendance"&&method==="GET")', postStart);
+  assert.ok(getStart >= 0 && postStart > getStart && volunteerAttendance > postStart);
+  const listing = api.slice(getStart, postStart);
+  const update = api.slice(postStart, volunteerAttendance);
+  assert.ok(listing.includes("canManageVolunteerEvent(u,eventId,env)"));
+  assert.ok(listing.includes("r.active=1"));
+  assert.ok(listing.includes("s.permissions_json"));
+  assert.ok(update.includes("canManageVolunteerEvent(u,eventId,env)"));
+  assert.ok(update.includes("ownerStepUpRequired(u)"));
+  assert.ok(update.includes("primaryOwnerMfaEnabled(u,env)"));
+  assert.ok(update.includes("new Set(requested).size!==requested.length"));
+  assert.ok(update.includes("expiresMs-startsMs>366*86400000"));
+  assert.ok(update.includes("reason.length<5"));
+  assert.ok(update.includes("volunteer_permissions_changed"));
+  assert.ok(update.includes("UPDATE eventhub_web_staff SET permissions_json"));
+
+  const attendanceEnd = api.indexOf('if(path==="/api/me"&&method==="GET")', volunteerAttendance);
+  const attendance = api.slice(volunteerAttendance, attendanceEnd);
+  assert.ok(attendance.includes('hasVolunteerPermission(u,eventId,"attendance.view",env)'));
+  assert.ok(!attendance.includes("ac.email"), "Volunteer attendance view must not expose attendee email addresses");
+
+  const scanStart = api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")');
+  const scanEnd = api.indexOf("const emailTemplateRoute", scanStart);
+  const scan = api.slice(scanStart, scanEnd);
+  assert.ok(scan.includes('checkpoint==="entry"?"qr.entry":checkpoint==="proof"?"qr.proof":"qr.exit"'));
+  assert.ok(scan.includes("hasVolunteerPermission(u,eventId,requiredPermission,env)"));
+
+  const syncStart = api.indexOf('if(path==="/api/volunteer/scan/sync"&&method==="POST")');
+  const syncEnd = api.indexOf('if(path==="/api/storage/uploads"&&method==="POST")', syncStart);
+  const sync = api.slice(syncStart, syncEnd);
+  assert.ok(sync.includes("hasVolunteerPermission(u,eventId,requiredPermission,env)"));
+  assert.ok(sync.includes("checkpoint==="));
+
+  const shiftsStart = api.indexOf('if(path==="/api/volunteer/shifts"&&method==="GET")');
+  const shiftsEnd = api.indexOf("// --- In-app inbox", shiftsStart);
+  const shifts = api.slice(shiftsStart, shiftsEnd);
+  assert.ok(shifts.includes("json_each(s.permissions_json)"));
+  assert.ok(shifts.includes("s.starts_at"));
+  assert.ok(shifts.includes("s.expires_at"));
+  assert.ok(shifts.includes("r.active=1"));
+
+  assert.ok(frontend.includes('data-form="volunteer-permissions-load"'));
+  assert.ok(frontend.includes('data-form="volunteer-permissions-save"'));
+  assert.ok(frontend.includes('kind==="volunteer-permissions-load"'));
+  assert.ok(frontend.includes('kind==="volunteer-permissions-save"'));
+  assert.ok(frontend.includes("window.confirm(\\"Save these event-scoped Volunteer permissions?"));
+  assert.ok(frontend.includes('expiresAt:expires.toISOString()'));
+});
+
 test("Emergency write lockdown blocks non-owner mutations but preserves sign-in, owner controls and restore tests", () => {
   const handleStart = api.indexOf("async function handle(request,env)");
   const routeStart = api.indexOf('if(path==="/api/super-admin/settings"&&method==="PATCH")', handleStart);
