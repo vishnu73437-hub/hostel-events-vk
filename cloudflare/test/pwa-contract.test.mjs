@@ -131,3 +131,16 @@ test("duplicate click handlers delegate overlapping actions exactly once", () =>
   }
   assert.ok(firstHandler.includes(".includes(action))return"));
 });
+
+test("System error screens use production-safe messaging instead of preview and sample claims", () => {
+  const start = frontend.lastIndexOf("function renderSystem(path){");
+  const end = frontend.indexOf("function renderRoute(path){", start);
+  assert.ok(start>=0&&end>start);
+  const screen = frontend.slice(start,end);
+  assert.ok(screen.includes("KSMU HOSTEL 5 · EVENTHUB"));
+  assert.ok(!screen.includes("sampleOnly"));
+  assert.ok(!screen.includes("preview role"));
+  assert.ok(!screen.includes("safe draft"));
+  assert.ok(screen.includes("data-action=\"system-retry\""));
+  assert.ok(frontend.includes('if(action==="system-retry"){location.reload();return;}'));
+});
