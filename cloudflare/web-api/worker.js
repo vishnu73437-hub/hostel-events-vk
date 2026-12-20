@@ -309,7 +309,19 @@ async function readBoundedBody(request,limit){
 
 const isGlobalAdmin=user=>!!user?.roles?.some(r=>["super_admin","admin"].includes(r.role)&&r.event_id==null);
 async function requirePlatformAdmin(request,env){const u=await account(request,env);return isGlobalAdmin(u)?u:null;}
-async function requireSuperAdmin(request,env){const u=await account(request,env);return isSuperAdmin(u)?u:null;}
+async function isPrimaryOwner(user,env){
+ if(!isSuperAdmin(user))return false;
+ try{
+  const owner=await env.DB.prepare("SELECT account_id FROM eventhub_primary_owner WHERE singleton=1").first();
+  if(owner?.account_id)return owner.account_id===user.id;
+ }catch{}
+ // Safe compatibility while the additive owner-protection migration is staged:
+ // only the sole active global Super Admin can act as Primary Owner.
+ const grants=await env.DB.prepare("SELECT account_id FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1").all();
+ const rows=grants.results||[];
+ return rows.length===1&&rows[0].account_id===user.id;
+}
+async function requireSuperAdmin(request,env){const u=await account(request,env);return await isPrimaryOwner(u,env)?u:null;}
 
 async function storageAccess(user,row){
  if(!user||!row)return false;
@@ -923,7 +935,7 @@ async function handle(request,env){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),requestedEventId=b?.eventId==null?null:Number(b.eventId);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["admin","volunteer"].includes(role))return fail("Provide an account email and a supported role.");
-  if(role==="admin"&&!isSuperAdmin(u))return fail("Only a Super Admin can assign Admin privileges.",403);
+  if(role==="admin"&&!await isPrimaryOwner(u,env))return fail("Only the Primary Owner can assign Admin privileges.",403);
   if(role==="volunteer"&&(!Number.isInteger(requestedEventId)||requestedEventId<1))return fail("An event is required for Volunteer assignments.");
   const eventId=role==="admin"?null:requestedEventId;
   if(eventId!==null){
@@ -1354,7 +1366,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const role=await env.DB.prepare("SELECT id,account_id,role,event_id,active FROM eventhub_web_roles WHERE id=?").bind(revokeRoleMatch[1]).first();
   if(!role||!role.active)return fail("Active role assignment not found.",404);
-  if(["admin","super_admin"].includes(role.role)&&!isSuperAdmin(u))return fail("Only a Super Admin can change Admin privileges.",403);
+  if(["admin","super_admin"].includes(role.role)&&!await isPrimaryOwner(u,env))return fail("Only the Primary Owner can change Admin privileges.",403);
   if(role.role==="super_admin"){
    const remainingSuperAdmins=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1 AND id<>?").bind(role.id).first();
    if(Number(remainingSuperAdmins?.n||0)<1)return fail("The last active Super Admin cannot be removed.",409);
