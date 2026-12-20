@@ -23,8 +23,6 @@ FOOD_COLLECTION_ENABLED = "true"
 VK_ADMIN_IDS = "716722419"
 VK_APP_ID = "54902627"
 
-[triggers]
-crons = ["* * * * *"]
 
 # Keep the existing Cloudflare bindings and secrets in place.
 # Required auth secrets include: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
