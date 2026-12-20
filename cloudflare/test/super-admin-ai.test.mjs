@@ -130,7 +130,7 @@ test("Free-Neuron migration sets a 7,000-Neuron EventHub cap and supports reserv
  db.exec(neuronMigration);
  const settings=db.prepare("SELECT daily_neuron_limit FROM eventhub_ai_settings WHERE singleton=1").get();
  assert.equal(settings.daily_neuron_limit,7000);
- assert.ok(db.prepare("SELECT neuron_usage FROM pragma_table_info('eventhub_ai_usage') WHERE name='neuron_usage'").get());
+ assert.ok(db.prepare("SELECT name FROM pragma_table_info('eventhub_ai_usage') WHERE name='neuron_usage'").get());
  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='eventhub_ai_neuron_reservations'").get());
  db.close();
 });
