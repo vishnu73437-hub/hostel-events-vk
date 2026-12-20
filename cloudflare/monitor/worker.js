@@ -2,6 +2,23 @@ const API_HEALTH_URL = "https://eventhub-web-api.ksmu.workers.dev/health";
 const SITE_URL = "https://ksmuhostel5.cc.cd/";
 const now = value => new Date(Number(value)||Date.now()).toISOString();
 const id = () => crypto.randomUUID();
+async function notifyOwner(env,alertId,details,stamp){
+ const owner=await env.DB.prepare("SELECT account_id FROM eventhub_primary_owner WHERE singleton=1").first();
+ if(!owner?.account_id)return;
+ const preferences=await env.DB.prepare("SELECT email_enabled,inbox_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(owner.account_id).first();
+ const inboxEnabled=preferences?Number(preferences.inbox_enabled)!==0:true;
+ const emailEnabled=preferences?Number(preferences.email_enabled)!==0:true;
+ const dedupe="ai-platform-alert:"+alertId;
+ if(inboxEnabled){
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,'platform_alert',?,?,?, ?,?)")
+   .bind(id(),owner.account_id,details.title,details.message,"/admin/control-centre",dedupe,stamp).run();
+ }
+ if(emailEnabled){
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_ai_alert_email_outbox(id,alert_id,recipient_account_id,dedupe_key,payload_json,status,attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,'pending',0,?,?,?)")
+   .bind(id(),alertId,owner.account_id,dedupe,JSON.stringify({title:details.title,message:details.message,severity:details.severity}),stamp,stamp,stamp).run();
+ }
+}
+
 
 async function probe(url){
  try{
@@ -24,6 +41,7 @@ async function setAlert(env,{source,severity,title,message,details,stamp}){
  const alertId=id();
  await env.DB.prepare("INSERT INTO eventhub_ops_alerts(id,source,severity,status,title,message,details_json,created_at,updated_at) VALUES(?,?,?,'open',?,?,?,?,?)").bind(alertId,source,severity,title,message,JSON.stringify(details),stamp,stamp).run();
  await env.DB.prepare("INSERT INTO eventhub_security_events(id,category,severity,source,details_json,created_at) VALUES(?,?,?,?,?,?)").bind(id(),"platform_health_"+source.replace(/[^a-z0-9]+/gi,"_"),severity==="critical"?"critical":severity==="error"?"high":"medium","independent-platform-monitor",JSON.stringify(details),stamp).run();
+ await notifyOwner(env,alertId,{title,message,severity},stamp);
  return {id:alertId,created:true,status:"open"};
 }
 async function resolveAlert(env,source,stamp){
