@@ -157,3 +157,16 @@ Provide the Primary Owner with separate emergency actions to pause new registrat
 Emergency actions must be idempotent where possible, server-confirmed, audited and followed by health verification. Never claim success based only on a frontend response. Do not lock out the owner or destroy existing registration/ticket/attendance data.
 
 **Acceptance status:** approved requirement; implementation and production acceptance remain open.
+
+
+## 13. Security monitoring and anomaly response
+
+Monitor server-side authentication, session, recovery, QR validation/check-in, role/permission, event-scope, security-setting and infrastructure-change signals. Alert the Primary Owner in the security centre and through verified available channels. Alerts must include severity, timestamp, affected resource, concise evidence and recommended response while excluding secrets, credentials and unnecessary personal data.
+
+Use rate limiting, deduplication and escalation to prevent alert floods. Distinguish observed facts from inferred risk. Show monitoring source, freshness and coverage; stale or missing telemetry must not appear healthy.
+
+Automatic containment is restricted to narrow, reversible measures such as rate limiting, step-up verification or flagging a credential. Never automatically delete accounts, cancel registrations, globally revoke sessions, suspend the Primary Owner or modify ticket/event records solely from an anomaly score. High-impact actions require explicit owner authorization, fresh TOTP, impact preview, confirmation, reason and immutable audit.
+
+Test detection quality, false positives, notification failures, rollback and evidence retention before production acceptance.
+
+**Acceptance status:** approved requirement; implementation and production acceptance remain open.
