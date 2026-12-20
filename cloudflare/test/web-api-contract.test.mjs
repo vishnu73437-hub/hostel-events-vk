@@ -386,10 +386,11 @@ test("audit and attendance export are connected to the active administrator work
 test("volunteer event switching refreshes checkpoint options and blocks empty/invalid scan submissions", () => {
   const helperStart = frontend.lastIndexOf("function syncVolunteerCheckpointOptions(eventId)");
   const scanStart = frontend.lastIndexOf("async function submitScannedPass(raw)");
-  const changeStart = frontend.lastIndexOf('window.addEventListener("change",ev=>{');
-  assert.ok(helperStart >= 0 && scanStart > helperStart && changeStart > scanStart);
+  const scanEnd = frontend.indexOf("function header(){", scanStart);
+  const changeStart = frontend.indexOf('window.addEventListener("change",ev=>{');
+  assert.ok(helperStart >= 0 && scanStart > helperStart && scanEnd > scanStart && changeStart >= 0);
   const helper = frontend.slice(helperStart, scanStart);
-  const scan = frontend.slice(scanStart, changeStart);
+  const scan = frontend.slice(scanStart, scanEnd);
   const change = frontend.slice(changeStart);
   for (const checkpoint of ["entry_enabled", "proof_storage_enabled", "exit_enabled"]) assert.ok(helper.includes(checkpoint));
   assert.ok(helper.includes("select.disabled=choices.length===0"));
@@ -492,7 +493,7 @@ test("participant inbox and session controls call authenticated server routes", 
 
 test("offline volunteer scans remain pending locally until server verification", () => {
   const start = frontend.indexOf('const OFFLINE_SCAN_DB="eventhub-offline-scans-v1"');
-  const end = frontend.indexOf("function renderCertificate()", start);
+  const end = frontend.indexOf("function renderCertificate(verificationCode)", start);
   const block = frontend.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.ok(block.includes("indexedDB.open"));
@@ -510,7 +511,8 @@ test("targeted announcements are administrator-only, audience-scoped and recorde
   assert.ok(block.includes("eventhub_web_staff"));
   assert.ok(block.includes("eventhub_web_registrations"));
   assert.ok(block.includes("eventhub_web_inbox"));
-  assert.ok(block.includes("slice(0,500)"));
+  assert.ok(block.includes("accounts.length>500"));
+  assert.ok(block.includes("more than 500 accounts"));
 });
 test("participant notification preferences are connected to the active inbox UI", () => {
   assert.ok(frontend.includes('data-form="notification-preferences"'));
@@ -1041,7 +1043,7 @@ test("Auth Worker renders bilingual escaped Support Maileroo notifications on th
   assert.ok(auth.includes("escapeEmailHtml(message)"));
   assert.ok(auth.includes("https://ksmuhostel5.cc.cd/#"));
   assert.ok(auth.includes('"support_notification"'));
-  assert.ok(auth.includes('type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload)'));
+  assert.ok(auth.includes('type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload)'));
   assert.ok(auth.includes("await sendMail(env,to,mail.subject,mail.plain,mail.html)"));
   assert.ok(!auth.includes("https://resend.com") && !auth.includes("api.resend.com"));
 });
@@ -1096,7 +1098,7 @@ test("Auth Worker renders escaped bilingual Support Maileroo notifications throu
   assert.ok(authSource.includes("escapeEmailHtml(message)"));
   assert.ok(authSource.includes("https://ksmuhostel5.cc.cd/#"));
   assert.ok(authSource.includes('"support_notification"'));
-  assert.ok(authSource.includes('type==="support_notification"?supportNotificationEmail(payload):eventNotificationEmail(type,payload)'));
+  assert.ok(authSource.includes('type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload)'));
   assert.ok(authSource.includes("await sendMail(env,to,mail.subject,mail.plain,mail.html)"));
 });
 
@@ -1188,9 +1190,11 @@ test("Volunteer offline captures are account-owned and only that owner's records
   assert.ok(queue.includes("put({...scan,accountId})"));
   assert.ok(sync.includes('hasWebRole("volunteer")'));
   assert.ok(sync.includes('scan.accountId||"")===accountId'));
-  assert.ok(sync.includes("const payloadScans=owned.map"));
+  assert.ok(sync.includes("for(let offset=0;offset<owned.length;offset+=100)"));
+  assert.ok(sync.includes("const batch=owned.slice(offset,offset+100)"));
+  assert.ok(sync.includes("const payloadScans=batch.map"));
   assert.ok(sync.includes('scannedAt:String(scan.scannedAt||"")'));
-  assert.ok(!sync.slice(sync.indexOf("const payloadScans=owned.map"),sync.indexOf('apiRequest("/api/volunteer/scan/sync"')).includes("accountId:"));
+  assert.ok(!sync.slice(sync.indexOf("const payloadScans=batch.map"),sync.indexOf('apiRequest("/api/volunteer/scan/sync"')).includes("accountId:"));
   assert.ok(sync.includes("retained locally and not sent"));
   assert.ok(sync.includes('const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans")'));
   assert.ok(sync.includes("store.delete(scanId)"));
@@ -1212,4 +1216,238 @@ test("Volunteer dashboard uses live assignment and shift APIs, not sample statis
   assert.ok(!volunteer.includes("23 JAN 2027"));
   assert.ok(volunteer.includes('data-route="/volunteer/shifts"'));
   assert.ok(volunteer.includes('id="offline-sync-status"'));
+});
+
+test("Guest feedback requires a verified attendance record and supports private/public moderation", () => {
+  const migration = readFileSync(join(root, "migrations", "0013_event_feedback_reviews.sql"), "utf8");
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_web_event_feedback"));
+  assert.ok(migration.includes("UNIQUE(event_id,account_id)"));
+  assert.ok(migration.includes("CHECK(rating BETWEEN 1 AND 5)"));
+  assert.ok(migration.includes("CHECK(visibility IN ('private','public'))"));
+  assert.ok(migration.includes("CHECK(status IN ('private','pending','published','hidden','withdrawn'))"));
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_web_feedback_schedule"));
+  assert.ok(migration.includes("UNIQUE(event_id,account_id)"));
+  assert.ok(!migration.toUpperCase().includes("DROP TABLE"));
+  const surveyStart = api.indexOf('if(path==="/api/events/surveys/respond"&&method==="POST")');
+  const surveyEnd = api.indexOf('if(path==="/api/admin/polls"&&method==="POST")', surveyStart);
+  const surveyRoute = api.slice(surveyStart, surveyEnd);
+  assert.ok(surveyRoute.includes("eventHasEnded(survey)"));
+  assert.ok(surveyRoute.includes("FROM eventhub_web_attendance"));
+  assert.ok(surveyRoute.includes("r.account_id=?"));
+  const guestStart = api.indexOf('if(path==="/api/me/feedback"&&method==="GET")');
+  const guestEnd = api.indexOf('if(path==="/api/admin/feedback"&&method==="GET")', guestStart);
+  const guestRoutes = api.slice(guestStart, guestEnd);
+  assert.ok(guestRoutes.includes("requireUser(request,env)"));
+  assert.ok(guestRoutes.includes("eventhub_web_attendance"));
+  assert.ok(guestRoutes.includes("eventHasEnded(attendee)"));
+  assert.ok(guestRoutes.includes("visibility,anonymous,status"));
+  const editRoute=api.indexOf('if(myFeedbackMatch&&method==="PUT")');
+  const withdrawRoute=api.indexOf('if(myFeedbackMatch&&method==="DELETE")');
+  assert.ok(editRoute>0&&withdrawRoute>editRoute);
+  assert.ok(api.slice(editRoute,withdrawRoute).includes("f.account_id=?"));
+  assert.ok(api.slice(withdrawRoute,api.indexOf('if(path==="/api/admin/feedback"')).includes("status='withdrawn'"));
+  assert.ok(api.includes("event_feedback_updated"));
+  assert.ok(api.includes("event_feedback_withdrawn"));
+  const adminStart = api.indexOf('if(path==="/api/admin/feedback"&&method==="GET")');
+  const adminEnd = api.indexOf('const publicFeedbackMatch=', adminStart);
+  const adminRoutes = api.slice(adminStart, adminEnd);
+  assert.ok(adminRoutes.includes("requireAdmin(request,env)"));
+  assert.ok(adminRoutes.includes("CASE WHEN f.anonymous=1 THEN NULL ELSE a.email END"));
+  assert.ok(adminRoutes.includes("Private feedback cannot be published"));
+  assert.ok(adminRoutes.includes('audit(env,u.id,"event_feedback_moderated"'));
+  const publicStart = api.indexOf('const publicFeedbackMatch=');
+  const publicEnd = api.indexOf('// --- Certificates:', publicStart);
+  const publicRoute = api.slice(publicStart, publicEnd);
+  assert.ok(publicRoute.includes("visibility='public' AND status='published'"));
+  assert.ok(!publicRoute.includes("suggestion"));
+});
+
+test("Guest feedback screens, Admin moderation and public event reviews use the active production routes", () => {
+  const guestStart = frontend.lastIndexOf("function workspaceParticipant(path){");
+  const guestEnd = frontend.indexOf("function workspaceVolunteer(path)", guestStart);
+  const guest = frontend.slice(guestStart, guestEnd);
+  assert.ok(guest.includes('if(path==="/me/feedback"){'));
+  assert.ok(guest.includes("eventFeedbackForm(item,en,false)"));
+  assert.ok(guest.includes('data-action="feedback-edit"'));
+  assert.ok(guest.includes('data-action="feedback-withdraw"'));
+  const feedbackFormStart=frontend.indexOf("function eventFeedbackForm(item,en,editing=false){");
+  const feedbackFormEnd=frontend.indexOf("function workspaceParticipant(path){",feedbackFormStart);
+  const feedbackForm=frontend.slice(feedbackFormStart,feedbackFormEnd);
+  assert.ok(feedbackForm.includes('data-form="'));
+  assert.ok(feedbackForm.includes('editing?"event-feedback-edit":"event-feedback"'));
+  assert.ok(feedbackForm.includes('value="private"'));
+  assert.ok(feedbackForm.includes('value="public"'));
+  assert.ok(frontend.includes('method:"PUT"'));
+  assert.ok(frontend.includes('method:"DELETE"'));
+  assert.ok(frontend.includes('apiRequest("/api/me/feedback")'));
+  const sidebarStart = frontend.lastIndexOf("function roleSidebar(role,path){");
+  const sidebarEnd = frontend.indexOf("function workspaceLayout(role,path,content){", sidebarStart);
+  const sidebar = frontend.slice(sidebarStart, sidebarEnd);
+  assert.ok(sidebar.includes('["/me/feedback","✧","feedback"]'));
+  assert.ok(sidebar.includes('["/admin/feedback","✧","feedback"]'));
+  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  const adminStart = frontend.lastIndexOf("function workspaceAdmin(path){");
+  const adminEnd = frontend.indexOf("function renderEventDetail(id){", adminStart);
+  const admin = frontend.slice(adminStart, adminEnd);
+  assert.ok(admin.includes('if(path==="/admin/feedback"){'));
+  assert.ok(admin.includes('data-action="feedback-moderate"'));
+  assert.ok(admin.includes("Private — not publishable"));
+  assert.ok(frontend.includes('apiRequest("/api/admin/feedback")'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/feedback/moderate"'));
+  assert.ok(frontend.includes('data-form==="event-feedback"') || frontend.includes('kind==="event-feedback"'));
+  assert.ok(frontend.includes('publicFeedbackSection(e.id)'));
+  const activeEventDetail = frontend.slice(frontend.lastIndexOf("function renderEventDetail(id){"), frontend.indexOf("function loadRegistrationCatalog(eventId){", frontend.lastIndexOf("function renderEventDetail(id){")));
+  assert.ok(activeEventDetail.includes("publicFeedbackSection(e.id)"));
+});
+
+test("Post-event feedback invitations and one 24-hour reminder are scheduled, deduplicated and retryable", () => {
+  const migration = readFileSync(join(root, "migrations", "0013_event_feedback_reviews.sql"), "utf8");
+  assert.ok(migration.includes("eventhub_web_feedback_schedule"));
+  assert.ok(migration.includes("invite_sent_at"));
+  assert.ok(migration.includes("reminder_sent_at"));
+  const jobStart = api.indexOf("async function processFeedbackInvitations(env){");
+  const jobEnd = api.indexOf("async function promoteWaitlist", jobStart);
+  assert.ok(jobStart>=0&&jobEnd>jobStart);
+  const job = api.slice(jobStart,jobEnd);
+  assert.ok(job.includes("eventhub_web_attendance"));
+  assert.ok(job.includes("eventhub_web_event_feedback"));
+  assert.ok(job.includes("event_title_ru"));
+  assert.ok(job.includes("row.event_title_ru"));
+  assert.ok(job.includes("reminders_enabled"));
+  assert.ok(job.includes("INSERT OR IGNORE INTO eventhub_web_feedback_schedule"));
+  assert.ok(job.includes("nowMs-eventEndMs>=24*60*60*1000"));
+  assert.ok(api.includes("function eventEndTimestamp(event)"));
+  assert.ok(api.includes("timeZone:zone"));
+  assert.ok(job.includes("const eventEndMs=eventEndTimestamp(row)"));
+  assert.ok(job.includes("feedback_invite"));
+  assert.ok(job.includes("feedback_reminder"));
+  const schedule = api.slice(api.lastIndexOf("async scheduled(controller,env){"));
+  assert.ok(schedule.includes("processFeedbackInvitations(env)"));
+  assert.ok(api.includes('"feedback_invite","feedback_reminder"'));
+  const mailStart = auth.indexOf("function eventNotificationEmail(type,payload)");
+  const mailEnd = auth.indexOf("function supportNotificationEmail",mailStart);
+  const mail = auth.slice(mailStart,mailEnd);
+  assert.ok(mail.includes("feedback_invite"));
+  assert.ok(mail.includes("feedback_reminder"));
+  assert.ok(mail.includes("ksmuhostel5.cc.cd/#/me/feedback"));
+  assert.ok(mail.includes("payload.language"));
+  assert.ok(auth.includes('"feedback_invite","feedback_reminder"'));
+});
+
+test("Feedback eligibility and 24-hour reminders honor the event's configured timezone", () => {
+  const start = api.indexOf("function eventEndTimestamp(event){");
+  const end = api.indexOf("function eventHasEnded(event){", start);
+  assert.ok(start>=0&&end>start);
+  const helperSource = api.slice(start,end).trim();
+  const eventEndTimestamp = new Function(helperSource+"; return eventEndTimestamp;")();
+  assert.equal(eventEndTimestamp({event_date:"2026-01-15",event_time:"12:00",timezone:"Europe/Amsterdam"}),Date.parse("2026-01-15T11:00:00Z"));
+  assert.equal(eventEndTimestamp({event_date:"2026-07-15",event_time:"12:00",timezone:"Europe/Amsterdam"}),Date.parse("2026-07-15T10:00:00Z"));
+  assert.ok(Number.isNaN(eventEndTimestamp({event_date:"invalid",event_time:"12:00",timezone:"Europe/Amsterdam"})));
+  const retryStart = api.indexOf("async function retryFailedNotifications(env){");
+  const retryEnd = api.indexOf("async function sendEventReminders(env)",retryStart);
+  const retry = api.slice(retryStart,retryEnd);
+  assert.ok(retry.includes("recipient.preferred_language AS recipient_language"));
+  assert.ok(retry.includes('language:row.recipient_language||"en"'));
+});
+
+test("Targeted bilingual announcements create private campaigns and a retryable Maileroo outbox", () => {
+  const migration = readFileSync(join(root, "migrations", "0014_targeted_announcement_email_outbox.sql"), "utf8");
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_web_targeted_announcements"));
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_web_targeted_announcement_email_outbox"));
+  assert.ok(migration.includes("UNIQUE(announcement_id,account_id)"));
+  assert.ok(migration.includes("CHECK(status IN ('pending','sending','sent','failed','skipped'))"));
+  const routeStart = api.indexOf('if(path==="/api/admin/announcements/targeted"&&method==="POST")');
+  const routeEnd = api.indexOf('if(path==="/api/admin/announcements/targeted"&&method==="GET")',routeStart);
+  const route = api.slice(routeStart,routeEnd);
+  assert.ok(route.includes("requireAdmin(request,env)"));
+  assert.ok(route.includes("title_en"));
+  assert.ok(route.includes("title_ru"));
+  assert.ok(route.includes("body_en"));
+  assert.ok(route.includes("body_ru"));
+  assert.ok(route.includes("eventhub_web_targeted_announcements"));
+  assert.ok(route.includes("eventhub_web_inbox"));
+  assert.ok(route.includes("eventhub_web_targeted_announcement_email_outbox"));
+  assert.ok(route.includes("inbox_enabled"));
+  assert.ok(route.includes("email_enabled"));
+  assert.ok(route.includes("accounts.length>500"));
+  assert.ok(route.includes("more than 500 accounts"));
+  const reportStart = api.indexOf('if(path==="/api/admin/announcements/targeted"&&method==="GET")');
+  const reportEnd = api.indexOf("// --- Discussions, polls and surveys ---",reportStart);
+  const report = api.slice(reportStart,reportEnd);
+  assert.ok(report.includes("email_sent"));
+  assert.ok(report.includes("email_pending"));
+  assert.ok(report.includes("email_failed"));
+  const queueStart = api.indexOf("async function processTargetedAnnouncementEmailOutbox(env,limit=100){");
+  const queueEnd = api.indexOf("async function processFeedbackInvitations",queueStart);
+  const queue = api.slice(queueStart,queueEnd);
+  assert.ok(queue.includes("attempts<5"));
+  assert.ok(queue.includes("status='sending'"));
+  assert.ok(queue.includes("targeted_announcement"));
+  assert.ok(queue.includes("sendTargetedAnnouncementEmail"));
+  assert.ok(api.includes("processTargetedAnnouncementEmailOutbox(env,100)"));
+  const authRouteStart = auth.indexOf("async function handleInternalNotification(request,env){");
+  const authRouteEnd = auth.indexOf("async function requestIpHash",authRouteStart);
+  const authRoute = auth.slice(authRouteStart,authRouteEnd);
+  assert.ok(authRoute.includes('"targeted_announcement"'));
+  assert.ok(authRoute.includes("targetedAnnouncementEmail(payload)"));
+  const emailStart = auth.indexOf("function targetedAnnouncementEmail(payload){");
+  const emailEnd = auth.indexOf("function eventNotificationEmail(type,payload){",emailStart);
+  const email = auth.slice(emailStart,emailEnd);
+  assert.ok(email.includes("escapeEmailHtml(title)"));
+  assert.ok(email.includes("escapeEmailHtml(body)"));
+  assert.ok(email.includes('"\\n\\n"'));
+  assert.ok(email.includes("payload.language"));
+  assert.ok(frontend.includes('name="title_en"'));
+  assert.ok(frontend.includes('name="title_ru"'));
+  assert.ok(frontend.includes('name="body_en"'));
+  assert.ok(frontend.includes('name="body_ru"'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/announcements/targeted"'));
+  assert.ok(frontend.includes("targetedAnnouncements"));
+});
+
+test("Event Community route is connected to published discussions, comments and polls", () => {
+  const routeStart = frontend.lastIndexOf("function renderRoute(path){");
+  const routeEnd = frontend.indexOf("function render(){", routeStart);
+  const route = frontend.slice(routeStart, routeEnd);
+  assert.ok(route.includes('path.endsWith("/community")'));
+  assert.ok(route.includes("renderCommunity(path.split(\"/\")[2])"));
+  const communityStart = frontend.lastIndexOf("function renderCommunity(eventId){");
+  const communityEnd = frontend.indexOf("function renderRoute(path){", communityStart);
+  const community = frontend.slice(communityStart, communityEnd);
+  assert.ok(community.includes('apiRequest("/api/events/discussions?eventId="'));
+  assert.ok(community.includes('apiRequest("/api/events/discussion-comments?eventId="'));
+  assert.ok(community.includes('apiRequest("/api/events/polls?eventId="'));
+  assert.ok(community.includes('apiRequest("/api/events/poll-results?eventId="'));
+  assert.ok(community.includes('data-form="community-discussion"'));
+  assert.ok(community.includes('data-form="community-comment"'));
+  assert.ok(community.includes('data-form="community-poll-vote"'));
+  assert.ok(community.includes('data-action="community-retry"'));
+  assert.ok(frontend.includes('apiRequest("/api/events/discussions",{method:"POST"'));
+  assert.ok(frontend.includes('apiRequest("/api/events/discussion-comments",{method:"POST"'));
+  assert.ok(frontend.includes('apiRequest("/api/events/polls/vote",{method:"POST"'));
+  const apiPaths = [
+    'if(path==="/api/events/discussions"&&method==="GET")',
+    'if(path==="/api/events/discussions"&&method==="POST")',
+    'if(path==="/api/events/discussion-comments"&&method==="GET")',
+    'if(path==="/api/events/discussion-comments"&&method==="POST")',
+    'if(path==="/api/events/polls"&&method==="GET")',
+    'if(path==="/api/events/polls/vote"&&method==="POST")'
+  ];
+  for (const routePath of apiPaths) assert.ok(api.includes(routePath), "missing live community endpoint " + routePath);
+});
+
+test("Public certificate verification calls the production endpoint instead of rendering a demo placeholder", () => {
+  const routeStart = frontend.lastIndexOf("function renderRoute(path){");
+  const routeEnd = frontend.indexOf("function render(){", routeStart);
+  const route = frontend.slice(routeStart, routeEnd);
+  assert.ok(route.includes('renderCertificate(decodeURIComponent(path.split("/")[2]||""))'));
+  const certificateStart = frontend.lastIndexOf("function renderCertificate(verificationCode){");
+  const certificateEnd = frontend.indexOf("function renderWorkspace(path,role){", certificateStart);
+  const certificate = frontend.slice(certificateStart, certificateEnd);
+  assert.ok(certificate.includes('apiRequest("/api/public/certificates/"+encodeURIComponent(code))'));
+  assert.ok(certificate.includes("lookup.certificate?.valid"));
+  assert.ok(certificate.includes("certificate.participant"));
+  assert.ok(certificate.includes("certificate.verificationCode||code"));
+  assert.ok(certificate.includes('data-action="certificate-retry"'));
+  assert.ok(api.includes('const certificateMatch=path.match(/^\\/api\\/public\\/certificates\\/([A-Z0-9_-]+)$/i)'));
 });

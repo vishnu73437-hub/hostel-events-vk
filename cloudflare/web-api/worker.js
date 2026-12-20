@@ -7,6 +7,27 @@ const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
 const now = () => new Date().toISOString();
+function eventEndTimestamp(event){
+ const date=String(event?.event_date||"").slice(0,10),time=String(event?.event_time||"23:59").slice(0,5),zone=String(event?.timezone||"Europe/Moscow");
+ const dm=date.match(/^(\d{4})-(\d{2})-(\d{2})$/),tm=time.match(/^(\d{2}):(\d{2})$/);
+ if(!dm||!tm)return NaN;
+ const target=Date.UTC(Number(dm[1]),Number(dm[2])-1,Number(dm[3]),Number(tm[1]),Number(tm[2]));
+ if(!Number.isFinite(target))return NaN;
+ let candidate=target;
+ try{
+  const formatter=new Intl.DateTimeFormat("en-GB",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  for(let i=0;i<3;i++){
+   const parts=Object.fromEntries(formatter.formatToParts(new Date(candidate)).map(part=>[part.type,part.value]));
+   const represented=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute));
+   candidate+=target-represented;
+  }
+  return candidate;
+ }catch{return NaN;}
+}
+function eventHasEnded(event){
+ const end=eventEndTimestamp(event);
+ return Number.isFinite(end)&&end<=Date.now();
+}
 const id = () => crypto.randomUUID();
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 const token = (n=32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
@@ -55,9 +76,11 @@ async function audit(env,actor,action,type,target,details={}){await env.DB.prepa
 async function sendEventNotification(env,registrationId,recipientAccountId,notificationType,payload){
  const preferences=await env.DB.prepare("SELECT email_enabled,inbox_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(recipientAccountId).first();
  if(preferences?.inbox_enabled!==0){
-  const title=notificationType==="registration_confirmation"?"Registration received":notificationType==="registration_cancelled"?"Registration cancelled":notificationType==="event_reminder"?"Event reminder":notificationType.startsWith("registration_update")?"Registration update":notificationType==="admin_new_registration"?"New registration":"EventHub update";
-  const body=[payload.eventTitle,payload.status].filter(Boolean).join(" · ").slice(0,500);
-  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?,?,?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,"/me/notifications",registrationId+":"+recipientAccountId+":"+notificationType,now()).run();
+  const ru=String(payload.language||"").toLowerCase().startsWith("ru");
+  const title=notificationType==="registration_confirmation"?"Registration received":notificationType==="registration_cancelled"?"Registration cancelled":notificationType==="event_reminder"?"Event reminder":notificationType==="feedback_invite"?(ru?"Оставьте отзыв о мероприятии":"Share your event feedback"):notificationType==="feedback_reminder"?(ru?"Напоминание: отзыв о мероприятии":"Reminder: share your event feedback"):notificationType.startsWith("registration_update")?"Registration update":notificationType==="admin_new_registration"?"New registration":"EventHub update";
+  const body=[payload.eventTitle,notificationType.startsWith("feedback_")?(ru?"Расскажите о вашем опыте":"Tell us about your experience"):payload.status].filter(Boolean).join(" · ").slice(0,500);
+  const targetUrl=notificationType.startsWith("feedback_")?"/me/feedback":"/me/notifications";
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?,?,?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,targetUrl,registrationId+":"+recipientAccountId+":"+notificationType,now()).run();
  }
  if(preferences?.email_enabled===0||!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
  const stamp=now();
@@ -98,13 +121,13 @@ async function sendRegistrationEmails(env,registrationId,user,event,status){
 }
 async function retryFailedNotifications(env){
  const cutoff=new Date(Date.now()-15*60*1000).toISOString();
- const rows=await env.DB.prepare("SELECT n.registration_id,n.recipient_account_id,n.notification_type,n.attempts,recipient.email AS recipient_email,recipient.full_name AS recipient_name,participant.email AS participant_email,participant.full_name AS participant_name,r.status,r.form_data_json,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_email_notifications n JOIN eventhub_web_registrations r ON r.id=n.registration_id JOIN accounts recipient ON recipient.id=n.recipient_account_id JOIN accounts participant ON participant.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE n.status='failed' AND n.attempts<5 AND n.updated_at<? ORDER BY n.updated_at LIMIT 100").bind(cutoff).all();
+ const rows=await env.DB.prepare("SELECT n.registration_id,n.recipient_account_id,n.notification_type,n.attempts,recipient.email AS recipient_email,recipient.full_name AS recipient_name,recipient.preferred_language AS recipient_language,participant.email AS participant_email,participant.full_name AS participant_name,r.status,r.form_data_json,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_email_notifications n JOIN eventhub_web_registrations r ON r.id=n.registration_id JOIN accounts recipient ON recipient.id=n.recipient_account_id JOIN accounts participant ON participant.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE n.status='failed' AND n.attempts<5 AND n.updated_at<? ORDER BY n.updated_at LIMIT 100").bind(cutoff).all();
  for(const row of rows.results||[]){
   const original=String(row.notification_type||"");
   let type=original,status=row.status;
   if(original.startsWith("registration_update_")){type="registration_update";status=original.slice("registration_update_".length);}
-  if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","admin_new_registration"].includes(type))continue;
-  const payload={type,to:row.recipient_email,name:row.recipient_name||row.recipient_email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,status};
+  if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","admin_new_registration"].includes(type))continue;
+  const payload={type,to:row.recipient_email,name:row.recipient_name||row.recipient_email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,status,language:row.recipient_language||"en"};
   if(type==="admin_new_registration"){
    const form=parseJson(row.form_data_json,{});
    payload.name="EventHub administrator";
@@ -124,6 +147,61 @@ async function sendEventReminders(env){
   const hours=(eventMs-nowMs)/3600000;
   if(hours<23||hours>25)continue;
   await sendEventNotification(env,row.registration_id,row.account_id,"event_reminder",{type:"event_reminder",to:row.email,name:row.full_name||row.email,eventTitle:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue});
+ }
+}
+
+async function sendTargetedAnnouncementEmail(env,row){
+ if(!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)throw new Error("Maileroo notification service is not configured.");
+ const ru=String(row.preferred_language||"").toLowerCase().startsWith("ru");
+ const payload={type:"targeted_announcement",to:row.email,name:row.full_name||row.email,title:ru?row.title_ru:row.title_en,body:ru?row.body_ru:row.body_en,language:ru?"ru":"en"};
+ const body=JSON.stringify(payload),key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+ const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo did not accept the announcement email.");
+}
+async function processTargetedAnnouncementEmailOutbox(env,limit=100){
+ const nowStamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
+ const rows=await env.DB.prepare("SELECT q.id,q.attempts,a.email,a.full_name,a.preferred_language,an.title_en,an.title_ru,an.body_en,an.body_ru,COALESCE(np.email_enabled,1) AS email_enabled FROM eventhub_web_targeted_announcement_email_outbox q JOIN accounts a ON a.id=q.account_id JOIN eventhub_web_targeted_announcements an ON an.id=q.announcement_id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=q.account_id WHERE q.attempts<5 AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(retryBefore,staleBefore,Math.max(1,Math.min(200,Number(limit)||100))).all();
+ let sent=0,failed=0,skipped=0;
+ for(const row of rows.results||[]){
+  if(Number(row.email_enabled)===0||!String(row.email||"").trim()){
+   await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the recipient.":"Recipient has no email address.",nowStamp,row.id).run();skipped++;continue;
+  }
+  const claimed=await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id").bind(nowStamp,row.id,retryBefore,staleBefore).first();
+  if(!claimed)continue;
+  try{
+   await sendTargetedAnnouncementEmail(env,row);
+   await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=? AND status='sending'").bind(now(),now(),row.id).run();sent++;
+  }catch(error){
+   await env.DB.prepare("UPDATE eventhub_web_targeted_announcement_email_outbox SET status='failed',last_error=?,updated_at=? WHERE id=? AND status='sending'").bind(String(error?.message||"Email delivery failed.").slice(0,300),now(),row.id).run();failed++;
+   console.error("EventHub targeted announcement email failed:",error?.message||"unknown");
+  }
+ }
+ return {sent,failed,skipped,checked:(rows.results||[]).length};
+}
+async function processFeedbackInvitations(env){
+ const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.timezone,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(c.title_ru,c.title_en,e.name) AS event_title_ru,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
+ const stamp=now(),nowMs=Date.now();
+ for(const row of rows.results||[]){
+  if(Number(row.reminders_enabled)===0||!eventHasEnded(row))continue;
+  const eventEndMs=eventEndTimestamp(row);
+  if(!Number.isFinite(eventEndMs))continue;
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_feedback_schedule(id,event_id,registration_id,account_id,created_at,updated_at) VALUES(?,?,?,?,?,?)").bind(id(),row.event_id,row.registration_id,row.account_id,stamp,stamp).run();
+  const schedule=await env.DB.prepare("SELECT id,invite_sent_at,reminder_sent_at FROM eventhub_web_feedback_schedule WHERE event_id=? AND account_id=?").bind(row.event_id,row.account_id).first();
+  if(!schedule)continue;
+  const feedback=await env.DB.prepare("SELECT id FROM eventhub_web_event_feedback WHERE event_id=? AND account_id=?").bind(row.event_id,row.account_id).first();
+  if(feedback)continue;
+  const payload={to:row.email,name:row.full_name||row.email,eventTitle:String(row.preferred_language||"").toLowerCase().startsWith("ru")?row.event_title_ru:row.event_title,eventDate:row.event_date,eventTime:row.event_time,venue:row.venue,language:row.preferred_language||"en"};
+  if(!schedule.invite_sent_at){
+   await sendEventNotification(env,row.registration_id,row.account_id,"feedback_invite",{...payload,type:"feedback_invite"});
+   await env.DB.prepare("UPDATE eventhub_web_feedback_schedule SET invite_sent_at=?,updated_at=? WHERE id=? AND invite_sent_at IS NULL").bind(stamp,stamp,schedule.id).run();
+   continue;
+  }
+  if(!schedule.reminder_sent_at&&nowMs-eventEndMs>=24*60*60*1000){
+   await sendEventNotification(env,row.registration_id,row.account_id,"feedback_reminder",{...payload,type:"feedback_reminder"});
+   await env.DB.prepare("UPDATE eventhub_web_feedback_schedule SET reminder_sent_at=?,updated_at=? WHERE id=? AND reminder_sent_at IS NULL").bind(stamp,stamp,schedule.id).run();
+  }
  }
 }
 
@@ -1465,21 +1543,41 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
 
  if(path==="/api/admin/announcements/targeted"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
-  const b=await request.json().catch(()=>null),eventId=b?.eventId==null?null:Number(b.eventId),audience=String(b?.audience||""),title=String(b?.title||"").trim(),body=String(b?.body||"").trim();
-  if(!["participants","volunteers","all"].includes(audience)||title.length<3||title.length>160||body.length<2||body.length>3000||(eventId!==null&&(!Number.isInteger(eventId)||eventId<1)))return fail("Invalid targeted announcement.");
+  const b=await request.json().catch(()=>null),eventId=b?.eventId==null?null:Number(b.eventId),audience=String(b?.audience||"");
+  const titleEn=String(b?.title_en||b?.title||"").trim(),titleRu=String(b?.title_ru||titleEn).trim(),bodyEn=String(b?.body_en||b?.body||"").trim(),bodyRu=String(b?.body_ru||bodyEn).trim();
+  if(!["participants","volunteers","all"].includes(audience)||titleEn.length<3||titleEn.length>160||titleRu.length<3||titleRu.length>160||bodyEn.length<2||bodyEn.length>3000||bodyRu.length<2||bodyRu.length>3000||(eventId!==null&&(!Number.isInteger(eventId)||eventId<1)))return fail("Invalid targeted announcement.");
   if(eventId!==null&&!await eventById(env,eventId))return fail("Event not found.",404);
-  let sql="SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')";
-  if(audience==="volunteers")sql="SELECT DISTINCT account_id FROM eventhub_web_staff WHERE role='volunteer'"+(eventId===null?"":" AND event_id=?");
-  else if(audience==="participants")sql+=" AND event_id=?";
-  if(audience==="all")sql="SELECT id AS account_id FROM accounts WHERE status='active'";
-  const q=env.DB.prepare(sql);
-  const recipients=audience==="volunteers"?(eventId===null?await q.all():await q.bind(eventId).all()):audience==="participants"?(eventId===null?await env.DB.prepare("SELECT DISTINCT account_id FROM eventhub_web_registrations WHERE status IN ('pending','approved','waitlisted')").all():await q.bind(eventId).all()):await q.all();
-  const accounts=(recipients.results||[]).slice(0,500);
-  if(!accounts.length)return json({ok:true,delivered:0,message:"No matching active recipients were found."});
-  const stamp=now(),batch=accounts.map(row=>env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(),row.account_id,eventId,"targeted_announcement",title,body,"/me/notifications","targeted:"+id()+":"+row.account_id,stamp));
-  await env.DB.batch(batch);
-  await audit(env,u.id,"targeted_announcement_sent","announcement",eventId??"all",{audience,recipientCount:accounts.length});
-  return json({ok:true,delivered:accounts.length});
+  let sql="SELECT DISTINCT a.id AS account_id,a.preferred_language,COALESCE(np.inbox_enabled,1) AS inbox_enabled,COALESCE(np.email_enabled,1) AS email_enabled FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=a.id WHERE a.status='active' AND r.status IN ('pending','approved','waitlisted')";
+  if(audience==="volunteers")sql="SELECT DISTINCT a.id AS account_id,a.preferred_language,COALESCE(np.inbox_enabled,1) AS inbox_enabled,COALESCE(np.email_enabled,1) AS email_enabled FROM eventhub_web_staff s JOIN accounts a ON a.id=s.account_id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=a.id WHERE a.status='active' AND s.role='volunteer'";
+  if(audience==="all")sql="SELECT a.id AS account_id,a.preferred_language,COALESCE(np.inbox_enabled,1) AS inbox_enabled,COALESCE(np.email_enabled,1) AS email_enabled FROM accounts a LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=a.id WHERE a.status='active'";
+  if(eventId!==null&&audience!=="all")sql+=" AND "+(audience==="volunteers"?"s.event_id=?":"r.event_id=?");
+  const query=env.DB.prepare(sql);
+  const recipients=eventId!==null&&audience!=="all"?await query.bind(eventId).all():await query.all();
+  const accounts=recipients.results||[];
+  if(accounts.length>500)return fail("This audience matches more than 500 accounts. Narrow the audience or event scope before sending.",413);
+  if(!accounts.length)return json({ok:true,announcementId:null,recipients:0,inboxDelivered:0,emailQueued:0,message:"No matching active recipients were found."});
+  const stamp=now(),announcementId=id();
+  await env.DB.prepare("INSERT INTO eventhub_web_targeted_announcements(id,event_id,created_by,audience,title_en,title_ru,body_en,body_ru,recipient_count,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(announcementId,eventId,u.id,audience,titleEn,titleRu,bodyEn,bodyRu,accounts.length,stamp).run();
+  let inboxDelivered=0,emailQueued=0;const deliveries=[];
+  for(const account of accounts){
+   const ru=String(account.preferred_language||"").toLowerCase().startsWith("ru"),title=ru?titleRu:titleEn,body=ru?bodyRu:bodyEn;
+   if(Number(account.inbox_enabled)!==0){
+    deliveries.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id(),account.account_id,eventId,"targeted_announcement",title,body,"/me/notifications","targeted:"+announcementId+":"+account.account_id,stamp));
+    inboxDelivered++;
+   }
+   if(Number(account.email_enabled)!==0){
+    deliveries.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_targeted_announcement_email_outbox(id,announcement_id,account_id,status,attempts,created_at,updated_at) VALUES(?,?,?,'pending',0,?,?)").bind(id(),announcementId,account.account_id,stamp,stamp));
+    emailQueued++;
+   }
+  }
+  for(let offset=0;offset<deliveries.length;offset+=100)await env.DB.batch(deliveries.slice(offset,offset+100));
+  await audit(env,u.id,"targeted_announcement_queued","announcement",announcementId,{audience,recipientCount:accounts.length,inboxDelivered,emailQueued,eventId});
+  return json({ok:true,announcementId,recipients:accounts.length,inboxDelivered,emailQueued});
+ }
+ if(path==="/api/admin/announcements/targeted"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rows=await env.DB.prepare("SELECT a.id,a.event_id,a.audience,a.title_en,a.title_ru,a.body_en,a.body_ru,a.recipient_count,a.created_at,COUNT(q.id) AS email_total,SUM(CASE WHEN q.status='pending' THEN 1 ELSE 0 END) AS email_pending,SUM(CASE WHEN q.status='sent' THEN 1 ELSE 0 END) AS email_sent,SUM(CASE WHEN q.status='failed' THEN 1 ELSE 0 END) AS email_failed,SUM(CASE WHEN q.status='skipped' THEN 1 ELSE 0 END) AS email_skipped FROM eventhub_web_targeted_announcements a LEFT JOIN eventhub_web_targeted_announcement_email_outbox q ON q.announcement_id=a.id GROUP BY a.id ORDER BY a.created_at DESC LIMIT 100").all();
+  return json({ok:true,announcements:rows.results||[]});
  }
  // --- Discussions, polls and surveys ---
  if(path==="/api/events/discussions"&&method==="GET"){
@@ -1543,8 +1641,11 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
  if(path==="/api/events/surveys/respond"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),surveyId=String(b?.surveyId||""),answers=b?.answers;
-  const survey=await env.DB.prepare("SELECT * FROM eventhub_web_surveys WHERE id=? AND active=1").bind(surveyId).first();
+  const survey=await env.DB.prepare("SELECT s.*,e.event_date,e.event_time,e.timezone FROM eventhub_web_surveys s JOIN events e ON e.id=s.event_id WHERE s.id=? AND s.active=1").bind(surveyId).first();
   if(!survey||!answers||typeof answers!=="object"||Array.isArray(answers)||(survey.opens_at&&survey.opens_at>now())||(survey.closes_at&&survey.closes_at<now()))return fail("Survey is not open or answers are invalid.",409);
+  if(!eventHasEnded(survey))return fail("Post-event surveys are available after the event has ended.",409);
+  const attended=await env.DB.prepare("SELECT a.id FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id WHERE a.event_id=? AND r.account_id=? AND r.status='approved' LIMIT 1").bind(survey.event_id,u.id).first();
+  if(!attended)return fail("A verified event check-in is required before submitting this survey.",403);
   const questions=parseJson(survey.questions_json,[]),keys=new Set(questions.map(q=>String(q.key||"")));
   if(Object.keys(answers).length>questions.length||Object.keys(answers).some(key=>!keys.has(key)))return fail("Survey answers do not match the published questions.");
   for(const question of questions){const value=answers[question.key];if(question.required&&!String(value??"").trim())return fail("Required survey question: "+(question.label||question.key));if(value!=null&&String(value).length>2000)return fail("A survey answer is too long.");if(question.options&&value!=null&&!question.options.includes(value))return fail("Invalid selection for "+question.key);}
@@ -1600,6 +1701,83 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const voteMap=new Map();
   for(const row of votes.results||[])voteMap.set(row.poll_id+":"+row.option_index,Number(row.votes||0));
   return json({ok:true,polls:(polls.results||[]).map(p=>{const options=parseJson(p.options_json,[]).map((label,index)=>({label,votes:voteMap.get(p.id+":"+index)||0}));return {...p,options,totalVotes:options.reduce((n,x)=>n+x.votes,0)};}),surveys:(surveys.results||[]).map(x=>({...x,questions:parseJson(x.questions_json,[])}))});
+ }
+ // --- Verified-attendee event feedback and moderated public reviews ---
+ if(path==="/api/me/feedback"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare("SELECT e.id AS event_id,e.name AS event_name,e.event_date,e.event_time,e.venue,e.timezone,r.id AS registration_id,f.id AS feedback_id,f.rating,f.comment,f.suggestion,f.visibility,f.anonymous,f.status,f.created_at AS feedback_created_at FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.account_id=? AND r.status='approved' GROUP BY r.id ORDER BY e.event_date DESC LIMIT 100").bind(u.id).all();
+  const events=(rows.results||[]).filter(eventHasEnded);
+  return json({ok:true,events});
+ }
+ if(path==="/api/me/feedback"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),rating=Number(b?.rating),comment=String(b?.comment||"").trim(),suggestion=String(b?.suggestion||"").trim(),visibility=b?.visibility==="public"?"public":"private",anonymous=b?.anonymous===true?1:0;
+  if(!Number.isInteger(eventId)||eventId<1||!Number.isInteger(rating)||rating<1||rating>5||comment.length>2000||suggestion.length>2000||(!comment&&!suggestion))return fail("Choose a rating and provide a comment or suggestion.");
+  const attendee=await env.DB.prepare("SELECT r.id AS registration_id,e.event_date,e.event_time,e.timezone FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id JOIN eventhub_web_attendance a ON a.registration_id=r.id WHERE r.event_id=? AND r.account_id=? AND r.status='approved' ORDER BY r.approved_at DESC LIMIT 1").bind(eventId,u.id).first();
+  if(!attendee)return fail("Only approved participants with a verified event check-in can submit feedback.",403);
+  if(!eventHasEnded(attendee))return fail("Feedback opens after the event has ended.",409);
+  const stamp=now(),feedbackId=id(),status=visibility==="public"?"pending":"private";
+  try{
+   await env.DB.prepare("INSERT INTO eventhub_web_event_feedback(id,event_id,registration_id,account_id,rating,comment,suggestion,visibility,anonymous,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(feedbackId,eventId,attendee.registration_id,u.id,rating,comment,suggestion,visibility,anonymous,status,stamp,stamp).run();
+  }catch{return fail("Feedback for this event has already been submitted.",409);}
+  await audit(env,u.id,"event_feedback_submitted","event",eventId,{rating,visibility,anonymous:!!anonymous});
+  return json({ok:true,feedback:{id:feedbackId,eventId,rating,visibility,anonymous:!!anonymous,status}},201);
+ }
+ const myFeedbackMatch=path.match(/^\/api\/me\/feedback\/([0-9a-f-]{36})$/i);
+ if(myFeedbackMatch&&method==="PUT"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const feedbackId=myFeedbackMatch[1],b=await request.json().catch(()=>null),rating=Number(b?.rating),comment=String(b?.comment||"").trim(),suggestion=String(b?.suggestion||"").trim(),visibility=b?.visibility==="public"?"public":"private",anonymous=b?.anonymous===true?1:0;
+  if(!Number.isInteger(rating)||rating<1||rating>5||comment.length>2000||suggestion.length>2000||(!comment&&!suggestion))return fail("Choose a rating and provide a comment or suggestion.");
+  const row=await env.DB.prepare("SELECT f.id,f.event_id,f.registration_id,e.event_date,e.event_time,e.timezone FROM eventhub_web_event_feedback f JOIN events e ON e.id=f.event_id JOIN eventhub_web_attendance a ON a.registration_id=f.registration_id AND a.event_id=f.event_id JOIN eventhub_web_registrations r ON r.id=f.registration_id WHERE f.id=? AND f.account_id=? AND r.status='approved' LIMIT 1").bind(feedbackId,u.id).first();
+  if(!row)return fail("Feedback was not found or attendance is no longer eligible.",404);
+  if(!eventHasEnded(row))return fail("Feedback can only be edited after the event has ended.",409);
+  const status=visibility==="public"?"pending":"private";
+  await env.DB.prepare("UPDATE eventhub_web_event_feedback SET rating=?,comment=?,suggestion=?,visibility=?,anonymous=?,status=?,updated_at=? WHERE id=? AND account_id=?").bind(rating,comment,suggestion,visibility,anonymous,status,now(),feedbackId,u.id).run();
+  await audit(env,u.id,"event_feedback_updated","event_feedback",feedbackId,{eventId:row.event_id,rating,visibility,anonymous:!!anonymous});
+  return json({ok:true,feedback:{id:feedbackId,eventId:row.event_id,rating,visibility,anonymous:!!anonymous,status}});
+ }
+ if(myFeedbackMatch&&method==="DELETE"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const feedbackId=myFeedbackMatch[1],row=await env.DB.prepare("SELECT id,event_id FROM eventhub_web_event_feedback WHERE id=? AND account_id=?").bind(feedbackId,u.id).first();
+  if(!row)return fail("Feedback was not found.",404);
+  if(row.status==="withdrawn")return json({ok:true,feedbackId,withdrawn:true,unchanged:true});
+  await env.DB.prepare("UPDATE eventhub_web_event_feedback SET status='withdrawn',visibility='private',updated_at=? WHERE id=? AND account_id=?").bind(now(),feedbackId,u.id).run();
+  await audit(env,u.id,"event_feedback_withdrawn","event_feedback",feedbackId,{eventId:row.event_id});
+  return json({ok:true,feedbackId,withdrawn:true});
+ }
+ if(path==="/api/admin/feedback"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
+  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
+  const where=eventId?" WHERE f.event_id=?":"",bindings=eventId?[eventId]:[];
+  const rows=await env.DB.prepare("SELECT f.id,f.event_id,e.name AS event_name,e.event_date,f.rating,f.comment,f.suggestion,f.visibility,f.anonymous,f.status,f.created_at,CASE WHEN f.anonymous=1 THEN NULL ELSE a.full_name END AS participant_name,CASE WHEN f.anonymous=1 THEN NULL ELSE a.email END AS participant_email FROM eventhub_web_event_feedback f JOIN events e ON e.id=f.event_id JOIN accounts a ON a.id=f.account_id"+where+" ORDER BY f.created_at DESC LIMIT 500").bind(...bindings).all();
+  const summarySql="SELECT event_id,COUNT(*) AS responses,ROUND(AVG(rating),2) AS average_rating FROM eventhub_web_event_feedback WHERE status<>'withdrawn'"+(eventId?" AND event_id=?":"")+" GROUP BY event_id ORDER BY event_id DESC";
+  const summaries=await env.DB.prepare(summarySql).bind(...bindings).all();
+  return json({ok:true,feedback:rows.results||[],summaries:summaries.results||[]});
+ }
+ if(path==="/api/admin/feedback/moderate"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),feedbackId=String(b?.feedbackId||""),status=String(b?.status||"");
+  if(!/^[0-9a-f-]{36}$/i.test(feedbackId)||!["published","hidden"].includes(status))return fail("Invalid feedback moderation request.");
+  const row=await env.DB.prepare("SELECT id,event_id,visibility,status FROM eventhub_web_event_feedback WHERE id=?").bind(feedbackId).first();
+  if(!row)return fail("Feedback was not found.",404);
+  if(status==="published"&&row.visibility!=="public")return fail("Private feedback cannot be published without the participant's public-display consent.",409);
+  if(row.visibility!=="public"&&status==="hidden")return fail("Private feedback does not require public moderation.",409);
+  if(row.status===status)return json({ok:true,feedbackId,status,unchanged:true});
+  await env.DB.prepare("UPDATE eventhub_web_event_feedback SET status=?,updated_at=? WHERE id=?").bind(status,now(),feedbackId).run();
+  await audit(env,u.id,"event_feedback_moderated","event_feedback",feedbackId,{eventId:row.event_id,status});
+  return json({ok:true,feedbackId,status});
+ }
+ const publicFeedbackMatch=path.match(/^\/api\/public\/events\/(\d+)\/feedback$/);
+ if(publicFeedbackMatch&&method==="GET"){
+  const eventId=Number(publicFeedbackMatch[1]);
+  const event=await env.DB.prepare("SELECT id FROM events WHERE id=? AND status='active' AND active=1 AND archived_at IS NULL").bind(eventId).first();
+  if(!event)return fail("Event not found.",404);
+  const [summary,rows]=await Promise.all([
+   env.DB.prepare("SELECT COUNT(*) AS responses,ROUND(AVG(rating),2) AS average_rating FROM eventhub_web_event_feedback WHERE event_id=? AND visibility='public' AND status='published'").bind(eventId).first(),
+   env.DB.prepare("SELECT f.rating,f.comment,f.anonymous,CASE WHEN f.anonymous=1 THEN NULL ELSE a.full_name END AS participant_name,f.created_at FROM eventhub_web_event_feedback f JOIN accounts a ON a.id=f.account_id WHERE f.event_id=? AND f.visibility='public' AND f.status='published' AND f.comment<>'' ORDER BY f.created_at DESC LIMIT 50").bind(eventId).all()
+  ]);
+  return json({ok:true,summary:summary||{responses:0,average_rating:null},feedback:rows.results||[]});
  }
  // --- Certificates: issue to approved registrations; public verification is privacy-minimal ---
  if(path==="/api/me/certificates"&&method==="GET"){
@@ -1965,6 +2143,8 @@ export default {async fetch(request,env){
   try{await runScheduledBackup(env,scheduledAt);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
  }
  try{await retryFailedNotifications(env);await sendEventReminders(env);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+ try{await processFeedbackInvitations(env);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
  try{await processSupportSlaAlerts(env);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
  try{await processSupportEmailOutbox(env,100);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
+ try{await processTargetedAnnouncementEmailOutbox(env,100);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
 }};
