@@ -366,8 +366,20 @@ function renderTerms(){
  return pageShell(pageHead(t("terms").toUpperCase(),t("termsTitle"),t("demoOnly"))+'<div class="glass panel"><h3>Preview and privacy</h3><p class="muted" style="font-size:12px;line-height:1.8">This preview is a visual and interaction prototype. It uses illustrative sample data and stores optional draft preferences in this browser only. It does not create real accounts, submit registrations, process payments, send notifications, publish content or record attendance.</p><h3 style="margin-top:22px">Live service</h3><p class="muted" style="font-size:12px;line-height:1.8">The production VK Mini App and Cloudflare Worker remain separate from this preview. A production launch requires reviewed identity, permissions, data protection, payment and integration work.</p></div>');
 }
 function renderSystem(path){
- const item=path==="/system/offline"?["offline","You're offline","Your network connection is unavailable. The cached public shell may remain visible."]:path==="/system/expired"?["expired","Your session has expired","Sign in again to continue to protected pages."]:path==="/system/maintenance"?["maintenance","The platform is under maintenance","Please try again later."]:["denied","Access restricted","This preview role does not have permission to open this page."];
- return pageShell('<div class="glass panel" style="max-width:600px;margin:40px auto;text-align:center;padding:32px"><div style="font-size:42px;margin-bottom:16px">◈</div><div class="eyebrow" style="justify-content:center">'+t("sampleOnly")+'</div><h2>'+t(item[0])+'</h2><p class="lead" style="margin:0 auto 21px">'+(item[0]==="offline"?(state.lang==="en"?"Check your connection and try again.":"Проверьте подключение и повторите попытку."):item[0]==="expired"?(state.lang==="en"?"Your safe draft remains in this browser.":"Ваш черновик остаётся в этом браузере."):item[0]==="denied"?t("denied"):t("maintenance"))+'</p><a class="btn btn-primary" href="#/" data-route="/">'+t("goHome")+'</a></div>');
+ const en=state.lang!=="ru";
+ const item=path==="/system/offline"
+  ?[en?"You're offline":"Нет подключения",en?"Public pages and previously cached assets may remain available. Account actions, registrations and attendance require a connection.":"Публичные страницы и ранее сохранённые ресурсы могут быть доступны. Для входа, регистрации и отметки посещения требуется подключение."]
+  :path==="/system/expired"
+  ?[en?"Your session has expired":"Сеанс завершён",en?"Sign in again to continue to your account.":"Войдите снова, чтобы продолжить работу с аккаунтом."]
+  :path==="/system/maintenance"
+  ?[en?"Maintenance in progress":"Техническое обслуживание",en?"The service is temporarily unavailable. Please try again later.":"Сервис временно недоступен. Попробуйте позже."]
+  :[en?"Access restricted":"Доступ ограничен",en?"Your account does not have permission to open this page. Contact an administrator if you believe this is incorrect.":"У вашей учётной записи нет доступа к этой странице. Обратитесь к администратору, если считаете это ошибкой."];
+ const action=path==="/system/offline"
+  ?'<button class="btn btn-primary" type="button" data-action="system-retry">'+(en?"Try again":"Повторить")+'</button>'
+  :path==="/system/expired"
+  ?'<a class="btn btn-primary" href="#/login" data-route="/login">'+(en?"Sign in":"Войти")+'</a>'
+  :'<a class="btn btn-primary" href="#/" data-route="/">'+t("goHome")+'</a>';
+ return pageShell('<div class="glass panel" style="max-width:620px;margin:40px auto;text-align:center;padding:32px"><div style="font-size:42px;margin-bottom:16px">◈</div><div class="eyebrow" style="justify-content:center">KSMU HOSTEL 5 · EVENTHUB</div><h2>'+item[0]+'</h2><p class="lead" style="margin:0 auto 21px">'+item[1]+'</p><div class="toolbar" style="justify-content:center">'+action+' <a class="btn btn-ghost" href="#/" data-route="/">'+t("goHome")+'</a></div></div>');
 }
 function renderRoute(path){
  if(path==="/")return renderHome();
@@ -2036,6 +2048,7 @@ document.addEventListener("click",async ev=>{
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
  if(action==="community-retry"){delete state.communityCache[String(id)];render();return;}
  if(action==="certificate-retry"){delete state.certificateLookups[String(id)];render();return;}
+ if(action==="system-retry"){location.reload();return;}
  if(action==="feedback-edit"){state.feedbackEditId=id;render();return;}
  if(action==="feedback-edit-cancel"){state.feedbackEditId="";render();return;}
  if(action==="feedback-withdraw"){
