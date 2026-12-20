@@ -149,4 +149,5 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - Volunteer grants preserve inviter attribution in both the role record and staff record. The legacy volunteer invitation path was also corrected to populate the existing required `assigned_by` column.
 - Added the invitation email template to the Auth Worker internal notification allow-list, with HTML escaping and a one-time acceptance URL.
 - Added Control Centre invite, list, status and revoke UI plus contract tests for Owner gating, verified email, role restrictions, replay prevention and secret/token handling.
+- Preserved the one-time token through the unauthenticated invitee sign-in round trip, while allowing only a valid `/invite?token=` return URL. Tests cover token retention and reject malformed paths.
 - These source changes are on a review branch. They are not yet merged, deployed or tested against production D1. The invitation table is in migration 0020, which is currently present only in the isolated restore-rehearsal D1. Do not expose the new routes in production until migration 0020 is safely applied as part of the coordinated release.
