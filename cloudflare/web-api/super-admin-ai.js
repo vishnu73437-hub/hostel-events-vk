@@ -211,7 +211,7 @@ async function handle(request,env,url,path,method){
   if(!row)return safeError("Approval not found.",404);
   if(row.status!=="pending"||Date.parse(row.expires_at)<=Date.now())return safeError("This proposal is no longer pending or has expired.",409);
   const decision=approvalMatch[2]==="approve"?"approved":"rejected",body=await request.json().catch(()=>({})),reason=String(body?.reason||"").slice(0,1000),stamp=now();
-  const changed=env.DB.prepare("UPDATE eventhub_ai_approvals SET status=?,execution_status='not_executed',decision_reason=?,decided_at=?,decided_by=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(decision,reason,stamp,user.id,stamp,row.id,user.id).run();;
+  const changed=await env.DB.prepare("UPDATE eventhub_ai_approvals SET status=?,execution_status='not_executed',decision_reason=?,decided_at=?,decided_by=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(decision,reason,stamp,user.id,stamp,row.id,user.id).run();
   if(Number(changed?.meta?.changes||0)!==1)return safeError("This proposal was already decided. Refresh the approval queue.",409);
   await audit(env,user.id,"ai_approval_"+decision,"approval",row.id,{executionStatus:"not_executed",reason});
   return json({ok:true,approval:{id:row.id,status:decision,executionStatus:"not_executed"},message:decision==="approved"?"Approved for implementation review only; no production action was executed.":"Proposal rejected; no action was executed."});
