@@ -107,6 +107,17 @@ for (const engine of [
     }
     assert.ok(pwa.caches.some(name => name.startsWith("eventhub-shell-")), engine.name + ": EventHub shell cache missing");
     assert.ok(!pwa.cachedUrls.some(path => path.startsWith("/api/") || path.startsWith("/auth/")), engine.name + ": private API/Auth URLs were cached");
+    // Query-bearing auth hand-offs must remain network-only and never enter CacheStorage.
+    await pwaPage.goto(target + "?telegram_pending=EVENTHUB_CACHE_SENTINEL", { waitUntil: "domcontentloaded", timeout: 20000 });
+    const cachedAuthQuery = await pwaPage.evaluate(async () => {
+      const urls = [];
+      for (const name of await caches.keys()) {
+        for (const request of await (await caches.open(name)).keys()) urls.push(request.url);
+      }
+      return urls.some(value => value.includes("telegram_pending") || value.includes("EVENTHUB_CACHE_SENTINEL"));
+    });
+    assert.equal(cachedAuthQuery, false, engine.name + ": query-bearing auth hand-off was cached");
+
     await pwaPage.addScriptTag({ url: new URL("/assets/jsQR.js", target).toString() });
     await pwaPage.waitForFunction(() => typeof window.createHostel5QR === "function" && typeof window.jsQR === "function", null, { timeout: 10000 });
     const qr = await pwaPage.evaluate(async () => {
