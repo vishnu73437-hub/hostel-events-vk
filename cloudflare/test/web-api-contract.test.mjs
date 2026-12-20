@@ -754,13 +754,15 @@ test("B2 provider diagnostic is Super Admin-only and cleans up its temporary obj
   assert.ok(api.includes("deleted=true"));
   assert.ok(api.includes("cleanedUp:true"));
 });
-test("production role routing exposes exactly Guest, Volunteer, Admin and Super Admin", () => {
+test("production role routing keeps Organizer retired while providing an explicit migration route", () => {
   assert.ok(frontend.includes('role: "guest"'));
   const routeStart=frontend.lastIndexOf("function renderRoute(path){");
   const renderStart=frontend.indexOf("function render(){",routeStart);
   const route=frontend.slice(routeStart,renderStart);
   assert.ok(route.includes('state.role="guest";return renderWorkspace(path,"guest")'));
-  assert.ok(!route.includes('path.startsWith("/organizer")'));
+  assert.ok(route.includes('path.startsWith("/organizer")'));
+  assert.ok(route.includes("Organizer workspace retired"));
+  assert.ok(route.includes('hasWebRole("organizer")'));
   const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
   const layoutStart=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
   const sidebar=frontend.slice(sidebarStart,layoutStart);
