@@ -1507,6 +1507,13 @@ if(form.id==="manual-scan"){
    await apiRequest("/api/super-admin/settings",{method:"PATCH",body:{key,value}});
    refreshWorkspaceCache();render();toast("Platform setting saved.");return;
   }
+  if(kind==="super-admin-global-search"){
+   const query=String(fd.get("q")||"").trim();
+   if(query.length<2)throw new Error("Enter at least two characters to search.");
+   const result=await apiRequest("/api/super-admin/search?q="+encodeURIComponent(query));
+   state.superAdminSearchQuery=query;state.superAdminSearchResults=result.results||{accounts:[],events:[],registrations:[],incidents:[]};
+   render();return;
+  }
   if(kind==="super-admin-invitation"){
    const email=String(fd.get("email")||"").trim().toLowerCase(),role=String(fd.get("role")||""),eventValue=String(fd.get("eventId")||"");
    if(role==="volunteer"&&!eventValue)throw new Error("Choose an event for the Volunteer invitation.");
