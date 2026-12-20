@@ -45,7 +45,7 @@ jobs:
           git fetch --no-tags origin main
           config_diff="$(git diff --unified=0 origin/main...HEAD -- cloudflare/wrangler.toml)"
           if [ -n "$config_diff" ]; then
-            actual="$(printf '%s\\n' "$config_diff" | grep -E '^[+-]' | grep -v -E '^(---|\\+\\+\\+)' | sort)"
+            actual="$(printf '%s\\n' "$config_diff" | grep -E '^[+-]' | grep -v '^---' | grep -F -v '+++' | sort)"
             expected="$(printf '%s\\n' '-[triggers]' '-crons = ["* * * * *"]' | sort)"
             if [ "$actual" != "$expected" ]; then
               echo 'Unexpected production Worker configuration change:'
