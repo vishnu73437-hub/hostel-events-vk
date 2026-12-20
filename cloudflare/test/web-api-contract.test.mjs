@@ -1833,7 +1833,10 @@ test("Every new Volunteer grant path persists a permission allow-list and bounde
   const eventsEnd = api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")', eventsStart);
   assert.ok(api.slice(eventsStart,eventsEnd).includes("json_array_length(s.permissions_json)>0"));
 
-  assert.ok(frontend.includes('name="permissions" value="'+ "attendance.view" + '"'));
+  assert.ok(frontend.includes('grantPermissionOptions.map(([key,label])=>'));
+  assert.ok(frontend.includes('name="permissions" value="'+key+'" checked'));
+  assert.ok(frontend.includes('ownerVolunteerPermissions.map(key=>'));
+  assert.ok(frontend.includes('name="permissions" value="'+key+'" checked'));
   assert.ok(frontend.includes('name="expiresAt"'));
   assert.ok(frontend.includes('fd.getAll("permissions")'));
   assert.ok(frontend.includes('expiresAt:String(fd.get("expiresAt")||"")'));
