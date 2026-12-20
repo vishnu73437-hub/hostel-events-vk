@@ -49,11 +49,12 @@ Implemented on the feature branch:
 - 90-day scheduled retention for AI conversations, messages (via cascade), usage, approvals and audit records.
 - Per-record SHA-256 audit integrity and update protection. Independent signed audit checkpoints remain future work.
 - Super Admin Control Centre AI dashboard, assistant, approval queue and settings tabs; new static module included in PWA shell cache.
+- Separate `eventhub-platform-monitor` Worker foundation with a one-minute Cron, read-only frontend/API/D1/backup/heartbeat checks, deduplicated operational alerts and 90-day run-history cleanup. It has no AI binding and is designed to keep deterministic monitoring independent of AI.
 - Wrangler config adds the Workers AI binding to the existing Web API Worker. This binding has not been applied to production.
 
 ### Current review
 - Draft PR: [#62](https://github.com/vishnu73437-hub/hostel-events-vk/pull/62)
-- Worker syntax and contract tests passed on an earlier revision; the latest revision is running its own CI, responsive browser, CodeQL, Pages build, preview and live smoke checks.
+- Latest Worker syntax and contract tests passed: **177 tests, 0 failures**. Cloudflare contract validation and live API smoke checks have passed on the preceding feature revision; responsive browser, CodeQL, Pages build and preview checks are being rerun after the monitor addition.
 - No production D1 migration, Worker deployment, AI enablement or production configuration change has been made by this AI feature branch.
 
 ## Remaining production phases and release gates
@@ -70,6 +71,7 @@ Implemented on the feature branch:
 ## Explicit non-completion statements
 - This checkpoint is not a production-ready declaration.
 - The AI migration is not applied to production.
+- The independent one-minute platform monitor is implemented in the feature branch but is not deployed or scheduled in production.
 - The Web API Workers AI binding is not attached in production.
 - AI is not enabled.
 - AI chat has not been validated against live production inference.
