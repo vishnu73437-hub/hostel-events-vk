@@ -1535,7 +1535,7 @@ test("Primary Owner privileged actions require a fresh session-bound TOTP or one
   const start = auth.slice(auth.indexOf("async function mfaStepUpStart"), auth.indexOf("async function accountFromSession"));
   assert.ok(start.includes("accountFromSession(request,env)"));
   assert.ok(start.includes("isPrimaryOwnerAccount(session.id,env)"));
-  assert.ok(start.includes("createMfaChallenge(session.id,\\"step_up\\",env,session.session_id)"));
+  assert.ok(start.includes('createMfaChallenge(session.id,"step_up",env,session.session_id)'));
   assert.ok(start.includes("expiresIn:300"));
 
   const verify = auth.slice(auth.indexOf("async function mfaStepUpVerify"), auth.indexOf("async function accountFromSession"));
@@ -1559,26 +1559,26 @@ test("Primary Owner privileged actions require a fresh session-bound TOTP or one
 
   const privilegedRoutes = [
     'if(path==="/api/super-admin/invitations"&&method==="POST")',
-    "if(invitationRevokeMatch&&method===\\"POST\\")",
+    'if(invitationRevokeMatch&&method==="POST")',
     'if(path==="/api/super-admin/access-reviews"&&method==="POST")',
     'if(path==="/api/super-admin/security/incidents"&&method==="POST")',
-    "if(incidentMatch&&method===\\"PATCH\\")",
-    "if(alertMatch&&method===\\"PATCH\\")",
+    'if(incidentMatch&&method==="PATCH")',
+    'if(alertMatch&&method==="PATCH")',
     'if(path==="/api/super-admin/settings"&&method==="PATCH")',
-    "if(userStatusMatch&&method===\\"PATCH\\")"
+    'if(userStatusMatch&&method==="PATCH")'
   ];
   for (const route of privilegedRoutes) {
     const start = api.indexOf(route);
-    const end = api.indexOf("\\n }", start);
+    const end = api.indexOf("\n }", start);
     assert.ok(start >= 0 && end > start && api.slice(start,end).includes("ownerStepUpRequired(u)"), "missing fresh MFA guard for "+route);
   }
   for (const route of [
     'if(path==="/api/admin/storage/backups"&&method==="POST")',
     'if(path==="/api/admin/storage/provider-check"&&method==="POST")',
-    "if(backupRestoreMatch&&method===\\"POST\\")"
+    'if(backupRestoreMatch&&method==="POST")'
   ]) {
     const start = api.indexOf(route);
-    const end = api.indexOf("\\n  }", start);
+    const end = api.indexOf("\n  }", start);
     assert.ok(start >= 0 && end > start && api.slice(start,end).includes("ownerStepUpRequired(u)"), "missing fresh MFA guard for "+route);
   }
 
