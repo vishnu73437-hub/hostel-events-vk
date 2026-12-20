@@ -160,7 +160,8 @@ async function handleInternalNotification(request,env){
  const type=String(payload.type||"");
  if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification"].includes(type))return fail("Unsupported notification type.");
  const to=String(payload.to||"").trim().toLowerCase();if(!validEmail(to))return fail("Invalid notification recipient.");
- const managed=await managedEventNotificationEmail(env,type,payload);\n const mail=managed||(type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload));
+ const managed=await managedEventNotificationEmail(env,type,payload);
+ const mail=managed||(type==="support_notification"?supportNotificationEmail(payload):type==="targeted_announcement"?targetedAnnouncementEmail(payload):eventNotificationEmail(type,payload));
  await sendMail(env,to,mail.subject,mail.plain,mail.html);
  return json({ok:true});
 }
