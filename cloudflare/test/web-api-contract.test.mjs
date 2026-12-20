@@ -1535,6 +1535,7 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(auth.includes('"admin_invitation"'));
   assert.ok(frontend.includes('data-form="super-admin-invitation"'));
   assert.ok(frontend.includes('data-form="super-admin-invitation-revoke"'));
+  assert.ok(frontend.includes('sessionStorage.setItem("eventhub-return-to",location.hash.slice(1)||"/invite")'), "invitation token must survive the sign-in redirect");
   assert.ok(frontend.includes("/api/super-admin/invitations"));
   assert.ok(frontend.includes("/api/staff/invitations/accept"));
   const migration = readFileSync(join(root, "migrations", "0020_super_admin_governance_operations.sql"), "utf8");
