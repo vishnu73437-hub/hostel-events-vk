@@ -984,7 +984,7 @@ async function handle(request,env){
    const [repoResponse,branchResponse,actionsResponse]=await Promise.all([
     fetch(base,{headers:githubHeaders,signal:AbortSignal.timeout(6000)}),
     fetch(base+"/branches/main",{headers:githubHeaders,signal:AbortSignal.timeout(6000)}),
-    fetch(base+"/actions/runs?branch=main&per_page=8",{headers:githubHeaders,signal:AbortSignal.timeout(6000)})
+    fetch(base+"/actions/runs?branch=main&per_page=100",{headers:githubHeaders,signal:AbortSignal.timeout(6000)})
    ]);
    if(repoResponse.ok)githubRepository=await repoResponse.json();
    if(branchResponse.ok)githubBranch=await branchResponse.json();
