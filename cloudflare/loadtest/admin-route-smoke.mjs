@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const target=process.env.EVENTHUB_TARGET_URL||"http://127.0.0.1:4173";
+const routes=[
+ ["/admin","Administration"],
+ ["/admin/control-centre","Super Admin Control Centre"],
+ ["/admin/support","Support"],
+ ["/admin/feedback","Feedback"],
+ ["/admin/events","Events"],
+ ["/admin/registrations","Registrations"],
+ ["/admin/tickets","Ticket types"],
+ ["/admin/team","Team"],
+ ["/admin/media","Event photos"],
+ ["/admin/shifts","Volunteer shift planner"],
+ ["/admin/analytics","Production analytics"],
+ ["/admin/attendance","Attendance"],
+ ["/admin/audit","Audit log"],
+ ["/admin/communications","Communications"],
+ ["/admin/email-templates","Email templates"],
+ ["/admin/storage","Storage & encrypted backups"],
+ ["/admin/payments","Payment processing"]
+];
+
+const browser=await chromium.launch({headless:true});
+try{
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await context.addInitScript(()=>{
+  sessionStorage.setItem("eventhub-access-token","eventhub-route-smoke-owner-token");
+  const originalFetch=window.fetch.bind(window);
+  window.fetch=async(input,init)=>{
+   const url=new URL(typeof input==="string"?input:input.url,location.href);
+   if(url.hostname!=="eventhub-web-api.ksmu.workers.dev")return originalFetch(input,init);
+   const p=url.pathname;
+   let payload={ok:true};
+   if(p==="/api/me")payload={ok:true,account:{id:"route-smoke-owner",email:"owner-route-smoke@example.invalid",full_name:"Route Smoke Owner",status:"active"},roles:[{role:"super_admin",active:1,event_id:null}]};
+   else if(p==="/api/public/events"||p==="/api/admin/events")payload={ok:true,events:[]};
+   else if(p==="/api/public/announcements"||p==="/api/admin/announcements"||p==="/api/admin/announcements/targeted")payload={ok:true,announcements:[]};
+   else if(p==="/api/admin/summary")payload={ok:true,summary:{events:0,registrations:0,checkedIn:0,volunteers:0}};
+   else if(p==="/api/admin/registrations")payload={ok:true,registrations:[]};
+   else if(p==="/api/admin/ticket-types")payload={ok:true,ticketTypes:[]};
+   else if(p==="/api/admin/roles")payload={ok:true,roles:[]};
+   else if(p==="/api/admin/shifts")payload={ok:true,shifts:[]};
+   else if(p==="/api/admin/attendance")payload={ok:true,attendance:[]};
+   else if(p==="/api/admin/audit")payload={ok:true,audit:[]};
+   else if(p==="/api/admin/analytics")payload={ok:true,analytics:{}};
+   else if(p==="/api/admin/feedback")payload={ok:true,feedback:[],summaries:[]};
+   else if(p==="/api/admin/support")payload={ok:true,threads:[]};
+   else if(p==="/api/admin/support/settings")payload={ok:true,settings:null};
+   else if(p==="/api/admin/email-templates")payload={ok:true,templates:[]};
+   else if(p==="/api/super-admin/overview")payload={ok:true,overview:{accounts:1,assignedUsers:1,openIncidents:0,openAlerts:0}};
+   else if(p==="/api/super-admin/users")payload={ok:true,users:[]};
+   else if(p==="/api/super-admin/providers")payload={ok:true,providers:[]};
+   else if(p==="/api/super-admin/invitations")payload={ok:true,invitations:[],events:[]};
+   else if(p==="/api/super-admin/security/events")payload={ok:true,events:[]};
+   else if(p==="/api/super-admin/security/incidents")payload={ok:true,incidents:[]};
+   else if(p==="/api/super-admin/operations")payload={ok:true,alerts:[],runs:[],backups:[]};
+   else if(p==="/api/super-admin/settings")payload={ok:true,settings:[]};
+   else if(p==="/api/super-admin/access-reviews")payload={ok:true,reviews:[]};
+   return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json"}});
+  };
+ });
+ const page=await context.newPage();
+ const errors=[];
+ page.on("pageerror",e=>errors.push(String(e.message)));
+ await page.goto(target,{waitUntil:"domcontentloaded"});
+ for(const [route,expected] of routes){
+  await page.evaluate(path=>{location.hash=path;},route);
+  await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});
+  await page.waitForTimeout(100);
+  const text=await page.locator("#app").innerText();
+  assert.ok(!text.includes("This workspace feature is not enabled for production data."),route+" fell through to the disabled workspace");
+  assert.ok(!text.includes("This feature is not connected to a production API."),route+" rendered an unconnected placeholder");
+  assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" did not render expected content: "+text.slice(0,500));
+  assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));
+ }
+ console.log(JSON.stringify({status:"passed",routes:routes.length,viewport:"390x844",engine:"Chromium",productionDataMutated:false,errors},null,2));
+ await context.close();
+}finally{await browser.close();}
