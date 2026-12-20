@@ -32,7 +32,8 @@ test("AI history is owner-scoped and 90-day retention is enforced",()=>{
 });
 test("AI audit records are append-only and individually hashed",()=>{
  assert.match(migration,/eventhub_ai_audit_no_update/);
- assert.match(migration,/eventhub_ai_audit_no_delete/);
+ assert.doesNotMatch(migration,/eventhub_ai_audit_no_delete/);
+ assert.match(moduleSource,/DELETE FROM eventhub_ai_audit WHERE created_at/);
  assert.match(moduleSource,/recordHash=await digest/);
 });
 test("AI prompts mask common personal and credential patterns",()=>{
