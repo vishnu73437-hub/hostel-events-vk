@@ -20,3 +20,9 @@ test("Monitor persists bounded operations history and 90-day cleanup",()=>{
  assert.match(source,/independent-core-health-monitor/);
  assert.match(source,/90\*86400000/);
 });
+
+test("Active alert notifications are retried idempotently and recovery resolves acknowledged alerts",()=>{
+ assert.match(source,/await notifyOwner\(env,active\.id/);
+ assert.match(source,/INSERT OR IGNORE/);
+ assert.match(source,/status IN \('open','acknowledged'\)"/);
+});
