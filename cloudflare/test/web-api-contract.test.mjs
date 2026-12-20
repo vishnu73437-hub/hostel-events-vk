@@ -1653,7 +1653,7 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(accept.includes("email_verified_at IS NOT NULL"));
   assert.ok(accept.includes('["admin","volunteer"].includes(managed.role)'));
   assert.ok(accept.includes("UPDATE eventhub_admin_invitations SET accepted_by=?,accepted_at=?"));
-  assert.ok(accept.includes("eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at)"));
+  assert.ok(accept.includes("eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at,permissions_json,starts_at,expires_at,updated_at)"));
   assert.ok(accept.includes("await env.DB.batch(statements)"));
   assert.ok(!accept.includes("managed.role===\"super_admin\""));
 
