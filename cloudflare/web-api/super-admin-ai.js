@@ -149,8 +149,10 @@ async function handle(request,env,url,path,method){
   const body=await request.json().catch(()=>null),types=["code_change","configuration_change","security_action","report","other"],risks=["low","medium","high","critical"];
   const title=String(body?.title||"").trim().slice(0,160),description=String(body?.description||"").trim().slice(0,4000),type=String(body?.proposalType||"other"),risk=String(body?.riskLevel||"medium");
   if(!title||!description||!types.includes(type)||!risks.includes(risk))return safeError("A valid proposal title, description, type and risk level are required.");
+  const linkedConversation=body?.conversationId?await env.DB.prepare("SELECT id FROM eventhub_ai_conversations WHERE id=? AND owner_account_id=?").bind(String(body.conversationId),user.id).first():null;
+  if(body?.conversationId&&!linkedConversation)return safeError("Conversation not found.",404);
   const approvalId=id(),stamp=now(),expires=new Date(Date.now()+7*86400000).toISOString(),params=body?.parameters&&typeof body.parameters==="object"?JSON.stringify(body.parameters).slice(0,8000):"{}";
-  await env.DB.prepare("INSERT INTO eventhub_ai_approvals(id,owner_account_id,conversation_id,proposal_type,title,description,risk_level,parameters_json,status,execution_status,created_at,updated_at,expires_at) VALUES(?,?,?,?,?,?,?,?, 'pending','not_executed',?,?,?)").bind(approvalId,user.id,body?.conversationId||null,type,title,description,risk,params,stamp,stamp,expires).run();
+  await env.DB.prepare("INSERT INTO eventhub_ai_approvals(id,owner_account_id,conversation_id,proposal_type,title,description,risk_level,parameters_json,status,execution_status,created_at,updated_at,expires_at) VALUES(?,?,?,?,?,?,?,?, 'pending','not_executed',?,?,?)").bind(approvalId,user.id,linkedConversation?.id||null,type,title,description,risk,params,stamp,stamp,expires).run();
   await audit(env,user.id,"ai_approval_proposed","approval",approvalId,{proposalType:type,riskLevel:risk});
   return json({ok:true,approval:{id:approvalId,status:"pending",executionStatus:"not_executed",expiresAt:expires}},201);
  }
