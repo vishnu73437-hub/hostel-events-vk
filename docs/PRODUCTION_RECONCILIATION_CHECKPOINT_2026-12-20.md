@@ -189,3 +189,23 @@ The subsequent production release supersedes the earlier "not merged or live" st
 - Live production API smoke run: https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50558340299
 
 Remaining acceptance is still required for real user journeys that need authenticated accounts or physical devices, including a real registration/QR check-in, camera scanning on a device, provider-confirmed inbox delivery, and an isolated encrypted-backup restore rehearsal. The 600-client test is a read-only health test, not a 600-user registration or transaction test.
+
+
+## Acceptance follow-up — 20 December 2026
+
+Further read-only checks and isolated-database preparation were completed after the production release:
+
+- Production has 79 user tables. The isolated `DB_RESTORE_TEST` database initially had 75, missing the four tables introduced by migrations 0013 and 0014.
+- Applied those same idempotent additive migrations to the isolated restore-test database only. It now has 79 user tables, including all four new feedback/announcement tables.
+- Ran `PRAGMA foreign_key_check` on the isolated database: zero violations.
+- The production storage index currently contains six active encrypted backup objects. The newest was created at `2026-12-19T20:21:33Z`, before the 20 December release migrations.
+- Production audit history records five successful isolated restore rehearsals, the latest at `2026-12-19T20:22:20Z`, each reporting 75 tables and 657 rows. These rehearsals predate migrations 0013/0014; they do not prove a restore from a post-release backup.
+- Backup encryption key, B2 key bindings and isolated D1 binding are present. Secret values were not read or exposed.
+
+The following acceptance steps remain blocked on an authenticated Super Admin session and a physical phone/camera:
+1. Create a fresh encrypted production backup after the release, verify it, and run the authenticated restore-test endpoint against the isolated database. Do not restore into production.
+2. Complete a real registration with an email address whose inbox the tester can access, confirm receipt/verification, and complete the resulting registration workflow.
+3. Use the resulting QR pass with the volunteer scanner on a physical phone, grant camera permission, scan once online, and test the offline-pending/sync behavior separately.
+4. Confirm the email is actually received in the destination inbox (not merely accepted by the provider).
+
+No user password, session cookie, OTP, or provider secret was requested or accessed. No synthetic registration or attendance was written to the live event data.
