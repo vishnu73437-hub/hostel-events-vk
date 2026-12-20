@@ -984,7 +984,7 @@ async function handle(request,env){
    const [repoResponse,branchResponse,actionsResponse]=await Promise.all([
     fetch(base,{headers:githubHeaders,signal:AbortSignal.timeout(6000)}),
     fetch(base+"/branches/main",{headers:githubHeaders,signal:AbortSignal.timeout(6000)}),
-    fetch(base+"/actions/runs?branch=main&per_page=8",{headers:githubHeaders,signal:AbortSignal.timeout(6000)})
+    fetch(base+"/actions/runs?branch=main&per_page=100",{headers:githubHeaders,signal:AbortSignal.timeout(6000)})
    ]);
    if(repoResponse.ok)githubRepository=await repoResponse.json();
    if(branchResponse.ok)githubBranch=await branchResponse.json();
@@ -995,10 +995,26 @@ async function handle(request,env){
   const workerCi=latestRun("EventHub Cloudflare Worker CI"),pagesBuild=latestRun("Build and deploy EventHub to GitHub Pages"),browserRun=latestRun("EventHub responsive browser smoke tests"),apiSmoke=latestRun("EventHub web API live smoke test");
   const runState=run=>!run?"not_found":run.status!=="completed"?"running":run.conclusion==="success"?"success":"failure";
   const githubDetail=githubRepository?("Public repository · default branch "+String(githubRepository.default_branch||"unknown")+" · last push "+String(githubRepository.pushed_at||"unknown")):"GitHub public repository API is unreachable or rate limited";
+  let cloudflareAi={status:"missing",latencyMs:null,detail:"Workers AI binding is not available"};
+  if(typeof env.AI?.run==="function"){
+   const started=Date.now();
+   try{
+    const inference=await env.AI.run("@cf/zai-org/glm-4.7-flash",{
+     messages:[{role:"user",content:"Reply with exactly OK."}],
+     max_completion_tokens:4,
+     temperature:0,
+     stream:false
+    });
+    const output=typeof inference?.choices?.[0]?.message?.content==="string"?inference.choices[0].message.content:typeof inference?.response==="string"?inference.response:"";
+    cloudflareAi={status:output.trim()?"verified":"unexpected_response",latencyMs:Date.now()-started,detail:output.trim()?"Cloudflare-hosted model returned a response to a fixed health prompt; no EventHub user data was sent":"Workers AI returned an unexpected response shape"};
+   }catch{
+    cloudflareAi={status:"unavailable",latencyMs:Date.now()-started,detail:"Cloudflare Workers AI inference health check failed"};
+   }
+  }
   const providers=[
    {key:"production_d1",label:"Production D1",status:productionDb.status,detail:"Primary EventHub database · read-only connectivity check",latencyMs:productionDb.latencyMs},
    {key:"restore_d1",label:"Restore rehearsal D1",status:restoreDb.status,detail:"Isolated rehearsal database · reachability does not prove a fresh restore",latencyMs:restoreDb.latencyMs},
-   {key:"cloudflare_ai",label:"Cloudflare AI",status:configured(env.AI)?"configured":"missing",detail:"Workers AI binding availability; model invocation is not tested here"},
+   {key:"cloudflare_ai",label:"Cloudflare AI · GLM-4.7-Flash",status:cloudflareAi.status,detail:cloudflareAi.detail,latencyMs:cloudflareAi.latencyMs},
    {key:"auth_worker",label:"Authentication Worker",status:configured(env.AUTH?.fetch)?"configured":"missing",detail:"Internal service binding availability"},
    {key:"b2_storage",label:"Backblaze B2 storage",status:b2Health.status,detail:b2Health.detail,latencyMs:b2Health.latencyMs},
    {key:"backup_encryption",label:"Backup encryption",status:configured(env.BACKUP_ENCRYPTION_KEY)?"configured":"missing",detail:"Dedicated backup encryption key presence; key material is never returned"},
