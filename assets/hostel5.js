@@ -245,8 +245,10 @@ function roleTitle(role,path){
  return t(((all[role]||{})[path])||"workspace");
 }
 function workspaceLayout(role,path,content){
- const desc=role==="participant"?(state.lang==="en"?"Your events, tickets and updates.":"Ваши события, билеты и новости."):role==="volunteer"?t("volunteerText"):role==="organizer"?t("organizerText"):t("adminText");
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+t("demoRole")+' · '+t(role)+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div><div class="toolbar"><span class="badge">'+t("sampleOnly")+'</span></div></div>'+content+'</div></div></div>'+footer();
+ const en=state.lang==="en";
+ const desc=role==="guest"?(en?"Your registrations, tickets and account updates.":"Ваши регистрации, билеты и обновления аккаунта."):role==="volunteer"?t("volunteerText"):role==="organizer"?t("organizerText"):en?"Manage events, registrations, attendance, support and platform operations.":"Управляйте мероприятиями, регистрациями, посещаемостью, поддержкой и работой платформы.";
+ const label=role==="guest"?(en?"MY EVENTHUB":"МОЙ EVENTHUB"):role==="volunteer"?(en?"VOLUNTEER WORKSPACE":"КАБИНЕТ ВОЛОНТЁРА"):(en?"ADMIN WORKSPACE":"КАБИНЕТ АДМИНИСТРАТОРА");
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">KSMU HOSTEL 5 · '+label+'</div><h2>'+roleTitle(role,path)+'</h2><p>'+desc+'</p></div></div>'+content+'</div></div></div>'+footer();
 }
 function statCard(label,value,foot,icon){
  return '<article class="stat glass"><div style="display:flex;justify-content:space-between;align-items:center"><span class="stat-label">'+label+'</span><span class="stat-icon">'+icon+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></article>';
