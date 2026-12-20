@@ -2460,7 +2460,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
 
  return fail("Route not found.",404);
 }
-async function runTrackedOperation(env,automationKey,work){
+async function runTrackedOperation(env,automationKey,work,track=true){
+ if(!track)return await work();
  const runId=id(),started=now();let tracked=false;
  try{
   await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,summary,details_json) VALUES(?,?,'running',?,'', '{}')").bind(runId,automationKey,started).run();
@@ -2492,13 +2493,13 @@ export default {async fetch(request,env){
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
- const scheduledDate=new Date(scheduledAt);
+ const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
-  try{await runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt));}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt),monitorTick);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
  }
- try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};});}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env));}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"support-sla-monitor",()=>processSupportSlaAlerts(env));}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"support-email-outbox",()=>processSupportEmailOutbox(env,100));}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"announcement-email-outbox",()=>processTargetedAnnouncementEmailOutbox(env,100));}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
+ try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},monitorTick);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+ try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),monitorTick);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
+ try{await runTrackedOperation(env,"support-sla-monitor",()=>processSupportSlaAlerts(env),monitorTick);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
+ try{await runTrackedOperation(env,"support-email-outbox",()=>processSupportEmailOutbox(env,100),monitorTick);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
+ try{await runTrackedOperation(env,"announcement-email-outbox",()=>processTargetedAnnouncementEmailOutbox(env,100),monitorTick);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
 }};
