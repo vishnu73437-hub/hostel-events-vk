@@ -4,6 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 const moduleSource=await readFile(new URL("../web-api/super-admin-ai.js",import.meta.url),"utf8");
 const workerSource=await readFile(new URL("../web-api/worker.js",import.meta.url),"utf8");
+const authSource=await readFile(new URL("../auth.js",import.meta.url),"utf8");
+const monitorSource=await readFile(new URL("../monitor/worker.js",import.meta.url),"utf8");
 const migration=await readFile(new URL("../migrations/0023_super_admin_ai.sql",import.meta.url),"utf8");
 test("Super Admin AI is owner-only and requires the immutable Primary Owner plus enabled TOTP",()=>{
  assert.match(moduleSource,/eventhub_primary_owner WHERE singleton=1/);
@@ -66,4 +68,17 @@ test("Super Admin AI migration executes on SQLite and enforces default-off setti
  assert.throws(() => db.prepare("UPDATE eventhub_ai_audit SET action='tampered' WHERE id='audit-1'").run(), /append-only/);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM eventhub_ai_audit").get().n,1);
  db.close();
+});
+
+test("Critical platform monitor alerts create deduplicated PWA inbox and email outbox notifications",()=>{
+ assert.match(monitorSource,/eventhub_web_inbox/);
+ assert.match(monitorSource,/eventhub_ai_alert_email_outbox/);
+ assert.match(monitorSource,/INSERT OR IGNORE/);
+ assert.match(migration,/CREATE TABLE IF NOT EXISTS eventhub_ai_alert_email_outbox/);
+});
+test("Owner alert emails reuse signed internal Auth notification delivery",()=>{
+ assert.match(workerSource,/processAiAlertEmailOutbox/);
+ assert.match(workerSource,/X-EventHub-Signature/);
+ assert.match(authSource,/"ai_alert"/);
+ assert.match(authSource,/aiAlertEmail\(payload\)/);
 });
