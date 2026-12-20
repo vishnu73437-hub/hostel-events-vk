@@ -416,3 +416,21 @@ The owner confirmed that production backups and recoverability are mandatory, no
 - Backup monitoring must verify actual backup objects and restore outcomes; a configured cron trigger or “success” log alone is insufficient.
 
 **Status:** mandatory requirement confirmed; production backup schedule/job evidence and fresh isolated restore acceptance remain open. The earlier live audit observed zero scheduled backup-job rows, so do not mark production as protected until real scheduled runs and a successful isolated restore are evidenced. This decision update does not modify production data or backup configuration.
+
+
+## 13. Emergency protection and service recovery — owner-confirmed requirement, 20 December 2026
+
+The owner approved an emergency control system for the Primary Owner.
+
+- Provide a clear emergency control centre with separate actions to pause new registrations, enable website maintenance mode, revoke selected or all active sessions, suspend a confirmed compromised account and restore normal service after checks.
+- Every action must show its exact scope, expected user impact, dependencies, reversibility and recovery path before execution. Prefer narrow containment over broad shutdown.
+- Emergency controls must be owner-only and enforced by the backend, not merely hidden in the frontend.
+- Require fresh authenticator-app TOTP, explicit confirmation and a recorded reason for high-impact actions. For an active compromise, provide a carefully designed owner recovery path that does not depend on the compromised session or disable the only safe owner authentication method.
+- Session revocation must invalidate credentials server-side. Account suspension must not delete account data or ownership history.
+- Pausing registrations must prevent new registration commits atomically while preserving existing registrations, tickets, payments and check-in records. Clearly communicate the paused state to users.
+- Maintenance mode must preserve a secure owner access path and essential health/incident endpoints; do not expose private admin interfaces or sensitive data through a maintenance page.
+- Support controlled restoration: verify account security, Worker/D1 health, registration integrity, pending jobs and integrations before reopening. Reopening must be a separate owner-confirmed action.
+- Record every emergency action and result in an immutable audit trail with actor, target/scope, reason, timestamp, outcome and follow-up validation. Notify the owner through available verified channels.
+- Do not claim an emergency action succeeded until the backend confirms it and a post-action health check passes. Provide safe failure handling and idempotent retries.
+
+**Status:** emergency protection approved as a requirement; controls, owner TOTP readiness, recovery path, tests and production acceptance remain open. No production service, registration, account or session was changed by this documentation update.
