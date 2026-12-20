@@ -84,7 +84,8 @@ async function handle(request,env,url,path,method){
   const enabled=body.aiEnabled===undefined?Number(current.ai_enabled):body.aiEnabled===true?1:body.aiEnabled===false?0:null;
   const shutdown=body.emergencyShutdown===undefined?Number(current.emergency_shutdown):body.emergencyShutdown===true?1:body.emergencyShutdown===false?0:null;
   if(enabled===null||shutdown===null)return safeError("Settings values must be boolean.");
-  if(enabled===1&&shutdown===1)return safeError("AI cannot be enabled while the AI emergency shutdown is active.");
+  if(shutdown===1&&body.aiEnabled===true)return safeError("AI cannot be enabled while the AI emergency shutdown is active.");
+  if(shutdown===1)enabled=0;
   await env.DB.prepare("UPDATE eventhub_ai_settings SET ai_enabled=?,emergency_shutdown=?,revision=revision+1,updated_by=?,updated_at=? WHERE singleton=1").bind(enabled,shutdown,user.id,now()).run();
   await audit(env,user.id,"ai_settings_changed","settings","singleton",{aiEnabled:!!enabled,emergencyShutdown:!!shutdown});
   return json({ok:true,settings:{aiEnabled:!!enabled,emergencyShutdown:!!shutdown}});
@@ -113,6 +114,8 @@ async function handle(request,env,url,path,method){
   if(typeof env.AI?.run!=="function")return safeError("Cloudflare Workers AI binding is not attached to the Web API Worker.",503);
   const body=await request.json().catch(()=>null),message=String(body?.message||"").trim().slice(0,4000),conversationId=String(body?.conversationId||"");
   if(!message)return safeError("Enter a message first.");
+  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_ai_messages WHERE owner_account_id=? AND role='user' AND created_at>=?").bind(user.id,new Date(Date.now()-10*60*1000).toISOString()).first();
+  if(Number(recent?.n||0)>=20)return safeError("AI request rate limit reached. Try again in a few minutes.",429);
   const spend=await usage(env,user.id);
   if(spend.todayUsd>=Number(config.daily_budget_usd)||spend.monthUsd>=Number(config.monthly_budget_usd))return safeError("The configured AI spending limit has been reached. Deterministic monitoring is unaffected.",429);
   let conversation=conversationId?await env.DB.prepare("SELECT id FROM eventhub_ai_conversations WHERE id=? AND owner_account_id=? AND archived_at IS NULL").bind(conversationId,user.id).first():null;
