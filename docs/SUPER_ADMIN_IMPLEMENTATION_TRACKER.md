@@ -42,6 +42,19 @@ The production D1 backup ledger now contains `daily-2026-12-20` with status `com
 
 **Still open:** restore this exact fresh production backup into the isolated `DB_RESTORE_TEST` database and verify foreign keys, schema and row counts. The currently bound restore database was previously found to contain stale test data; the existence of the backup job alone is not proof of disaster-recovery readiness. Production restore remains disabled as an implementation target until all safeguards are verified.
 
+
+### Production-state recheck — 20 December 2026, 05:xx UTC
+
+A direct Cloudflare API and production D1 recheck confirms the rollout gate is still closed:
+
+- Production D1 has exactly one active global `super_admin` grant, but `eventhub_primary_owner` does not yet exist there. The owner-protection migrations therefore remain isolated-test-only.
+- The isolated restore-rehearsal D1 has `eventhub_primary_owner` and exactly one owner row, confirming the staged migration state.
+- The deployed Auth Worker is still version `54b8ed7b-39be-4eec-9289-f494f0039789` (deployment `003a42e1-0067-4686-b626-c30bd9edc9b9`); the deployed Web API Worker is still version `2689eaba-4a50-4fdd-a5a6-12a2d28cfe62` (deployment `a2daca2b-e71a-4539-8798-dc605df01014`). The latest owner-guard source has not been released to production.
+- A fresh production backup ledger read confirms `daily-2026-12-20` remains `completed`; no fresh isolated restore of that exact backup was evidenced by this recheck.
+- Source inspection confirms the Auth Worker still issues ordinary sessions from the password login path and does not yet implement owner TOTP/MFA. OAuth callbacks also need to be brought under the same owner MFA gate before any release.
+
+This recheck deliberately made no production D1 writes, Worker deployments, secret changes or user/session changes.
+
 ## Deployment and safety gates
 
 1. Preserve all existing accounts, events, registrations, tickets, attendance, support history, audit history, bindings, secrets and scheduled triggers.
