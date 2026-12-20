@@ -15,12 +15,18 @@ const SHELL = [
   "/site.webmanifest"
 ];
 
+async function precacheShell() {
+  const cache = await caches.open(CACHE);
+  await Promise.all(SHELL.map(async path => {
+    const request = new Request(path, { cache: "reload" });
+    const response = await fetch(request);
+    if (!response.ok) throw new Error("PWA shell asset failed to load: " + path);
+    await cache.put(request, response);
+  }));
+}
+
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then(cache => cache.addAll(SHELL))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {
