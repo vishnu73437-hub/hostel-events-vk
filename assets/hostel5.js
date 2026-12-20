@@ -415,7 +415,7 @@ function stopCamera(){
  state.cameraLoop=false;
  if(state.cameraStream){state.cameraStream.getTracks().forEach(track=>track.stop());state.cameraStream=null;}
  const video=$("#camera-video");if(video)video.srcObject=null;
- const note=$("#camera-note");if(note)note.textContent=t("cameraDenied");
+ const note=$("#camera-note");if(note)note.textContent=state.lang==="en"?"Camera stopped.":"Камера остановлена.";
 }
 async function startCamera(){
  const note=$("#camera-note");
