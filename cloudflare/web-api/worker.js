@@ -1011,7 +1011,7 @@ async function handle(request,env){
    {key:"github_pages_build",label:"GitHub Pages deployment",status:runState(pagesBuild),detail:pagesBuild?pagesBuild.display_title+" · "+pagesBuild.status+"/"+String(pagesBuild.conclusion||"pending"):"No recent Pages build run returned"},
    {key:"github_browser_tests",label:"Responsive browser tests",status:runState(browserRun),detail:browserRun?browserRun.display_title+" · "+browserRun.status+"/"+String(browserRun.conclusion||"pending"):"No recent browser test run returned"},
    {key:"github_api_smoke",label:"Live API smoke test",status:runState(apiSmoke),detail:apiSmoke?apiSmoke.display_title+" · "+apiSmoke.status+"/"+String(apiSmoke.conclusion||"pending"):"No recent API smoke run returned"},
-   {key:"github_control",label:"GitHub write controls",status:"external",detail:"Read-only repository and Actions status is available; protected settings, secrets and workflow dispatch still require a separately scoped GitHub credential"}
+   {key:"github_control",label:"GitHub write controls",status:"external",detail:"Read-only repository and Actions status is available; protected settings, secrets and workflow dispatch still require a separately scoped GitHub credential"},
    {key:"cloudflare_account_control",label:"Cloudflare account controls",status:"external",detail:"Account-level settings and deployment controls require a separately scoped Cloudflare API credential"}
   ];
   return json({ok:true,checkedAt:now(),providers});
