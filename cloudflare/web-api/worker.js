@@ -367,6 +367,14 @@ async function hasVolunteerPermission(user,eventId,permission,env){
  try{permissions=JSON.parse(assignment.permissions_json||"[]");}catch{return false;}
  return Array.isArray(permissions)&&permissions.includes(permission);
 }
+function normalizeVolunteerAssignment(input={}){
+ const permissions=input.permissions===undefined?VOLUNTEER_PERMISSION_KEYS:input.permissions;
+ if(!Array.isArray(permissions)||permissions.length>VOLUNTEER_PERMISSION_KEYS.length||permissions.some(p=>!VOLUNTEER_PERMISSION_KEYS.includes(p))||new Set(permissions).size!==permissions.length)return null;
+ const startsRaw=String(input.startsAt||"").trim(),expiresRaw=String(input.expiresAt||"").trim();
+ const current=Date.now(),startsMs=startsRaw?Date.parse(startsRaw):current,expiresMs=expiresRaw?Date.parse(expiresRaw):current+30*86400000;
+ if(!Number.isFinite(startsMs)||!Number.isFinite(expiresMs)||startsMs<current-300000||expiresMs<=startsMs||expiresMs<=current||expiresMs-startsMs>366*86400000)return null;
+ return {permissionsJson:JSON.stringify([...permissions].sort()),startsAt:new Date(startsMs).toISOString(),expiresAt:new Date(expiresMs).toISOString()};
+}
 async function canManageVolunteerEvent(user,eventId,env){
  if(await isPrimaryOwner(user,env))return {allowed:true,owner:true};
  return {allowed:hasRole(user,["admin"],Number(eventId)),owner:false};
@@ -1488,6 +1496,12 @@ async function handle(request,env){
   if(role==="admin"&&!await isPrimaryOwner(u,env))return fail("Only the Primary Owner can assign Admin privileges.",403);
   if(role==="volunteer"&&(!Number.isInteger(requestedEventId)||requestedEventId<1))return fail("An event is required for Volunteer assignments.");
   const eventId=role==="admin"?null:requestedEventId;
+  const volunteerGrant=role==="volunteer"?normalizeVolunteerAssignment(b):null;
+  if(role==="volunteer"&&!volunteerGrant)return fail("Choose valid Volunteer permissions and an assignment expiry within 366 days.");
+  if(role==="volunteer"&&await isPrimaryOwner(u,env)){
+   if(!await primaryOwnerMfaEnabled(u,env))return fail("Primary Owner authenticator setup is required.",403);
+   const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
+  }
   if(eventId!==null){
    const event=await env.DB.prepare("SELECT id FROM events WHERE id=? AND archived_at IS NULL").bind(eventId).first();
    if(!event)return fail("The selected event does not exist or is archived.",404);
@@ -1503,10 +1517,11 @@ async function handle(request,env){
   }
   if(eventId!==null){
    const staff=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role=?").bind(eventId,target.id,role).first();
-   if(!staff)await env.DB.prepare("INSERT INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at) VALUES(?,?,?,?,?,?)").bind(id(),eventId,target.id,role,u.id,stamp).run();
+   if(staff)await env.DB.prepare("UPDATE eventhub_web_staff SET permissions_json=?,starts_at=?,expires_at=?,updated_at=?,assigned_by=? WHERE id=?").bind(volunteerGrant.permissionsJson,volunteerGrant.startsAt,volunteerGrant.expiresAt,stamp,u.id,staff.id).run();
+   else await env.DB.prepare("INSERT INTO eventhub_web_staff(id,event_id,account_id,role,assigned_by,created_at,permissions_json,starts_at,expires_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id(),eventId,target.id,role,u.id,stamp,volunteerGrant.permissionsJson,volunteerGrant.startsAt,volunteerGrant.expiresAt,stamp).run();
   }
-  await audit(env,u.id,"role_assigned","account",target.id,{email,role,eventId,reactivated:!!existing});
-  return json({ok:true,reactivated:!!existing});
+  await audit(env,u.id,"role_assigned","account",target.id,{email,role,eventId,reactivated:!!existing,...(volunteerGrant?{permissions:JSON.parse(volunteerGrant.permissionsJson),startsAt:volunteerGrant.startsAt,expiresAt:volunteerGrant.expiresAt}:{})});
+  return json({ok:true,reactivated:!!existing,...(volunteerGrant?{volunteerAssignment:{permissions:JSON.parse(volunteerGrant.permissionsJson),startsAt:volunteerGrant.startsAt,expiresAt:volunteerGrant.expiresAt}}:{})});
  }
  if(path==="/api/admin/announcements"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
@@ -2083,10 +2098,17 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||"");
   if(!Number.isInteger(eventId)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["volunteer"].includes(role))return fail("Provide a valid email, event and staff role.");
   if(!await eventById(env,eventId))return fail("Event not found.",404);
+  const volunteerGrant=normalizeVolunteerAssignment(b);
+  if(!volunteerGrant)return fail("Choose valid Volunteer permissions and an assignment expiry within 366 days.");
+  if(await isPrimaryOwner(u,env)){
+   if(!await primaryOwnerMfaEnabled(u,env))return fail("Primary Owner authenticator setup is required.",403);
+   const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
+  }
   const raw=token(32),invitationId=id(),stamp=now(),expires=new Date(Date.now()+7*86400000).toISOString();
-  await env.DB.prepare("INSERT INTO eventhub_web_staff_invitations(id,event_id,invited_email,role,token_hash,invited_by,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(invitationId,eventId,email,role,await digest(raw),u.id,expires,stamp).run();
-  await audit(env,u.id,"staff_invited","staff_invitation",invitationId,{eventId,role,email});
-  return json({ok:true,invitation:{id:invitationId,email,role,eventId,expiresAt:expires,acceptanceToken:raw},message:"Invitation created. Deliver the one-time token to the invited staff member through a trusted channel."},201);
+  await env.DB.prepare("INSERT INTO eventhub_web_staff_invitations(id,event_id,invited_email,role,token_hash,invited_by,expires_at,created_at,volunteer_permissions_json,volunteer_starts_at,volunteer_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+   .bind(invitationId,eventId,email,role,await digest(raw),u.id,expires,stamp,volunteerGrant.permissionsJson,volunteerGrant.startsAt,volunteerGrant.expiresAt).run();
+  await audit(env,u.id,"staff_invited","staff_invitation",invitationId,{eventId,role,email,permissions:JSON.parse(volunteerGrant.permissionsJson),assignmentStartsAt:volunteerGrant.startsAt,assignmentExpiresAt:volunteerGrant.expiresAt});
+  return json({ok:true,invitation:{id:invitationId,email,role,eventId,expiresAt:expires,assignmentExpiresAt:volunteerGrant.expiresAt,acceptanceToken:raw},message:"Invitation created. Deliver the one-time token to the invited staff member through a trusted channel."},201);
  }
  if(path==="/api/staff/invitations/accept"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
