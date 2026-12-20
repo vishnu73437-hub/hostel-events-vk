@@ -36,6 +36,9 @@ async function setAlert(env,{source,severity,title,message,details,stamp}){
  const active=await env.DB.prepare("SELECT id,status FROM eventhub_ops_alerts WHERE source=? AND status IN ('open','acknowledged') ORDER BY created_at DESC LIMIT 1").bind(source).first();
  if(active){
   await env.DB.prepare("UPDATE eventhub_ops_alerts SET severity=?,title=?,message=?,details_json=?,updated_at=? WHERE id=?").bind(severity,title,message,JSON.stringify(details),stamp,active.id).run();
+  // Re-run the idempotent enqueue on every monitor tick so a transient notification
+  // failure after alert creation cannot permanently suppress the owner's alert.
+  await notifyOwner(env,active.id,{title,message,severity},stamp);
   return {id:active.id,created:false,status:active.status};
  }
  const alertId=id();
@@ -45,7 +48,7 @@ async function setAlert(env,{source,severity,title,message,details,stamp}){
  return {id:alertId,created:true,status:"open"};
 }
 async function resolveAlert(env,source,stamp){
- const result=await env.DB.prepare("UPDATE eventhub_ops_alerts SET status='resolved',resolved_at=?,updated_at=? WHERE source=? AND status='open'").bind(stamp,stamp,source).run();
+ const result=await env.DB.prepare("UPDATE eventhub_ops_alerts SET status='resolved',resolved_at=?,updated_at=? WHERE source=? AND status IN ('open','acknowledged')").bind(stamp,stamp,source).run();
  return Number(result?.meta?.changes||0);
 }
 export async function runPlatformMonitor(env,scheduledTime=Date.now()){
