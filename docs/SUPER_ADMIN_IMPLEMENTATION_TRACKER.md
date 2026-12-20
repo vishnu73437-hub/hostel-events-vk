@@ -10,7 +10,7 @@
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — owner TOTP enrollment/login and one-time recovery are implemented; fresh five-minute, session-bound TOTP/recovery step-up now guards sensitive Super Admin mutations in source with automatic UI challenge; migration 0021, fresh restore, MFA secret configuration, deployment and live Owner enrollment remain** |
-| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are in source; migration 0022 and new API/UI add five event-scoped Volunteer capabilities with scheduled start/expiry and server enforcement; PR #35 checks are in progress; production rollout remains blocked on coordinated migration/deployment** |
+| 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are in source; PR #35 merged to main; five event-scoped Volunteer permissions with scheduled start/expiry and server enforcement passed 158/158 Worker tests, contract checks and responsive browser tests; migration 0022 is rehearsed only in the isolated restore database; production migration and Worker rollout remain gated on a freshly verified backup and coordinated deployment** |
 | 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; the global Super Admin navigation entry is now role-gated; broader adaptive navigation and production acceptance remain** |
 | 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — merged owner-only inventory checks D1, live B2 HEAD/size, GitHub repository/Pages/main protection and recent Actions; merged bounded GLM-4.7-Flash inference probe; Web API Worker is not yet deployed with it; main branch is currently unprotected and account-level GitHub/Cloudflare write controls remain external** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **In progress — scheduled encrypted B2 backups, checksum/size/AES-GCM/manifest verification, Owner-triggered restore and daily 03:15 UTC automated isolated restore rehearsal are implemented in source; backup freshness alerts also run; successful runtime restore evidence after deployment remains required** |
@@ -297,3 +297,13 @@ No production D1 migrations, Worker source deployments, account/session changes 
 - Migration 0022 was applied only to the isolated restore database during rehearsal. It has not been applied to production. Existing deployed Worker and frontend do not yet include this branch.
 - Contract tests: 157 passed, 0 failed on the latest Worker CI run. Preview validation and worker-contract checks passed. Browser checks and a clean Pages build are still running/rechecking; do not merge until all required checks are green.
 - PR: `#35` — `feat: add event-scoped temporary Volunteer permissions`.
+
+
+### Volunteer permissions release checkpoint — 20 December 2026
+
+- PR #35 merged to `main` at `ddbd64adf76fbc837d294b91939bbb2bf11b8e12`.
+- Latest pre-merge Worker CI: 158 tests passed, zero failed. Cloudflare contract validation, preview validation and Chromium/WebKit responsive browser tests passed.
+- The production Pages workflow was triggered by the merge; verify its completed deployment before considering the frontend live.
+- Production D1 still does not contain migration 0022 columns. The isolated restore database does contain the complete migration schema.
+- Production Web API Worker is still on the previously verified deployment/version; the new source has not yet been deployed to Cloudflare.
+- A production backup job is recorded as completed on 20 December 2026, but the backup has not yet been decrypted and restore-tested against the isolated database in this release sequence. Do not apply migration 0022 or deploy the new Worker until the backup verification and isolated restore rehearsal pass.
