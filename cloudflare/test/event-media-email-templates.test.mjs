@@ -32,7 +32,7 @@ test("event media APIs enforce event scope, verified image signatures and publis
  assert.ok(api.includes("event_media_attached"));
  assert.ok(api.includes("event_media_deleted"));
  assert.ok(api.includes("eventhub_web_event_media"));
- assert.ok(api.includes("Cache-Control":"public"));
+ assert.ok(api.includes('"Cache-Control":"public, max-age=300'));
 });
 
 test("event media manager supports upload, metadata editing, cover selection and public gallery rendering",()=>{
@@ -50,7 +50,7 @@ test("event media manager supports upload, metadata editing, cover selection and
 test("email templates are bilingual, versioned, plain-text-only and safely rendered by the Maileroo auth Worker",()=>{
  assert.ok(api.includes("const emailTemplateRoute=path.match"));
  assert.ok(api.includes("Only the Primary Owner can create global templates."));
- assert.ok(api.includes("Unknown placeholders"));
+ assert.ok(api.includes("allowedPlaceholders"));
  assert.ok(api.includes("Published templates are immutable."));
  assert.ok(api.includes("email_template_published"));
  assert.ok(auth.includes("async function managedEventNotificationEmail(env,type,payload)"));
