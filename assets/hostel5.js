@@ -27,6 +27,9 @@ const state = {
   volunteerShifts: [],
   adminAnalytics: null,
   superAdminProviders: [],
+  superAdminProvidersLoading: false,
+  superAdminProvidersError: "",
+  superAdminLoadErrors: [],
   superAdminSearchQuery: "",
   superAdminSearchResults: null,
   superAdminInvitations: [],
@@ -1828,29 +1831,44 @@ function loadWorkspaceData(path){
    superAdmin:async()=>{
     const specs=[
      ["overview","/api/super-admin/overview"],["users","/api/super-admin/users?limit=100"],
-     ["providers","/api/super-admin/providers"],["invitations","/api/super-admin/invitations"],
-     ["securityEvents","/api/super-admin/security/events"],["incidents","/api/super-admin/security/incidents"],
-     ["operations","/api/super-admin/operations"],["settings","/api/super-admin/settings"],
-     ["reviews","/api/super-admin/access-reviews"]
+     ["invitations","/api/super-admin/invitations"],["securityEvents","/api/super-admin/security/events"],
+     ["incidents","/api/super-admin/security/incidents"],["operations","/api/super-admin/operations"],
+     ["settings","/api/super-admin/settings"],["reviews","/api/super-admin/access-reviews"]
     ];
-    const results=await Promise.allSettled(specs.map(([,path])=>Promise.race([
-     apiRequest(path),
-     new Promise((_,reject)=>window.setTimeout(()=>reject(new Error("Request timed out after 12 seconds.")),12000))
-    ])));
+    const requestWithTimeout=(endpoint,milliseconds)=>new Promise((resolve,reject)=>{
+     const timer=window.setTimeout(()=>reject(new Error("Request timed out after "+Math.round(milliseconds/1000)+" seconds.")),milliseconds);
+     apiRequest(endpoint).then(value=>{window.clearTimeout(timer);resolve(value);},error=>{window.clearTimeout(timer);reject(error);});
+    });
+    state.superAdminLoadErrors=[];
+    state.superAdminProviders=[];
+    state.superAdminProvidersLoading=true;
+    state.superAdminProvidersError="";
+    // Provider readiness performs external B2, GitHub and Workers AI probes.
+    // Keep it off the critical path so the Owner control centre opens promptly.
+    void requestWithTimeout("/api/super-admin/providers",20000)
+     .then(result=>{state.superAdminProviders=result.providers||[];})
+     .catch(error=>{state.superAdminProvidersError=error.message||"Provider inventory could not be loaded.";})
+     .finally(()=>{state.superAdminProvidersLoading=false;if(currentRoute()===path)render();});
+    const results=await Promise.allSettled(specs.map(([,endpoint])=>requestWithTimeout(endpoint,8000)));
     const values={},errors=[];
     results.forEach((result,index)=>{
-     const [key,path]=specs[index];
+     const [key,endpoint]=specs[index];
      if(result.status==="fulfilled")values[key]=result.value;
-     else{values[key]={};errors.push({section:key,path,message:result.reason?.message||"Request failed"});}
+     else{values[key]={};errors.push({section:key,path:endpoint,message:result.reason?.message||"Request failed"});}
     });
     state.superAdminLoadErrors=errors;
-    const overview=values.overview,users=values.users,providers=values.providers,invitations=values.invitations,
-     securityEvents=values.securityEvents,incidents=values.incidents,operations=values.operations,settings=values.settings,reviews=values.reviews;
-    state.superAdminOverview=overview.overview||{};state.superAdminUsers=users.users||[];
-    state.superAdminProviders=providers.providers||[];state.superAdminInvitations=invitations.invitations||[];
-    state.superAdminInvitationEvents=invitations.events||[];state.superAdminSecurityEvents=securityEvents.events||[];
-    state.superAdminIncidents=incidents.incidents||[];state.superAdminOperations={alerts:operations.alerts||[],runs:operations.runs||[],backups:operations.backups||[]};
-    state.superAdminSettings=settings.settings||[];state.superAdminReviews=reviews.reviews||[];
+    const overview=values.overview||{},users=values.users||{},invitations=values.invitations||{},
+     securityEvents=values.securityEvents||{},incidents=values.incidents||{},operations=values.operations||{},
+     settings=values.settings||{},reviews=values.reviews||{};
+    state.superAdminOverview=overview.overview||{};
+    state.superAdminUsers=users.users||[];
+    state.superAdminInvitations=invitations.invitations||[];
+    state.superAdminInvitationEvents=invitations.events||[];
+    state.superAdminSecurityEvents=securityEvents.events||[];
+    state.superAdminIncidents=incidents.incidents||[];
+    state.superAdminOperations={alerts:operations.alerts||[],runs:operations.runs||[],backups:operations.backups||[]};
+    state.superAdminSettings=settings.settings||[];
+    state.superAdminReviews=reviews.reviews||[];
    },   adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
     state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];
@@ -1932,7 +1950,7 @@ function renderSuperAdminControlCentre(){
  (invitationRows.length?table(["Email","Role","Scope","Status","Created","Expires","Action"],invitationRows):'<p class="muted">No Admin or Volunteer invitations have been created.</p>')+
  '<p class="tiny">Organizer invitations are not enabled in the current production role schema; this form only grants the verified Admin and event-scoped Volunteer roles.</p></section>'+
 
- '<section class="glass panel"><div class="panel-head"><h3>Provider readiness</h3><span class="badge">Live · read-only</span></div>'+(providers.length?table(["Provider","Status","Details"],providers.map(p=>[safeText(p.label),safeText(p.status),safeText(p.detail)+(p.latencyMs==null?"":" · "+money(p.latencyMs)+" ms")])):'<p class="muted">Provider inventory is not available.</p>')+'<p class="tiny">This view reports configured bindings and safe connectivity checks only. It never displays credentials or changes provider settings.</p></section>'+
+ '<section class="glass panel"><div class="panel-head"><h3>Provider readiness</h3><span class="badge">Live · read-only</span></div>'+(state.superAdminProvidersLoading?'<p class="muted">Checking provider health in the background. Core controls remain available.</p>':state.superAdminProvidersError?'<div class="notice error">'+safeText(state.superAdminProvidersError)+'</div>':providers.length?table(["Provider","Status","Details"],providers.map(p=>[safeText(p.label),safeText(p.status),safeText(p.detail)+(p.latencyMs==null?"":" · "+money(p.latencyMs)+" ms")])):'<p class="muted">Provider inventory is not available.</p>')+'<p class="tiny">This view reports configured bindings and safe connectivity checks only. It never displays credentials or changes provider settings.</p></section>'+
  '<div class="split"><section class="glass panel"><div class="panel-head"><h3>Identity & access</h3><span class="badge">Owner only</span></div>'+ (users.length?table(["Name","Email","Status","Roles","Account action"],userRows):'<p class="muted">No accounts found.</p>')+'</section><aside class="stack"><article class="glass panel"><h3>Latest backup</h3>'+(backup?'<p><b>'+safeText(backup.status)+'</b></p><p class="muted">'+safeText(backup.id||"")+' · '+safeText(backup.size_bytes||"")+' bytes</p><p class="muted">'+displayDateTime(backup.completed_at||backup.created_at)+'</p>':'<p class="muted">No backup record is available.</p>')+'</article><article class="glass panel"><h3>Global settings</h3>'+['registration_paused','emergency_lockdown'].map(key=>{const item=(state.superAdminSettings||[]).find(x=>x.setting_key===key),value=item?.value;return '<form data-form="super-admin-setting" class="field"><input type="hidden" name="key" value="'+key+'"><label>'+(key==="emergency_lockdown"?"Emergency write lockdown":"Pause new registrations")+'</label>'+(key==="public_banner"?'<input class="input" name="value" maxlength="240" value="'+safeText(typeof value==="string"?value:"")+'">':'<select class="select" name="value"><option value="false" '+(value===true?"":"selected")+'>Off</option><option value="true" '+(value===true?"selected":"")+'>On</option></select>')+'<p class="tiny">'+(key==="emergency_lockdown"?"Blocks non-owner write operations during an incident while preserving sign-in, Owner recovery controls and isolated restore tests.":"Temporarily prevents new event registrations.")+'</p><button class="btn btn-ghost btn-small" type="submit">Save</button></form>';}).join("")+'</article></aside></div>'+
  '<div class="split"><section class="glass panel"><h3>Security incidents</h3><form data-form="super-admin-incident" class="stack"><div class="field"><label>Incident title</label><input class="input" name="title" minlength="4" maxlength="160" required></div><div class="field"><label>Severity</label><select class="select" name="severity"><option>low</option><option selected>medium</option><option>high</option><option>critical</option></select></div><div class="field"><label>Summary</label><textarea class="textarea" name="summary" maxlength="4000"></textarea></div><button class="btn btn-primary" type="submit">Open incident</button></form>'+(incidentRows.length?table(["Incident","Severity","Status","Updated"],incidentRows):'<p class="muted">No incidents recorded.</p>')+'</section><section class="glass panel"><h3>Operations alerts</h3>'+(alertRows.length?table(["Alert","Severity","Status","Created"],alertRows):'<p class="muted">No operations alerts recorded.</p>')+'<h3 style="margin-top:22px">Recent automation runs</h3>'+((ops.runs||[]).length?table(["Automation","Status","Started"],ops.runs.slice(0,8).map(x=>[safeText(x.automation_key),safeText(x.status),displayDateTime(x.started_at)])):'<p class="muted">No automation runs recorded.</p>')+'</section></div>'+
  '<section class="glass panel"><h3>Security event timeline</h3>'+(eventRows.length?table(["Event","Severity","Actor","Subject","Date"],eventRows):'<p class="muted">No security events recorded.</p>')+'</section>'+
