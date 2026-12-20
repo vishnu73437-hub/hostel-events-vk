@@ -242,7 +242,7 @@ async function eventById(env,eventId,activeOnly=false){
 async function authProxy(request,env,url){
  const path=url.pathname.slice("/auth/".length);
  const oauthRedirect=/^oauth\/(google|telegram)\/(start|callback)$/.test(path);
- const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback"]);
+ const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","mfa/enroll/start","mfa/enroll/confirm","mfa/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback"]);
  if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
  const expectedMethod=oauthRedirect?"GET":"POST";
  if(request.method!==expectedMethod)return fail("Method not allowed.",405);
@@ -684,6 +684,11 @@ async function processSupportSlaAlerts(env){
  }
 }
 
+async function recordSecurityEvent(env,{actor=null,subject=null,category,severity="info",source="eventhub",details={}}){
+ await env.DB.prepare("INSERT INTO eventhub_security_events(id,actor_account_id,subject_account_id,category,severity,source,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)")
+  .bind(id(),actor,subject,category,severity,source,JSON.stringify(details),now()).run();
+}
+
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
@@ -698,6 +703,138 @@ async function handle(request,env){
   if(!stored.ok)return fail("Event image is temporarily unavailable.",502);
   return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"public, max-age=300, stale-while-revalidate=3600","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
  } 
+
+ if(path==="/api/super-admin/overview"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const [accounts,admins,incidents,alerts,backup,events,roles]=await Promise.all([
+   env.DB.prepare("SELECT COUNT(*) AS n FROM accounts").first(),
+   env.DB.prepare("SELECT COUNT(DISTINCT account_id) AS n FROM eventhub_web_roles WHERE active=1").first(),
+   env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_security_incidents WHERE status IN ('open','investigating','contained')").first(),
+   env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_ops_alerts WHERE status='open'").first(),
+   env.DB.prepare("SELECT id,status,object_key,checksum_sha256,size_bytes,created_at,completed_at FROM eventhub_web_backup_jobs ORDER BY created_at DESC LIMIT 1").first(),
+   env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE archived_at IS NULL").first(),
+   env.DB.prepare("SELECT COUNT(*) AS n FROM eventhub_web_roles WHERE active=1").first()
+  ]);
+  return json({ok:true,overview:{accounts:Number(accounts?.n||0),assignedUsers:Number(admins?.n||0),activeRoles:Number(roles?.n||0),openIncidents:Number(incidents?.n||0),openAlerts:Number(alerts?.n||0),events:Number(events?.n||0),latestBackup:backup||null}});
+ }
+ if(path==="/api/super-admin/users"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const q=String(url.searchParams.get("q")||"").trim().slice(0,100),status=String(url.searchParams.get("status")||"").trim();
+  const limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")||100)||100));
+  const rows=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.status,a.email_verified_at,a.created_at,a.updated_at,a.last_login_at FROM accounts a WHERE (?='' OR a.email LIKE ? OR COALESCE(a.full_name,'') LIKE ?) AND (?='' OR a.status=?) ORDER BY a.created_at DESC LIMIT ?")
+   .bind(q,q?"%"+q+"%":"",q?"%"+q+"%":"",status,status,limit).all();
+  const users=rows.results||[];
+  const marks=users.map(()=>"?").join(",");
+  const roleRows=users.length?await env.DB.prepare("SELECT account_id,role,event_id,active,created_at FROM eventhub_web_roles WHERE account_id IN ("+marks+") ORDER BY role,event_id").bind(...users.map(x=>x.id)).all():{results:[]};
+  const rolesByAccount=new Map();for(const role of roleRows.results||[]){const list=rolesByAccount.get(role.account_id)||[];list.push(role);rolesByAccount.set(role.account_id,list);}
+  return json({ok:true,users:users.map(x=>({...x,roles:rolesByAccount.get(x.id)||[]}))});
+ }
+ const userStatusMatch=path.match(/^\/api\/super-admin\/users\/([0-9a-f-]{36})\/status$/i);
+ if(userStatusMatch&&method==="PATCH"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const targetId=userStatusMatch[1],b=await request.json().catch(()=>null),status=String(b?.status||"");
+  if(!["active","locked","disabled"].includes(status))return fail("Choose active, locked or disabled status.");
+  if(targetId===u.id)return fail("The Primary Owner cannot change their own account status here.",409);
+  const target=await env.DB.prepare("SELECT id,status FROM accounts WHERE id=?").bind(targetId).first();if(!target)return fail("Account not found.",404);
+  const targetRoles=(await env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(targetId).all()).results||[];
+  if(await isPrimaryOwner({id:targetId,roles:targetRoles},env))return fail("The Primary Owner identity is protected.",409);
+  await env.DB.prepare("UPDATE accounts SET status=?,updated_at=? WHERE id=?").bind(status,now(),targetId).run();
+  if(status!=="active")await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL").bind(now(),targetId).run();
+  await audit(env,u.id,"account_status_changed","account",targetId,{from:target.status,to:status});
+  await recordSecurityEvent(env,{actor:u.id,subject:targetId,category:"account_status_changed",severity:status==="disabled"?"high":"medium",details:{from:target.status,to:status}});
+  return json({ok:true,status});
+ }
+ if(path==="/api/super-admin/access-reviews"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const period=String(url.searchParams.get("period")||"").slice(0,20);
+  const rows=await env.DB.prepare("SELECT r.*,s.email AS subject_email,s.full_name AS subject_name,v.email AS reviewer_email FROM eventhub_access_reviews r JOIN accounts s ON s.id=r.subject_account_id JOIN accounts v ON v.id=r.reviewer_account_id WHERE (?='' OR r.review_period=?) ORDER BY r.review_period DESC,r.created_at DESC LIMIT 300").bind(period,period).all();
+  return json({ok:true,reviews:rows.results||[]});
+ }
+ if(path==="/api/super-admin/access-reviews"&&method==="POST"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const b=await request.json().catch(()=>null),subject=String(b?.subjectAccountId||""),period=String(b?.period||"").trim(),decision=String(b?.decision||"pending"),notes=String(b?.notes||"").slice(0,2000);
+  if(!/^[0-9a-f-]{36}$/i.test(subject)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||!["retain","modify","revoke","pending"].includes(decision))return fail("Provide a valid account, review month and decision.");
+  const target=await env.DB.prepare("SELECT id FROM accounts WHERE id=?").bind(subject).first();if(!target)return fail("Account not found.",404);
+  const targetRoles=await env.DB.prepare("SELECT role,event_id,active FROM eventhub_web_roles WHERE account_id=? ORDER BY role,event_id").bind(subject).all();
+  if(decision==="revoke"&&await isPrimaryOwner({id:subject,roles:(targetRoles.results||[]).filter(x=>x.active).map(x=>({role:x.role,event_id:x.event_id}))},env))return fail("Primary Owner access cannot be revoked by an access review.",409);
+  const stamp=now(),reviewId=id();
+  await env.DB.prepare("INSERT INTO eventhub_access_reviews(id,review_period,subject_account_id,reviewer_account_id,decision,reviewed_roles_json,notes,created_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(review_period,subject_account_id) DO UPDATE SET reviewer_account_id=excluded.reviewer_account_id,decision=excluded.decision,reviewed_roles_json=excluded.reviewed_roles_json,notes=excluded.notes,reviewed_at=excluded.reviewed_at")
+   .bind(reviewId,period,subject,u.id,decision,JSON.stringify(targetRoles.results||[]),notes,stamp,decision==="pending"?null:stamp).run();
+  if(decision==="revoke"){
+   await env.DB.prepare("UPDATE eventhub_web_roles SET active=0 WHERE account_id=? AND role<>'super_admin'").bind(subject).run();
+   await env.DB.prepare("UPDATE account_sessions SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL").bind(stamp,subject).run();
+  }
+  await audit(env,u.id,"access_review_"+decision,"account",subject,{period,notes});
+  await recordSecurityEvent(env,{actor:u.id,subject,category:"access_review_"+decision,severity:decision==="revoke"?"high":"info",details:{period}});
+  return json({ok:true,id:reviewId,decision});
+ }
+ if(path==="/api/super-admin/security/events"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const rows=await env.DB.prepare("SELECT e.*,a.email AS actor_email,s.email AS subject_email FROM eventhub_security_events e LEFT JOIN accounts a ON a.id=e.actor_account_id LEFT JOIN accounts s ON s.id=e.subject_account_id ORDER BY e.created_at DESC LIMIT 300").all();
+  return json({ok:true,events:rows.results||[]});
+ }
+ if(path==="/api/super-admin/security/incidents"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const rows=await env.DB.prepare("SELECT i.*,a.email AS opened_by_email,b.email AS assigned_to_email FROM eventhub_security_incidents i LEFT JOIN accounts a ON a.id=i.opened_by LEFT JOIN accounts b ON b.id=i.assigned_to ORDER BY i.updated_at DESC LIMIT 200").all();
+  return json({ok:true,incidents:rows.results||[]});
+ }
+ if(path==="/api/super-admin/security/incidents"&&method==="POST"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const b=await request.json().catch(()=>null),title=String(b?.title||"").trim().slice(0,160),summary=String(b?.summary||"").slice(0,4000),severity=String(b?.severity||"medium");
+  if(title.length<4||!["low","medium","high","critical"].includes(severity))return fail("Provide an incident title and valid severity.");
+  const incidentId=id(),stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_security_incidents(id,title,summary,severity,status,opened_by,created_at,updated_at) VALUES(?,?,?,?,'open',?,?,?)").bind(incidentId,title,summary,severity,u.id,stamp,stamp).run();
+  await audit(env,u.id,"security_incident_opened","security_incident",incidentId,{severity});
+  await recordSecurityEvent(env,{actor:u.id,category:"security_incident_opened",severity,details:{incidentId,title}});
+  return json({ok:true,id:incidentId},201);
+ }
+ const incidentMatch=path.match(/^\/api\/super-admin\/security\/incidents\/([0-9a-f-]{36})$/i);
+ if(incidentMatch&&method==="PATCH"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const b=await request.json().catch(()=>null),status=String(b?.status||""),resolution=String(b?.resolution||"").slice(0,4000);
+  if(!["open","investigating","contained","resolved","closed"].includes(status))return fail("Choose a valid incident status.");
+  const result=await env.DB.prepare("UPDATE eventhub_security_incidents SET status=?,updated_at=?,resolved_at=?,resolution=? WHERE id=?")
+   .bind(status,now(),["resolved","closed"].includes(status)?now():null,resolution,incidentMatch[1]).run();
+  if(!(result.meta?.changes>0))return fail("Incident not found.",404);
+  await audit(env,u.id,"security_incident_"+status,"security_incident",incidentMatch[1],{resolution});
+  return json({ok:true,status});
+ }
+ if(path==="/api/super-admin/operations"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const [alerts,runs,backups]=await Promise.all([
+   env.DB.prepare("SELECT * FROM eventhub_ops_alerts ORDER BY updated_at DESC LIMIT 200").all(),
+   env.DB.prepare("SELECT * FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 100").all(),
+   env.DB.prepare("SELECT id,status,checksum_sha256,size_bytes,created_at,completed_at,error_message FROM eventhub_web_backup_jobs ORDER BY created_at DESC LIMIT 30").all()
+  ]);
+  return json({ok:true,alerts:alerts.results||[],runs:runs.results||[],backups:backups.results||[]});
+ }
+ const alertMatch=path.match(/^\/api\/super-admin\/operations\/alerts\/([0-9a-f-]{36})$/i);
+ if(alertMatch&&method==="PATCH"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const b=await request.json().catch(()=>null),status=String(b?.status||"");
+  if(!["acknowledged","resolved","suppressed"].includes(status))return fail("Choose acknowledged, resolved or suppressed.");
+  const stamp=now(),result=await env.DB.prepare("UPDATE eventhub_ops_alerts SET status=?,updated_at=?,acknowledged_by=?,resolved_at=? WHERE id=?")
+   .bind(status,stamp,status==="acknowledged"?u.id:null,status==="resolved"?stamp:null,alertMatch[1]).run();
+  if(!(result.meta?.changes>0))return fail("Alert not found.",404);
+  await audit(env,u.id,"operations_alert_"+status,"operations_alert",alertMatch[1]);
+  return json({ok:true,status});
+ }
+ if(path==="/api/super-admin/settings"&&method==="GET"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const rows=await env.DB.prepare("SELECT setting_key,value_json,revision,updated_by,updated_at FROM eventhub_platform_settings ORDER BY setting_key").all();
+  return json({ok:true,settings:(rows.results||[]).map(x=>({...x,value:parseJson(x.value_json,null)}))});
+ }
+ if(path==="/api/super-admin/settings"&&method==="PATCH"){
+  const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const b=await request.json().catch(()=>null),key=String(b?.key||""),value=b?.value;
+  const allowed={maintenance_mode:"boolean",registration_paused:"boolean",public_banner:"string"};
+  if(!Object.hasOwn(allowed,key)||typeof value!==allowed[key]||(key==="public_banner"&&value.length>240))return fail("Unsupported setting or invalid value.");
+  const stamp=now();
+  await env.DB.prepare("INSERT INTO eventhub_platform_settings(setting_key,value_json,revision,updated_by,updated_at) VALUES(?,?,1,?,?) ON CONFLICT(setting_key) DO UPDATE SET value_json=excluded.value_json,revision=eventhub_platform_settings.revision+1,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
+   .bind(key,JSON.stringify(value),u.id,stamp).run();
+  await audit(env,u.id,"platform_setting_updated","platform_setting",key,{value});
+  return json({ok:true,key,value});
+ }
  if(path==="/api/admin/summary"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const [ev,reg,att,vol]=await Promise.all([
