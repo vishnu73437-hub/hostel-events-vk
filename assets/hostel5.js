@@ -1825,6 +1825,20 @@ function loadWorkspaceData(path){
  }else if(path.startsWith("/admin")){
   key=path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
+   superAdmin:async()=>{
+    const [overview,users,providers,invitations,securityEvents,incidents,operations,settings,reviews]=await Promise.all([
+     apiRequest("/api/super-admin/overview"),apiRequest("/api/super-admin/users?limit=100"),
+     apiRequest("/api/super-admin/providers"),apiRequest("/api/super-admin/invitations"),
+     apiRequest("/api/super-admin/security/events"),apiRequest("/api/super-admin/security/incidents"),
+     apiRequest("/api/super-admin/operations"),apiRequest("/api/super-admin/settings"),
+     apiRequest("/api/super-admin/access-reviews")
+    ]);
+    state.superAdminOverview=overview.overview||{};state.superAdminUsers=users.users||[];
+    state.superAdminProviders=providers.providers||[];state.superAdminInvitations=invitations.invitations||[];
+    state.superAdminInvitationEvents=invitations.events||[];state.superAdminSecurityEvents=securityEvents.events||[];
+    state.superAdminIncidents=incidents.incidents||[];state.superAdminOperations={alerts:operations.alerts||[],runs:operations.runs||[],backups:operations.backups||[]};
+    state.superAdminSettings=settings.settings||[];state.superAdminReviews=reviews.reviews||[];
+   },
    adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
     state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];
