@@ -8,6 +8,12 @@ on:
     paths:
       - "cloudflare/web-api/**"
       - ".github/workflows/web-api-live-check.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "cloudflare/web-api/**"
+      - ".github/workflows/web-api-live-check.yml"
   workflow_dispatch:
 permissions:
   contents: read
