@@ -171,3 +171,21 @@ The release order remains: all checks green on the final PR head; apply migratio
 - The active D1 role inventory observed during this audit contained one global Super Admin and one event-scoped Volunteer assignment; it did not provide active test accounts for all four roles. Complete role-by-role permission acceptance with dedicated test accounts before release.
 - Support Inbox code and tables exist; verify real inbound/outbound delivery and attachment handling. The current attachment pipeline does not provide malware scanning.
 - Review ticket transfer, certificate issuance, calendar and light-theme behavior against the master prompt using production-safe test records. Payments remain disabled; do not imply online payment processing is available.
+
+
+## Release execution update — 20 December 2026
+
+The subsequent production release supersedes the earlier "not merged or live" status above.
+
+- PR #20 was merged to `main`; the production release commit is `8b33e86abe75cc5e4530940c19caded7c0ae12f7`.
+- A Cloudflare D1 export completed immediately before schema changes. The export bookmark was `00000632-00000000-00005147-c4c4c9761004844ddbbfe23a24417fa4`.
+- Additive migrations `0013_event_feedback_reviews.sql` and `0014_targeted_announcement_email_outbox.sql` were applied successfully to production `eventhub-db`. Verification confirmed all four new feedback and targeted-announcement tables exist. No existing records were deleted or rewritten.
+- Updated `eventhub-web-api` and `eventhub-vk` Workers were deployed from the merged source. Existing secret-text bindings were preserved; D1/service/AI bindings, plain-text configuration, and the existing 15-minute and one-minute cron schedules were re-read and verified after deployment.
+- GitHub Pages build and deployment completed successfully. The post-deployment checks verified the custom domain, PWA service worker and manifest/icons, production API health and public event catalogue, anonymous authorization boundaries, Google and Telegram OAuth starts, callback relay, CORS and signed internal-notification gate.
+- The 600-client read-only edge smoke test passed: 1,800/1,800 successful requests, approximately 806 requests/second, p95 1,524 ms and p99 1,627 ms.
+- Responsive Chromium/WebKit browser smoke tests and Cloudflare Worker CI passed on the release commit.
+- GitHub Pages deployment run: https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50558460795
+- 600-client smoke run: https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50558460792
+- Live production API smoke run: https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50558340299
+
+Remaining acceptance is still required for real user journeys that need authenticated accounts or physical devices, including a real registration/QR check-in, camera scanning on a device, provider-confirmed inbox delivery, and an isolated encrypted-backup restore rehearsal. The 600-client test is a read-only health test, not a 600-user registration or transaction test.
