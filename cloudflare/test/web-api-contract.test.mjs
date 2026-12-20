@@ -1518,6 +1518,77 @@ test("Primary Owner MFA is enforced across password, OAuth exchange and Telegram
   assert.ok(frontend.includes('data-form="mfa-enroll-confirm"'));
 });
 
+test("Primary Owner privileged actions require a fresh session-bound TOTP or one-time recovery step-up", () => {
+  const migration = readFileSync(join(root, "migrations", "0021_owner_mfa_step_up.sql"), "utf8");
+  assert.ok(migration.includes("ALTER TABLE account_mfa_challenges ADD COLUMN session_id TEXT"));
+  assert.ok(migration.includes("REFERENCES account_sessions(id) ON DELETE CASCADE"));
+  assert.ok(migration.includes("ALTER TABLE account_sessions ADD COLUMN mfa_step_up_at INTEGER NOT NULL DEFAULT 0"));
+
+  const createChallenge = auth.slice(auth.indexOf("async function createMfaChallenge"), auth.indexOf("async function ownerMfaGate"));
+  assert.ok(createChallenge.includes("sessionId=null"));
+  assert.ok(createChallenge.includes("session_id"));
+  assert.ok(createChallenge.includes('purpose==="step_up"&&sessionId?300:600'));
+  const readChallenge = auth.slice(auth.indexOf("async function readMfaChallenge"), auth.indexOf("function normalizedRecoveryCode"));
+  assert.ok(readChallenge.includes("session_id"));
+  assert.ok(readChallenge.includes("attempts<5"));
+
+  const start = auth.slice(auth.indexOf("async function mfaStepUpStart"), auth.indexOf("async function accountFromSession"));
+  assert.ok(start.includes("accountFromSession(request,env)"));
+  assert.ok(start.includes("isPrimaryOwnerAccount(session.id,env)"));
+  assert.ok(start.includes('createMfaChallenge(session.id,"step_up",env,session.session_id)'));
+  assert.ok(start.includes("expiresIn:300"));
+
+  const verify = auth.slice(auth.indexOf("async function mfaStepUpVerify"), auth.indexOf("async function accountFromSession"));
+  assert.ok(verify.includes("challenge.session_id!==session.session_id"));
+  assert.ok(verify.includes("verifyTotp(secret,code,factor.last_counter)"));
+  assert.ok(verify.includes("account_recovery_codes"));
+  assert.ok(verify.includes("UPDATE account_mfa_challenges SET consumed_at=? WHERE token_hash=? AND session_id=?"));
+  assert.ok(verify.includes("UPDATE account_sessions SET mfa_step_up_at=?"));
+  assert.ok(verify.includes("expires_at>?"));
+
+  assert.ok(auth.includes('if(path==="/auth/mfa/step-up/start")'));
+  assert.ok(auth.includes('if(path==="/auth/mfa/step-up/verify")'));
+  assert.ok(api.includes('"mfa/step-up/start"'));
+  assert.ok(api.includes('"mfa/step-up/verify"'));
+  assert.ok(api.includes("headers.Authorization=authorization"));
+  assert.ok(api.includes("s.mfa_step_up_at"));
+  const freshness = api.slice(api.indexOf("function ownerStepUpRequired"), api.indexOf("async function requireSuperAdmin"));
+  assert.ok(freshness.includes("verified<current-300"));
+  assert.ok(freshness.includes('code:"MFA_STEP_UP_REQUIRED"'));
+  assert.ok(freshness.includes("},428)"));
+
+  const privilegedRoutes = [
+    'if(path==="/api/super-admin/invitations"&&method==="POST")',
+    'if(invitationRevokeMatch&&method==="POST")',
+    'if(path==="/api/super-admin/access-reviews"&&method==="POST")',
+    'if(path==="/api/super-admin/security/incidents"&&method==="POST")',
+    'if(incidentMatch&&method==="PATCH")',
+    'if(alertMatch&&method==="PATCH")',
+    'if(path==="/api/super-admin/settings"&&method==="PATCH")',
+    'if(userStatusMatch&&method==="PATCH")'
+  ];
+  for (const route of privilegedRoutes) {
+    const start = api.indexOf(route);
+    const end = api.indexOf("\n }", start);
+    assert.ok(start >= 0 && end > start && api.slice(start,end).includes("ownerStepUpRequired(u)"), "missing fresh MFA guard for "+route);
+  }
+  for (const route of [
+    'if(path==="/api/admin/storage/backups"&&method==="POST")',
+    'if(path==="/api/admin/storage/provider-check"&&method==="POST")',
+    'if(backupRestoreMatch&&method==="POST")'
+  ]) {
+    const start = api.indexOf(route);
+    const end = api.indexOf("\n  }", start);
+    assert.ok(start >= 0 && end > start && api.slice(start,end).includes("ownerStepUpRequired(u)"), "missing fresh MFA guard for "+route);
+  }
+
+  assert.ok(frontend.includes('payload.code==="MFA_STEP_UP_REQUIRED"&&!stepUpRetry'));
+  assert.ok(frontend.includes("/auth/mfa/step-up/start"));
+  assert.ok(frontend.includes("/auth/mfa/step-up/verify"));
+  assert.ok(frontend.includes("window.prompt"));
+  assert.ok(frontend.includes("return apiRequest(path,options,true)"));
+});
+
 test("Super Admin control APIs require Primary Owner MFA and protect owner identity", () => {
   const start = api.indexOf('if(path==="/api/super-admin/overview"');
   const end = api.indexOf('if(path==="/api/admin/summary"', start);

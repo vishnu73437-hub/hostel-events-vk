@@ -778,11 +778,18 @@ async function handleOwnerMfaGate(payload){
  }
  return false;
 }
-async function apiRequest(path,options={}){
+async function apiRequest(path,options={},stepUpRetry=false){
  const isFormData=typeof FormData!=="undefined"&&options.body instanceof FormData;
  const headers={"Accept":"application/json",...(options.body&&!isFormData?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
  const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:isFormData?options.body:JSON.stringify(options.body)}:{}),cache:"no-store"});
  const payload=await response.json().catch(()=>({ok:false,message:"The server returned an invalid response."}));
+ if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!stepUpRetry){
+  const challenge=await apiRequest("/auth/mfa/step-up/start",{method:"POST",body:{}});
+  const code=window.prompt(state.lang==="en"?"Confirm this sensitive action with your six-digit authenticator code. You may also enter a one-time recovery code.":"Подтвердите действие шестизначным кодом приложения-аутентификатора или одноразовым кодом восстановления.");
+  if(!code||!String(code).trim())throw new Error("MFA verification was cancelled. No change was made.");
+  await apiRequest("/auth/mfa/step-up/verify",{method:"POST",body:{challengeToken:challenge.challengeToken,code:String(code).trim()}});
+  return apiRequest(path,options,true);
+ }
  if(response.status===401){saveSessionToken("");state.account=null;state.roles=[];}
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
  return payload;
