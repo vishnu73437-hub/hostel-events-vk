@@ -2539,6 +2539,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
 
   if(path==="/api/admin/storage/backups"&&method==="POST"){
    const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
+   const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
    if(!env.BACKUP_ENCRYPTION_KEY)return fail("Encrypted backup key is not configured.",503);
    const tablesResult=await env.DB.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
    const tableDefinitions=tablesResult.results||[],tables=[];let totalRows=0;
