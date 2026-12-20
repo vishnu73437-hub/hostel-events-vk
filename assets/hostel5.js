@@ -30,6 +30,8 @@ const state = {
   ticketTransferResult: null,
   staffInvitation: null,
   communityData: {},
+  communityCache: {},
+  certificateLookups: {},
   adminCommunity: {discussions:[],comments:[]},
   adminCommunityResults: {polls:[],surveys:[]},
   feedbackEvents: [],
@@ -784,6 +786,54 @@ function renderStaffInviteAccept(){
  const token=new URLSearchParams(location.hash.split("?")[1]||"").get("token")||"";
  return pageShell(pageHead("STAFF INVITATION","Accept an event staff invitation","Sign in using the invited email address, then enter the one-time invitation token.")+'<form class="glass panel" style="max-width:620px" data-form="staff-invitation-accept"><div class="field"><label>Invitation token</label><input class="input" name="token" value="'+safeText(token)+'" required minlength="40" maxlength="60" autocomplete="off"></div><button class="btn btn-primary" type="submit">Accept invitation</button></form>');
 }
+function renderCommunity(eventId){
+ const key=String(eventId||""),event=eventById(key);
+ if(!/^\\d+$/.test(key)||!event)return pageShell('<div class="glass panel"><h2>'+safeText(t("notFound"))+'</h2><a class="text-link" href="#/events" data-route="/events">'+safeText(t("backEvents"))+'</a></div>');
+ state.communityCache=state.communityCache||{};
+ let model=state.communityCache[key];
+ if(!model){
+  model={loading:true,error:"",discussions:[],comments:[],polls:[],pollResults:[]};
+  state.communityCache[key]=model;
+  Promise.all([
+   apiRequest("/api/events/discussions?eventId="+encodeURIComponent(key)),
+   apiRequest("/api/events/discussion-comments?eventId="+encodeURIComponent(key)),
+   apiRequest("/api/events/polls?eventId="+encodeURIComponent(key)),
+   apiRequest("/api/events/poll-results?eventId="+encodeURIComponent(key))
+  ]).then(([discussions,comments,polls,results])=>{
+   model.discussions=discussions.discussions||[];
+   model.comments=comments.comments||[];
+   model.polls=polls.polls||[];
+   model.pollResults=results.polls||[];
+  }).catch(error=>{model.error=error.message||"Community content could not be loaded.";})
+   .finally(()=>{model.loading=false;if(currentRoute()==="/events/"+key+"/community")render();});
+ }
+ const title=local(event.name),en=state.lang!=="ru";
+ if(model.loading)return pageShell(pageHead(t("community").toUpperCase(),title,en?"Event discussions, comments and polls.":"Обсуждения, комментарии и опросы мероприятия.")+emptyPanel(en?"Loading the event community…":"Загрузка сообщества мероприятия…"));
+ if(model.error)return pageShell(pageHead(t("community").toUpperCase(),title,en?"Event discussions and polls.":"Обсуждения и опросы мероприятия.")+'<div class="notice error">'+safeText(model.error)+'</div><button class="btn btn-ghost" data-action="community-retry" data-id="'+safeText(key)+'">'+(en?"Try again":"Повторить")+'</button>');
+ const commentsByDiscussion=new Map();
+ (model.comments||[]).forEach(comment=>{const id=String(comment.discussion_id||"");if(!commentsByDiscussion.has(id))commentsByDiscussion.set(id,[]);commentsByDiscussion.get(id).push(comment);});
+ const discussions=(model.discussions||[]).map(discussion=>{
+  const id=String(discussion.id||""),comments=commentsByDiscussion.get(id)||[];
+  const commentList=comments.map(comment=>'<article class="list-item"><div class="list-main"><b>'+safeText(comment.full_name|| (en?"Community member":"Участник сообщества"))+'</b><span>'+safeText(comment.body)+'</span><span class="tiny">'+displayDateTime(comment.created_at)+'</span></div></article>').join("");
+  const form=state.account?'<form class="stack" data-form="community-comment" data-discussion-id="'+safeText(id)+'"><div class="field"><label>'+(en?"Add a comment":"Добавить комментарий")+'</label><textarea class="textarea" name="body" rows="2" minlength="2" maxlength="2000" required></textarea></div><button class="btn btn-ghost btn-small" type="submit">'+(en?"Post comment":"Отправить комментарий")+'</button></form>':'<p class="tiny">'+(en?"Sign in to comment.":"Войдите, чтобы оставить комментарий.")+' <a class="text-link" href="#/login" data-route="/login">'+(en?"Sign in":"Войти")+'</a></p>';
+  return '<article class="glass panel"><div class="panel-head"><div><h3>'+safeText(discussion.title)+'</h3><span class="tiny">'+safeText(discussion.full_name|| (en?"Community member":"Участник сообщества"))+' · '+displayDateTime(discussion.created_at)+'</span></div></div><p class="muted" style="white-space:pre-wrap">'+safeText(discussion.body)+'</p><div class="stack"><h4>'+(en?"Comments ("+comments.length+")":"Комментарии ("+comments.length+")")+'</h4>'+(commentList||'<p class="tiny muted">'+(en?"No comments yet.":"Комментариев пока нет.")+'</p>')+form+'</div></article>';
+ }).join("");
+ const resultsByPoll=new Map((model.pollResults||[]).map(poll=>[String(poll.id),poll]));
+ const polls=(model.polls||[]).map(poll=>{
+  const id=String(poll.id||""),result=resultsByPoll.get(id),options=poll.options||[],closed=!!(poll.closes_at&&Date.parse(poll.closes_at)<=Date.now());
+  const total=Number(result?.totalVotes||0);
+  const optionRows=options.map((option,index)=>{
+   const label=typeof option==="string"?option:String(option?.label||"");
+   const votes=Number(result?.options?.[index]?.votes||0),percentage=total?Math.round(votes/total*100):0;
+   return '<div class="stack" style="gap:5px"><div class="panel-head"><span>'+safeText(label)+'</span><span class="tiny">'+votes+' · '+percentage+'%</span></div><div class="progress-track"><div class="progress-bar" style="width:'+percentage+'%"></div></div></div>';
+  }).join("");
+  const voteForm=state.account&&!closed?'<form class="stack" data-form="community-poll-vote"><input type="hidden" name="pollId" value="'+safeText(id)+'"><div class="stack">'+options.map((option,index)=>'<label class="choice"><input type="radio" name="optionIndex" value="'+index+'" required> '+safeText(typeof option==="string"?option:option?.label||"")+'</label>').join("")+'</div><button class="btn btn-primary btn-small" type="submit">'+(en?"Vote":"Голосовать")+'</button><p class="tiny">'+(en?"One vote per account.":"Один голос от аккаунта.")+'</p></form>':closed?'<p class="tiny">'+(en?"This poll is closed.":"Опрос завершён.")+'</p>':'<p class="tiny">'+(en?"Sign in to vote.":"Войдите, чтобы проголосовать.")+' <a class="text-link" href="#/login" data-route="/login">'+(en?"Sign in":"Войти")+'</a></p>';
+  return '<article class="glass panel"><div class="panel-head"><div><h3>'+safeText(poll.question)+'</h3><span class="tiny">'+(poll.closes_at?(en?"Closes ":"Закрывается ")+displayDateTime(poll.closes_at):(en?"Open poll":"Открытый опрос"))+'</span></div><span class="badge">'+total+' '+(en?"votes":"голосов")+'</span></div><div class="stack">'+optionRows+'</div>'+voteForm+'</article>';
+ }).join("");
+ const createDiscussion=state.account?'<section class="glass panel"><h3>'+(en?"Start a discussion":"Начать обсуждение")+'</h3><form class="stack" data-form="community-discussion"><input type="hidden" name="eventId" value="'+safeText(key)+'"><div class="field"><label>'+(en?"Discussion title":"Тема обсуждения")+'</label><input class="input" name="title" minlength="3" maxlength="160" required></div><div class="field"><label>'+(en?"Message":"Сообщение")+'</label><textarea class="textarea" name="body" rows="4" minlength="2" maxlength="5000" required></textarea></div><button class="btn btn-primary" type="submit">'+(en?"Publish discussion":"Опубликовать обсуждение")+'</button></form></section>':'<section class="notice">'+(en?"Sign in to start a discussion or comment.":"Войдите, чтобы начать обсуждение или комментировать.")+' <a class="text-link" href="#/login" data-route="/login">'+(en?"Sign in":"Войти")+'</a></section>';
+ return pageShell('<div class="panel-head"><a class="text-link" href="#/events/'+safeText(key)+'" data-route="/events/'+safeText(key)+'">← '+safeText(en?"Back to event":"К мероприятию")+'</a><a class="text-link" href="#/events" data-route="/events">'+safeText(t("backEvents"))+'</a></div>'+pageHead(t("community").toUpperCase(),title,en?"Meet attendees, discuss the event and take part in polls.":"Общайтесь с участниками, обсуждайте мероприятие и участвуйте в опросах.")+'<div class="stack">'+createDiscussion+'<section class="stack"><h3>'+(en?"Event polls":"Опросы мероприятия")+'</h3>'+(polls||emptyPanel(en?"There are no active polls for this event.":"Для этого мероприятия пока нет активных опросов."))+'</section><section class="stack"><h3>'+(en?"Discussions":"Обсуждения")+'</h3>'+(discussions||emptyPanel(en?"No discussions have been started yet.":"Обсуждений пока нет."))+'</section></div>');
+}
+
 function renderRoute(path){
  if(path==="/")return renderHome();
  if(path==="/events")return renderEventsPage();
@@ -798,6 +848,7 @@ function renderRoute(path){
  if(path==="/terms")return renderTerms();
  if(path==="/invite")return renderStaffInviteAccept();
  if(path.startsWith("/verify/"))return renderCertificate(decodeURIComponent(path.split("/")[2]||""));
+ if(path.startsWith("/events/")&&path.endsWith("/community"))return renderCommunity(path.split("/")[2]);
  if(path.startsWith("/events/")&&path.endsWith("/register")){if(!state.account){try{sessionStorage.setItem("eventhub-return-to",path);}catch{}return authGate();}return renderRegistration(path.split("/")[2]);}
  if(path.startsWith("/events/"))return renderEventDetail(path.split("/")[2]);
  if(path.startsWith("/system/"))return renderSystem(path);
@@ -1117,7 +1168,25 @@ async function submitScannedPass(raw){
  try{const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token,checkpoint}});if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode)+'</div>';toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");}
  catch(error){if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';}
 }
-function renderCertificate(){return pageShell('<div class="glass panel"><h2>'+t("certificates")+'</h2><p class="muted">'+(state.lang==="en"?"Certificate verification is not enabled yet.":"Проверка сертификатов пока не подключена.")+'</p></div>');}
+function renderCertificate(verificationCode){
+ const code=String(verificationCode||"").trim(),en=state.lang!=="ru";
+ if(!code)return pageShell('<div class="glass panel"><h2>'+(en?"Certificate not found":"Сертификат не найден")+'</h2></div>');
+ state.certificateLookups=state.certificateLookups||{};
+ let lookup=state.certificateLookups[code];
+ if(!lookup){
+  lookup={loading:true,error:"",certificate:null};
+  state.certificateLookups[code]=lookup;
+  apiRequest("/api/public/certificates/"+encodeURIComponent(code)).then(result=>{lookup.certificate=result.certificate||null;})
+   .catch(error=>{lookup.error=error.message||"Certificate verification is unavailable.";})
+   .finally(()=>{lookup.loading=false;if(currentRoute()==="/verify/"+code)render();});
+ }
+ if(lookup.loading)return pageShell('<div class="glass panel" style="max-width:680px;margin:30px auto;text-align:center;padding:32px"><div class="eyebrow">KSMU HOSTEL 5 · EVENTHUB</div><h2>'+(en?"Verifying certificate…":"Проверка сертификата…")+'</h2><p class="muted">'+safeText(code)+'</p></div>');
+ if(lookup.error||!lookup.certificate?.valid){
+  return pageShell('<div class="glass panel" style="max-width:680px;margin:30px auto;text-align:center;padding:32px"><span class="badge warning">'+(en?"NOT VERIFIED":"НЕ ПОДТВЕРЖДЁН")+'</span><h2>'+(en?"Certificate not valid":"Сертификат недействителен")+'</h2><p class="muted">'+safeText(lookup.error|| (en?"This certificate could not be found or has been revoked.":"Сертификат не найден или отозван."))+'</p><p class="tiny">'+safeText(code)+'</p><a class="btn btn-primary" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
+ }
+ const certificate=lookup.certificate;
+ return pageShell('<div class="glass panel" style="max-width:760px;margin:30px auto;padding:32px;text-align:center"><span class="badge success">'+(en?"VALID CERTIFICATE":"ПОДЛИННЫЙ СЕРТИФИКАТ")+'</span><div class="eyebrow" style="justify-content:center;margin-top:18px">KSMU HOSTEL 5 · EVENTHUB</div><h1 style="margin:18px 0">'+(en?"Certificate verified":"Сертификат подтверждён")+'</h1><p class="lead">'+(en?"This certificate was issued by EventHub and has not been revoked.":"Этот сертификат выдан EventHub и не был отозван.")+'</p><div class="stack" style="max-width:520px;margin:24px auto;text-align:left"><div class="list-item"><div class="list-main"><span>'+(en?"Participant":"Участник")+'</span><b>'+safeText(certificate.participant||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Event":"Мероприятие")+'</span><b>'+safeText(certificate.event||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Issued":"Дата выдачи")+'</span><b>'+safeText(displayDateTime(certificate.issuedAt))+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Verification code":"Код проверки")+'</span><b>'+safeText(certificate.verificationCode||code)+'</b></div></div></div><a class="btn btn-ghost" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
+}
 function renderWorkspace(path,role){return workspaceLayout(role,path,role==="participant"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):role==="organizer"?workspaceOrganizer(path):workspaceAdmin(path));}
 function refreshWorkspaceCache(){state.workspaceLoaded={};state.workspaceLoading={};state.workspaceErrors={};}
 document.addEventListener("click",async ev=>{
@@ -1214,6 +1283,21 @@ if(form.id==="manual-scan"){
    }
    await apiRequest("/api/me/feedback",{method:"POST",body});
    refreshWorkspaceCache();render();toast(state.lang==="en"?"Your feedback was submitted.":"Ваш отзыв отправлен.");return;
+  }
+  if(kind==="community-discussion"){
+   const eventId=Number(fd.get("eventId"));
+   await apiRequest("/api/events/discussions",{method:"POST",body:{eventId,title:String(fd.get("title")||"").trim(),body:String(fd.get("body")||"").trim()}});
+   delete state.communityCache?.[String(eventId)];render();toast(state.lang==="en"?"Discussion published.":"Обсуждение опубликовано.");return;
+  }
+  if(kind==="community-comment"){
+   const discussionId=String(form.dataset.discussionId||"");
+   await apiRequest("/api/events/discussion-comments",{method:"POST",body:{discussionId,body:String(fd.get("body")||"").trim()}});
+   const current=String(currentRoute().split("/")[2]||"");delete state.communityCache?.[current];render();toast(state.lang==="en"?"Comment published.":"Комментарий опубликован.");return;
+  }
+  if(kind==="community-poll-vote"){
+   const pollId=String(fd.get("pollId")||""),optionIndex=Number(fd.get("optionIndex"));
+   await apiRequest("/api/events/polls/vote",{method:"POST",body:{pollId,optionIndex}});
+   const current=String(currentRoute().split("/")[2]||"");delete state.communityCache?.[current];render();toast(state.lang==="en"?"Your vote has been recorded.":"Ваш голос учтён.");return;
   }
   if(kind==="support-create"){
    const p=await apiRequest("/api/me/support",{method:"POST",body:{subject:String(fd.get("subject")||""),category:String(fd.get("category")||"other"),priority:String(fd.get("priority")||"normal"),message:String(fd.get("message")||"")}});
