@@ -82,6 +82,13 @@ self.addEventListener("fetch", event => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
   if (request.headers.has("Authorization")) return;
 
+  if (request.mode === "navigate" && url.search) {
+    // OAuth callbacks and other temporary auth hand-offs may carry codes,
+    // state values or pending tokens. Never persist those request URLs.
+    event.respondWith(fetch(request, { cache: "no-store" }));
+    return;
+  }
+
   if (request.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html") {
     event.respondWith(networkFirst(request, "/index.html"));
     return;
