@@ -1,5 +1,6 @@
 import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
 import { encryptBackup, decryptBackup } from "../backup-crypto.js";
+import { handleSuperAdminAiRequest, pruneSuperAdminAiData } from "./super-admin-ai.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
@@ -916,6 +917,7 @@ async function runScheduledRestoreRehearsal(env,scheduledTime){
 
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
+ const aiResponse=await handleSuperAdminAiRequest(request,env,url,path,method);if(aiResponse)return aiResponse;
  if(method!=="GET"&&method!=="HEAD"&&method!=="OPTIONS"&&!path.startsWith("/api/super-admin/")&&!path.startsWith("/auth/")&&path!=="/api/health"&&!/^\/api\/admin\/storage\/backups\/[0-9a-f-]{36}\/restore-test$/i.test(path)){
   const lockdown=await env.DB.prepare("SELECT value_json FROM eventhub_platform_settings WHERE setting_key='emergency_lockdown'").first().catch(()=>null);
   if(lockdown&&parseJson(lockdown.value_json,false)===true)return fail("EventHub is in emergency write lockdown. Owner recovery controls remain available.",423);
@@ -2855,6 +2857,7 @@ export default {async fetch(request,env){
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
+ try{await pruneSuperAdminAiData(env,scheduledAt);}catch(error){console.error("EventHub AI retention job failed:",error?.message||"unknown");}
  const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
  if(monitorTick){
   try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}
