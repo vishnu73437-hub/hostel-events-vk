@@ -195,12 +195,14 @@ jobs:
           cat /tmp/eventhub-public-media.json
           test "$public_missing" = "404"
           echo "Event media and email template routes enforce authorization; public media lookup returns 404 for unknown IDs."
-      - name: Confirm internal Maileroo notifications reject unsigned requests
+      - name: Verify the authentication Worker is private
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error -o internal-notify.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'X-EventHub-Signature: invalid' -d '{"type":"support_notification","audience":"guest","notification_type":"request_received","thread_id":"00000000-0000-4000-8000-000000000000","to":"nobody@example.invalid"}' https://eventhub-vk.ksmu.workers.dev/auth/internal/notify)
-          test "$code" = "401"
-          echo "unsigned Support Maileroo notification rejected before provider delivery";
+          direct=$(curl --silent --show-error -o /tmp/eventhub-auth-direct.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-vk.ksmu.workers.dev/auth/login)
+          test "$direct" = "404"
+          gateway=$(curl --silent --show-error -o /tmp/eventhub-auth-gateway.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/login)
+          test "$gateway" = "401"
+          node -e "const x=require('/tmp/eventhub-auth-gateway.json'); if(x.ok!==false) process.exit(1); console.log('Private auth Worker is reachable through the public gateway; direct workers.dev access is unavailable.')"
 
 
       - name: Verify Primary Owner APIs and MFA endpoints reject anonymous access
