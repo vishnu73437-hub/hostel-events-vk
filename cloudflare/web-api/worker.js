@@ -1084,7 +1084,11 @@ async function handle(request,env){
   const altEn=String(b.alt_en||"").trim().slice(0,250),altRu=String(b.alt_ru||"").trim().slice(0,250),captionEn=String(b.caption_en||"").trim().slice(0,500),captionRu=String(b.caption_ru||"").trim().slice(0,500);
   if(!altEn||!altRu)return fail("Provide accessible image descriptions in English and Russian.");
   const mediaId=id(),stamp=now(),sortOrder=Number(count?.n||0),makeCover=!!b.is_cover||sortOrder===0;
-  try{if(makeCover)await env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,eventId).run();await env.DB.prepare("INSERT INTO eventhub_web_event_media(id,event_id,object_id,sort_order,is_cover,alt_en,alt_ru,caption_en,caption_ru,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(mediaId,eventId,objectId,sortOrder,makeCover?1:0,altEn,altRu,captionEn,captionRu,u.id,stamp,stamp).run();}catch{return fail("This image is already attached or the gallery could not be updated.",409);}
+  try{
+   const statements=[];if(makeCover)statements.push(env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,eventId));
+   statements.push(env.DB.prepare("INSERT INTO eventhub_web_event_media(id,event_id,object_id,sort_order,is_cover,alt_en,alt_ru,caption_en,caption_ru,created_by,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM eventhub_web_event_media WHERE event_id=?)<20").bind(mediaId,eventId,objectId,sortOrder,makeCover?1:0,altEn,altRu,captionEn,captionRu,u.id,stamp,stamp,eventId));
+   const results=await env.DB.batch(statements);if(Number(results?.[results.length-1]?.meta?.changes||0)!==1)return fail("An event can contain at most 20 photos.",409);
+  }catch{return fail("This image is already attached or the gallery could not be updated.",409);}
   await audit(env,u.id,"event_media_attached","event_media",mediaId,{eventId,objectId,isCover:makeCover});return json({ok:true,mediaId,isCover:makeCover},201);
  }
  const adminEventMediaFileMatch=path.match(/^\/api\/admin\/event-media\/([0-9a-f-]{36})\/file$/i);
@@ -1104,8 +1108,9 @@ async function handle(request,env){
   if(method==="PATCH"){
    const b=await request.json().catch(()=>null);if(!b)return fail("Invalid photo settings.");const order=Number(b.sort_order);if(!Number.isInteger(order)||order<0||order>19)return fail("Photo order must be between 0 and 19.");
    const altEn=String(b.alt_en??row.alt_en).trim().slice(0,250),altRu=String(b.alt_ru??row.alt_ru).trim().slice(0,250),captionEn=String(b.caption_en??row.caption_en).trim().slice(0,500),captionRu=String(b.caption_ru??row.caption_ru).trim().slice(0,500);if(!altEn||!altRu)return fail("Both accessible image descriptions are required.");
-   const stamp=now(),makeCover=!!b.is_cover;if(makeCover)await env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,row.event_id).run();
-   await env.DB.prepare("UPDATE eventhub_web_event_media SET sort_order=?,is_cover=?,alt_en=?,alt_ru=?,caption_en=?,caption_ru=?,updated_at=? WHERE id=?").bind(order,makeCover?1:Number(row.is_cover),altEn,altRu,captionEn,captionRu,stamp,row.id).run();
+   const stamp=now(),makeCover=!!b.is_cover,statements=[];if(makeCover)statements.push(env.DB.prepare("UPDATE eventhub_web_event_media SET is_cover=0,updated_at=? WHERE event_id=?").bind(stamp,row.event_id));
+   statements.push(env.DB.prepare("UPDATE eventhub_web_event_media SET sort_order=?,is_cover=?,alt_en=?,alt_ru=?,caption_en=?,caption_ru=?,updated_at=? WHERE id=?").bind(order,makeCover?1:Number(row.is_cover),altEn,altRu,captionEn,captionRu,stamp,row.id));
+   await env.DB.batch(statements);
    await audit(env,u.id,"event_media_updated","event_media",row.id,{eventId:row.event_id,sortOrder:order,isCover:makeCover||!!row.is_cover});return json({ok:true});
   }
   const deleteUrl=await createB2PresignedUrl(env,{method:"DELETE",key:row.object_key,expiresIn:120}),removed=await fetch(deleteUrl,{method:"DELETE"});if(!removed.ok&&removed.status!==404)return fail("Storage provider could not delete the image. Gallery record was preserved.",502);
