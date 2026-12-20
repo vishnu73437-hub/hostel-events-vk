@@ -32,8 +32,12 @@ jobs:
       - name: Verify the active free event exposes its real General Admission ticket
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/api/public/events/3/tickets -o event-3-tickets.json
-          node -e "const x=require('./event-3-tickets.json'); const t=(x.tickets||[]).filter(v=>v.id==='eventhub-event-3-general-admission-free' && v.name==='General Admission · Свободный вход' && v.price_minor===0 && v.currency==='RUB' && v.quantity_remaining===null); if(!x.ok || t.length!==1) process.exit(1); console.log('Event 3 free General Admission catalogue verified')"
+          if node -e "const x=require('./events.json'); process.exit((x.events||[]).some(e=>Number(e.id)===3)?0:1)"; then
+            curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/api/public/events/3/tickets -o event-3-tickets.json
+            node -e "const x=require('./event-3-tickets.json'); const t=(x.tickets||[]).filter(v=>v.id==='eventhub-event-3-general-admission-free' && v.name==='General Admission · Свободный вход' && v.price_minor===0 && v.currency==='RUB' && v.quantity_remaining===null); if(!x.ok || t.length!==1) process.exit(1); console.log('Event 3 free General Admission catalogue verified')"
+          else
+            echo 'Event 3 is archived or unpublished; skipping its active-ticket assertion.'
+          fi
       - name: Check Maileroo-backed account-auth bridge without creating an account
         run: |
           set -euo pipefail
