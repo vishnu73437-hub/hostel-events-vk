@@ -61,7 +61,7 @@ async function account(request,env){
   const bearer=(request.headers.get("Authorization")||"").match(/^Bearer\s+([A-Za-z0-9_-]{30,})$/i)?.[1];
   const cookie=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith("eh_session="))?.slice(11);
   const raw=bearer||cookie;if(!raw)return null;
-  const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),Math.floor(Date.now()/1000)).first();
+  const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id,s.mfa_step_up_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),Math.floor(Date.now()/1000)).first();
   if(!row)return null;
   await env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run();
   const roles=await env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(row.id).all();
@@ -253,12 +253,15 @@ async function eventById(env,eventId,activeOnly=false){
 async function authProxy(request,env,url){
  const path=url.pathname.slice("/auth/".length);
  const oauthRedirect=/^oauth\/(google|telegram)\/(start|callback)$/.test(path);
- const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","mfa/enroll/start","mfa/enroll/confirm","mfa/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback"]);
+ const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","mfa/enroll/start","mfa/enroll/confirm","mfa/verify","mfa/step-up/start","mfa/step-up/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback"]);
  if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
  const expectedMethod=oauthRedirect?"GET":"POST";
  if(request.method!==expectedMethod)return fail("Method not allowed.",405);
  const target="https://auth.internal/auth/"+path+url.search;
  const headers={"Origin":AUTH_ORIGIN,"Accept":oauthRedirect?"text/html,application/json":"application/json"};
+ const authorization=request.headers.get("Authorization"),cookieHeader=request.headers.get("Cookie");
+ if(authorization&&/^Bearer\\s+[A-Za-z0-9_-]{30,}$/i.test(authorization))headers.Authorization=authorization;
+ if(cookieHeader)headers.Cookie=cookieHeader;
  let body;
  if(!oauthRedirect){body=await request.text();headers["Content-Type"]="application/json";}
  const upstream=await env.AUTH.fetch(new Request(target,{method:expectedMethod,headers,body,redirect:"manual"}));
@@ -346,6 +349,12 @@ async function primaryOwnerMfaEnabled(user,env){
   const factor=await env.DB.prepare("SELECT enabled_at FROM account_totp WHERE account_id=?").bind(user.id).first();
   return !!factor?.enabled_at;
  }catch{return false;}
+}
+function ownerStepUpRequired(user){
+ const current=Math.floor(Date.now()/1000),verified=Number(user?.mfa_step_up_at||0);
+ if(!Number.isFinite(verified)||verified<current-300||verified>current+30)
+  return json({ok:false,code:"MFA_STEP_UP_REQUIRED",message:"Verify your authenticator code to continue with this sensitive action."},428);
+ return null;
 }
 async function requireSuperAdmin(request,env){
  const u=await account(request,env);
@@ -913,6 +922,7 @@ async function handle(request,env){
  }
  if(path==="/api/super-admin/invitations"&&method==="POST"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const b=await request.json().catch(()=>null),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||""),rawEvent=b?.eventId;
   const emailParts=email.split("@"),localPart=emailParts[0]||"",domainPart=emailParts[1]||"",hasControl=Array.from(email).some(character=>character.charCodeAt(0)<=32||character.charCodeAt(0)===127);
   if(email.length>254||emailParts.length!==2||localPart.length<1||localPart.length>64||!domainPart.includes(".")||domainPart.startsWith(".")||domainPart.endsWith(".")||hasControl)return fail("Enter a valid invitation email address.");
@@ -936,6 +946,7 @@ async function handle(request,env){
  const invitationRevokeMatch=path.match(new RegExp("^/api/super-admin/invitations/([0-9a-f-]{36})/revoke$","i"));
  if(invitationRevokeMatch&&method==="POST"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const stamp=now(),result=await env.DB.prepare("UPDATE eventhub_admin_invitations SET revoked_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING email,role,event_id").bind(stamp,invitationRevokeMatch[1],stamp).first();
   if(!result)return fail("Invitation not found, expired, already accepted or already revoked.",409);
   await audit(env,u.id,"admin_invitation_revoked","admin_invitation",invitationRevokeMatch[1],{email:result.email,role:result.role,eventId:result.event_id});
@@ -994,6 +1005,7 @@ async function handle(request,env){
  const userStatusMatch=path.match(/^\/api\/super-admin\/users\/([0-9a-f-]{36})\/status$/i);
  if(userStatusMatch&&method==="PATCH"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const targetId=userStatusMatch[1],b=await request.json().catch(()=>null),status=String(b?.status||"");
   if(!["active","locked","disabled"].includes(status))return fail("Choose active, locked or disabled status.");
   if(targetId===u.id)return fail("The Primary Owner cannot change their own account status here.",409);
@@ -1014,6 +1026,7 @@ async function handle(request,env){
  }
  if(path==="/api/super-admin/access-reviews"&&method==="POST"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const b=await request.json().catch(()=>null),subject=String(b?.subjectAccountId||""),period=String(b?.period||"").trim(),decision=String(b?.decision||"pending"),notes=String(b?.notes||"").slice(0,2000);
   if(!/^[0-9a-f-]{36}$/i.test(subject)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||!["retain","modify","revoke","pending"].includes(decision))return fail("Provide a valid account, review month and decision.");
   const target=await env.DB.prepare("SELECT id FROM accounts WHERE id=?").bind(subject).first();if(!target)return fail("Account not found.",404);
@@ -1042,6 +1055,7 @@ async function handle(request,env){
  }
  if(path==="/api/super-admin/security/incidents"&&method==="POST"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const b=await request.json().catch(()=>null),title=String(b?.title||"").trim().slice(0,160),summary=String(b?.summary||"").slice(0,4000),severity=String(b?.severity||"medium");
   if(title.length<4||!["low","medium","high","critical"].includes(severity))return fail("Provide an incident title and valid severity.");
   const incidentId=id(),stamp=now();
@@ -1053,6 +1067,7 @@ async function handle(request,env){
  const incidentMatch=path.match(/^\/api\/super-admin\/security\/incidents\/([0-9a-f-]{36})$/i);
  if(incidentMatch&&method==="PATCH"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const b=await request.json().catch(()=>null),status=String(b?.status||""),resolution=String(b?.resolution||"").slice(0,4000);
   if(!["open","investigating","contained","resolved","closed"].includes(status))return fail("Choose a valid incident status.");
   const result=await env.DB.prepare("UPDATE eventhub_security_incidents SET status=?,updated_at=?,resolved_at=?,resolution=? WHERE id=?")
@@ -1073,6 +1088,7 @@ async function handle(request,env){
  const alertMatch=path.match(/^\/api\/super-admin\/operations\/alerts\/([0-9a-f-]{36})$/i);
  if(alertMatch&&method==="PATCH"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const b=await request.json().catch(()=>null),status=String(b?.status||"");
   if(!["acknowledged","resolved","suppressed"].includes(status))return fail("Choose acknowledged, resolved or suppressed.");
   const stamp=now(),result=await env.DB.prepare("UPDATE eventhub_ops_alerts SET status=?,updated_at=?,acknowledged_by=?,resolved_at=? WHERE id=?")
@@ -1088,6 +1104,7 @@ async function handle(request,env){
  }
  if(path==="/api/super-admin/settings"&&method==="PATCH"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
+  const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
   const b=await request.json().catch(()=>null),key=String(b?.key||""),value=b?.value;
   const allowed={registration_paused:"boolean",emergency_lockdown:"boolean"};
   if(!Object.hasOwn(allowed,key)||typeof value!==allowed[key])return fail("Unsupported setting or invalid value.");
@@ -2604,6 +2621,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
     const backupRestoreMatch=path.match(/^\/api\/admin\/storage\/backups\/([0-9a-f-]{36})\/restore-test$/i);
   if(backupRestoreMatch&&method==="POST"){
    const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
+   const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
    const row=await storageObject(env,backupRestoreMatch[1]);if(!row||row.purpose!=="backup"||row.status!=="active")return fail("Backup not found.",404);
    try{
     const result=await restoreBackupToIsolatedDatabase(env,row);
@@ -2618,6 +2636,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
 
   if(path==="/api/admin/storage/provider-check"&&method==="POST"){
    const u=await requireSuperAdmin(request,env);if(!u)return fail("Super Admin permission required.",403);
+   const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
    const objectKey=safeObjectKey("eventhub-healthcheck/"+id()+".txt");
    const payload="EventHub B2 provider check "+now(),bytes=encoder.encode(payload),contentType="text/plain";
    let uploaded=false,headVerified=false,downloadVerified=false,deleted=false;
