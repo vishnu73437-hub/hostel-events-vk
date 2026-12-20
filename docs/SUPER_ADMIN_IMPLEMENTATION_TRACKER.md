@@ -63,6 +63,18 @@ This recheck deliberately made no production D1 writes, Worker deployments, secr
 - Production D1 was not modified. No MFA login flow is yet implemented or deployed; the migration alone does not provide MFA protection.
 - Auth source review mapped both sign-in paths: password login currently issues a session directly, while Google/Telegram OAuth uses a one-time handoff that is exchanged for a session. Both paths must enforce the same owner MFA gate. The frontend currently has no MFA challenge form, so backend-only enforcement would strand the owner; coordinated frontend and backend implementation is required.
 
+
+### Control Centre and API inventory — source audit, 20 December 2026
+
+The existing platform has a meaningful Admin workspace and several real management APIs, but it is not yet the approved unified Super Admin Control Centre:
+
+- Existing backend route groups include Admin summary, roles, events, registrations, announcements, support/settings, audit, attendance, CSV exports, sessions, ticket types, analytics, staff invitations, shifts, targeted announcements, polls, surveys, community moderation/results, feedback moderation, certificate issuance and storage/backups/provider checks.
+- The current frontend exposes Admin pages for overview, events, registrations, team, analytics, communications, shifts, attendance, feedback, tickets, support, payments, media, email templates, storage and audit.
+- The source audit did not find dedicated user-directory, security-centre or operations-centre APIs/pages. The existing `/api/admin/roles` route and staff invitation route are not a substitute for complete user lifecycle, scoped permissions, MFA security operations or infrastructure governance.
+- Existing audit and backup tables are real foundations, but a full control plane still needs authenticated, audited provider inventory, configuration, policy checks, monitoring and owner-only action boundaries.
+
+This inventory is source evidence only; it does not prove each route's production acceptance or end-to-end usability. Phase 2–8 remain open until each capability is implemented, tested and verified against deployed services.
+
 ## Deployment and safety gates
 
 1. Preserve all existing accounts, events, registrations, tickets, attendance, support history, audit history, bindings, secrets and scheduled triggers.
