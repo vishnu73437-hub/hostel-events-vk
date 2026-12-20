@@ -22,7 +22,7 @@ const routes=[
  ["/admin/payments","Payment processing"]
 ];
 const participantRoutes=[
- ["/me","My next registration"],
+ ["/me","Upcoming registrations"],
  ["/me/registrations","Your current and previous event registrations"],
  ["/me/pass","Only approved registrations"],
  ["/me/profile","Update the name and phone number"],
