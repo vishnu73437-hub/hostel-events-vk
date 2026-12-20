@@ -1826,13 +1826,19 @@ function loadWorkspaceData(path){
   key=path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    superAdmin:async()=>{
-    const [overview,users,providers,invitations,securityEvents,incidents,operations,settings,reviews]=await Promise.all([
+    const requests=[
      apiRequest("/api/super-admin/overview"),apiRequest("/api/super-admin/users?limit=100"),
      apiRequest("/api/super-admin/providers"),apiRequest("/api/super-admin/invitations"),
      apiRequest("/api/super-admin/security/events"),apiRequest("/api/super-admin/security/incidents"),
      apiRequest("/api/super-admin/operations"),apiRequest("/api/super-admin/settings"),
      apiRequest("/api/super-admin/access-reviews")
-    ]);
+    ];
+    let timeoutId;
+    const timeout=new Promise((_,reject)=>{timeoutId=window.setTimeout(()=>reject(new Error("Super Admin data request timed out after 20 seconds. Check the Cloudflare Web API Worker and network connection.")),20000);});
+    let results;
+    try{results=await Promise.race([Promise.all(requests),timeout]);}
+    finally{window.clearTimeout(timeoutId);}
+    const [overview,users,providers,invitations,securityEvents,incidents,operations,settings,reviews]=results;
     state.superAdminOverview=overview.overview||{};state.superAdminUsers=users.users||[];
     state.superAdminProviders=providers.providers||[];state.superAdminInvitations=invitations.invitations||[];
     state.superAdminInvitationEvents=invitations.events||[];state.superAdminSecurityEvents=securityEvents.events||[];
