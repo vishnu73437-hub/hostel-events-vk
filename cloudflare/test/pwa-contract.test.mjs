@@ -56,7 +56,10 @@ test("service worker has a versioned network-first offline shell and never cache
   assert.ok(worker.includes('"/assets/jsQR.js"'));
   assert.ok(worker.includes('"/assets/pwa-icon-192.png"'));
   assert.ok(worker.includes('"/assets/pwa-icon-512.png"'));
-  assert.ok(worker.includes("cache.addAll(SHELL)"));
+  assert.ok(worker.includes("async function precacheShell()"));
+  assert.ok(worker.includes("Promise.all(SHELL.map"));
+  assert.ok(worker.includes('new Request(path, { cache: "reload" })'));
+  assert.ok(worker.includes("await cache.put(request, response)"));
   assert.ok(worker.includes("self.skipWaiting()"));
   assert.ok(worker.includes("self.clients.claim()"));
   assert.ok(worker.includes('key.startsWith(CACHE_PREFIX)'));
@@ -88,6 +91,7 @@ test("Safari camera scanner has a jsQR fallback when BarcodeDetector is unavaila
   assert.ok(camera.includes("decodeFallback(image.data,image.width,image.height"));
   assert.ok(camera.includes('formats:["qr_code"]'));
   assert.ok(camera.includes("await submitScannedPass(rawValue)"));
+  assert.ok(frontend.includes('state.lang==="en"?"Camera stopped.":"Камера остановлена."'));
   assert.ok(frontend.includes('script.src="/assets/jsQR.js"'));
 });
 
