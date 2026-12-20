@@ -276,3 +276,14 @@ The owner approved all eight Account & Identity Security areas and selected auth
 **Source evidence:** the inspected repository `cloudflare/auth.js` password login creates a session after password verification; no TOTP or WebAuthn/passkey logic was found in that file. Production D1 schema contains `account_totp` and `account_recovery_codes`, but read-only counts were zero for both. The `account_sessions` table had 19 rows, with 18 unrevoked and unexpired at inspection. These counts do not prove an owner-facing session manager or a deployed MFA feature. Confirm deployed Worker/source parity before implementation.
 
 **Status:** approved requirement; partially prepared database schema; implementation and owner acceptance remain open. No authentication code or production data was changed for this decision.
+
+
+## Addendum — Platform & Infrastructure Control Centre decision, 20 December 2026
+
+The owner approved the recommended Platform & Infrastructure Control Centre scope. The authoritative specification is [MASTER_DECISION_HANDOVER_2026-12-20.md](MASTER_DECISION_HANDOVER_2026-12-20.md), section 9.
+
+**Approved scope:** GitHub source/CI and workflow controls; GitHub Pages deployment/domain/verified frontend rollback; Cloudflare Worker inventory, deployment/version/observability/rollback; D1 inspection and separately gated production writes/migrations; name-only secret inventory and controlled rotation/revocation; Cloudflare AI configuration/usage; backup status, integrity and isolated restore rehearsal; real monitoring/alerts; and owner-only emergency operations.
+
+**Security model:** Primary Owner only for infrastructure authority. Admin receives no provider-account, deployment, production D1, secret, restore or emergency permissions by default. Every privileged operation requires backend authorization, fresh authenticator-app TOTP, clear impact preview, explicit confirmation, reason and immutable audit. Secret values and recovery keys must never be displayed or logged. A Worker rollback is not a D1 data rollback.
+
+**Implementation status:** approved scope only. Provider-operation mapping, implementation, automated tests and production acceptance remain open. This documentation decision did not modify workflows, Workers, D1, secrets, backups or production configuration.
