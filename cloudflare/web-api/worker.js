@@ -980,7 +980,7 @@ async function handle(request,env){
  }
 
 
- const emailTemplateRoute=path.match(/^\/api\/admin\/email-templates(?:\/([0-9a-f-]{36})(?:\/(publish|rollback))?)?$/i);
+ const emailTemplateRoute=path.match(/^\/api\/admin\/email-templates(?:\/([0-9a-f-]{36})(?:\/(publish|rollback|test))?)?$/i);
  if(emailTemplateRoute){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const templateId=emailTemplateRoute[1]||"",operation=emailTemplateRoute[2]||"";
