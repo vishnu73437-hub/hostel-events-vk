@@ -143,7 +143,7 @@ async function managedEventNotificationEmail(env,type,payload){
  if(!row)return null;
  const ru=String(payload.language||"en").toLowerCase().startsWith("ru");
  const values={name:String(payload.name||"EventHub participant"),eventTitle:String(payload.eventTitle||"Event"),eventDate:String(payload.eventDate||""),eventTime:String(payload.eventTime||""),venue:String(payload.venue||""),status:String(payload.status||"")};
- const fill=value=>String(value||"").replace(/\\{\\{(name|eventTitle|eventDate|eventTime|venue|status)\\}\\}/g,(_,key)=>values[key]);
+ const fill=value=>String(value||"").replace(/\{\{(name|eventTitle|eventDate|eventTime|venue|status)\}\}/g,(_,key)=>values[key]);
  const subject=fill(ru?row.subject_ru:row.subject_en),heading=fill(ru?row.heading_ru:row.heading_en),body=fill(ru?row.body_ru:row.body_en);
  const labels={notifications:ru?"Открыть EventHub":"Open EventHub",event:ru?"Открыть событие":"View event",feedback:ru?"Оставить отзыв":"Share feedback",support:ru?"Поддержка":"Support"};
  const route=row.cta_route==="event"&&eventId?"/events/"+eventId:row.cta_route==="feedback"?"/me/feedback":row.cta_route==="support"?"/me/support":"/me/notifications";
