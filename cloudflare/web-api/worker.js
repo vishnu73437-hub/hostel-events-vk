@@ -2138,6 +2138,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    return json({ok:true,eventId:managed.event_id,role:managed.role});
   }
   if(String(inv.invited_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Invitation is invalid, expired or addressed to another account.",403);
+  const verified=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE id=? AND lower(email)=lower(?)").bind(u.id,u.email).first();
+  if(!verified||verified.status!=="active"||!verified.email_verified_at)return fail("Accepting an invitation requires an active account with a verified matching email address.",403);
   if(inv.role!=="volunteer")return fail("This legacy staff invitation is no longer valid. Ask an Admin for a new Volunteer invitation.",410);
   const stamp=now();
   const result=await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET accepted_by=?,accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(u.id,stamp,inv.id).run();
