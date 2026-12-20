@@ -1504,6 +1504,24 @@ test("Super Admin control APIs require Primary Owner MFA and protect owner ident
   assert.ok(api.includes("primaryOwnerMfaEnabled(user,env)"));
 });
 
+test("Super Admin global search is owner-gated, bounded, parameterized and audited", () => {
+  const start = api.indexOf('if(path==="/api/super-admin/search"&&method==="GET")');
+  const end = api.indexOf('if(path==="/api/super-admin/invitations"&&method==="GET")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = api.slice(start, end);
+  assert.ok(route.includes("requireSuperAdmin(request,env)"));
+  for (const category of ["accounts","events","registrations","incidents"]) assert.ok(route.includes(category));
+  assert.ok(route.includes("LIMIT 8"));
+  assert.ok(route.includes(".bind(needle"));
+  assert.ok(route.includes('replace(/[%_]/g,"")'));
+  assert.ok(route.includes('await audit(env,u.id,"super_admin_global_search"'));
+  assert.ok(route.includes("await digest(normalized)"));
+  assert.ok(!route.includes("form_data_json"), "global search must not expose arbitrary registration form fields");
+  assert.ok(frontend.includes('data-form="super-admin-global-search"'));
+  assert.ok(frontend.includes("/api/super-admin/search?q="));
+  assert.ok(frontend.includes("No matching records found."));
+});
+
 test("Primary Owner invitations are emailed, scoped, single-use and verified-email bound", () => {
   const inviteStart = api.indexOf('if(path==="/api/super-admin/invitations"&&method==="GET")');
   const inviteEnd = api.indexOf('if(path==="/api/super-admin/providers"', inviteStart);
