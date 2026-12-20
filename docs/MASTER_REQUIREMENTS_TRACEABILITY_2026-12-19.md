@@ -287,3 +287,12 @@ The owner approved the recommended Platform & Infrastructure Control Centre scop
 **Security model:** Primary Owner only for infrastructure authority. Admin receives no provider-account, deployment, production D1, secret, restore or emergency permissions by default. Every privileged operation requires backend authorization, fresh authenticator-app TOTP, clear impact preview, explicit confirmation, reason and immutable audit. Secret values and recovery keys must never be displayed or logged. A Worker rollback is not a D1 data rollback.
 
 **Implementation status:** approved scope only. Provider-operation mapping, implementation, automated tests and production acceptance remain open. This documentation decision did not modify workflows, Workers, D1, secrets, backups or production configuration.
+
+
+## Addendum — User Management & Permissions authority decision, 20 December 2026
+
+The owner approved the following boundary: only the Primary Owner may create/invite, promote, demote, change permissions for, suspend, restore or revoke Admin accounts. Admins may manage Volunteers only within events to which those Admins are assigned and within explicitly granted volunteer-management permissions. Admins cannot self-elevate, manage other Admin accounts, change Primary Owner authority, or manage Volunteers outside their event scope.
+
+All role and event-scope checks must be enforced server-side. Guest private data remains self-only. Invitations, role changes, event assignments and access revocations require audit records; privileged Admin changes require owner step-up authentication with authenticator-app TOTP.
+
+**Status:** decision approved; implementation and authenticated cross-role acceptance tests remain open. No production account, role grant or D1 record was changed by this documentation update.
