@@ -1,3 +1,4 @@
+import { encodeBase32, decryptTotpSecret, encryptTotpSecret, verifyTotp } from "./mfa-crypto.js";
 const encoder = new TextEncoder();
 const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
@@ -213,6 +214,120 @@ async function createSession(env,accountId,request,remember){
   await env.DB.prepare("INSERT INTO account_sessions(id,account_id,token_hash,created_at,expires_at,last_seen_at,user_agent) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),accountId,await digest(token),created,expires,created,(request.headers.get("User-Agent")||"").slice(0,300)).run();
   return {token,ttl};
 }
+async function isPrimaryOwnerAccount(accountId,env){
+ let owner=null;
+ try{owner=await env.DB.prepare("SELECT account_id FROM eventhub_primary_owner WHERE singleton=1").first();}catch{}
+ if(owner?.account_id)return owner.account_id===accountId;
+ const grants=await env.DB.prepare("SELECT account_id FROM eventhub_web_roles WHERE role='super_admin' AND event_id IS NULL AND active=1").all();
+ const rows=grants.results||[];
+ return rows.length===1&&rows[0].account_id===accountId;
+}
+async function createMfaChallenge(accountId,purpose,env){
+ const raw=b64url(random(32)),created=Math.floor(Date.now()/1000);
+ await env.DB.prepare("DELETE FROM account_mfa_challenges WHERE expires_at<? OR consumed_at IS NOT NULL").bind(created).run();
+ await env.DB.prepare("INSERT INTO account_mfa_challenges(token_hash,account_id,purpose,created_at,expires_at,attempts) VALUES(?,?,?,?,?,0)")
+  .bind(await digest(raw),accountId,purpose,created,created+(purpose==="login"?300:600)).run();
+ return raw;
+}
+async function ownerMfaGate(accountId,email,env){
+ if(!await isPrimaryOwnerAccount(accountId,env))return null;
+ if(!env.MFA_ENCRYPTION_KEY)return fail("Owner MFA encryption is not configured. Contact the platform operator.",503);
+ const factor=await env.DB.prepare("SELECT enabled_at FROM account_totp WHERE account_id=?").bind(accountId).first();
+ if(factor?.enabled_at){
+  const challengeToken=await createMfaChallenge(accountId,"login",env);
+  return json({ok:true,mfaRequired:true,challengeToken,expiresIn:300,account:{email}});
+ }
+ const setupToken=await createMfaChallenge(accountId,"step_up",env);
+ return json({ok:true,mfaSetupRequired:true,setupToken,expiresIn:600,account:{email}});
+}
+async function readMfaChallenge(raw,purpose,env){
+ if(!/^[A-Za-z0-9_-]{40,60}$/.test(raw))return null;
+ const stamp=Math.floor(Date.now()/1000),hash=await digest(raw);
+ const row=await env.DB.prepare("SELECT token_hash,account_id,purpose,expires_at,attempts FROM account_mfa_challenges WHERE token_hash=? AND purpose=? AND consumed_at IS NULL AND expires_at>? AND attempts<5")
+  .bind(hash,purpose,stamp).first();
+ if(!row)return null;
+ const bumped=await env.DB.prepare("UPDATE account_mfa_challenges SET attempts=attempts+1 WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? AND attempts<5")
+  .bind(hash,stamp).run();
+ return bumped.meta?.changes>0?{...row,token_hash:hash}:null;
+}
+function normalizedRecoveryCode(value){return String(value||"").toUpperCase().replace(/[\\s-]/g,"");}
+function createRecoveryCodes(){
+ const format=value=>value.match(/.{1,5}/g).join("-");
+ return Array.from({length:10},()=>format(encodeBase32(random(12))));
+}
+async function mfaSetupStart(data,env){
+ const raw=String(data.setupToken||""),challenge=await readMfaChallenge(raw,"step_up",env);
+ if(!challenge||!await isPrimaryOwnerAccount(challenge.account_id,env))return fail("MFA setup session expired. Sign in again.",401);
+ const account=await env.DB.prepare("SELECT email FROM accounts WHERE id=? AND status='active'").bind(challenge.account_id).first();
+ if(!account)return fail("Account is not active.",403);
+ const seed=random(20),secret=encodeBase32(seed),encrypted=await encryptTotpSecret(env.MFA_ENCRYPTION_KEY,challenge.account_id,seed);
+ await env.DB.prepare("INSERT INTO account_totp(account_id,secret_ciphertext,enabled_at,created_at,last_counter) VALUES(?,?,NULL,?,NULL) ON CONFLICT(account_id) DO UPDATE SET secret_ciphertext=excluded.secret_ciphertext,enabled_at=NULL,created_at=excluded.created_at,last_counter=NULL")
+  .bind(challenge.account_id,encrypted,now()).run();
+ const label=encodeURIComponent("EventHub:"+account.email);
+ const otpauthUri="otpauth://totp/"+label+"?secret="+secret+"&issuer=EventHub&algorithm=SHA1&digits=6&period=30";
+ return json({ok:true,secret,otpauthUri,issuer:"EventHub",account:account.email});
+}
+async function mfaSetupConfirm(data,env){
+ const raw=String(data.setupToken||""),code=String(data.code||"");
+ const challenge=await readMfaChallenge(raw,"step_up",env);
+ if(!challenge||!await isPrimaryOwnerAccount(challenge.account_id,env))return fail("MFA setup session expired. Sign in again.",401);
+ const row=await env.DB.prepare("SELECT secret_ciphertext,enabled_at,last_counter FROM account_totp WHERE account_id=?").bind(challenge.account_id).first();
+ if(!row||row.enabled_at)return fail("Start a new MFA setup session.",409);
+ let secret;
+ try{secret=await decryptTotpSecret(env.MFA_ENCRYPTION_KEY,challenge.account_id,row.secret_ciphertext);}catch{return fail("MFA secret could not be decrypted. Setup must be restarted.",503);}
+ const counter=await verifyTotp(secret,code,row.last_counter);
+ if(counter===null)return fail("The authenticator code is incorrect or expired.",401);
+ const consumed=await env.DB.prepare("UPDATE account_mfa_challenges SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?")
+  .bind(now(),challenge.token_hash,Math.floor(Date.now()/1000)).run();
+ if(!(consumed.meta?.changes>0))return fail("MFA setup session was already used.",401);
+ const recoveryCodes=createRecoveryCodes(),created=now();
+ const statements=[
+  env.DB.prepare("DELETE FROM account_recovery_codes WHERE account_id=?").bind(challenge.account_id),
+  ...await Promise.all(recoveryCodes.map(async code=>env.DB.prepare("INSERT INTO account_recovery_codes(id,account_id,code_hash,used_at,created_at) VALUES(?,?,?,NULL,?)").bind(crypto.randomUUID(),challenge.account_id,await digest(challenge.account_id+":"+normalizedRecoveryCode(code)),created))),
+  env.DB.prepare("UPDATE account_totp SET enabled_at=?,last_counter=? WHERE account_id=? AND enabled_at IS NULL").bind(created,counter,challenge.account_id)
+ ];
+ const results=await env.DB.batch(statements);
+ const enabled=results[results.length-1];
+ if(!(enabled?.meta?.changes>0))return fail("MFA could not be activated. Restart setup.",409);
+ return json({ok:true,mfaEnabled:true,recoveryCodes,message:"Save these recovery codes now. They will not be shown again."});
+}
+async function mfaLoginVerify(data,request,env){
+ const raw=String(data.challengeToken||""),code=String(data.code||"").trim();
+ const challenge=await readMfaChallenge(raw,"login",env);
+ if(!challenge||!await isPrimaryOwnerAccount(challenge.account_id,env))return fail("MFA sign-in expired or unavailable. Sign in again.",401);
+ const factor=await env.DB.prepare("SELECT secret_ciphertext,enabled_at,last_counter FROM account_totp WHERE account_id=?").bind(challenge.account_id).first();
+ if(!factor?.enabled_at)return fail("Owner MFA is not enabled. Restart sign-in to complete setup.",403);
+ let accepted=false;
+ if(/^\\d{6}$/.test(code)){
+  let secret;
+  try{secret=await decryptTotpSecret(env.MFA_ENCRYPTION_KEY,challenge.account_id,factor.secret_ciphertext);}catch{return fail("Owner MFA is temporarily unavailable. Contact the platform operator.",503);}
+  const counter=await verifyTotp(secret,code,factor.last_counter);
+  if(counter!==null){
+   const updated=await env.DB.prepare("UPDATE account_totp SET last_counter=? WHERE account_id=? AND enabled_at IS NOT NULL AND (last_counter IS NULL OR last_counter<?)")
+    .bind(counter,challenge.account_id,counter).run();
+   accepted=updated.meta?.changes>0;
+  }
+ }else{
+  const recovery=normalizedRecoveryCode(code);
+  if(/^[A-Z2-7]{20}$/.test(recovery)){
+   const codeHash=await digest(challenge.account_id+":"+recovery);
+   const used=await env.DB.prepare("UPDATE account_recovery_codes SET used_at=? WHERE id=(SELECT id FROM account_recovery_codes WHERE account_id=? AND code_hash=? AND used_at IS NULL LIMIT 1) AND used_at IS NULL")
+    .bind(now(),challenge.account_id,codeHash).run();
+   accepted=used.meta?.changes>0;
+  }
+ }
+ if(!accepted)return fail("The authenticator or recovery code is incorrect, expired, or already used.",401);
+ const consumed=await env.DB.prepare("UPDATE account_mfa_challenges SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?")
+  .bind(now(),challenge.token_hash,Math.floor(Date.now()/1000)).run();
+ if(!(consumed.meta?.changes>0))return fail("MFA sign-in session was already used.",401);
+ const account=await env.DB.prepare("SELECT email FROM accounts WHERE id=? AND status='active'").bind(challenge.account_id).first();
+ if(!account)return fail("Account is not active.",403);
+ const session=await createSession(env,challenge.account_id,request,true);
+ await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),challenge.account_id).run();
+ const remaining=await env.DB.prepare("SELECT COUNT(*) AS n FROM account_recovery_codes WHERE account_id=? AND used_at IS NULL").bind(challenge.account_id).first();
+ return json({ok:true,account:{email:account.email},mfaVerified:true,recoveryCodesRemaining:Number(remaining?.n||0)},200,{"set-cookie":cookie(session.token,session.ttl)});
+}
+
 async function accountFromSession(request,env){
   const token=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookieName+"="))?.slice(cookieName.length+1);
   if(!token)return null;
@@ -262,6 +377,7 @@ async function createProviderSession(accountId,request,env){
  return Response.redirect(APP_URL+"/?oauth_code="+encodeURIComponent(handoff)+"#/login",303);
 }
 async function createProviderSessionJson(accountId,email,request,env){
+ const mfa=await ownerMfaGate(accountId,email,env);if(mfa)return mfa;
  const s=await createSession(env,accountId,request,true);await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),accountId).run();
  return json({ok:true,account:{email}},200,{"set-cookie":cookie(s.token,s.ttl)});
 }
@@ -348,6 +464,9 @@ export async function handleAccountAuth(request,env){
   if(request.method!=="POST")return fail("Method not allowed.",405);
   const data=await readBody(request);if(!data)return fail("Invalid request.");
   try{
+    if(path==="/auth/mfa/enroll/start")return await mfaSetupStart(data,env);
+    if(path==="/auth/mfa/enroll/confirm")return await mfaSetupConfirm(data,env);
+    if(path==="/auth/mfa/verify")return await mfaLoginVerify(data,request,env);
     if(path==="/auth/oauth/exchange"){
       const code=String(data.code||"");if(!/^[A-Za-z0-9_-]{40,64}$/.test(code))return fail("Invalid or expired sign-in handoff.",401);
       const stamp=Math.floor(Date.now()/1000);
@@ -355,6 +474,7 @@ export async function handleAccountAuth(request,env){
       if(!handoff)return fail("This sign-in link has expired or was already used. Please try again.",401);
       const account=await env.DB.prepare("SELECT id,email,status FROM accounts WHERE id=?").bind(handoff.account_id).first();
       if(!account||account.status!=="active")return fail("This account is not active.",403);
+      const mfa=await ownerMfaGate(account.id,account.email,env);if(mfa)return mfa;
       const session=await createSession(env,account.id,request,true);
       await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),account.id).run();
       return json({ok:true,account:{email:account.email}},200,{"set-cookie":cookie(session.token,session.ttl)});
@@ -391,6 +511,7 @@ export async function handleAccountAuth(request,env){
       const account=await env.DB.prepare("SELECT id,email,password_hash,status FROM accounts WHERE email=?").bind(email).first();
       const ok=!!account&&account.status==="active"&&await passwordVerify(password,account.password_hash);
       await recordAttempt(env,subject,"login",ok?1:0,ipHash);if(!ok)return fail("Invalid email or password.",401);
+      const mfa=await ownerMfaGate(account.id,account.email,env);if(mfa)return mfa;
       const s=await createSession(env,account.id,request,!!data.remember);
       await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),account.id).run();
       return json({ok:true,account:{email:account.email}},200,{"set-cookie":cookie(s.token,s.ttl)});
