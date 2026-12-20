@@ -3,7 +3,7 @@
 name = "eventhub-vk"
 main = "auth.js"
 compatibility_date = "2026-11-17"
-workers_dev = true
+workers_dev = false
 
 [ai]
 binding = "AI"
