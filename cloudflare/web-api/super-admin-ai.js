@@ -83,7 +83,7 @@ async function handle(request,env,url,path,method){
   const allowed=["aiEnabled","emergencyShutdown"];
   if(Object.keys(body).some(k=>!allowed.includes(k))||Object.keys(body).length===0)return safeError("Only AI enablement and the AI-only emergency shutdown can be changed here.");
   const current=await settings(env);if(!current)return safeError("AI settings migration is not installed.",503);
-  const enabled=body.aiEnabled===undefined?Number(current.ai_enabled):body.aiEnabled===true?1:body.aiEnabled===false?0:null;
+  let enabled=body.aiEnabled===undefined?Number(current.ai_enabled):body.aiEnabled===true?1:body.aiEnabled===false?0:null;
   const shutdown=body.emergencyShutdown===undefined?Number(current.emergency_shutdown):body.emergencyShutdown===true?1:body.emergencyShutdown===false?0:null;
   if(enabled===null||shutdown===null)return safeError("Settings values must be boolean.");
   if(shutdown===1&&body.aiEnabled===true)return safeError("AI cannot be enabled while the AI emergency shutdown is active.");
