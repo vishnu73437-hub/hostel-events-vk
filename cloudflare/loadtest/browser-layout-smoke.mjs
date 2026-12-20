@@ -112,6 +112,15 @@ for (const engine of [
     ownerPage.on("pageerror", error => ownerErrors.push(String(error.message).slice(0, 180)));
     const ownerStarted = Date.now();
     await ownerPage.goto(target + "#/admin/control-centre", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await ownerPage.waitForTimeout(1000);
+    const ownerDebug = await ownerPage.evaluate(() => ({
+      url: location.href,
+      tokenPresent: !!sessionStorage.getItem("eventhub-access-token"),
+      requests: window.__ownerApiRequests || null,
+      providerCompleted: window.__providerProbeCompleted,
+      app: document.querySelector("#app")?.innerText?.slice(0, 1200) || ""
+    }));
+    console.log("Super Admin browser test diagnostic:", JSON.stringify(ownerDebug), "page errors:", JSON.stringify(ownerErrors));
     await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Global search"), null, { timeout: 5000 });
     const ownerCoreLoadMs = Date.now() - ownerStarted;
     assert.ok(ownerCoreLoadMs < 4000, "Super Admin core controls blocked for " + ownerCoreLoadMs + "ms by provider probes");
