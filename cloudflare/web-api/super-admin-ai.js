@@ -64,6 +64,12 @@ async function snapshot(env){
  ];
  const output={source:"EventHub production D1 aggregate snapshot",observedAt:now(),facts:{}};
  for(const [key,sql] of checks){try{output.facts[key]=await env.DB.prepare(sql).first()||null;}catch{output.facts[key]=null;}}
+ const [alerts,runs,security]=await Promise.all([
+  env.DB.prepare("SELECT severity,status,title,message,created_at FROM eventhub_ops_alerts WHERE status IN ('open','acknowledged') ORDER BY created_at DESC LIMIT 8").all().catch(()=>({results:[]})),
+  env.DB.prepare("SELECT automation_key,status,started_at,completed_at,summary FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 8").all().catch(()=>({results:[]})),
+  env.DB.prepare("SELECT category,severity,source,created_at FROM eventhub_security_events ORDER BY created_at DESC LIMIT 8").all().catch(()=>({results:[]}))
+ ]);
+ output.signals={openAlerts:alerts.results||[],recentOperations:runs.results||[],recentSecurityEvents:security.results||[]};
  return output;
 }
 async function listConversations(env,ownerId,limit){
