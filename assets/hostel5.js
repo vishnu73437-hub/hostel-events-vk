@@ -18,6 +18,9 @@ const state = {
   cameraLoop: false,
   authEmail: "",
   telegramEmailRequested: false,
+  mfaChallenge: null,
+  mfaSetup: null,
+  mfaRecoveryCodes: null,
   registrationCatalogs: {},
   tickets: [],
   certificates: [],
@@ -749,6 +752,26 @@ async function accountRequest(path,data){
  if(payload.accessToken)saveSessionToken(payload.accessToken);
  return payload;
 }
+async function handleOwnerMfaGate(payload){
+ if(payload?.mfaRequired){
+  state.mfaChallenge={token:String(payload.challengeToken||""),email:String(payload.account?.email||state.authEmail||"")};
+  state.mfaSetup=null;state.mfaRecoveryCodes=null;
+  if(state.mfaChallenge.email)state.authEmail=state.mfaChallenge.email;
+  history.replaceState(null,"",location.pathname+"#/login");go("/login");render();
+  authNotice(state.lang==="en"?"Enter the code from your authenticator app.":"Введите код из приложения-аутентификатора.");
+  return true;
+ }
+ if(payload?.mfaSetupRequired){
+  const setup=await accountRequest("mfa/enroll/start",{setupToken:payload.setupToken});
+  state.mfaChallenge=null;state.mfaRecoveryCodes=null;
+  state.mfaSetup={setupToken:String(payload.setupToken||""),secret:String(setup.secret||""),otpauthUri:String(setup.otpauthUri||""),email:String(setup.account||payload.account?.email||"")};
+  if(state.mfaSetup.email)state.authEmail=state.mfaSetup.email;
+  history.replaceState(null,"",location.pathname+"#/login");go("/login");render();
+  authNotice(state.lang==="en"?"Set up your authenticator app, then enter its six-digit code.":"Настройте приложение-аутентификатор и введите шестизначный код.");
+  return true;
+ }
+ return false;
+}
 async function apiRequest(path,options={}){
  const isFormData=typeof FormData!=="undefined"&&options.body instanceof FormData;
  const headers={"Accept":"application/json",...(options.body&&!isFormData?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
@@ -922,10 +945,17 @@ function renderAuth(kind){
  const isSignup=kind==="signup",isVerify=kind==="verify",isForgot=kind==="forgot";
  const telegramPendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
  const isTelegramPending=!!telegramPendingToken;
- const heading=isTelegramPending?"Finish Telegram sign-in":isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
- const desc=isTelegramPending?"Verify your email address to finish creating your EventHub account.":isSignup?t("signUpText"):isForgot?t("forgotText"):isVerify?t("verifyText"):t("loginText");
+ const isMfaChallenge=!!state.mfaChallenge,isMfaSetup=!!state.mfaSetup,isMfaRecovery=Array.isArray(state.mfaRecoveryCodes);
+ const heading=isMfaRecovery?"Save your recovery codes":isMfaSetup?"Protect your Super Admin account":isMfaChallenge?"Verify your identity":isTelegramPending?"Finish Telegram sign-in":isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
+ const desc=isMfaRecovery?"Store these one-time recovery codes somewhere private and secure.":isMfaSetup?"The Primary Owner must enrol an authenticator before using privileged administration.":isMfaChallenge?"Enter a current six-digit authenticator code or an unused recovery code.":isTelegramPending?"Verify your email address to finish creating your EventHub account.":isSignup?t("signUpText"):isForgot?t("forgotText"):isVerify?t("verifyText"):t("loginText");
  let form="";
- if(isTelegramPending){
+ if(isMfaRecovery){
+  form='<div class="notice warning">These codes are shown once. Each code can be used one time if your authenticator is unavailable.</div><div class="glass panel" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0">'+state.mfaRecoveryCodes.map(code=>'<code style="font-size:13px;font-weight:700;letter-spacing:1px">'+safeText(code)+'</code>').join("")+'</div><form data-form="mfa-recovery-saved"><button class="btn btn-primary" style="width:100%" type="submit">I have saved my recovery codes</button></form>';
+ }else if(isMfaSetup){
+  form='<div class="notice">Open your authenticator app, add a new account, and enter this setup key manually.</div><div class="glass panel" style="margin:14px 0;text-align:center"><div class="eyebrow">One-time setup key</div><code style="font-size:18px;font-weight:800;letter-spacing:2px;word-break:break-all">'+safeText(state.mfaSetup.secret)+'</code><p class="muted" style="font-size:11px;margin-top:12px">Account: '+safeText(state.mfaSetup.email||"Primary Owner")+' · EventHub · 30-second codes</p></div><form data-form="mfa-enroll-confirm"><div class="field"><label>Six-digit authenticator code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></div><button class="btn btn-primary" style="width:100%" type="submit">Confirm and enable MFA</button></form>';
+ }else if(isMfaChallenge){
+  form='<form data-form="mfa-challenge"><div class="field"><label>Authenticator or recovery code</label><input class="input" name="code" type="text" minlength="6" maxlength="40" autocomplete="one-time-code" autocapitalize="characters" required></div><button class="btn btn-primary" style="width:100%" type="submit">Verify and sign in</button></form>';
+ }else if(isTelegramPending){
   form=state.telegramEmailRequested
    ? '<form data-form="telegram-verify"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail)+'"></div><div class="field"><label>6-digit email code</label><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn btn-primary" style="width:100%" type="submit">Verify email and finish Telegram sign-in</button></form>'
    : '<form data-form="telegram-email"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="email"></div><button class="btn btn-primary" style="width:100%" type="submit">Continue with verified email</button></form>';
@@ -940,7 +970,7 @@ function renderAuth(kind){
   form='<form data-form="login"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required autocomplete="username"></div><div class="field"><label>'+t("password")+'</label><input class="input" type="password" name="password" required autocomplete="current-password"></div><div style="display:flex;justify-content:flex-end;margin:-3px 0 14px"><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><button class="btn btn-primary" style="width:100%" type="submit">'+t("signIn")+' ↗</button></form>';
   form+='<div class="provider-row" style="margin-top:16px"><button class="provider-btn" data-action="google-login">G&nbsp; '+t("continueGoogle")+'</button><button class="provider-btn telegram-provider" data-action="telegram-login">➤&nbsp; '+t("continueTelegram")+'</button></div>';
  }
- return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+(state.lang==="en"?"Your account is protected by verified email and secure sessions.":"Ваша учётная запись защищена подтверждением почты и безопасной сессией.")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+(isTelegramPending?"":'<p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p>')+'</section></div>');
+ return pageShell('<div class="auth-layout"><div class="auth-story"><div class="eyebrow">'+t("brand")+'</div><h1>'+heading+'</h1><p class="lead">'+desc+'</p><div class="auth-extra callout" style="margin-top:22px">'+(state.lang==="en"?"Your account is protected by verified email and secure sessions.":"Ваша учётная запись защищена подтверждением почты и безопасной сессией.")+'</div></div><section class="auth-card glass"><div class="eyebrow">'+t("workspace")+'</div><h2 style="font-size:27px;margin:8px 0 9px">'+heading+'</h2><p class="muted" style="font-size:11px;margin-bottom:22px">'+desc+'</p>'+form+((isTelegramPending||isMfaChallenge||isMfaSetup||isMfaRecovery)?"":'<p class="muted" style="font-size:10px;text-align:center;margin:18px 0 0">'+(isSignup?t("alreadyAccount"):t("noAccount"))+' <a class="text-link" href="#/'+(isSignup?"login":"signup")+'" data-route="/'+(isSignup?"login":"signup")+'">'+(isSignup?t("signInLink"):t("createAccount"))+'</a></p>')+'</section></div>');
 }
 function renderEventDetail(id){
  const e=eventById(id);if(!e)return pageShell('<div class="glass panel" style="max-width:620px;margin:35px auto;text-align:center"><h2>'+t("notFound")+'</h2><p class="muted">'+(state.lang==="en"?"This event is not in the published catalogue.":"Этого события нет в опубликованной афише.")+'</p><a class="btn btn-primary" href="#/events" data-route="/events">'+t("backEvents")+'</a></div>');
@@ -1408,8 +1438,23 @@ if(form.id==="manual-scan"){
    const ok=await refreshSession();if(!ok)throw new Error("The updated profile could not be reloaded.");
    render();toast(state.lang==="en"?"Profile updated.":"Профиль обновлён.");return;
   }
+  if(kind==="mfa-challenge"){
+   const result=await accountRequest("mfa/verify",{challengeToken:state.mfaChallenge?.token||"",code:String(fd.get("code")||"")});
+   state.mfaChallenge=null;const ok=await refreshSession();if(!ok)throw new Error("The verified session could not be loaded.");
+   refreshWorkspaceCache();go(consumeReturnTo());render();toast(result.recoveryCodesRemaining<=3?"Signed in. Consider rotating your recovery codes.":(state.lang==="en"?"Signed in securely.":"Вход выполнен."));return;
+  }
+  if(kind==="mfa-enroll-confirm"){
+   const result=await accountRequest("mfa/enroll/confirm",{setupToken:state.mfaSetup?.setupToken||"",code:String(fd.get("code")||"")});
+   state.mfaSetup=null;state.mfaChallenge=null;state.mfaRecoveryCodes=Array.isArray(result.recoveryCodes)?result.recoveryCodes:[];
+   render();authNotice(state.lang==="en"?"MFA is enabled. Save the recovery codes before continuing.":"MFA включена. Сохраните резервные коды перед продолжением.");return;
+  }
+  if(kind==="mfa-recovery-saved"){
+   state.mfaRecoveryCodes=null;state.mfaSetup=null;state.mfaChallenge=null;go("/login");render();
+   authNotice(state.lang==="en"?"Recovery codes acknowledged. Sign in again with your authenticator.":"Резервные коды сохранены. Войдите снова с помощью аутентификатора.");return;
+  }
   if(kind==="login"){
-   await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
+   const result=await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
+   if(await handleOwnerMfaGate(result))return;
    const ok=await refreshSession();if(!ok)throw new Error("The session could not be verified.");
    refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"Signed in securely.":"Вход выполнен.");return;
   }
@@ -1431,9 +1476,11 @@ if(form.id==="manual-scan"){
   if(kind==="telegram-verify"){
    const pendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
    if(!pendingToken)throw new Error("Telegram sign-in expired. Start again.");
-   await accountRequest("oauth/telegram/verify",{pendingToken,email,code:String(fd.get("code")||"")});
+   const authResult=await accountRequest("oauth/telegram/verify",{pendingToken,email,code:String(fd.get("code")||"")});
+   state.telegramEmailRequested=false;
+   if(await handleOwnerMfaGate(authResult))return;
    const ok=await refreshSession();if(!ok)throw new Error("The Telegram session could not be verified.");
-   state.telegramEmailRequested=false;history.replaceState(null,"",location.pathname);
+   history.replaceState(null,"",location.pathname);
    refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"Telegram sign-in complete.":"Вход через Telegram выполнен.");return;
   }
   if(kind==="forgot"){
@@ -2226,9 +2273,10 @@ async function restoreOAuthSession(){
  }
  if(!code)return false;
  try{
-  await accountRequest("oauth/exchange",{code});
+  const authResult=await accountRequest("oauth/exchange",{code});
   history.replaceState(null,"",location.pathname+"#/login");
   state.oauthError="";
+  if(await handleOwnerMfaGate(authResult))return false;
   return true;
  }catch(error){
   history.replaceState(null,"",location.pathname+"#/login");
