@@ -12,11 +12,11 @@
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — owner TOTP enrollment/login and one-time recovery are implemented; fresh five-minute, session-bound TOTP/recovery step-up now guards sensitive Super Admin mutations in source with automatic UI challenge; migration 0021, fresh restore, MFA secret configuration, deployment and live Owner enrollment remain** |
 | 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are now implemented in source with contract coverage; production migration/rollout and wider granular scope matrix remain** |
 | 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; the global Super Admin navigation entry is now role-gated; broader adaptive navigation and production acceptance remain** |
-| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — owner-only inventory checks production/restore D1, live B2 HEAD and byte-size, GitHub repository/Pages/main protection and recent Actions; bounded Cloudflare AI inference probe added; account-level GitHub/Cloudflare write controls and configuration actions remain external** |
+| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — merged owner-only inventory checks D1, live B2 HEAD/size, GitHub repository/Pages/main protection and recent Actions; merged bounded GLM-4.7-Flash inference probe; Web API Worker is not yet deployed with it; main branch is currently unprotected and account-level GitHub/Cloudflare write controls remain external** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **In progress — scheduled encrypted B2 backups, checksum/size/AES-GCM/manifest verification, Owner-triggered restore and daily 03:15 UTC automated isolated restore rehearsal are implemented in source; backup freshness alerts also run; successful runtime restore evidence after deployment remains required** |
 | 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **In progress — owner-only security events/incidents and session revocation foundations exist; scheduled privacy-safe detection for login/recovery/registration failure bursts, 36-hour backup freshness alerts, and an audited emergency write lockdown are implemented in source with tests; coordinated migration/deployment and incident drill remain** |
-| 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **In progress — tracked scheduled operations, deduplicated failure alerts, provider readiness and backup visibility are present; a scheduled security/backup monitor now feeds bounded alerts and the owner Control Centre; additional integration-health SLOs and approved automation actions remain** |
-| 8 | End-to-end testing, staged deployment, mobile/accessibility acceptance, rollback and operational handover | **In progress — main-branch Worker CI passes 156/156 contracts; live API smoke tests and GitHub Pages deployment are green; responsive Chromium/WebKit checks passed on the MFA and Owner navigation changes; production migration, fresh restore, live Owner enrollment, full authenticated E2E, security/rollback drills and final acceptance remain** |
+| 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **In progress — scheduled security/backup monitoring and owner alerts are merged in source; Web API persisted logs are now enabled at 10% sampling with query redaction and traces off; Auth Worker logs remain at 100% sample with query redaction; AI/B2/GitHub probes are source-merged but not active until Web API deploy; integration SLOs and bounded automation remain** |
+| 8 | End-to-end testing, staged deployment, mobile/accessibility acceptance, rollback and operational handover | **In progress — main Worker CI passes 156/156 tests; latest live Web API smoke run passes; latest Pages deploy and responsive browser runs pass; all merged source changes still require coordinated production D1 migrations, Auth/Web API release, fresh isolated restore, live Owner enrollment, full authenticated E2E, security/rollback drills and final acceptance** |
 
 ## Verified implementation checkpoint — 20 December 2026
 
@@ -253,4 +253,33 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - This distinguishes an attached `AI` binding from a successful model inference. A failed request reports `unavailable`; an unexpected response schema reports `unexpected_response`.
 - The endpoint also fetches up to 100 recent `main` branch Actions runs so it can reliably locate all four current workflow types rather than missing one behind a short page.
 - Current model docs list the GLM-4.7-Flash model ID, its chat completion usage and current pricing. The probe sends no EventHub personal data or registration data to the model.
-- Source-only on a review branch. It requires the updated Web API Worker to be deployed before the runtime status is visible.
+- Merged to GitHub main in PR #33 after Worker CI, contract validation, preview and Pages build passed. It remains source-only at runtime until the Web API Worker is updated and deployed.
+
+
+### Production observability and deployment gate recheck — 20 December 2026, 11:16 UTC
+
+**Production Web API Worker settings**
+- Enabled Cloudflare Workers observability for `eventhub-web-api`.
+- Persisted Worker logs and invocation metadata are enabled at 10% request/log sampling. Query strings are redacted. Traces remain disabled and non-persisted.
+- Settings were read back from Cloudflare after the update and match the intended configuration.
+- The Auth Worker currently has observability enabled, persisted logs and invocation logs at 100% sampling, query-string redaction enabled, and traces disabled. Review this sample rate against traffic and log costs before increasing any collection.
+
+**Current production rollout remains blocked**
+- The deployed Web API Worker still uses the 2:16 UTC deployment/version `a2daca2b-e71a-4539-8798-dc605df01014` / `2689eaba-4a50-4fdd-a5a6-12a2d28cfe62`; it does not yet include the merged governance, invitation, global search, security monitor, restore scheduler, B2/GitHub/AI health or step-up routes.
+- The Auth Worker has new secret-triggered deployment records at 11:12 UTC, but its secret inventory still does not include `MFA_ENCRYPTION_KEY`. Those version records are not proof that the merged Auth MFA source is deployed or functional.
+- A secure creation attempt for `MFA_ENCRYPTION_KEY` through the available Cloudflare secret-write connector was blocked. No key was returned into chat and no alternate plaintext-secret path was used. This remains an owner-controlled release gate.
+- A production D1 recheck confirms that none of `eventhub_primary_owner`, `account_mfa_challenges`, `eventhub_admin_invitations`, `eventhub_access_reviews`, `eventhub_security_events`, `eventhub_security_incidents`, `eventhub_ops_alerts`, `eventhub_ops_runs` or `eventhub_platform_settings` exist in production. `account_sessions.mfa_step_up_at` is absent as well. Migrations 0017–0021 have not been applied to production.
+- Production still has exactly one active global `super_admin` grant. No second super-admin was created.
+
+**Backup evidence**
+- The latest production backup job is `daily-2026-12-20`, completed at `2026-12-20T02:15:49.418Z`.
+- The active encrypted B2 object is `backups/2026-12-20/9e68209c-5a0a-42a5-b12c-c4bc8963e912.ehb`, size 560,327 bytes. The D1 backup-job and storage-object SHA-256 values match: `9e7553f69e81d7b267925a5dac8b0711fc4b5adf394b5b15acc3d649aa315f5a`.
+- The exact backup has still not been freshly restored into the isolated D1 and verified. Do not treat object checksum/size metadata as restore evidence.
+
+**Latest main-branch automated checks**
+- Worker CI run `50618073110`: 156 tests passed, zero failed.
+- Live Web API smoke run `50618073077`: succeeded across public health/catalogue, active ticket, auth bridge, OAuth relays, fail-closed privileged routes, storage and CORS.
+- Prior Pages deployment run `50617143007` and responsive browser run `50617143013`: both succeeded after the MFA/navigation changes.
+- These checks validate source/Pages and the currently deployed Web API's smoke surface; they do not prove that new Worker source is deployed or that authenticated Primary Owner E2E is complete.
+
+No production D1 migrations, Worker source deployments, account/session changes or registration writes were made during this checkpoint. The Web API observability configuration change was the only production Worker setting change.
