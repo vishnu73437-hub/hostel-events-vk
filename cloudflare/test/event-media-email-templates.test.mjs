@@ -50,6 +50,9 @@ test("event media manager supports upload, metadata editing, cover selection and
 test("email templates are bilingual, versioned, plain-text-only and safely rendered by the Maileroo auth Worker",()=>{
  assert.ok(api.includes("const emailTemplateRoute=path.match"));
  assert.ok(api.includes("Only the Primary Owner can create global templates."));
+ assert.ok(api.includes("Only the Primary Owner can send template tests."));
+ assert.ok(api.includes("email_verified_at"));
+ assert.ok(api.includes('type:"template_preview"'));
  assert.ok(api.includes("allowedPlaceholders"));
  assert.ok(api.includes("Published templates are immutable."));
  assert.ok(api.includes("email_template_published"));
@@ -60,5 +63,6 @@ test("email templates are bilingual, versioned, plain-text-only and safely rende
  assert.ok(auth.includes("MAILEROO_API_KEY"));
  assert.ok(frontend.includes('data-form="email-template"'));
  assert.ok(frontend.includes('data-action="email-template-publish"'));
+ assert.ok(frontend.includes('data-action="email-template-test"'));
  assert.ok(frontend.includes('"/admin/email-templates"'));
 });
