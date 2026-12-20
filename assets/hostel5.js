@@ -1809,7 +1809,9 @@ function accountRoleIdentity(accountEmail){
 function workspaceLayout(role,path,content){
  const accountEmail=state.account?.email||"";
  const desc=role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, shifts, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.";
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>'+content+'</div></div></div>'+footer();
+ const isOwnerControlCentre=role==="admin"&&path==="/admin/control-centre";
+ const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>';
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+footer();
 }
 function loadWorkspaceData(path){
  let key="",job=null;
@@ -1956,7 +1958,7 @@ function renderSuperAdminControlCentre(){
   const action=status==="Pending"?'<form data-form="super-admin-invitation-revoke" class="toolbar"><input type="hidden" name="invitationId" value="'+safeText(inv.id)+'"><button class="btn btn-ghost btn-small" type="submit">Revoke</button></form>':"—";
   return [safeText(inv.email),safeText(inv.role),safeText(inv.event_name||"All events"),safeText(status),displayDateTime(inv.created_at),displayDateTime(inv.expires_at),action];
  });
- return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.")+(state.superAdminLoadErrors?.length?'<div class="notice error"><b>Some sections could not load.</b><ul>'+state.superAdminLoadErrors.map(x=>'<li>'+safeText(x.section)+': '+safeText(x.message)+'</li>').join('')+'</ul></div>':'')+
+ return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.",accountRoleIdentity(state.account?.email||"")+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button>')+(state.superAdminLoadErrors?.length?'<div class="notice error"><b>Some sections could not load.</b><ul>'+state.superAdminLoadErrors.map(x=>'<li>'+safeText(x.section)+': '+safeText(x.message)+'</li>').join('')+'</ul></div>':'')+
  '<div class="stats">'+statCard("Accounts",formatNumber(o.accounts||0),"Registered identities","♙")+statCard("Assigned users",formatNumber(o.assignedUsers||0),"Users with roles","◎")+statCard("Open incidents",formatNumber(o.openIncidents||0),"Security cases","⚑")+statCard("Open alerts",formatNumber(o.openAlerts||0),"Operations alerts","◷")+'</div>'+
 
  '<section class="glass panel"><div class="panel-head"><h3>Global search</h3><span class="badge">Primary Owner only</span></div>'+
