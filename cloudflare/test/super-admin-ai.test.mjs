@@ -8,6 +8,7 @@ const authSource=await readFile(new URL("../auth.js",import.meta.url),"utf8");
 const monitorSource=await readFile(new URL("../monitor/worker.js",import.meta.url),"utf8");
 const uiSource=await readFile(new URL("../../assets/super-admin-ai.js",import.meta.url),"utf8");
 const migration=await readFile(new URL("../migrations/0023_super_admin_ai.sql",import.meta.url),"utf8");
+const neuronMigration=await readFile(new URL("../migrations/0024_super_admin_ai_free_neurons.sql",import.meta.url),"utf8");
 test("Super Admin AI is owner-only and requires the immutable Primary Owner plus enabled TOTP",()=>{
  assert.match(moduleSource,/eventhub_primary_owner WHERE singleton=1/);
  assert.match(moduleSource,/enabled_at/);
@@ -110,4 +111,26 @@ test("AI model context contains bounded operational, security and alert evidence
  assert.match(moduleSource,/output\.signals=\{openAlerts:alerts\.results\|\|\[\],recentOperations:runs\.results\|\|\[\],recentSecurityEvents:security\.results\|\|\[\]\}/);
  assert.match(moduleSource,/LIMIT 8/);
  assert.doesNotMatch(moduleSource,/SELECT .*email.*FROM eventhub_web_registrations/);
+});
+
+test("Workers AI free-first guard reserves Neurons atomically before inference and fails closed at the EventHub daily cap",()=>{
+ assert.match(moduleSource,/daily_neuron_limit/);
+ assert.match(moduleSource,/eventhub_ai_neuron_reservations/);
+ assert.match(moduleSource,/FREE_NEURON_BUDGET_EXHAUSTED/);
+ assert.match(moduleSource,/5500\/1000000\+maxOutputTokens\*36400\/1000000/);
+ assert.match(moduleSource,/max_tokens:maxOutputTokens/);
+ assert.match(moduleSource,/status='released'/);
+ assert.match(moduleSource,/neuron_usage/);
+});
+
+test("Free-Neuron migration sets a 7,000-Neuron EventHub cap and supports reservation accounting",()=>{
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE accounts(id TEXT PRIMARY KEY); INSERT INTO accounts(id) VALUES('owner');");
+ db.exec(migration);
+ db.exec(neuronMigration);
+ const settings=db.prepare("SELECT daily_neuron_limit FROM eventhub_ai_settings WHERE singleton=1").get();
+ assert.equal(settings.daily_neuron_limit,7000);
+ assert.ok(db.prepare("SELECT name FROM pragma_table_info('eventhub_ai_usage') WHERE name='neuron_usage'").get());
+ assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='eventhub_ai_neuron_reservations'").get());
+ db.close();
 });
