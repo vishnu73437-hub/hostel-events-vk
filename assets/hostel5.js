@@ -1826,26 +1826,32 @@ function loadWorkspaceData(path){
   key=path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    superAdmin:async()=>{
-    const requests=[
-     apiRequest("/api/super-admin/overview"),apiRequest("/api/super-admin/users?limit=100"),
-     apiRequest("/api/super-admin/providers"),apiRequest("/api/super-admin/invitations"),
-     apiRequest("/api/super-admin/security/events"),apiRequest("/api/super-admin/security/incidents"),
-     apiRequest("/api/super-admin/operations"),apiRequest("/api/super-admin/settings"),
-     apiRequest("/api/super-admin/access-reviews")
+    const specs=[
+     ["overview","/api/super-admin/overview"],["users","/api/super-admin/users?limit=100"],
+     ["providers","/api/super-admin/providers"],["invitations","/api/super-admin/invitations"],
+     ["securityEvents","/api/super-admin/security/events"],["incidents","/api/super-admin/security/incidents"],
+     ["operations","/api/super-admin/operations"],["settings","/api/super-admin/settings"],
+     ["reviews","/api/super-admin/access-reviews"]
     ];
-    let timeoutId;
-    const timeout=new Promise((_,reject)=>{timeoutId=window.setTimeout(()=>reject(new Error("Super Admin data request timed out after 20 seconds. Check the Cloudflare Web API Worker and network connection.")),20000);});
-    let results;
-    try{results=await Promise.race([Promise.all(requests),timeout]);}
-    finally{window.clearTimeout(timeoutId);}
-    const [overview,users,providers,invitations,securityEvents,incidents,operations,settings,reviews]=results;
+    const results=await Promise.allSettled(specs.map(([,path])=>Promise.race([
+     apiRequest(path),
+     new Promise((_,reject)=>window.setTimeout(()=>reject(new Error("Request timed out after 12 seconds.")),12000))
+    ])));
+    const values={},errors=[];
+    results.forEach((result,index)=>{
+     const [key,path]=specs[index];
+     if(result.status==="fulfilled")values[key]=result.value;
+     else{values[key]={};errors.push({section:key,path,message:result.reason?.message||"Request failed"});}
+    });
+    state.superAdminLoadErrors=errors;
+    const overview=values.overview,users=values.users,providers=values.providers,invitations=values.invitations,
+     securityEvents=values.securityEvents,incidents=values.incidents,operations=values.operations,settings=values.settings,reviews=values.reviews;
     state.superAdminOverview=overview.overview||{};state.superAdminUsers=users.users||[];
     state.superAdminProviders=providers.providers||[];state.superAdminInvitations=invitations.invitations||[];
     state.superAdminInvitationEvents=invitations.events||[];state.superAdminSecurityEvents=securityEvents.events||[];
     state.superAdminIncidents=incidents.incidents||[];state.superAdminOperations={alerts:operations.alerts||[],runs:operations.runs||[],backups:operations.backups||[]};
     state.superAdminSettings=settings.settings||[];state.superAdminReviews=reviews.reviews||[];
-   },
-   adminSummary:async()=>{
+   },   adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
     state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];
    },
