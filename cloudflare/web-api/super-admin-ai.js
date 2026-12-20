@@ -14,7 +14,9 @@ function redactForModel(value){
   .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,"[redacted-email]")
   .replace(/\b(?:\+?\d[\d ()-]{7,}\d)\b/g,"[redacted-phone]")
   .replace(/\bBearer\s+[A-Za-z0-9._~-]+/gi,"Bearer [redacted]")
-  .replace(/\b(?:sk|pk|api|secret|token)[-_][A-Za-z0-9_-]{16,}\b/gi,"[redacted-secret]");
+  .replace(/\b(?:sk|pk|api|secret|token)[-_][A-Za-z0-9_-]{16,}\b/gi,"[redacted-secret]")
+  .replace(/\b(?:password|passcode|secret|api[_ -]?key|recovery code|mfa code)\s*[:=]\s*\S+/gi,"[redacted-credential]")
+  .replace(/\b\d{6}\b/g,"[redacted-code]");
 }
 async function owner(request,env){
  const bearer=(request.headers.get("Authorization")||"").match(/^Bearer\s+([A-Za-z0-9_-]{30,})$/i)?.[1];
