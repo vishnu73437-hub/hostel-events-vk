@@ -350,6 +350,27 @@ async function primaryOwnerMfaEnabled(user,env){
   return !!factor?.enabled_at;
  }catch{return false;}
 }
+const VOLUNTEER_PERMISSION_KEYS=["attendance.view","qr.entry","qr.proof","qr.exit","shift.view"];
+async function hasVolunteerPermission(user,eventId,permission,env){
+ if(!Number.isInteger(Number(eventId))||!VOLUNTEER_PERMISSION_KEYS.includes(permission))return false;
+ if(hasRole(user,["admin"],Number(eventId)))return true;
+ if(hasRole(user,["super_admin"],Number(eventId))){
+  return await isPrimaryOwner(user,env)&&await primaryOwnerMfaEnabled(user,env);
+ }
+ if(!hasRole(user,["volunteer"],Number(eventId)))return false;
+ const assignment=await env.DB.prepare("SELECT s.permissions_json,s.starts_at,s.expires_at FROM eventhub_web_staff s JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 WHERE s.account_id=? AND s.event_id=? AND s.role='volunteer' LIMIT 1").bind(user.id,Number(eventId)).first();
+ if(!assignment)return false;
+ const current=Date.now(),starts=assignment.starts_at?Date.parse(assignment.starts_at):NaN,expires=assignment.expires_at?Date.parse(assignment.expires_at):NaN;
+ if(assignment.starts_at&&(!Number.isFinite(starts)||starts>current))return false;
+ if(assignment.expires_at&&(!Number.isFinite(expires)||expires<=current))return false;
+ let permissions;
+ try{permissions=JSON.parse(assignment.permissions_json||"[]");}catch{return false;}
+ return Array.isArray(permissions)&&permissions.includes(permission);
+}
+async function canManageVolunteerEvent(user,eventId,env){
+ if(await isPrimaryOwner(user,env))return {allowed:true,owner:true};
+ return {allowed:hasRole(user,["admin"],Number(eventId)),owner:false};
+}
 function ownerStepUpRequired(user){
  const current=Math.floor(Date.now()/1000),verified=Number(user?.mfa_step_up_at||0);
  if(!Number.isFinite(verified)||verified<current-300||verified>current+30)
@@ -1185,11 +1206,48 @@ async function handle(request,env){
   const rows=await env.DB.prepare("SELECT r.id,r.account_id,r.role,r.event_id,r.active,a.email,a.full_name,e.name AS event_name FROM eventhub_web_roles r JOIN accounts a ON a.id=r.account_id LEFT JOIN events e ON e.id=r.event_id WHERE r.active=1 ORDER BY r.role,a.email").all();
   return json({ok:true,roles:rows.results||[]});
  }
+
+ if(path==="/api/admin/staff/permissions"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const eventId=Number(url.searchParams.get("eventId"));
+  if(!Number.isInteger(eventId)||eventId<1)return fail("A valid event ID is required.");
+  const access=await canManageVolunteerEvent(u,eventId,env);
+  if(!access.allowed)return fail("You may manage Volunteers only for an event assigned to your Admin role.",403);
+  const event=await env.DB.prepare("SELECT id,name FROM events WHERE id=? AND archived_at IS NULL").bind(eventId).first();
+  if(!event)return fail("Event not found or archived.",404);
+  const rows=await env.DB.prepare("SELECT s.id AS staff_id,s.account_id,a.email,a.full_name,s.permissions_json,s.starts_at,s.expires_at,s.created_at,s.updated_at,r.id AS role_id,r.active FROM eventhub_web_staff s JOIN accounts a ON a.id=s.account_id JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' WHERE s.event_id=? AND s.role='volunteer' AND r.active=1 ORDER BY a.full_name,a.email").bind(eventId).all();
+  return json({ok:true,event,permissions:VOLUNTEER_PERMISSION_KEYS,staff:rows.results||[]});
+ }
+ if(path==="/api/admin/staff/permissions"&&method==="POST"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),accountId=String(b?.volunteerAccountId||""),requested=b?.permissions,reason=String(b?.reason||"").trim().slice(0,300);
+  if(!Number.isInteger(eventId)||eventId<1||!/^[0-9a-f-]{36}$/i.test(accountId))return fail("Choose an event and an active Volunteer account.");
+  if(!Array.isArray(requested)||requested.length>VOLUNTEER_PERMISSION_KEYS.length||requested.some(p=>!VOLUNTEER_PERMISSION_KEYS.includes(p))||new Set(requested).size!==requested.length)return fail("Choose only supported, unique Volunteer permissions.");
+  if(reason.length<5)return fail("Enter a reason for this permission change.");
+  const access=await canManageVolunteerEvent(u,eventId,env);
+  if(!access.allowed)return fail("You may change Volunteer permissions only for an event assigned to your Admin role.",403);
+  if(access.owner){
+   if(!await primaryOwnerMfaEnabled(u,env))return fail("Primary Owner authenticator setup is required.",403);
+   const stepUp=ownerStepUpRequired(u);if(stepUp)return stepUp;
+  }
+  const startsAtRaw=String(b?.startsAt||now()),expiresAtRaw=String(b?.expiresAt||"");
+  const startsMs=Date.parse(startsAtRaw),expiresMs=Date.parse(expiresAtRaw),current=Date.now();
+  if(!Number.isFinite(startsMs)||!Number.isFinite(expiresMs)||startsMs<current-300000||expiresMs<=startsMs||expiresMs<=current||expiresMs-startsMs>366*86400000)
+   return fail("Provide a valid assignment start and an expiry within 366 days.");
+  const event=await env.DB.prepare("SELECT id FROM events WHERE id=? AND archived_at IS NULL").bind(eventId).first();
+  if(!event)return fail("Event not found or archived.",404);
+  const assignment=await env.DB.prepare("SELECT s.id FROM eventhub_web_staff s JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 JOIN accounts a ON a.id=s.account_id AND a.status='active' WHERE s.event_id=? AND s.account_id=? AND s.role='volunteer' LIMIT 1").bind(eventId,accountId).first();
+  if(!assignment)return fail("The selected account is not an active Volunteer for this event.",404);
+  const stamp=now(),permissions=JSON.stringify([...requested].sort());
+  await env.DB.prepare("UPDATE eventhub_web_staff SET permissions_json=?,starts_at=?,expires_at=?,updated_at=? WHERE id=?").bind(permissions,new Date(startsMs).toISOString(),new Date(expiresMs).toISOString(),stamp,assignment.id).run();
+  await audit(env,u.id,"volunteer_permissions_changed","event_staff",assignment.id,{eventId,volunteerAccountId:accountId,permissions:[...requested].sort(),startsAt:new Date(startsMs).toISOString(),expiresAt:new Date(expiresMs).toISOString(),reason});
+  return json({ok:true,eventId,volunteerAccountId:accountId,permissions:[...requested].sort(),startsAt:new Date(startsMs).toISOString(),expiresAt:new Date(expiresMs).toISOString()});
+ }
  if(path==="/api/volunteer/attendance"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const eventId=Number(url.searchParams.get("eventId"));
-  if(!Number.isInteger(eventId)||!hasRole(u,["volunteer","admin","super_admin"],eventId))return fail("Volunteer permission required for this event.",403);
-  const rows=await env.DB.prepare("SELECT a.id,a.checkpoint,a.scanned_at,r.pass_code,ac.email,ac.full_name FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id WHERE a.event_id=? ORDER BY a.scanned_at DESC LIMIT 300").bind(eventId).all();
+  if(!Number.isInteger(eventId)||!await hasVolunteerPermission(u,eventId,"attendance.view",env))return fail("Attendance-view permission is not granted for this event.",403);
+  const rows=await env.DB.prepare("SELECT a.id,a.checkpoint,a.scanned_at,r.pass_code,ac.full_name FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id WHERE a.event_id=? ORDER BY a.scanned_at DESC LIMIT 300").bind(eventId).all();
   return json({ok:true,attendance:rows.results||[]});
  }
  if(path==="/api/me"&&method==="GET"){
@@ -1463,14 +1521,16 @@ async function handle(request,env){
  if(path==="/api/volunteer/events"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   if(!hasRole(u,["volunteer","admin","super_admin"]))return fail("Volunteer permission required.",403);
-  const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' ORDER BY e.event_date").bind(u.id).all();
+  const stamp=now();
+  const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) ORDER BY e.event_date").bind(u.id,stamp,stamp).all();
   return json({ok:true,events:rows.results||[]});
  }
  if(path==="/api/volunteer/scan"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const b=await request.json().catch(()=>null),raw=String(b?.token||""),checkpoint=String(b?.checkpoint||"entry");if(raw.length<20||raw.length>200)return fail("Invalid QR token.");
-  const eventId=Number(b?.eventId);if(!Number.isInteger(eventId)||!hasRole(u,["volunteer","admin","super_admin"],eventId))return fail("Volunteer permission required for this event.",403);
-  if(!["entry","proof","exit"].includes(checkpoint))return fail("Invalid attendance checkpoint.");
+  const eventId=Number(b?.eventId);if(!Number.isInteger(eventId)||!["entry","proof","exit"].includes(checkpoint))return fail("Invalid event or attendance checkpoint.");
+  const requiredPermission=checkpoint==="entry"?"qr.entry":checkpoint==="proof"?"qr.proof":"qr.exit";
+  if(!await hasVolunteerPermission(u,eventId,requiredPermission,env))return fail("This Volunteer assignment does not include the requested QR checkpoint.",403);
   const eventFlags=await env.DB.prepare("SELECT entry_enabled,proof_storage_enabled,exit_enabled,status,active,archived_at FROM events WHERE id=?").bind(eventId).first();
   if(!eventFlags||eventFlags.status!=="active"||!eventFlags.active||eventFlags.archived_at)return fail("This event is not active for check-in.",409);
   const enabled=checkpoint==="entry"?eventFlags.entry_enabled:checkpoint==="proof"?eventFlags.proof_storage_enabled:eventFlags.exit_enabled;
@@ -2090,7 +2150,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
  }
  if(path==="/api/volunteer/shifts"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const rows=await env.DB.prepare("SELECT id,event_id,title,starts_at,ends_at,station,status FROM eventhub_web_volunteer_shifts WHERE volunteer_account_id=? AND status NOT IN ('cancelled') ORDER BY starts_at LIMIT 100").bind(u.id).all();
+  const stamp=now();
+  const rows=await env.DB.prepare("SELECT sh.id,sh.event_id,sh.title,sh.starts_at,sh.ends_at,sh.station,sh.status FROM eventhub_web_volunteer_shifts sh JOIN eventhub_web_staff s ON s.event_id=sh.event_id AND s.account_id=sh.volunteer_account_id AND s.role='volunteer' JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 WHERE sh.volunteer_account_id=? AND sh.status<>'cancelled' AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) AND EXISTS (SELECT 1 FROM json_each(s.permissions_json) WHERE value='shift.view') ORDER BY sh.starts_at LIMIT 100").bind(u.id,stamp,stamp).all();
   return json({ok:true,shifts:rows.results||[]});
  }
  // --- In-app inbox and notification preferences ---
@@ -2492,7 +2553,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    if(!/^[A-Za-z0-9_-]{16,80}$/.test(clientId)||!Number.isInteger(eventId)||!["entry","proof","exit"].includes(checkpoint)||!Number.isFinite(Date.parse(scannedAt))||!verified||verified.eventId!==eventId){results.push({clientScanId:clientId,ok:false,error:"Invalid offline scan."});continue;}
    const prior=await env.DB.prepare("SELECT server_attendance_id,volunteer_account_id,event_id FROM eventhub_web_offline_scan_batches WHERE client_scan_id=?").bind(clientId).first();
    if(prior){if(prior.volunteer_account_id!==u.id||Number(prior.event_id)!==eventId){results.push({clientScanId:clientId,ok:false,error:"Offline scan ID conflicts with another record."});continue;}results.push({clientScanId:clientId,ok:true,attendanceId:prior.server_attendance_id,duplicate:true});continue;}
-   if(!hasRole(u,["volunteer","admin","super_admin"],eventId)){results.push({clientScanId:clientId,ok:false,error:"No volunteer access for this event."});continue;}
+   const requiredPermission=checkpoint==="entry"?"qr.entry":checkpoint==="proof"?"qr.proof":"qr.exit";
+   if(!await hasVolunteerPermission(u,eventId,requiredPermission,env)){results.push({clientScanId:clientId,ok:false,error:"This Volunteer assignment does not include the requested QR checkpoint."});continue;}
    const pass=await env.DB.prepare("SELECT r.id,r.status,r.qr_token_hash,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status AS event_status,e.active,e.archived_at FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id WHERE r.id=? AND r.event_id=?").bind(verified.registrationId,eventId).first();
    if(!pass||pass.status!=="approved"||pass.event_status!=="active"||!pass.active||pass.archived_at||!pass.qr_token_hash||await digest(s.token)!==pass.qr_token_hash||Date.parse(scannedAt)>Date.now()+5*60000||Date.parse(scannedAt)<Date.now()-7*86400000||((checkpoint==="entry"&&pass.entry_enabled===0)||(checkpoint==="proof"&&pass.proof_storage_enabled===0)||(checkpoint==="exit"&&pass.exit_enabled===0))){results.push({clientScanId:clientId,ok:false,error:"Pass or checkpoint is not valid."});continue;}
    const attendanceId=id(),stamp=now();
