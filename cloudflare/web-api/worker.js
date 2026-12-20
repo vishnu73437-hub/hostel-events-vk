@@ -181,6 +181,32 @@ async function sendTargetedAnnouncementEmail(env,row){
  const result=await response.json().catch(()=>({}));
  if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo did not accept the announcement email.");
 }
+async function processAiAlertEmailOutbox(env,limit=20){
+ if(!env.AUTH?.fetch||!env.EVENTHUB_INTERNAL_SECRET)return {status:"not_configured",sent:0,failed:0};
+ const stamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
+ const rows=await env.DB.prepare("SELECT q.id,q.attempts,q.payload_json,a.email,COALESCE(p.email_enabled,1) AS email_enabled FROM eventhub_ai_alert_email_outbox q JOIN accounts a ON a.id=q.recipient_account_id LEFT JOIN eventhub_web_notification_preferences p ON p.account_id=q.recipient_account_id WHERE q.attempts<5 AND q.next_attempt_at<=? AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(stamp,retryBefore,staleBefore,Math.max(1,Math.min(100,Number(limit)||20))).all();
+ let sent=0,failed=0,skipped=0;
+ for(const row of rows.results||[]){
+  if(Number(row.email_enabled)===0||!String(row.email||"").trim()){
+   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the owner.":"Owner email address is unavailable.",stamp,row.id).run();skipped++;continue;
+  }
+  const claimed=await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id,attempts").bind(stamp,row.id,retryBefore,staleBefore).first();
+  if(!claimed)continue;
+  try{
+   const payload={...parseJson(row.payload_json,{}),type:"ai_alert",to:row.email},body=JSON.stringify(payload);
+   const key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+   const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+   const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||result.ok!==true)throw new Error("Owner alert email was not accepted.");
+   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=?").bind(now(),now(),row.id).run();sent++;
+  }catch(error){
+   const delay=Math.min(60,2**Number(claimed.attempts||1))*60*1000,next=new Date(Date.now()+delay).toISOString();
+   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='failed',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(String(error?.message||"Email delivery failed.").slice(0,200),next,now(),row.id).run();failed++;
+  }
+ }
+ return {status:"completed",sent,failed,skipped};
+}
 async function processTargetedAnnouncementEmailOutbox(env,limit=100){
  const nowStamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
  const rows=await env.DB.prepare("SELECT q.id,q.attempts,a.email,a.full_name,a.preferred_language,an.title_en,an.title_ru,an.body_en,an.body_ru,COALESCE(np.email_enabled,1) AS email_enabled FROM eventhub_web_targeted_announcement_email_outbox q JOIN accounts a ON a.id=q.account_id JOIN eventhub_web_targeted_announcements an ON an.id=q.announcement_id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=q.account_id WHERE q.attempts<5 AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(retryBefore,staleBefore,Math.max(1,Math.min(200,Number(limit)||100))).all();
@@ -2857,6 +2883,7 @@ export default {async fetch(request,env){
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
+ try{await processAiAlertEmailOutbox(env,25);}catch(error){console.error("EventHub AI alert email outbox failed:",error?.message||"unknown");}
  try{await pruneSuperAdminAiData(env,scheduledAt);}catch(error){console.error("EventHub AI retention job failed:",error?.message||"unknown");}
  const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
  if(monitorTick){
