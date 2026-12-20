@@ -2015,7 +2015,8 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),title=String(b?.title||"").trim(),starts=String(b?.startsAt||""),ends=String(b?.endsAt||""),capacity=b?.capacity==null?null:Number(b.capacity);
   if(!Number.isInteger(eventId)||title.length<2||title.length>120||!Number.isFinite(Date.parse(starts))||!Number.isFinite(Date.parse(ends))||Date.parse(ends)<=Date.parse(starts)||(capacity!==null&&(!Number.isInteger(capacity)||capacity<0)))return fail("Invalid session details.");
-  if(!await eventById(env,eventId))return fail("Event not found.",404);
+  const event=await eventById(env,eventId);if(!event)return fail("Event not found.",404);
+  const eventName=String(event.title_en||event.name||("Event #"+eventId));
   const sessionId=id(),stamp=now();
   await env.DB.prepare("INSERT INTO eventhub_web_sessions(id,event_id,title,starts_at,ends_at,capacity,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(sessionId,eventId,title,starts,ends,capacity,stamp,stamp).run();
   await audit(env,u.id,"session_created","session",sessionId,{eventId});
@@ -2108,8 +2109,10 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const raw=token(32),invitationId=id(),stamp=now(),expires=new Date(Date.now()+7*86400000).toISOString();
   await env.DB.prepare("INSERT INTO eventhub_web_staff_invitations(id,event_id,invited_email,role,token_hash,invited_by,expires_at,created_at,volunteer_permissions_json,volunteer_starts_at,volunteer_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
    .bind(invitationId,eventId,email,role,await digest(raw),u.id,expires,stamp,volunteerGrant.permissionsJson,volunteerGrant.startsAt,volunteerGrant.expiresAt).run();
+  try{await sendAdminInvitationEmail(env,{to:email,name:email,role,eventName,invitationToken:raw});}
+  catch(error){await env.DB.prepare("UPDATE eventhub_web_staff_invitations SET revoked_at=? WHERE id=? AND accepted_at IS NULL").bind(now(),invitationId).run();console.error("EventHub Volunteer invitation delivery failed:",error?.message||"unknown");return fail("Invitation email could not be delivered. Check the email service configuration and try again.",503);}
   await audit(env,u.id,"staff_invited","staff_invitation",invitationId,{eventId,role,email,permissions:JSON.parse(volunteerGrant.permissionsJson),assignmentStartsAt:volunteerGrant.startsAt,assignmentExpiresAt:volunteerGrant.expiresAt});
-  return json({ok:true,invitation:{id:invitationId,email,role,eventId,expiresAt:expires,assignmentExpiresAt:volunteerGrant.expiresAt,acceptanceToken:raw},message:"Invitation created. Deliver the one-time token to the invited staff member through a trusted channel."},201);
+  return json({ok:true,invitation:{id:invitationId,email,role,eventId,expiresAt:expires,assignmentExpiresAt:volunteerGrant.expiresAt},message:"The Volunteer invitation email has been sent to the invited address."},201);
  }
  if(path==="/api/staff/invitations/accept"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
