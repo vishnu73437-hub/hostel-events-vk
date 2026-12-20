@@ -2090,9 +2090,9 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const where=eventId?" WHERE event_id=? ":"",bind=q=>eventId?env.DB.prepare(q).bind(eventId):env.DB.prepare(q);
   const [registrations,attendance,byStatus,byDay]=await Promise.all([
    bind("SELECT COUNT(*) AS total,COUNT(DISTINCT account_id) AS participants FROM eventhub_web_registrations"+where).first(),
-   bind("SELECT checkpoint,COUNT(*) AS scans FROM eventhub_web_attendance"+where+"GROUP BY checkpoint ORDER BY checkpoint").all(),
-   bind("SELECT status,COUNT(*) AS total FROM eventhub_web_registrations"+where+"GROUP BY status ORDER BY status").all(),
-   bind("SELECT substr(created_at,1,10) AS day,COUNT(*) AS total FROM eventhub_web_registrations"+where+"GROUP BY day ORDER BY day DESC LIMIT 90").all()
+   bind("SELECT checkpoint,COUNT(*) AS scans FROM eventhub_web_attendance"+where+" GROUP BY checkpoint ORDER BY checkpoint").all(),
+   bind("SELECT status,COUNT(*) AS total FROM eventhub_web_registrations"+where+" GROUP BY status ORDER BY status").all(),
+   bind("SELECT substr(created_at,1,10) AS day,COUNT(*) AS total FROM eventhub_web_registrations"+where+" GROUP BY day ORDER BY day DESC LIMIT 90").all()
   ]);
   return json({ok:true,analytics:{registrations:registrations||{total:0,participants:0},attendance:attendance.results||[],byStatus:byStatus.results||[],byDay:(byDay.results||[]).reverse()}});
  }
