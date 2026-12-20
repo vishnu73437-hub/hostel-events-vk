@@ -1,3 +1,5 @@
+> **Historical discovery register — superseded for current scope.** The owner finalized a separate 30-decision baseline on 20 December 2026 in [MASTER_DECISION_HANDOVER_2026-12-20.md](MASTER_DECISION_HANDOVER_2026-12-20.md). Use that handover as the authority for current roles, permissions, product scope, architecture and operations. This older register records earlier discovery choices (including legacy role names and features later narrowed or excluded); retain it as history, but do not use conflicting entries as current implementation requirements.
+
 # Decisions Register and Open Questions
 
 ## 1. Confirmed product decisions
