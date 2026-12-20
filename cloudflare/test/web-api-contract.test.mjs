@@ -1750,6 +1750,7 @@ test("Volunteer permissions are event-scoped, time-limited, validated and enforc
   const syncEnd = api.indexOf('if(path==="/api/storage/uploads"&&method==="POST")', syncStart);
   const sync = api.slice(syncStart, syncEnd);
   assert.ok(sync.includes("hasVolunteerPermission(u,eventId,requiredPermission,env)"));
+  assert.ok(sync.indexOf("hasVolunteerPermission(u,eventId,requiredPermission,env)")<sync.indexOf("const prior="),"offline replay must re-check current permission before returning an idempotent success");
   assert.ok(sync.includes("checkpoint==="));
 
   const shiftsStart = api.indexOf('if(path==="/api/volunteer/shifts"&&method==="GET")');
