@@ -168,12 +168,21 @@ function adminInvitationEmail(payload){
  const plain=["Hello "+name+",","",intro,"","Role: "+roleLabel,scope,"","Sign in or create an EventHub account with this exact email address, verify it, then accept the invitation within 7 days: "+inviteUrl,"","Do not forward this one-time link."].join("\n");
  return {subject,plain,html};
 }
+function aiAlertEmail(payload){
+ const title=String(payload.title||"EventHub platform alert").slice(0,180);
+ const message=String(payload.message||"A platform health condition requires attention.").slice(0,1200);
+ const severity=String(payload.severity||"warning").toUpperCase();
+ const subject=("EventHub · "+severity+" · "+title).slice(0,190);
+ const plain="EventHub Super Admin alert\\n\\n"+severity+": "+title+"\\n\\n"+message+"\\n\\nOpen the Super Admin Control Centre to investigate. Approval is required before any production change.";
+ const html='<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;background:#f4f7fb;padding:24px;color:#17283d"><table role="presentation" style="max-width:600px;margin:auto;background:#fff;border-radius:14px;padding:28px;width:100%"><tr><td><p style="color:#62748a;font-size:12px;letter-spacing:2px">EVENTHUB · SUPER ADMIN</p><h1 style="font-size:22px">'+escapeEmailHtml(title)+'</h1><p style="display:inline-block;padding:6px 10px;background:#fff3dc;border-radius:8px;font-weight:bold">'+escapeEmailHtml(severity)+'</p><p style="line-height:1.6">'+escapeEmailHtml(message)+'</p><p style="color:#62748a;font-size:13px">Open the Super Admin Control Centre to investigate. Approval is required before any production change.</p></td></tr></table></body></html>';
+ return {subject,plain,html};
+}
 async function handleInternalNotification(request,env){
  const raw=await request.text();
  if(!await verifyInternalSignature(env,raw,request.headers.get("x-eventhub-signature")||""))return fail("Unauthorized internal notification.",401);
  let payload;try{payload=JSON.parse(raw);}catch{return fail("Invalid notification payload.");}
  const type=String(payload.type||"");
- if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification","template_preview","admin_invitation"].includes(type))return fail("Unsupported notification type.");
+ if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification","template_preview","admin_invitation","ai_alert"].includes(type))return fail("Unsupported notification type.");
  const to=String(payload.to||"").trim().toLowerCase();if(!validEmail(to))return fail("Invalid notification recipient.");
  const managed=await managedEventNotificationEmail(env,type,payload);
  if(type==="template_preview"&&!managed)return fail("Template preview was not found.",404);
