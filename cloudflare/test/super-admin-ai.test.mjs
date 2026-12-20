@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 const moduleSource=await readFile(new URL("../web-api/super-admin-ai.js",import.meta.url),"utf8");
 const workerSource=await readFile(new URL("../web-api/worker.js",import.meta.url),"utf8");
@@ -54,3 +55,15 @@ test("Super Admin AI frontend provides dashboard, chat, approval and settings vi
 });
 
 test("Approval conversation references are constrained to the authenticated owner",()=>{ assert.match(moduleSource,/SELECT id FROM eventhub_ai_conversations WHERE id=\? AND owner_account_id=\?/); });
+
+test("Super Admin AI migration executes on SQLite and enforces default-off settings plus audit immutability", () => {
+ const db = new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE accounts(id TEXT PRIMARY KEY); INSERT INTO accounts(id) VALUES('owner');");
+ db.exec(migration);
+ const settings = db.prepare("SELECT ai_enabled,emergency_shutdown,retention_days,daily_budget_usd,monthly_budget_usd FROM eventhub_ai_settings WHERE singleton=1").get();
+ assert.deepEqual({...settings}, {ai_enabled:0,emergency_shutdown:0,retention_days:90,daily_budget_usd:5,monthly_budget_usd:50});
+ db.prepare("INSERT INTO eventhub_ai_audit(id,actor_account_id,action,entity_type,details_json,record_hash,created_at) VALUES(?,?,?,?,?,?,?)").run("audit-1","owner","test","test","{}","hash","2026-01-01T00:00:00.000Z");
+ assert.throws(() => db.prepare("UPDATE eventhub_ai_audit SET action='tampered' WHERE id='audit-1'").run(), /append-only/);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM eventhub_ai_audit").get().n,1);
+ db.close();
+});
