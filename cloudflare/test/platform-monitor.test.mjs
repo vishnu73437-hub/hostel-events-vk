@@ -8,7 +8,7 @@ const apiWorker=await readFile(new URL("../web-api/worker.js",import.meta.url),"
 test("Independent monitor runs every minute and uses only D1, not AI",()=>{
  assert.match(config,/crons = \["\* \* \* \* \*"\]/);
  assert.match(config,/database_name = "eventhub-db"/);
- assert.match(config,/binding = "WEB_API"[\\s\\S]*service = "eventhub-web-api"/);
+ assert.match(config,/binding = "WEB_API"[\s\S]*service = "eventhub-web-api"/);
  assert.match(source,/env\.WEB_API\?\.fetch/);
  assert.doesNotMatch(source,/env\.AI|Workers AI|\.run\(MODEL/);
 });
