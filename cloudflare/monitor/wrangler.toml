@@ -8,5 +8,10 @@ binding = "DB"
 database_name = "eventhub-db"
 database_id = "87928d1e-9bf6-49ee-9082-0631f9933333"
 
+[[services]]
+binding = "WEB_API"
+service = "eventhub-web-api"
+environment = "production"
+
 [triggers]
 crons = ["* * * * *"]
