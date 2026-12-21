@@ -34,7 +34,7 @@ function overview(){
  '</div><div class="stats" style="margin-top:14px">'+[['Active accounts',facts.accounts?.n],['Events',facts.events?.n],['Registrations',facts.registrations?.n],['Open alerts',p.alerts?.length]].map(([l,v])=>'<article class="stat glass"><span class="stat-label">'+l+'</span><div class="stat-value" style="font-size:20px">'+(v==null?'—':esc(v))+'</div></article>').join('')+'</div><div class="glass panel" style="margin-top:16px"><h3>Operational evidence</h3><p class="tiny muted">Source: '+esc(p.platform?.source||'not loaded')+' · Observed: '+esc(p.platform?.observedAt||'—')+'</p>'+(p.alerts?.length?p.alerts.map(a=>'<div class="list-item"><div class="list-main"><b>'+esc(a.title)+'</b><span>'+esc(a.message)+'</span></div><span class="badge">'+esc(a.severity)+'</span></div>').join(''):'<p class="muted">No open operational alerts returned.</p>')+'</div>';
 }
 function assistant(){
- return '<div class="split" style="grid-template-columns:minmax(210px,.7fr) minmax(0,1.8fr);gap:14px">'+
+ return '<div class="split eh-ai-chat-layout">'+
  '<aside class="glass panel"><div class="panel-head"><h3>History</h3><button class="btn btn-small btn-ghost" data-ai-new>New</button></div>'+
  (state.conversations.length?state.conversations.map(c=>'<button type="button" class="side-link" data-ai-conversation="'+esc(c.id)+'" style="width:100%;text-align:left;'+(state.conversationId===c.id?'border-color:var(--accent);':'')+'"><span class="side-ico">◷</span>'+esc(c.title||"Conversation")+'<span class="tiny">'+Number(c.message_count||0)+' messages</span></button>').join(""):'<p class="muted tiny">No saved conversations yet.</p>')+
  '</aside><div class="glass panel"><div id="eh-ai-messages" style="display:grid;gap:12px;max-height:420px;overflow:auto">'+
