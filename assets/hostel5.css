@@ -783,3 +783,18 @@ body:before{background-image:radial-gradient(rgba(228,226,233,.12) .6px,transpar
 /* The supplied Hostel 5 building photograph is the photographic brand mark. */
 .brand-mark{overflow:hidden;padding:0;background:#25252D;border:1px solid rgba(184,184,194,.35)}
 .brand-mark img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 55%;border-radius:inherit}
+
+
+/* Super Admin AI assistant: keep the conversation usable on narrow screens. */
+.eh-ai-chat-layout{grid-template-columns:minmax(0,.7fr) minmax(0,1.8fr);gap:14px;min-width:0}
+.eh-ai-chat-layout>*{min-width:0;max-width:100%}
+.eh-ai-chat-layout textarea{display:block;width:100%;min-width:0;max-width:100%}
+.eh-ai-chat-layout .toolbar{min-width:0;flex-wrap:wrap;gap:10px}
+.eh-ai-chat-layout .btn{white-space:normal}
+@media(max-width:560px){
+ .eh-ai-chat-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ .eh-ai-chat-layout>div{order:1}
+ .eh-ai-chat-layout>aside{order:2}
+ .eh-ai-chat-layout .toolbar{align-items:flex-start}
+ .eh-ai-chat-layout .toolbar .btn{max-width:100%}
+}
