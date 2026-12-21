@@ -3,15 +3,29 @@ const MODEL_LABEL="Cloudflare Workers AI · GLM-4.7-Flash";
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const token=()=>{try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";}};
 const state={tab:"overview",status:null,platformOverview:null,intelligence:null,conversations:[],conversationId:"",messages:[],approvals:[],loading:false,error:""};
+function requestOwnerMfaCode(){
+ return new Promise(resolve=>{
+  const overlay=document.createElement("div");
+  overlay.setAttribute("role","presentation");
+  overlay.style.cssText="position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:18px;background:rgba(5,6,12,.78);backdrop-filter:blur(5px)";
+  overlay.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="eh-owner-mfa-title" style="width:min(100%,420px);box-sizing:border-box;padding:22px;border:1px solid rgba(160,145,220,.45);border-radius:18px;background:#24232d;color:#f5f2fb;box-shadow:0 24px 80px rgba(0,0,0,.5)"><h3 id="eh-owner-mfa-title" style="margin:0 0 8px;color:#fff">Verify it’s you</h3><p style="color:#c9c4d2;line-height:1.5;margin:0 0 16px">Enter the current 6-digit authenticator code, or an unused recovery code, to change this sensitive AI setting.</p><form id="eh-owner-mfa-form"><label for="eh-owner-mfa-code" style="display:block;margin-bottom:7px;color:#eee">Authenticator or recovery code</label><input id="eh-owner-mfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required maxlength="32" style="box-sizing:border-box;width:100%;min-height:50px;padding:12px;border:1px solid #777184;border-radius:10px;background:#17161e;color:#fff;font-size:18px;letter-spacing:2px"><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px"><button type="button" data-mfa-cancel style="min-height:44px;padding:9px 16px;border:1px solid #777184;border-radius:10px;background:transparent;color:#eee">Cancel</button><button type="submit" style="min-height:44px;padding:9px 18px;border:0;border-radius:10px;background:#d9d4e8;color:#191722;font-weight:700">Verify and continue</button></div></form></section>';
+  const finish=value=>{overlay.remove();resolve(value);};
+  overlay.addEventListener("click",event=>{if(event.target===overlay)finish(null);});
+  overlay.querySelector("[data-mfa-cancel]").addEventListener("click",()=>finish(null));
+  overlay.querySelector("form").addEventListener("submit",event=>{event.preventDefault();const value=String(new FormData(event.currentTarget).get("code")||"").trim();if(value)finish(value);});
+  document.body.appendChild(overlay);
+  const input=overlay.querySelector("input");input.focus();
+ });
+}
 async function request(path,options={},retry=false){
  const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(token()?{"Authorization":"Bearer "+token()}:{} )};
  const response=await fetch(API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store"});
  const payload=await response.json().catch(()=>({ok:false,message:"Invalid server response."}));
  if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!retry){
   const challenge=await request("/auth/mfa/step-up/start",{method:"POST",body:{}});
-  const code=window.prompt("Confirm this sensitive AI setting or approval with your authenticator code. A one-time recovery code is also accepted.");
-  if(!code||!code.trim())throw new Error("MFA verification cancelled. No change was made.");
-  await request("/auth/mfa/step-up/verify",{method:"POST",body:{challengeToken:challenge.challengeToken,code:code.trim()}});
+  const code=await requestOwnerMfaCode();
+  if(!code)throw new Error("MFA verification cancelled. No change was made.");
+  await request("/auth/mfa/step-up/verify",{method:"POST",body:{challengeToken:challenge.challengeToken,code}});
   return request(path,options,true);
  }
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"Request failed ("+response.status+").");
