@@ -136,3 +136,5 @@ test("Free-Neuron migration sets a 7,000-Neuron EventHub cap and supports reserv
 });
 
 test("AI settings reads the persisted daily Neuron cap for accurate owner dashboard reporting",()=>{assert.match(moduleSource,/daily_neuron_limit,retention_days/);});
+
+test("Sensitive AI settings use an in-app MFA dialog that works without browser prompt support",()=>{assert.match(uiSource,/function requestOwnerMfaCode\(\)/);assert.match(uiSource,/role=\"dialog\"/);assert.match(uiSource,/autocomplete=\"one-time-code\"/);assert.doesNotMatch(uiSource,/window\.prompt\(/);});
