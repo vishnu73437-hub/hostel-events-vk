@@ -1,4 +1,4 @@
-const API_HEALTH_URL = "https://eventhub-web-api.ksmu.workers.dev/health";
+const API_HEALTH_URL = "https://eventhub-web-api/health";
 const SITE_URL = "https://ksmuhostel5.cc.cd/";
 const now = value => new Date(Number(value)||Date.now()).toISOString();
 const id = () => crypto.randomUUID();
@@ -20,9 +20,9 @@ async function notifyOwner(env,alertId,details,stamp){
 }
 
 
-async function probe(url){
+async function probe(url,fetcher=fetch){
  try{
-  const response=await fetch(url,{method:"GET",headers:{"Accept":"text/html,application/json"},cache:"no-store",signal:AbortSignal.timeout(8000)});
+  const response=await fetcher(url,{method:"GET",headers:{"Accept":"text/html,application/json"},cache:"no-store",signal:AbortSignal.timeout(8000)});
   if(!response.ok)return {ok:false,status:response.status};
   if(url===API_HEALTH_URL){
    const payload=await response.json().catch(()=>null);
@@ -57,7 +57,7 @@ export async function runPlatformMonitor(env,scheduledTime=Date.now()){
  try{
   const [site,api,db]=await Promise.all([
    probe(SITE_URL),
-   probe(API_HEALTH_URL),
+   env.WEB_API?.fetch ? probe(API_HEALTH_URL,env.WEB_API.fetch.bind(env.WEB_API)) : Promise.resolve({ok:false,error:"service_binding_unavailable"}),
    env.DB.prepare("SELECT 1 AS ok").first().then(row=>({ok:Number(row?.ok)===1})).catch(()=>({ok:false}))
   ]);
   checks.frontend=site;checks.webApi=api;checks.database=db;
