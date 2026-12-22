@@ -15,13 +15,20 @@ const pagesWorkflow = read(".github/workflows/deploy-github-pages.yml");
 const browserWorkflow = read(".github/workflows/eventhub-browser-smoke.yml");
 const iconGenerator = read("scripts/generate-pwa-icons.mjs");
 const frontend = read("assets/hostel5.js");
+const boot = read("assets/hostel5-boot.js");
+const robots = read("robots.txt");
+const sitemap = read("sitemap.xml");
+const notFoundPage = read("404.html");
 const qrDecoder = read("assets/jsQR.js");
 const qrLicense = read("assets/JSQR-LICENSE.txt");
 
 test("GitHub Pages publishes the service worker, web manifest and generated install icons", () => {
-  assert.ok(html.includes('navigator.serviceWorker.register("/service-worker.js"'));
-  assert.ok(html.includes('updateViaCache:"none"'));
-  assert.ok(html.includes('["localhost","127.0.0.1"].includes(location.hostname)'));
+  assert.ok(html.includes('/assets/hostel5-boot.js'));
+  assert.ok(boot.includes('navigator.serviceWorker.register("/service-worker.js"'));
+  assert.ok(boot.includes('updateViaCache:"none"'));
+  assert.ok(boot.includes('["localhost","127.0.0.1"].includes(location.hostname)'));
+  assert.ok(!html.includes('<script>'), "index.html must not contain inline scripts");
+  assert.ok(!/\son[a-z]+="/.test(html), "index.html must not contain inline event handlers");
   assert.ok(html.includes('rel="apple-touch-icon"'));
   assert.ok(pagesWorkflow.includes("cp service-worker.js _site/"));
   assert.ok(pagesWorkflow.includes("cp site.webmanifest _site/"));
@@ -34,6 +41,27 @@ test("GitHub Pages publishes the service worker, web manifest and generated inst
   assert.ok(browserWorkflow.includes("cp service-worker.js _site/"));
   assert.ok(browserWorkflow.includes("cp site.webmanifest _site/"));
   assert.ok(browserWorkflow.includes("node scripts/generate-pwa-icons.mjs _site/assets"));
+});
+
+test("SEO files and document metadata are present and published", () => {
+  assert.ok(html.includes('<link rel="canonical" href="https://ksmuhostel5.cc.cd/">'));
+  assert.ok(html.includes('<script type="application/ld+json">'));
+  assert.ok(html.includes("<noscript>"));
+  assert.ok(robots.includes("User-agent: *"));
+  assert.ok(robots.includes("Allow: /"));
+  assert.ok(robots.includes("Sitemap: https://ksmuhostel5.cc.cd/sitemap.xml"));
+  assert.ok(sitemap.includes("<loc>https://ksmuhostel5.cc.cd/</loc>"));
+  assert.ok(notFoundPage.includes('location.replace("/#"'));
+  assert.ok(notFoundPage.includes('http-equiv="Content-Security-Policy"'));
+  assert.ok(pagesWorkflow.includes("cp robots.txt _site/"));
+  assert.ok(pagesWorkflow.includes("cp sitemap.xml _site/"));
+  assert.ok(pagesWorkflow.includes("cp 404.html _site/"));
+  assert.ok(pagesWorkflow.includes("test -s _site/robots.txt"));
+  assert.ok(pagesWorkflow.includes("test -s _site/sitemap.xml"));
+  assert.ok(pagesWorkflow.includes("test -s _site/404.html"));
+  assert.ok(browserWorkflow.includes("cp robots.txt _site/"));
+  assert.ok(browserWorkflow.includes("cp sitemap.xml _site/"));
+  assert.ok(browserWorkflow.includes("cp 404.html _site/"));
 });
 
 test("PWA manifest is scoped, standalone-installable and has standard any/maskable PNG icons", () => {
@@ -51,9 +79,10 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v6"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v8"'));
+  assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
-  assert.ok(worker.includes('"/assets/jsQR.js"'));
+  assert.ok(!worker.includes('"/assets/jsQR.js"'), "large QR decoder must load on demand, not at install");
   assert.ok(worker.includes('"/assets/pwa-icon-192.png"'));
   assert.ok(worker.includes('"/assets/pwa-icon-512.png"'));
   assert.ok(worker.includes("async function precacheShell()"));
@@ -97,7 +126,7 @@ test("PWA QR decoder is vendored locally and keeps its Apache 2.0 licence", () =
   assert.ok(qrDecoder.includes('root["jsQR"]'));
   assert.ok(qrLicense.includes("Apache License"));
   assert.ok(qrLicense.includes("Version 2.0"));
-  assert.ok(worker.includes('"/assets/jsQR.js"'));
+  assert.ok(!worker.includes('"/assets/jsQR.js"'));
 });
 
 test("Safari camera scanner has a jsQR fallback when BarcodeDetector is unavailable", () => {
