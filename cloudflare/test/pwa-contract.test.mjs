@@ -15,13 +15,17 @@ const pagesWorkflow = read(".github/workflows/deploy-github-pages.yml");
 const browserWorkflow = read(".github/workflows/eventhub-browser-smoke.yml");
 const iconGenerator = read("scripts/generate-pwa-icons.mjs");
 const frontend = read("assets/hostel5.js");
+const boot = read("assets/hostel5-boot.js");
 const qrDecoder = read("assets/jsQR.js");
 const qrLicense = read("assets/JSQR-LICENSE.txt");
 
 test("GitHub Pages publishes the service worker, web manifest and generated install icons", () => {
-  assert.ok(html.includes('navigator.serviceWorker.register("/service-worker.js"'));
-  assert.ok(html.includes('updateViaCache:"none"'));
-  assert.ok(html.includes('["localhost","127.0.0.1"].includes(location.hostname)'));
+  assert.ok(html.includes('/assets/hostel5-boot.js'));
+  assert.ok(boot.includes('navigator.serviceWorker.register("/service-worker.js"'));
+  assert.ok(boot.includes('updateViaCache:"none"'));
+  assert.ok(boot.includes('["localhost","127.0.0.1"].includes(location.hostname)'));
+  assert.ok(!html.includes('<script>'), "index.html must not contain inline scripts");
+  assert.ok(!/\son[a-z]+="/.test(html), "index.html must not contain inline event handlers");
   assert.ok(html.includes('rel="apple-touch-icon"'));
   assert.ok(pagesWorkflow.includes("cp service-worker.js _site/"));
   assert.ok(pagesWorkflow.includes("cp site.webmanifest _site/"));
@@ -51,7 +55,8 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v6"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v7"'));
+  assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(worker.includes('"/assets/jsQR.js"'));
   assert.ok(worker.includes('"/assets/pwa-icon-192.png"'));
