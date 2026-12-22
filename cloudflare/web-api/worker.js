@@ -1,11 +1,41 @@
 import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
 import { encryptBackup, decryptBackup } from "../backup-crypto.js";
+import { handleSuperAdminAiRequest, pruneSuperAdminAiData } from "./super-admin-ai.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
 const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
+
+// Cache only anonymous, successful public catalogue responses at the edge.
+// Authenticated/cookie-bearing requests always bypass this cache. Browser
+// caching remains disabled; the 15-second TTL applies only to the Worker cache.
+async function cachedPublicJson(request,cachePath,load){
+ if(request.method!=="GET"||request.headers.has("Authorization")||request.headers.has("Cookie"))return load();
+ const cacheKey=new Request(new URL(cachePath,request.url).toString(),{method:"GET"});
+ try{
+  const hit=await caches.default.match(cacheKey);
+  if(hit){
+   const headers=new Headers(hit.headers);
+   headers.set("Cache-Control","no-store");
+   headers.set("X-EventHub-Cache","HIT");
+   return new Response(hit.body,{status:hit.status,statusText:hit.statusText,headers});
+  }
+ }catch(error){console.warn("EventHub public cache read bypassed:",error?.message||"unknown");}
+ const response=await load();
+ if(response.status!==200)return response;
+ try{
+  const clone=response.clone(),headers=new Headers(clone.headers);
+  headers.set("Cache-Control","public, max-age=15");
+  headers.delete("Set-Cookie");
+  await caches.default.put(cacheKey,new Response(clone.body,{status:clone.status,statusText:clone.statusText,headers}));
+ }catch(error){console.warn("EventHub public cache write bypassed:",error?.message||"unknown");}
+ const headers=new Headers(response.headers);
+ headers.set("Cache-Control","no-store");
+ headers.set("X-EventHub-Cache","MISS");
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 const now = () => new Date().toISOString();
 function eventEndTimestamp(event){
  const date=String(event?.event_date||"").slice(0,10),time=String(event?.event_time||"23:59").slice(0,5),zone=String(event?.timezone||"Europe/Moscow");
@@ -179,6 +209,32 @@ async function sendTargetedAnnouncementEmail(env,row){
  const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
  const result=await response.json().catch(()=>({}));
  if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo did not accept the announcement email.");
+}
+async function processAiAlertEmailOutbox(env,limit=20){
+ if(!env.AUTH?.fetch||!env.EVENTHUB_INTERNAL_SECRET)return {status:"not_configured",sent:0,failed:0};
+ const stamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
+ const rows=await env.DB.prepare("SELECT q.id,q.attempts,q.payload_json,a.email,COALESCE(p.email_enabled,1) AS email_enabled FROM eventhub_ai_alert_email_outbox q JOIN accounts a ON a.id=q.recipient_account_id LEFT JOIN eventhub_web_notification_preferences p ON p.account_id=q.recipient_account_id WHERE q.attempts<5 AND q.next_attempt_at<=? AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(stamp,retryBefore,staleBefore,Math.max(1,Math.min(100,Number(limit)||20))).all();
+ let sent=0,failed=0,skipped=0;
+ for(const row of rows.results||[]){
+  if(Number(row.email_enabled)===0||!String(row.email||"").trim()){
+   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the owner.":"Owner email address is unavailable.",stamp,row.id).run();skipped++;continue;
+  }
+  const claimed=await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id,attempts").bind(stamp,row.id,retryBefore,staleBefore).first();
+  if(!claimed)continue;
+  try{
+   const payload={...parseJson(row.payload_json,{}),type:"ai_alert",to:row.email},body=JSON.stringify(payload);
+   const key=await crypto.subtle.importKey("raw",encoder.encode(env.EVENTHUB_INTERNAL_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+   const signature=b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(body))));
+   const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||result.ok!==true)throw new Error("Owner alert email was not accepted.");
+   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=?").bind(now(),now(),row.id).run();sent++;
+  }catch(error){
+   const delay=Math.min(60,2**Number(claimed.attempts||1))*60*1000,next=new Date(Date.now()+delay).toISOString();
+   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='failed',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(String(error?.message||"Email delivery failed.").slice(0,200),next,now(),row.id).run();failed++;
+  }
+ }
+ return {status:"completed",sent,failed,skipped};
 }
 async function processTargetedAnnouncementEmailOutbox(env,limit=100){
  const nowStamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
@@ -916,14 +972,15 @@ async function runScheduledRestoreRehearsal(env,scheduledTime){
 
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
+ const aiResponse=await handleSuperAdminAiRequest(request,env,url,path,method);if(aiResponse)return aiResponse;
  if(method!=="GET"&&method!=="HEAD"&&method!=="OPTIONS"&&!path.startsWith("/api/super-admin/")&&!path.startsWith("/auth/")&&path!=="/api/health"&&!/^\/api\/admin\/storage\/backups\/[0-9a-f-]{36}\/restore-test$/i.test(path)){
   const lockdown=await env.DB.prepare("SELECT value_json FROM eventhub_platform_settings WHERE setting_key='emergency_lockdown'").first().catch(()=>null);
   if(lockdown&&parseJson(lockdown.value_json,false)===true)return fail("EventHub is in emergency write lockdown. Owner recovery controls remain available.",423);
  }
  if(path==="/health")return json({ok:true,service:"eventhub-web-api",database:"bound",time:now()});
  if(path.startsWith("/auth/"))return authProxy(request,env,url);
- if(path==="/api/public/events"&&method==="GET")return json({ok:true,events:await publicEvents(env)});
- if(path==="/api/public/announcements"&&method==="GET")return json({ok:true,announcements:await publicAnnouncements(env)});
+ if(path==="/api/public/events"&&method==="GET")return cachedPublicJson(request,"/api/public/events",async()=>json({ok:true,events:await publicEvents(env)}));
+ if(path==="/api/public/announcements"&&method==="GET")return cachedPublicJson(request,"/api/public/announcements",async()=>json({ok:true,announcements:await publicAnnouncements(env)}));
  const publicEventMediaMatch=path.match(/^\/api\/public\/event-media\/([0-9a-f-]{36})$/i);
  if(publicEventMediaMatch&&method==="GET"){
   const row=await env.DB.prepare("SELECT o.object_key,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE m.id=? AND o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL").bind(publicEventMediaMatch[1]).first();
@@ -2855,6 +2912,8 @@ export default {async fetch(request,env){
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
+ try{await processAiAlertEmailOutbox(env,25);}catch(error){console.error("EventHub AI alert email outbox failed:",error?.message||"unknown");}
+ try{await pruneSuperAdminAiData(env,scheduledAt);}catch(error){console.error("EventHub AI retention job failed:",error?.message||"unknown");}
  const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
  if(monitorTick){
   try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}

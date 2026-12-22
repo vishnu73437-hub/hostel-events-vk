@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ksmuhostel5.cc.cd/sitemap.xml
