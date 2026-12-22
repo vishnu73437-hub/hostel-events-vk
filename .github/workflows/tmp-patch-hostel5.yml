@@ -1,0 +1,54 @@
+name: Temp patch hostel5 assets
+
+on:
+  push:
+    branches:
+      - security/csp-meta-tags
+    paths:
+      - ".github/workflows/tmp-patch-hostel5.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          css = Path("assets/hostel5.css")
+          c = css.read_text(encoding="utf-8")
+          imp = "@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@400;500;600&display=swap');\n"
+          assert c.startswith(imp), "css import not found"
+          css.write_text(c[len(imp):], encoding="utf-8")
+          js = Path("assets/hostel5.js")
+          s = js.read_text(encoding="utf-8")
+          p1_old = """aria-label="'+safeText(title)+'" onclick="event.stopPropagation()">"""
+          p1_new = """aria-label="'+safeText(title)+'">"""
+          p2_old = 'if(action==="close-modal"){closeModal();return;}'
+          p2_new = 'if(action==="close-modal"){const modal=ev.target.closest(".modal");if(modal&&!modal.contains(actionEl))return;closeModal();return;}'
+          p3_old = """</main><script>window.onload=()=>window.print();</script></body></html>');win.document.close();return;"""
+          p3_new = """</main></body></html>');win.document.close();win.addEventListener("load",()=>win.print());return;"""
+          for old in (p1_old, p2_old, p3_old):
+              assert s.count(old) == 1, "unexpected count: " + old[:40]
+          s = s.replace(p1_old, p1_new).replace(p2_old, p2_new).replace(p3_old, p3_new)
+          js.write_text(s, encoding="utf-8")
+          print("patched")
+          PY
+      - name: Commit and push
+        run: |
+          git config user.name "Freebuff"
+          git config user.email "freebuff@users.noreply.github.com"
+          git add assets/hostel5.css assets/hostel5.js
+          git commit -F - <<'EOF'
+          Finish CSP cleanup: move inline scripts to boot file and fix popup/modal handlers
+
+          Keeps script-src free of unsafe-inline and lets the app load fonts and assets without CSP blocks.
+
+          🤖 Generated with Freebuff
+          Co-Authored-By: Freebuff <noreply@freebuff.com>
+          EOF
+          git push
