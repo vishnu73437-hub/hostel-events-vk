@@ -103,7 +103,7 @@ jobs:
           test -s _site/assets/hostel5-building.webp
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
@@ -183,7 +183,7 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   verify-production:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
