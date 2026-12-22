@@ -27,6 +27,9 @@ const state = {
   volunteerShifts: [],
   adminAnalytics: null,
   superAdminProviders: [],
+  superAdminProvidersLoading: false,
+  superAdminProvidersError: "",
+  superAdminLoadErrors: [],
   superAdminSearchQuery: "",
   superAdminSearchResults: null,
   superAdminInvitations: [],
@@ -360,7 +363,7 @@ function workspaceAdmin(path){
  }
  if(path==="/admin"){
   const m=state.adminSummary||{};
-  return pageHead("ADMINISTRATION","Admin overview","Live counts from the production Cloudflare API.")+'<div class="stats">'+statCard("Events",money(m.events),"Production records","◫")+statCard("Registrations",money(m.registrations),"Production records","▤")+statCard("Checked in",money(m.checkedIn),"Verified attendance records","✓")+statCard("Volunteers",money(m.volunteers),"Active volunteer accounts","♙")+'</div><div class="split"><article class="glass panel"><div class="panel-head"><h3>Recent events</h3><a class="text-link" href="#/admin/events" data-route="/admin/events">All events</a></div>'+(events.length?events.slice(0,6).map(e=>'<div class="list-item"><div class="list-main"><b>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</b><span>'+safeText([e.event_date,e.event_time,e.venue].filter(Boolean).join(" · "))+'</span></div><span class="badge">'+safeText(e.status||"unknown")+'</span></div>').join(""):empty("No event records returned."))+'</article><article class="glass panel"><div class="panel-head"><h3>Pending registrations</h3><a class="text-link" href="#/admin/registrations" data-route="/admin/registrations">Review</a></div>'+((regs.filter(r=>r.status==="pending"||r.status==="waitlisted").slice(0,6).map(r=>'<div class="list-item"><div class="list-main"><b>'+safeText(r.full_name||r.email||"Guest")+'</b><span>'+safeText(r.name||("Event #"+r.event_id))+'</span></div><span class="badge warning">'+safeText(r.status)+'</span></div>').join(""))||empty("No pending registrations."))+'</article></div>';
+  return pageHead("ADMINISTRATION","Admin overview","Live counts from the production Cloudflare API.")+'<div class="stats">'+statCard("Events",formatNumber(m.events),"Production records","◫")+statCard("Registrations",formatNumber(m.registrations),"Production records","▤")+statCard("Checked in",formatNumber(m.checkedIn),"Verified attendance records","✓")+statCard("Volunteers",formatNumber(m.volunteers),"Active volunteer accounts","♙")+'</div><div class="split"><article class="glass panel"><div class="panel-head"><h3>Recent events</h3><a class="text-link" href="#/admin/events" data-route="/admin/events">All events</a></div>'+(events.length?events.slice(0,6).map(e=>'<div class="list-item"><div class="list-main"><b>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</b><span>'+safeText([e.event_date,e.event_time,e.venue].filter(Boolean).join(" · "))+'</span></div><span class="badge">'+safeText(e.status||"unknown")+'</span></div>').join(""):empty("No event records returned."))+'</article><article class="glass panel"><div class="panel-head"><h3>Pending registrations</h3><a class="text-link" href="#/admin/registrations" data-route="/admin/registrations">Review</a></div>'+((regs.filter(r=>r.status==="pending"||r.status==="waitlisted").slice(0,6).map(r=>'<div class="list-item"><div class="list-main"><b>'+safeText(r.full_name||r.email||"Guest")+'</b><span>'+safeText(r.name||("Event #"+r.event_id))+'</span></div><span class="badge warning">'+safeText(r.status)+'</span></div>').join(""))||empty("No pending registrations."))+'</article></div>';
  }
  if(path==="/admin/events"){
   return pageHead("EVENT MANAGEMENT","Events","Production event records returned by Cloudflare D1.",'<a class="btn btn-primary btn-small" href="#/admin/events/new" data-route="/admin/events/new">Create event</a>')+'<div class="glass panel">'+(events.length?table(["Event","Date","Venue","Status","Registration"],events.map(e=>[safeText(e.title_en||e.name||("Event #"+e.id)),safeText(e.event_date||"—"),safeText(e.venue||"—"),safeText(e.status||"—"),e.registration_open?"Open":"Closed"])):empty("No event records returned by the production API."))+'</div>';
@@ -406,7 +409,7 @@ function workspaceAdmin(path){
  }
  if(path==="/admin/analytics"){
   const a=state.adminAnalytics||{},days=Array.isArray(a.byDay)?a.byDay:[],max=Math.max(1,...days.map(x=>Number(x.total)||0));
-  return pageHead("ANALYTICS","Production analytics","Counts and daily registration activity returned by Cloudflare. No estimated or sample figures.")+'<div class="stats">'+statCard("Registrations",money(a.registrations?.total??0),"All records","▤")+statCard("Participants",money(a.registrations?.participants??0),"Distinct accounts","♙")+statCard("Attendance scans",money((a.attendance||[]).reduce((n,x)=>n+Number(x.scans||0),0)),"Recorded scans","✓")+'</div><div class="glass panel"><h3>Registrations by day</h3>'+(days.length?'<div class="chart">'+days.map(d=>'<div class="bar-col"><div class="bar" style="height:'+Math.max(3,Number(d.total||0)/max*100)+'%"></div><span>'+safeText(d.day)+'</span></div>').join("")+'</div>':empty("No daily registration data yet."))+'</div><div class="glass panel"><h3>Registration status</h3>'+((a.byStatus||[]).length?table(["Status","Count"],a.byStatus.map(x=>[safeText(x.status),money(x.total)])):empty("No registration status data."))+'</div>';
+  return pageHead("ANALYTICS","Production analytics","Counts and daily registration activity returned by Cloudflare. No estimated or sample figures.")+'<div class="stats">'+statCard("Registrations",formatNumber(a.registrations?.total??0),"All records","▤")+statCard("Participants",formatNumber(a.registrations?.participants??0),"Distinct accounts","♙")+statCard("Attendance scans",formatNumber((a.attendance||[]).reduce((n,x)=>n+Number(x.scans||0),0)),"Recorded scans","✓")+'</div><div class="glass panel"><h3>Registrations by day</h3>'+(days.length?'<div class="chart">'+days.map(d=>'<div class="bar-col"><div class="bar" style="height:'+Math.max(3,Number(d.total||0)/max*100)+'%"></div><span>'+safeText(d.day)+'</span></div>').join("")+'</div>':empty("No daily registration data yet."))+'</div><div class="glass panel"><h3>Registration status</h3>'+((a.byStatus||[]).length?table(["Status","Count"],a.byStatus.map(x=>[safeText(x.status),formatNumber(x.total)])):empty("No registration status data."))+'</div>';
  }
  if(path==="/admin/communications"){
   const items=state.adminAnnouncements||[];
@@ -471,7 +474,7 @@ function toast(message){
  window.setTimeout(()=>item.remove(),4300);
 }
 function openModal(title,body){
- $("#modal-root").innerHTML='<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="'+safeText(title)+'" onclick="event.stopPropagation()"><div class="modal-head"><div><div class="eyebrow">'+t("brand")+'</div><h3>'+safeText(title)+'</h3></div><button class="modal-x" data-action="close-modal" aria-label="Close">×</button></div>'+body+'</section></div>';
+ $("#modal-root").innerHTML='<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="'+safeText(title)+'"><div class="modal-head"><div><div class="eyebrow">'+t("brand")+'</div><h3>'+safeText(title)+'</h3></div><button class="modal-x" data-action="close-modal" aria-label="Close">×</button></div>'+body+'</section></div>';
 }
 function showRoleModal(){
  const roles=[["participant","◎","/me",state.lang==="en"?"Registrations, tickets and your profile":"Регистрации, билеты и профиль"],["volunteer","▦","/volunteer",state.lang==="en"?"Shifts, scanner and attendance":"Смены, сканер и посещаемость"],["organizer","◫","/organizer",state.lang==="en"?"Assigned events, tasks and reports":"События, задачи и отчёты"],["admin","⚙","/admin",state.lang==="en"?"Platform operations and management":"Управление платформой и событиями"]];
@@ -702,7 +705,7 @@ document.addEventListener("click",async ev=>{
  if(action==="language"){setLanguage();return;}
  if(action==="theme"){setTheme();return;}
 
- if(action==="close-modal"){closeModal();return;}
+ if(action==="close-modal"){const modal=ev.target.closest(".modal");if(modal&&!modal.contains(actionEl))return;closeModal();return;}
  if(action==="role-choice"){const role=actionEl.dataset.role;state.role=role;closeModal();go(roleHome[role]||"/me");return;}
  if(action==="open-event"){state.selectedEvent=actionEl.dataset.id;go("/events/"+state.selectedEvent);return;}
  if(action==="load-event-media"){const eventId=$("#event-media-event")?.value||"";if(!eventId)return;state.eventMediaEventId=eventId;state.adminEventMedia=[];state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();return;}
@@ -1729,6 +1732,11 @@ function displayDate(value){
  const d=new Date(value+"T00:00:00");
  return Number.isNaN(d.getTime())?safeText(value):d.toLocaleDateString(state.lang==="ru"?"ru-RU":"en-US",{year:"numeric",month:"short",day:"numeric"});
 }
+function formatNumber(value,maximumFractionDigits=0){
+ const number=Number(value??0);
+ if(!Number.isFinite(number))return "—";
+ return new Intl.NumberFormat(state.lang==="ru"?"ru-RU":"en-US",{maximumFractionDigits}).format(number);
+}
 function displayDateTime(value){
  if(!value)return "—";
  const d=new Date(value);
@@ -1777,9 +1785,33 @@ function roleSidebar(role,path){
  const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
  return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
+function accountRoleIdentity(accountEmail){
+ if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
+ const labels={super_admin:"Super Admin",admin:"Admin",volunteer:"Volunteer",participant:"Participant"};
+ const grants=Array.isArray(state.roles)?state.roles:[];
+ const globalSuperAdmin=hasWebRole("super_admin");
+ const visibleRoles=[];
+ if(globalSuperAdmin)visibleRoles.push("Super Admin");
+ else if(hasWebRole("admin"))visibleRoles.push("Admin");
+ if(!globalSuperAdmin&&!hasWebRole("admin")&&hasWebRole("volunteer"))visibleRoles.push("Volunteer");
+ for(const grant of grants){
+  if(!grant||!grant.role||grant.role==="super_admin"&&globalSuperAdmin)continue;
+  if(grant.role==="admin"&&hasWebRole("admin")||grant.role==="volunteer"&&hasWebRole("volunteer")){
+   const label=labels[grant.role]||safeText(grant.role);
+   const scoped=grant.event_id!=null?" · event "+safeText(grant.event_id):"";
+   const value=label+scoped;
+   if(!visibleRoles.includes(value))visibleRoles.push(value);
+  }
+ }
+ if(!visibleRoles.length)visibleRoles.push("Participant");
+ return '<div class="account-identity"><span class="tiny">SIGNED IN</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
+}
 function workspaceLayout(role,path,content){
+ const accountEmail=state.account?.email||"";
  const desc=role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, shifts, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.";
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main"><div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar"><span class="badge">'+safeText(state.account?.email||"")+'</span><button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>'+content+'</div></div></div>'+footer();
+ const isOwnerControlCentre=role==="admin"&&path==="/admin/control-centre";
+ const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>';
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+footer();
 }
 function loadWorkspaceData(path){
  let key="",job=null;
@@ -1828,29 +1860,44 @@ function loadWorkspaceData(path){
    superAdmin:async()=>{
     const specs=[
      ["overview","/api/super-admin/overview"],["users","/api/super-admin/users?limit=100"],
-     ["providers","/api/super-admin/providers"],["invitations","/api/super-admin/invitations"],
-     ["securityEvents","/api/super-admin/security/events"],["incidents","/api/super-admin/security/incidents"],
-     ["operations","/api/super-admin/operations"],["settings","/api/super-admin/settings"],
-     ["reviews","/api/super-admin/access-reviews"]
+     ["invitations","/api/super-admin/invitations"],["securityEvents","/api/super-admin/security/events"],
+     ["incidents","/api/super-admin/security/incidents"],["operations","/api/super-admin/operations"],
+     ["settings","/api/super-admin/settings"],["reviews","/api/super-admin/access-reviews"]
     ];
-    const results=await Promise.allSettled(specs.map(([,path])=>Promise.race([
-     apiRequest(path),
-     new Promise((_,reject)=>window.setTimeout(()=>reject(new Error("Request timed out after 12 seconds.")),12000))
-    ])));
+    const requestWithTimeout=(endpoint,milliseconds)=>new Promise((resolve,reject)=>{
+     const timer=window.setTimeout(()=>reject(new Error("Request timed out after "+Math.round(milliseconds/1000)+" seconds.")),milliseconds);
+     apiRequest(endpoint).then(value=>{window.clearTimeout(timer);resolve(value);},error=>{window.clearTimeout(timer);reject(error);});
+    });
+    state.superAdminLoadErrors=[];
+    state.superAdminProviders=[];
+    state.superAdminProvidersLoading=true;
+    state.superAdminProvidersError="";
+    // Provider readiness performs external B2, GitHub and Workers AI probes.
+    // Keep it off the critical path so the Owner control centre opens promptly.
+    void requestWithTimeout("/api/super-admin/providers",20000)
+     .then(result=>{state.superAdminProviders=result.providers||[];})
+     .catch(error=>{state.superAdminProvidersError=error.message||"Provider inventory could not be loaded.";})
+     .finally(()=>{state.superAdminProvidersLoading=false;if(currentRoute()===path)render();});
+    const results=await Promise.allSettled(specs.map(([,endpoint])=>requestWithTimeout(endpoint,8000)));
     const values={},errors=[];
     results.forEach((result,index)=>{
-     const [key,path]=specs[index];
+     const [key,endpoint]=specs[index];
      if(result.status==="fulfilled")values[key]=result.value;
-     else{values[key]={};errors.push({section:key,path,message:result.reason?.message||"Request failed"});}
+     else{values[key]={};errors.push({section:key,path:endpoint,message:result.reason?.message||"Request failed"});}
     });
     state.superAdminLoadErrors=errors;
-    const overview=values.overview,users=values.users,providers=values.providers,invitations=values.invitations,
-     securityEvents=values.securityEvents,incidents=values.incidents,operations=values.operations,settings=values.settings,reviews=values.reviews;
-    state.superAdminOverview=overview.overview||{};state.superAdminUsers=users.users||[];
-    state.superAdminProviders=providers.providers||[];state.superAdminInvitations=invitations.invitations||[];
-    state.superAdminInvitationEvents=invitations.events||[];state.superAdminSecurityEvents=securityEvents.events||[];
-    state.superAdminIncidents=incidents.incidents||[];state.superAdminOperations={alerts:operations.alerts||[],runs:operations.runs||[],backups:operations.backups||[]};
-    state.superAdminSettings=settings.settings||[];state.superAdminReviews=reviews.reviews||[];
+    const overview=values.overview||{},users=values.users||{},invitations=values.invitations||{},
+     securityEvents=values.securityEvents||{},incidents=values.incidents||{},operations=values.operations||{},
+     settings=values.settings||{},reviews=values.reviews||{};
+    state.superAdminOverview=overview.overview||{};
+    state.superAdminUsers=users.users||[];
+    state.superAdminInvitations=invitations.invitations||[];
+    state.superAdminInvitationEvents=invitations.events||[];
+    state.superAdminSecurityEvents=securityEvents.events||[];
+    state.superAdminIncidents=incidents.incidents||[];
+    state.superAdminOperations={alerts:operations.alerts||[],runs:operations.runs||[],backups:operations.backups||[]};
+    state.superAdminSettings=settings.settings||[];
+    state.superAdminReviews=reviews.reviews||[];
    },   adminSummary:async()=>{
     const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
     state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];
@@ -1873,6 +1920,15 @@ function loadWorkspaceData(path){
     state.adminAttendance=p.attendance||[];
    },
    adminAudit:async()=>{const p=await apiRequest("/api/admin/audit");state.adminAudit=p.audit||[];},
+   emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
+   adminMedia:async()=>{
+    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const eventId=state.eventMediaEventId||String(state.adminEvents.find(e=>e.status!=="archived")?.id||"");state.eventMediaEventId=eventId;
+    state.adminEventMedia=[];
+    if(eventId){const media=await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];
+     await Promise.all(state.adminEventMedia.map(async item=>{try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/event-media/"+encodeURIComponent(item.id)+"/file",{headers:{"Authorization":"Bearer "+sessionToken()}});if(response.ok)item.previewUrl=URL.createObjectURL(await response.blob());}catch{}}));
+    }
+   },
    adminSupport:async()=>{
     const [queue,roles,settings]=await Promise.all([apiRequest("/api/admin/support"),apiRequest("/api/admin/roles"),hasWebRole("super_admin")?apiRequest("/api/admin/support/settings"):Promise.resolve({settings:null})]);
     state.adminSupportThreads=queue.threads||[];state.adminRoles=roles.roles||[];state.adminSupportSettings=settings.settings||null;
@@ -1911,8 +1967,8 @@ function renderSuperAdminControlCentre(){
   const action=status==="Pending"?'<form data-form="super-admin-invitation-revoke" class="toolbar"><input type="hidden" name="invitationId" value="'+safeText(inv.id)+'"><button class="btn btn-ghost btn-small" type="submit">Revoke</button></form>':"—";
   return [safeText(inv.email),safeText(inv.role),safeText(inv.event_name||"All events"),safeText(status),displayDateTime(inv.created_at),displayDateTime(inv.expires_at),action];
  });
- return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.")+(state.superAdminLoadErrors?.length?'<div class="notice error"><b>Some sections could not load.</b><ul>'+state.superAdminLoadErrors.map(x=>'<li>'+safeText(x.section)+': '+safeText(x.message)+'</li>').join('')+'</ul></div>':'')+
- '<div class="stats">'+statCard("Accounts",money(o.accounts||0),"Registered identities","♙")+statCard("Assigned users",money(o.assignedUsers||0),"Users with roles","◎")+statCard("Open incidents",money(o.openIncidents||0),"Security cases","⚑")+statCard("Open alerts",money(o.openAlerts||0),"Operations alerts","◷")+'</div>'+
+ return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.",accountRoleIdentity(state.account?.email||"")+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button>')+(state.superAdminLoadErrors?.length?'<div class="notice error"><b>Some sections could not load.</b><ul>'+state.superAdminLoadErrors.map(x=>'<li>'+safeText(x.section)+': '+safeText(x.message)+'</li>').join('')+'</ul></div>':'')+
+ '<div class="stats">'+statCard("Accounts",formatNumber(o.accounts||0),"Registered identities","♙")+statCard("Assigned users",formatNumber(o.assignedUsers||0),"Users with roles","◎")+statCard("Open incidents",formatNumber(o.openIncidents||0),"Security cases","⚑")+statCard("Open alerts",formatNumber(o.openAlerts||0),"Operations alerts","◷")+'</div>'+
 
  '<section class="glass panel"><div class="panel-head"><h3>Global search</h3><span class="badge">Primary Owner only</span></div>'+
  '<form data-form="super-admin-global-search" class="field-row"><div class="field"><label>Search the platform</label><input class="input" type="search" name="q" minlength="2" maxlength="100" value="'+safeText(state.superAdminSearchQuery||"")+'" placeholder="Email, name, event, registration or incident" required></div><button class="btn btn-primary" type="submit">Search</button></form>'+
@@ -1932,7 +1988,7 @@ function renderSuperAdminControlCentre(){
  (invitationRows.length?table(["Email","Role","Scope","Status","Created","Expires","Action"],invitationRows):'<p class="muted">No Admin or Volunteer invitations have been created.</p>')+
  '<p class="tiny">Organizer invitations are not enabled in the current production role schema; this form only grants the verified Admin and event-scoped Volunteer roles.</p></section>'+
 
- '<section class="glass panel"><div class="panel-head"><h3>Provider readiness</h3><span class="badge">Live · read-only</span></div>'+(providers.length?table(["Provider","Status","Details"],providers.map(p=>[safeText(p.label),safeText(p.status),safeText(p.detail)+(p.latencyMs==null?"":" · "+money(p.latencyMs)+" ms")])):'<p class="muted">Provider inventory is not available.</p>')+'<p class="tiny">This view reports configured bindings and safe connectivity checks only. It never displays credentials or changes provider settings.</p></section>'+
+ '<section class="glass panel"><div class="panel-head"><h3>Provider readiness</h3><span class="badge">Live · read-only</span></div>'+(state.superAdminProvidersLoading?'<p class="muted">Checking provider health in the background. Core controls remain available.</p>':state.superAdminProvidersError?'<div class="notice error">'+safeText(state.superAdminProvidersError)+'</div>':providers.length?table(["Provider","Status","Details"],providers.map(p=>[safeText(p.label),safeText(p.status),safeText(p.detail)+(p.latencyMs==null?"":" · "+formatNumber(p.latencyMs,1)+" ms")])):'<p class="muted">Provider inventory is not available.</p>')+'<p class="tiny">This view reports configured bindings and safe connectivity checks only. It never displays credentials or changes provider settings.</p></section>'+
  '<div class="split"><section class="glass panel"><div class="panel-head"><h3>Identity & access</h3><span class="badge">Owner only</span></div>'+ (users.length?table(["Name","Email","Status","Roles","Account action"],userRows):'<p class="muted">No accounts found.</p>')+'</section><aside class="stack"><article class="glass panel"><h3>Latest backup</h3>'+(backup?'<p><b>'+safeText(backup.status)+'</b></p><p class="muted">'+safeText(backup.id||"")+' · '+safeText(backup.size_bytes||"")+' bytes</p><p class="muted">'+displayDateTime(backup.completed_at||backup.created_at)+'</p>':'<p class="muted">No backup record is available.</p>')+'</article><article class="glass panel"><h3>Global settings</h3>'+['registration_paused','emergency_lockdown'].map(key=>{const item=(state.superAdminSettings||[]).find(x=>x.setting_key===key),value=item?.value;return '<form data-form="super-admin-setting" class="field"><input type="hidden" name="key" value="'+key+'"><label>'+(key==="emergency_lockdown"?"Emergency write lockdown":"Pause new registrations")+'</label>'+(key==="public_banner"?'<input class="input" name="value" maxlength="240" value="'+safeText(typeof value==="string"?value:"")+'">':'<select class="select" name="value"><option value="false" '+(value===true?"":"selected")+'>Off</option><option value="true" '+(value===true?"selected":"")+'>On</option></select>')+'<p class="tiny">'+(key==="emergency_lockdown"?"Blocks non-owner write operations during an incident while preserving sign-in, Owner recovery controls and isolated restore tests.":"Temporarily prevents new event registrations.")+'</p><button class="btn btn-ghost btn-small" type="submit">Save</button></form>';}).join("")+'</article></aside></div>'+
  '<div class="split"><section class="glass panel"><h3>Security incidents</h3><form data-form="super-admin-incident" class="stack"><div class="field"><label>Incident title</label><input class="input" name="title" minlength="4" maxlength="160" required></div><div class="field"><label>Severity</label><select class="select" name="severity"><option>low</option><option selected>medium</option><option>high</option><option>critical</option></select></div><div class="field"><label>Summary</label><textarea class="textarea" name="summary" maxlength="4000"></textarea></div><button class="btn btn-primary" type="submit">Open incident</button></form>'+(incidentRows.length?table(["Incident","Severity","Status","Updated"],incidentRows):'<p class="muted">No incidents recorded.</p>')+'</section><section class="glass panel"><h3>Operations alerts</h3>'+(alertRows.length?table(["Alert","Severity","Status","Created"],alertRows):'<p class="muted">No operations alerts recorded.</p>')+'<h3 style="margin-top:22px">Recent automation runs</h3>'+((ops.runs||[]).length?table(["Automation","Status","Started"],ops.runs.slice(0,8).map(x=>[safeText(x.automation_key),safeText(x.status),displayDateTime(x.started_at)])):'<p class="muted">No automation runs recorded.</p>')+'</section></div>'+
  '<section class="glass panel"><h3>Security event timeline</h3>'+(eventRows.length?table(["Event","Severity","Actor","Subject","Date"],eventRows):'<p class="muted">No security events recorded.</p>')+'</section>'+
@@ -2146,7 +2202,21 @@ function workspaceAdmin(path){
   const summaries=(state.adminFeedbackSummaries||[]).map(item=>'<div class="list-item"><div class="list-main"><b>Event #'+safeText(item.event_id)+'</b><span>'+safeText(item.responses)+' '+(en?"responses":"ответов")+'</span></div><strong>'+safeText(item.average_rating||"—")+'/5</strong></div>').join("");
   return pageHead(en?"EVENT FEEDBACK":"ОТЗЫВЫ О МЕРОПРИЯТИЯХ",en?"Feedback & reviews":"Отзывы и оценки",en?"Review verified attendee feedback. Private submissions remain private; only public submissions can be published after moderation.":"Модерация отзывов подтверждённых посетителей. Личные отзывы остаются закрытыми; публиковать можно только отзывы с согласием на публичный показ.")+'<div class="stack"><section class="glass panel"><h3>'+(en?"Event rating summaries":"Сводка оценок")+'</h3>'+(summaries||emptyPanel(en?"No feedback has been submitted.":"Пока нет отзывов."))+'</section><section class="glass panel"><h3>'+(en?"Submitted feedback":"Отправленные отзывы")+'</h3><div class="table-wrap">'+(rows.length?table([en?"Event":"Мероприятие",en?"Date":"Дата",en?"Rating":"Оценка",en?"Participant":"Участник",en?"Comment":"Отзыв",en?"Suggestion":"Предложение",en?"Visibility / status":"Видимость / статус",en?"Moderation":"Модерация"],rows):emptyPanel(en?"No feedback to moderate yet.":"Пока нечего модерировать."))+'</div></section></div>';
  }
- const summary=state.adminSummary||{};
+ const summary=state.adminSummary||{},events=state.adminEvents||[];
+ if(path==="/admin/email-templates"){
+  if(!hasWebRole("super_admin"))return emptyPanel("Primary Owner permission required for global email templates.");
+  const rows=(state.emailTemplates||[]).filter(x=>x.scope_event_id==null);
+  const selected=rows.find(x=>x.id===state.emailTemplateEditId)||null;
+  const draft=state.emailTemplateDraft||selected||{template_key:"registration_confirmation",subject_en:"EventHub · Registration received",subject_ru:"EventHub · Регистрация получена",heading_en:"Registration received",heading_ru:"Регистрация получена",body_en:"Hello {{name}}, your registration for {{eventTitle}} has been received.",body_ru:"Здравствуйте, {{name}}, ваша регистрация на событие {{eventTitle}} получена.",cta_label_en:"Open EventHub",cta_label_ru:"Открыть EventHub",cta_route:"notifications"};
+  return pageHead("EMAIL OPERATIONS","Email templates","Create bilingual, versioned templates. Authentication and password-reset emails remain locked system messages.")+'<div class="split"><form class="glass panel" data-form="email-template" data-template-id="'+safeText(draft.id||"")+'"><h3>'+(draft.id?"Edit draft":"New template version")+'</h3><div class="field"><label>Message type</label><select class="select" name="template_key">'+["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","admin_new_registration"].map(k=>'<option value="'+k+'" '+(draft.template_key===k?"selected":"")+'>'+k.replace(/_/g," ")+'</option>').join("")+'</select></div><div class="field-row"><div class="field"><label>Subject (English)</label><input class="input" name="subject_en" maxlength="180" required value="'+safeText(draft.subject_en||"")+'"></div><div class="field"><label>Тема (Русский)</label><input class="input" name="subject_ru" maxlength="180" required value="'+safeText(draft.subject_ru||"")+'"></div></div><div class="field-row"><div class="field"><label>Heading (English)</label><input class="input" name="heading_en" maxlength="180" required value="'+safeText(draft.heading_en||"")+'"></div><div class="field"><label>Заголовок (Русский)</label><input class="input" name="heading_ru" maxlength="180" required value="'+safeText(draft.heading_ru||"")+'"></div></div><div class="field-row"><div class="field"><label>Body (English)</label><textarea class="textarea" name="body_en" required>'+safeText(draft.body_en||"")+'</textarea></div><div class="field"><label>Текст (Русский)</label><textarea class="textarea" name="body_ru" required>'+safeText(draft.body_ru||"")+'</textarea></div></div><div class="field-row"><div class="field"><label>Button label (English)</label><input class="input" name="cta_label_en" maxlength="80" value="'+safeText(draft.cta_label_en||"")+'"></div><div class="field"><label>Текст кнопки (Русский)</label><input class="input" name="cta_label_ru" maxlength="80" value="'+safeText(draft.cta_label_ru||"")+'"></div></div><div class="field"><label>Button destination</label><select class="select" name="cta_route">'+["notifications","event","feedback","support"].map(k=>'<option value="'+k+'" '+(draft.cta_route===k?"selected":"")+'>'+k+'</option>').join("")+'</select></div><p class="tiny">Allowed placeholders: {{name}}, {{eventTitle}}, {{eventDate}}, {{eventTime}}, {{venue}}, {{status}}. HTML is not accepted.</p><button class="btn btn-primary" type="submit">Save draft</button></form><article class="glass panel"><h3>Template versions</h3>'+(rows.length?rows.map(x=>'<div class="list-item"><div class="list-main"><b>'+safeText(String(x.template_key||"").replace(/_/g," "))+' · v'+x.version+'</b><span>'+safeText(x.status)+(x.scope_event_id?" · event "+x.scope_event_id:" · global")+'</span></div>'+'<button class="action-link" data-action="email-template-test" data-id="'+safeText(x.id)+'">Send test to owner</button>'+(x.status==="draft"?'<button class="action-link" data-action="email-template-edit" data-id="'+safeText(x.id)+'">Edit</button> <button class="action-link" data-action="email-template-publish" data-id="'+safeText(x.id)+'">Publish</button>':"")+'</div>').join(""):'<p class="muted">No custom templates yet. Existing code-managed templates remain active until a custom version is published.</p>')+'</article></div>';
+ }
+ if(path==="/admin/media"){
+  const selected=String(state.eventMediaEventId||events[0]?.id||"");
+  const eventOptions=events.filter(e=>e.status!=="archived").map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===selected?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
+  const photos=state.adminEventMedia||[];
+  const cards=photos.map(m=>'<article class="glass panel"><img src="'+safeText(m.previewUrl||"")+'" alt="'+safeText(state.lang==="ru"?m.alt_ru:m.alt_en)+'" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px" loading="lazy"><div class="list-item"><div class="list-main"><b>'+safeText(m.original_filename||"Event photo")+'</b><span>'+safeText(m.content_type)+' · '+Math.ceil(Number(m.size_bytes||0)/1024)+' KB '+(m.is_cover?"· Cover":"")+'</span></div></div><form data-form="event-media-edit" data-id="'+safeText(m.id)+'"><div class="field"><label>Gallery order</label><input class="input" type="number" name="sort_order" min="0" max="19" value="'+safeText(m.sort_order)+'" required></div><div class="field-row"><div class="field"><label>Alt text (English)</label><input class="input" name="alt_en" maxlength="250" value="'+safeText(m.alt_en||"")+'" required></div><div class="field"><label>Alt text (Russian)</label><input class="input" name="alt_ru" maxlength="250" value="'+safeText(m.alt_ru||"")+'" required></div></div><div class="field-row"><div class="field"><label>Caption (English)</label><input class="input" name="caption_en" maxlength="500" value="'+safeText(m.caption_en||"")+'"></div><div class="field"><label>Caption (Russian)</label><input class="input" name="caption_ru" maxlength="500" value="'+safeText(m.caption_ru||"")+'"></div></div><label><input type="checkbox" name="is_cover" value="true" '+(m.is_cover?"checked":"")+'> Event cover</label><div class="toolbar"><button class="btn btn-ghost btn-small" type="submit">Save photo details</button><button class="btn btn-ghost btn-small" type="button" data-action="event-media-delete" data-id="'+safeText(m.id)+'">Remove</button></div></form></article>').join("");
+  return pageHead("EVENT MEDIA","Event photos","Manage event cover images and photo galleries. Images are stored privately and served through Cloudflare.")+'<article class="glass panel"><div class="field"><label>Choose event</label><select class="select" id="event-media-event">'+eventOptions+'</select></div><button class="btn btn-ghost btn-small" data-action="load-event-media" '+(!selected?"disabled":"")+'>Load gallery</button></article>'+(selected?'<form class="glass panel" data-form="event-media-upload" data-event-id="'+safeText(selected)+'"><h3>Upload photos</h3><div class="field"><label>Image (JPEG, PNG or WebP · up to 10 MB)</label><input class="input" type="file" name="file" accept="image/jpeg,image/png,image/webp" required></div><div class="field-row"><div class="field"><label>Accessibility description (English)</label><input class="input" name="alt_en" maxlength="250" required></div><div class="field"><label>Описание изображения (Русский)</label><input class="input" name="alt_ru" maxlength="250" required></div></div><div class="field-row"><div class="field"><label>Caption (English)</label><input class="input" name="caption_en" maxlength="500"></div><div class="field"><label>Подпись (Русский)</label><input class="input" name="caption_ru" maxlength="500"></div></div><label><input type="checkbox" name="is_cover" value="true"> Set as event cover</label><p class="tiny">Maximum 20 images per event. Draft event photos are private to authorized event managers.</p><button class="btn btn-primary" type="submit">Upload photo</button></form>':"")+'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">'+(cards||'<div class="glass panel">No photos loaded for this event yet.</div>')+'</div>';
+ }
  if(path==="/admin/storage"){
   if(!hasWebRole("super_admin"))return emptyPanel("Super Admin permission required.");
   const backupId=state.storageBackupId||"";
@@ -2298,11 +2368,11 @@ function renderRegistration(id){
  else if(catalog.sessions.length){
   const cards=catalog.sessions.map(session=>{
    const options=catalog.tickets.filter(ticket=>!ticket.session_id||String(ticket.session_id)===String(session.id));
-   return '<div class="list-item session-choice"><div class="list-main"><label><input type="checkbox" name="sessionIds" value="'+safeText(session.id)+'" data-session-select="'+safeText(session.id)+'" '+(options.length?"":"disabled")+'> <b>'+safeText(session.title)+'</b></label><span>'+displayDateTime(session.starts_at)+' – '+displayDateTime(session.ends_at)+'</span></div><div style="min-width:190px"><select class="select" name="ticketType_'+safeText(session.id)+'" data-ticket-for="'+safeText(session.id)+'" disabled><option value="">Choose ticket</option>'+options.map(ticket=>'<option value="'+safeText(ticket.id)+'" '+(Number(ticket.quantity_remaining)===0?"disabled":"")+'>'+safeText(ticket.name)+' · '+registrationTicketPrice(ticket)+(ticket.quantity_remaining==null?"":" · "+safeText(ticket.quantity_remaining)+" left")+'</option>').join("")+'</select>'+(options.length?"":'<span class="tiny">No tickets are configured for this session.</span>')+'</div></div>';
+   return '<div class="list-item session-choice"><div class="list-main"><label><input type="checkbox" name="sessionIds" value="'+safeText(session.id)+'" data-session-select="'+safeText(session.id)+'" '+(options.length?"":"disabled")+'> <b>'+safeText(session.title)+'</b></label><span>'+displayDateTime(session.starts_at)+' – '+displayDateTime(session.ends_at)+'</span></div><div style="min-width:190px"><select class="select" name="ticketType_'+safeText(session.id)+'" data-ticket-for="'+safeText(session.id)+'" disabled><option value="">Choose ticket</option>'+options.map(ticket=>'<option value="'+safeText(ticket.id)+'" '+(ticket.quantity_remaining!=null&&Number(ticket.quantity_remaining)===0?"disabled":"")+'>'+safeText(ticket.name)+' · '+registrationTicketPrice(ticket)+(ticket.quantity_remaining==null?"":" · "+safeText(ticket.quantity_remaining)+" left")+'</option>').join("")+'</select>'+(options.length?"":'<span class="tiny">No tickets are configured for this session.</span>')+'</div></div>';
   }).join("");
   selectionMarkup='<div class="field"><label>Choose one or more sessions</label><div class="stack">'+cards+'</div><p class="tiny">Select each session you will attend and choose its ticket. A registration can include up to 20 sessions.</p></div>';
  }else if(catalog.tickets.length){
-  selectionMarkup='<div class="field"><label>Ticket type</label><select class="select" name="ticketTypeId" required><option value="">Choose ticket</option>'+catalog.tickets.map(ticket=>'<option value="'+safeText(ticket.id)+'" '+(Number(ticket.quantity_remaining)===0?"disabled":"")+'>'+safeText(ticket.name)+' · '+registrationTicketPrice(ticket)+(ticket.quantity_remaining==null?"":" · "+safeText(ticket.quantity_remaining)+" left")+'</option>').join("")+'</select></div>';
+  selectionMarkup='<div class="field"><label>Ticket type</label><select class="select" name="ticketTypeId" required><option value="">Choose ticket</option>'+catalog.tickets.map(ticket=>'<option value="'+safeText(ticket.id)+'" '+(ticket.quantity_remaining!=null&&Number(ticket.quantity_remaining)===0?"disabled":"")+'>'+safeText(ticket.name)+' · '+registrationTicketPrice(ticket)+(ticket.quantity_remaining==null?"":" · "+safeText(ticket.quantity_remaining)+" left")+'</option>').join("")+'</select></div>';
  }else selectionMarkup='<div class="notice">Ticket inventory has not been configured for this event. Registration is paused until an authorized event administrator adds a ticket type. <a class="text-link" href="#/help" data-route="/help">Help centre</a>.</div>';
  return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),"Register for "+safeText(local(e.name)),"Choose sessions and tickets, then complete the participant details.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+displayDate(e.event_date)+' · '+safeText(e.time||"")+' · '+safeText(e.venue||"")+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+selectionMarkup+fields+'<div class="field"><label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" name="consent" value="yes" required style="width:16px;min-height:16px;margin:0"> I agree to the event terms and privacy notice.</label></div><div id="registration-result"></div><button class="btn btn-primary" type="submit" '+(catalog.loading||catalog.error||!catalog.tickets.length?"disabled":"")+' >Submit registration</button></form></section><aside class="stack"><div class="glass panel"><h3>What happens next?</h3><p class="muted">Your request is checked for duplicate registrations and capacity. Pending or waitlisted status appears in My Hub. A secure QR pass is issued only after approval. Tickets appear under My Tickets after registration.</p></div><div class="notice warning">Online card payments and refunds are not available. Any manual payment instructions are shown by the event organiser.</div></aside></div>');
 }
@@ -2404,7 +2474,7 @@ document.addEventListener("click",async ev=>{
  if(action==="print-certificate"){
   const cert=(state.certificates||[]).find(x=>String(x.id)===String(id));if(!cert)return;
   const win=window.open("","_blank");if(!win){toast("Allow pop-ups to print the certificate.");return;}
-  win.document.write('<!doctype html><html><head><title>EventHub Certificate</title><style>body{font-family:Georgia,serif;padding:50px;color:#15233a}main{border:10px double #15233a;padding:50px;text-align:center;max-width:900px;margin:auto}h1{font-size:38px;letter-spacing:4px}p{font-size:18px}.code{margin-top:32px;font-family:monospace}</style></head><body><main><p>KSMU HOSTEL 5 · EVENTHUB</p><h1>CERTIFICATE</h1><p>This certificate confirms an EventHub award for</p><h2>'+safeText(state.account?.fullName||state.account?.email||"Participant")+'</h2><p>'+safeText(cert.event_name||"Event")+'</p><p>Issued '+safeText(displayDateTime(cert.issued_at))+'</p><div class="code">Verification code: '+safeText(cert.verification_code)+'</div></main><script>window.onload=()=>window.print();</script></body></html>');win.document.close();return;
+  win.document.write('<!doctype html><html><head><title>EventHub Certificate</title><style>body{font-family:Georgia,serif;padding:50px;color:#15233a}main{border:10px double #15233a;padding:50px;text-align:center;max-width:900px;margin:auto}h1{font-size:38px;letter-spacing:4px}p{font-size:18px}.code{margin-top:32px;font-family:monospace}</style></head><body><main><p>KSMU HOSTEL 5 · EVENTHUB</p><h1>CERTIFICATE</h1><p>This certificate confirms an EventHub award for</p><h2>'+safeText(state.account?.fullName||state.account?.email||"Participant")+'</h2><p>'+safeText(cert.event_name||"Event")+'</p><p>Issued '+safeText(displayDateTime(cert.issued_at))+'</p><div class="code">Verification code: '+safeText(cert.verification_code)+'</div></main></body></html>');win.document.close();win.addEventListener("load",()=>win.print());return;
  }
  if(action==="export-analytics"){
   const a=state.adminAnalytics||{},rows=[["Metric","Value"],["Registrations",a.registrations?.total??0],["Unique participants",a.registrations?.participants??0],["Checkpoint","Scans"],...(a.attendance||[]).map(x=>[x.checkpoint,x.scans]),["Registration status","Total"],...(a.byStatus||[]).map(x=>[x.status,x.total]),["Date","Registrations"],...(a.byDay||[]).map(x=>[x.day,x.total])];

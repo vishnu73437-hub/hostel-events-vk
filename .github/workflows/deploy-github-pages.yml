@@ -1,3 +1,4 @@
+
 name: Build and deploy EventHub to GitHub Pages
 
 on:
@@ -23,11 +24,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  validate:
+    name: Cloudflare Worker syntax and contract tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js
+        uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
+        with:
+          node-version: 22
+      - name: Validate Worker syntax and run all contract/security tests
+        working-directory: cloudflare
+        run: |
+          npm run check
+          npm test
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Set up Node.js
+        uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
+        with:
+          node-version: 22
 
       - name: Inspect existing custom-domain DNS without changing it
         run: |
@@ -60,10 +83,16 @@ jobs:
           if [ -d images ]; then cp -R images _site/images; fi
           if [ -f site.webmanifest ]; then cp site.webmanifest _site/; fi
           if [ -f CNAME ]; then cp CNAME _site/; fi
+          cp robots.txt _site/
+          cp sitemap.xml _site/
+          cp 404.html _site/
           touch _site/.nojekyll
           test -s _site/index.html
           test -s _site/service-worker.js
           test -s _site/site.webmanifest
+          test -s _site/robots.txt
+          test -s _site/sitemap.xml
+          test -s _site/404.html
           test -s _site/assets/pwa-icon-180.png
           test -s _site/assets/pwa-icon-192.png
           test -s _site/assets/pwa-icon-512.png
@@ -78,9 +107,72 @@ jobs:
         with:
           path: _site
 
+  browser-validation:
+    name: Chromium, WebKit and authenticated Owner workspace smoke tests
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js
+        uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
+        with:
+          node-version: 22
+      - name: Install Playwright
+        working-directory: cloudflare
+        run: npm install --no-save playwright
+      - name: Install Chromium and WebKit
+        working-directory: cloudflare
+        run: npx playwright install --with-deps chromium webkit
+      - name: Prepare the approved Hostel 5 building photograph
+        run: node scripts/prepare-approved-building-photo.mjs
+      - name: Assemble the production static artifact for browser testing
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp index.html _site/
+          cp service-worker.js _site/
+          cp -R assets _site/assets
+          node scripts/generate-pwa-icons.mjs _site/assets
+          rm -f _site/assets/approved-building-photo.part-*.b64
+          if [ -d images ]; then cp -R images _site/images; fi
+          if [ -f site.webmanifest ]; then cp site.webmanifest _site/; fi
+          if [ -f CNAME ]; then cp CNAME _site/; fi
+          cp robots.txt _site/
+          cp sitemap.xml _site/
+          cp 404.html _site/
+          touch _site/.nojekyll
+          test -s _site/index.html
+          test -s _site/service-worker.js
+          test -s _site/site.webmanifest
+          test -s _site/robots.txt
+          test -s _site/sitemap.xml
+          test -s _site/404.html
+          test -s _site/assets/pwa-icon-180.png
+          test -s _site/assets/pwa-icon-192.png
+          test -s _site/assets/pwa-icon-512.png
+          test -s _site/assets/jsQR.js
+          test -s _site/assets/hostel5.js
+          test -s _site/assets/hostel5.css
+          test -s _site/assets/hostel5-building.webp
+      - name: Serve the production static artifact
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory _site >/tmp/eventhub-pages.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/eventhub-pages.log
+          exit 1
+      - name: Run responsive, PWA lifecycle and Super Admin loading tests
+        env:
+          EVENTHUB_TARGET_URL: http://127.0.0.1:4173
+        run: node cloudflare/loadtest/browser-layout-smoke.mjs
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, browser-validation]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -101,11 +193,17 @@ jobs:
       - name: Verify the deployed custom-domain frontend
         run: |
           curl --fail --silent --show-error --retry 8 --retry-delay 10 https://ksmuhostel5.cc.cd/ -o /tmp/eventhub.html
-          grep -q 'assets/hostel5.js' /tmp/eventhub.html
+          grep -Eq 'assets/hostel5\.js\?v=[0-9]{8}-[0-9]+' /tmp/eventhub.html
           grep -q 'assets/hostel5.css' /tmp/eventhub.html
+          grep -q 'http-equiv="Content-Security-Policy"' /tmp/eventhub.html
+          grep -q 'name="referrer" content="strict-origin-when-cross-origin"' /tmp/eventhub.html
+          grep -q 'assets/hostel5-boot.js' /tmp/eventhub.html
+          grep -q 'rel="canonical" href="https://ksmuhostel5.cc.cd/"' /tmp/eventhub.html
+          curl --fail --silent --show-error https://ksmuhostel5.cc.cd/assets/hostel5-boot.js -o /tmp/eventhub-boot.js
+          for seo_file in robots.txt sitemap.xml 404.html; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/$seo_file" -o "/tmp/$seo_file"; done
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/service-worker.js -o /tmp/eventhub-sw.js
           grep -q 'CACHE_PREFIX = "eventhub-shell-"' /tmp/eventhub-sw.js
-          grep -q 'CACHE = CACHE_PREFIX + "v5"' /tmp/eventhub-sw.js
+          grep -Eq 'CACHE = CACHE_PREFIX \+ "v[0-9]+"' /tmp/eventhub-sw.js
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/site.webmanifest -o /tmp/eventhub-manifest.json
           node -e "const m=require('/tmp/eventhub-manifest.json'); for(const s of ['192x192','512x512']) if(!m.icons.some(i=>i.sizes===s&&i.type==='image/png')) process.exit(1); console.log('PWA manifest icons verified')"
           for icon in pwa-icon-180.png pwa-icon-192.png pwa-icon-512.png jsQR.js; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/assets/$icon" -o "/tmp/$icon"; done
