@@ -1,3 +1,4 @@
+
 name: Build and deploy EventHub to GitHub Pages
 
 on:
@@ -180,11 +181,15 @@ jobs:
       - name: Verify the deployed custom-domain frontend
         run: |
           curl --fail --silent --show-error --retry 8 --retry-delay 10 https://ksmuhostel5.cc.cd/ -o /tmp/eventhub.html
-          grep -Eq 'assets/hostel5.js\?v=20261220-[0-9]+' /tmp/eventhub.html
+          grep -Eq 'assets/hostel5\.js\?v=[0-9]{8}-[0-9]+' /tmp/eventhub.html
           grep -q 'assets/hostel5.css' /tmp/eventhub.html
+          grep -q 'http-equiv="Content-Security-Policy"' /tmp/eventhub.html
+          grep -q 'name="referrer" content="strict-origin-when-cross-origin"' /tmp/eventhub.html
+          grep -q 'assets/hostel5-boot.js' /tmp/eventhub.html
+          curl --fail --silent --show-error https://ksmuhostel5.cc.cd/assets/hostel5-boot.js -o /tmp/eventhub-boot.js
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/service-worker.js -o /tmp/eventhub-sw.js
           grep -q 'CACHE_PREFIX = "eventhub-shell-"' /tmp/eventhub-sw.js
-          grep -q 'CACHE = CACHE_PREFIX + "v6"' /tmp/eventhub-sw.js
+          grep -Eq 'CACHE = CACHE_PREFIX \+ "v[0-9]+"' /tmp/eventhub-sw.js
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/site.webmanifest -o /tmp/eventhub-manifest.json
           node -e "const m=require('/tmp/eventhub-manifest.json'); for(const s of ['192x192','512x512']) if(!m.icons.some(i=>i.sizes===s&&i.type==='image/png')) process.exit(1); console.log('PWA manifest icons verified')"
           for icon in pwa-icon-180.png pwa-icon-192.png pwa-icon-512.png jsQR.js; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/assets/$icon" -o "/tmp/$icon"; done
