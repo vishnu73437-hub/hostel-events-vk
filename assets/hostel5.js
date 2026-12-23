@@ -458,10 +458,15 @@ function sessionToken(){ try{return sessionStorage.getItem("eventhub-access-toke
 function consumeReturnTo(){
  try{const path=sessionStorage.getItem("eventhub-return-to")||"";sessionStorage.removeItem("eventhub-return-to");return /^\/events\/[^/]+\/register$/.test(path)||/^\/invite\?token=[A-Za-z0-9_-]{40,60}$/.test(path)?path:"/me";}catch{return "/me";}
 }
-function saveSessionToken(value){try{if(value)sessionStorage.setItem("eventhub-access-token",value);else sessionStorage.removeItem("eventhub-access-token");sessionStorage.removeItem("eventhub-session-cache");}catch{}}
-function readSessionCache(){try{const raw=sessionStorage.getItem("eventhub-session-cache");if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||parsed.token!==sessionToken())return null;return parsed;}catch{return null;}}
-function writeSessionCache(account,roles){try{sessionStorage.setItem("eventhub-session-cache",JSON.stringify({token:sessionToken(),account:account||null,roles:roles||[],at:Date.now()}));}catch{}}
+const SESSION_CACHE_VERSION=2;
+function broadcastSessionChange(reason){try{if(typeof BroadcastChannel!=="undefined"){const channel=new BroadcastChannel("eventhub-session");channel.postMessage({reason:reason||"refresh",at:Date.now()});channel.close();}}catch{}try{localStorage.setItem("eventhub-session-sync",JSON.stringify({reason:reason||"refresh",at:Date.now()}));localStorage.removeItem("eventhub-session-sync");}catch{}}
+function saveSessionToken(value){try{if(value)sessionStorage.setItem("eventhub-access-token",value);else sessionStorage.removeItem("eventhub-access-token");sessionStorage.removeItem("eventhub-session-cache");broadcastSessionChange(value?"login":"logout");}catch{}}
+function readSessionCache(){try{const raw=sessionStorage.getItem("eventhub-session-cache");if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||parsed.version!==SESSION_CACHE_VERSION||parsed.token!==sessionToken())return null;if(typeof parsed.at!=="number"||Date.now()-parsed.at>604800000){clearSessionCache();return null;}return parsed;}catch{return null;}}
+function writeSessionCache(account,roles){try{const minimal=account?{id:account.id||null,email:account.email||"",fullName:account.fullName||"",phone:account.phone||"",language:account.language||""}:null;sessionStorage.setItem("eventhub-session-cache",JSON.stringify({version:SESSION_CACHE_VERSION,token:sessionToken(),account:minimal,roles:Array.isArray(roles)?roles:[],at:Date.now()}));broadcastSessionChange("refresh");}catch{}}
 function clearSessionCache(){try{sessionStorage.removeItem("eventhub-session-cache");}catch{}}
+function handleSessionSync(payload){const reason=String(payload?.reason||"refresh");if(reason==="logout"){state.account=null;state.roles=[];clearSessionCache();try{sessionStorage.removeItem("eventhub-access-token");}catch{}stopSessionKeepAlive();render();return;}const token=sessionToken();if(token){refreshSession(true).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}else{state.account=null;state.roles=[];clearSessionCache();render();}}
+function setupSessionSync(){try{if(typeof BroadcastChannel!=="undefined"&&!sessionSyncChannel){sessionSyncChannel=new BroadcastChannel("eventhub-session");sessionSyncChannel.onmessage=event=>handleSessionSync(event.data||{});}}catch{}try{window.addEventListener("storage",event=>{if(event.key==="eventhub-session-sync"&&event.newValue){try{handleSessionSync(JSON.parse(event.newValue));}catch{}}});}catch{}
+try{document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sessionToken()){refreshSession(true).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}});}catch{}}
 async function accountRequest(path,data){
  const endpoint=EVENTHUB_WEB_API+"/auth/"+String(path||"").replace(/^\/+|\/+$/g,"");
  const response=await fetch(endpoint,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(data||{})});
@@ -502,7 +507,7 @@ async function apiRequest(path,options={},stepUpRetry=false){
   await apiRequest("/auth/mfa/step-up/verify",{method:"POST",body:{challengeToken:challenge.challengeToken,code:String(code).trim()}});
   return apiRequest(path,options,true);
  }
- if(response.status===401){saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();}
+ if(response.status===401){saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();stopSessionKeepAlive();}
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
  return payload;
 }
@@ -526,10 +531,24 @@ function noPermission(){
  return pageShell('<div class="glass panel" style="max-width:620px;margin:40px auto;text-align:center;padding:32px"><div class="eyebrow">'+t("brand")+'</div><h2>'+t("denied")+'</h2><p class="lead">'+(state.lang==="en"?"This account has not been assigned the required role for this workspace.":"Этой учётной записи не назначена роль для данного кабинета.")+'</p><a class="btn btn-primary" href="#/me" data-route="/me">'+t("myHub")+'</a></div>');
 }
 let sessionRefreshPromise=null;
+let sessionSyncChannel=null;
+let sessionKeepAliveTimer=null;
+function stopSessionKeepAlive(){if(sessionKeepAliveTimer){window.clearInterval(sessionKeepAliveTimer);sessionKeepAliveTimer=null;}}
+function startSessionKeepAlive(){stopSessionKeepAlive();if(!sessionToken())return;sessionKeepAliveTimer=window.setInterval(()=>{if(document.hidden||!sessionToken())return;refreshSession(true).catch(()=>{});},600000);}
 async function refreshSession(force=false){
- const token=sessionToken();if(!token){state.account=null;state.roles=[];clearSessionCache();sessionRefreshPromise=null;return false;}
+ const token=sessionToken();if(!token){state.account=null;state.roles=[];clearSessionCache();sessionRefreshPromise=null;stopSessionKeepAlive();return false;}
  if(!force&&sessionRefreshPromise)return sessionRefreshPromise;
- const run=async()=>{try{const p=await apiRequest("/api/me");state.account=p.account;state.roles=p.roles||[];writeSessionCache(state.account,state.roles);return true;}catch{state.account=null;state.roles=[];saveSessionToken("");clearSessionCache();return false;}};
+ const run=async()=>{
+  for(let attempt=0;attempt<3;attempt++){
+   if(!sessionToken()){state.account=null;state.roles=[];clearSessionCache();return false;}
+   try{const p=await apiRequest("/api/me");state.account=p.account;state.roles=p.roles||[];writeSessionCache(state.account,state.roles);startSessionKeepAlive();return true;}
+   catch{
+    if(attempt<2&&sessionToken()){await new Promise(resolve=>window.setTimeout(resolve,250*Math.pow(3,attempt)));continue;}
+    state.account=null;state.roles=[];saveSessionToken("");clearSessionCache();stopSessionKeepAlive();return false;
+   }
+  }
+  return false;
+ };
  sessionRefreshPromise=run();
  try{return await sessionRefreshPromise;}
  finally{sessionRefreshPromise=null;}
@@ -923,7 +942,7 @@ document.addEventListener("click",async ev=>{
  if(action==="logout"){
   ev.preventDefault();ev.stopImmediatePropagation();
   try{await apiRequest("/api/logout",{method:"POST",body:{}});}catch{}
-  saveSessionToken("");state.account=null;state.roles=[];refreshWorkspaceCache();go("/");render();return;
+  saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();state.workspaceLoaded={};stopSessionKeepAlive();refreshWorkspaceCache();go("/");render();return;
  }
  if(action==="submit-event-approval"){
   ev.preventDefault();ev.stopImmediatePropagation();b.disabled=true;
@@ -2422,10 +2441,13 @@ async function restoreOAuthSession(){
  }
 }
 async function bootEventHub(){
+ setupSessionSync();
  const oauthRestored=await restoreOAuthSession();
  const cachedSession=readSessionCache();
  if(cachedSession){state.account=cachedSession.account;state.roles=cachedSession.roles||[];}
  await refreshSession();
+ startSessionKeepAlive();
+ if(oauthRestored&&state.account)go(consumeReturnTo());
  if(oauthRestored&&state.account)go(consumeReturnTo());
  try{const cfg=await apiRequest("/api/public/config");state.publicConfig={turnstileSiteKey:String(cfg.turnstileSiteKey||"")};if(state.publicConfig.turnstileSiteKey)loadTurnstileScript();}catch{}
  if(window.Hostel5Door)state.recentScans=window.Hostel5Door.recentScans();

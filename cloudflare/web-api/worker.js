@@ -93,10 +93,16 @@ async function account(request,env){
   const bearer=(request.headers.get("Authorization")||"").match(/^Bearer\s+([A-Za-z0-9_-]{30,})$/i)?.[1];
   const cookie=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith("eh_session="))?.slice(11);
   const raw=bearer||cookie;if(!raw)return null;
-  const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id,s.mfa_step_up_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),Math.floor(Date.now()/1000)).first();
-  if(!row)return null;
-  const [lastSeenUpdate,roles]=await Promise.all([
-    env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run(),
+   const currentSeconds=Math.floor(Date.now()/1000);
+ const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id,s.created_at,s.expires_at,s.mfa_step_up_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),currentSeconds).first();
+ if(!row)return null;
+ const createdSeconds=row.created_at?Math.floor(Date.parse(row.created_at)/1000):Number(row.expires_at)-86400;
+ const originalTtl=Math.max(300,Number(row.expires_at)-createdSeconds);
+ const remaining=Number(row.expires_at)-currentSeconds;
+ const shouldSlide=remaining<Math.floor(originalTtl/2);
+ const nextExpires=shouldSlide?currentSeconds+originalTtl:Number(row.expires_at);
+ const [lastSeenUpdate,roles]=await Promise.all([
+    shouldSlide?env.DB.prepare("UPDATE account_sessions SET last_seen_at=?,expires_at=? WHERE id=?").bind(now(),nextExpires,row.session_id).run():env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run(),
     env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(row.id).all()
   ]);
   return {...row,roles:roles.results||[]};

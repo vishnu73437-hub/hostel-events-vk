@@ -408,8 +408,17 @@ async function accountFromSession(request,env){
   const bearer=(request.headers.get("Authorization")||"").match(/^Bearer\\s+([A-Za-z0-9_-]{30,})$/i)?.[1];
   const cookie=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookieName+"="))?.slice(cookieName.length+1);
   const token=bearer||cookie;if(!token)return null;
-  const row=await env.DB.prepare("SELECT a.id,a.email,a.preferred_language,s.id AS session_id FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(token),Math.floor(Date.now()/1000)).first();
-  if(row)await env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run();
+  const currentSeconds=Math.floor(Date.now()/1000);
+  const row=await env.DB.prepare("SELECT a.id,a.email,a.preferred_language,s.id AS session_id,s.created_at,s.expires_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(token),currentSeconds).first();
+  if(!row)return null;
+  const createdSeconds=row.created_at?Math.floor(Date.parse(row.created_at)/1000):Number(row.expires_at)-86400;
+  const originalTtl=Math.max(300,Number(row.expires_at)-createdSeconds);
+  const remaining=Number(row.expires_at)-currentSeconds;
+  if(remaining<Math.floor(originalTtl/2)){
+   await env.DB.prepare("UPDATE account_sessions SET last_seen_at=?,expires_at=? WHERE id=?").bind(now(),currentSeconds+originalTtl,row.session_id).run();
+  }else{
+   await env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run();
+  }
   return row||null;
 }
 async function readBody(request){try{return await request.json();}catch{return null;}}
