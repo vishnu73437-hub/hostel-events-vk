@@ -1,0 +1,30 @@
+name: EventHub deploy all20
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply rate-limit migration
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 5ffa644180a8ae303529016393624967
+        run: npx --yes wrangler@4 d1 execute eventhub-db --remote --file=migrations/0025_web_rate_limits.sql
+      - name: Deploy auth worker
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 5ffa644180a8ae303529016393624967
+        run: npx --yes wrangler@4 deploy --config wrangler.toml
+      - name: Deploy web-api worker
+        working-directory: cloudflare/web-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 5ffa644180a8ae303529016393624967
+        run: npx --yes wrangler@4 deploy --config wrangler.toml
