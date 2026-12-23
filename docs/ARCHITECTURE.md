@@ -189,7 +189,7 @@ Public visitors / Participants / Volunteers / Organizers / Admins
 - **Events:** event, category, publication state, visibility, bilingual content, media.
 - **Scheduling:** sessions, venue/time, schedule conflicts.
 - **Registration:** form schema, answers, approval state, waitlist.
-- **Ticketing:** ticket types, inventory, entitlement, transfer.
+- **Ticketing:** ticket types, inventory and entitlement. Ticket transfers are disabled; preserved transfer records are not exposed.
 - **Payments:** payment intent/reference, provider event, reconciliation, refund.
 - **Credential:** QR token hash/identity, issuance, revocation and verification.
 - **Attendance:** station, scan attempt, check-in decision, volunteer, timestamps, sync state.

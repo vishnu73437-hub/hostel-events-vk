@@ -26,8 +26,6 @@ const participantRoutes=[
  ["/me/registrations","My registrations"],
  ["/me/pass","Only approved registrations"],
  ["/me/profile","Update the name and phone number"],
- ["/me/tickets","My tickets"],
- ["/me/tickets/accept","Accept a ticket"],
  ["/me/certificates","My certificates"],
  ["/me/notifications","Personal notifications"],
  ["/me/feedback","Rate events you attended"],
@@ -55,7 +53,6 @@ try{
    if(p==="/api/me")payload={ok:true,account:{id:"route-smoke-owner",email:"owner-route-smoke@example.invalid",full_name:"Route Smoke Owner",status:"active"},roles:[{role:"super_admin",active:1,event_id:null},{role:"participant",active:1,event_id:null},{role:"volunteer",active:1,event_id:12}]};
    else if(p==="/api/public/events"||p==="/api/admin/events")payload={ok:true,events:[]};
    else if(p==="/api/me/registrations")payload={ok:true,registrations:[]};
-   else if(p==="/api/me/tickets")payload={ok:true,tickets:[]};
    else if(p==="/api/me/certificates")payload={ok:true,certificates:[]};
    else if(p==="/api/me/inbox")payload={ok:true,notifications:[]};
    else if(p==="/api/me/notification-preferences")payload={ok:true,preferences:{email_enabled:1,inbox_enabled:1,reminders_enabled:1}};

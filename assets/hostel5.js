@@ -22,7 +22,6 @@ const state = {
   mfaSetup: null,
   mfaRecoveryCodes: null,
   registrationCatalogs: {},
-  tickets: [],
   certificates: [],
   adminScanEvents: [],
   adminAnalytics: null,
@@ -42,8 +41,6 @@ const state = {
   storageBackupId: "",
   storageOutput: "",
   storageBusy: false,
-  ticketTransferOpen: "",
-  ticketTransferResult: null,
   staffInvitation: null,
   volunteerPermissionEditor: null,
   communityData: {},
@@ -223,7 +220,7 @@ function qrArt(){
  return '<svg viewBox="0 0 23 23" role="img" aria-label="Decorative sample QR code"><rect width="23" height="23" rx="1" fill="#fff"/>'+cells.join("")+'</svg>';
 }
 function roleTitle(role,path){
- const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/tickets":"tickets","/me/tickets/accept":"ticketTransfer","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
+ const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
 }
 function statCard(label,value,foot,icon){
@@ -289,7 +286,7 @@ document.addEventListener("click",async ev=>{
  const action=actionEl.dataset.action;
  // Later capture-phase production handlers own these actions. Do not execute
  // them a second time from this older bubble-phase handler.
- if(["download-pass","support-attachment-download","notification-read","logout","submit-event-approval","approve-event","reject-event","publish-event","registration-decision","request-recovery","copy-transfer-token","toggle-ticket-transfer","print-certificate","export-analytics","print-analytics"].includes(action))return;
+ if(["download-pass","support-attachment-download","notification-read","logout","submit-event-approval","approve-event","reject-event","publish-event","registration-decision","request-recovery","copy-transfer-token","print-certificate","export-analytics","print-analytics"].includes(action))return;
  if(action==="download-pass"){
   const pass=(state.passes||[]).find(item=>String(item.id)===String(actionEl.dataset.id||""));
   if(!pass||!pass.qrToken||!window.createHostel5QR){toast("This signed pass is not available. Refresh and try again.");return;}
@@ -407,7 +404,6 @@ document.addEventListener("click",async ev=>{
  if(action==="telegram-login"){beginTelegramLogin();return;}
  if(action==="google-login"){beginGoogleLogin();return;}
  if(action==="moderate-community"){actionEl.disabled=true;try{await apiRequest("/api/admin/community/moderate",{method:"POST",body:{itemType:actionEl.dataset.type,itemId:actionEl.dataset.id,status:actionEl.dataset.status}});refreshWorkspaceCache();render();toast("Community moderation updated.");}catch(error){toast(error.message);actionEl.disabled=false;}return;}
- if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===actionEl.dataset.id?"":actionEl.dataset.id;render();return;}
  if(action==="copy-transfer-token"){const token=String(actionEl.dataset.token||"");if(token&&navigator.clipboard?.writeText){navigator.clipboard.writeText(token).then(()=>toast("Token copied.")).catch(()=>toast("Copy the token manually."));}else toast("Copy the token manually.");return;}
 
  if(action==="print-certificate"){window.print();return;}
@@ -1002,7 +998,7 @@ document.addEventListener("submit",async ev=>{
   const button=form.querySelector("button[type=submit]");if(button)button.disabled=true;
   try{
    const p=await apiRequest("/api/register",{method:"POST",body});
-   $("#registration-result").innerHTML='<div class="notice success">'+safeText(p.message||"Registration submitted.")+'<br>'+(p.registration?.ticketIds?.length?"Your ticket selection has been saved. ":"")+'<a class="text-link" href="#/me/registrations" data-route="/me/registrations">View registration status</a> · <a class="text-link" href="#/me/tickets" data-route="/me/tickets">My tickets</a></div>';
+   $("#registration-result").innerHTML='<div class="notice success">'+safeText(p.message||"Registration submitted.")+'<br>'+(p.registration?.ticketIds?.length?"Your ticket selection has been saved. ":"")+'<a class="text-link" href="#/me/registrations" data-route="/me/registrations">View registration status</a></div>';
    toast(state.lang==="en"?"Registration submitted.":"Заявка отправлена.");
   }catch(error){$("#registration-result").innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';if(button)button.disabled=false;}return;
  }
@@ -1261,16 +1257,6 @@ if(form.id==="manual-scan"){
    else toast(eventId?(hasCover?"Event changes saved with the new cover photo.":"Event changes saved."):"Event draft created. ID: "+p.eventId);
    return;
   }
-  if(kind==="ticket-transfer"){
-   const ticketId=String(form.dataset.ticketId||"");
-   const result=await apiRequest("/api/me/tickets/transfer",{method:"POST",body:{ticketId,toEmail:String(fd.get("toEmail")||"")}});
-   state.ticketTransferOpen=ticketId;state.ticketTransferResult={ticketId,token:result.transfer.acceptanceToken,toEmail:result.transfer.toEmail,expiresAt:result.transfer.expiresAt};
-   render();toast("Secure ticket transfer created. Share the token privately.");return;
-  }
-  if(kind==="ticket-transfer-accept"){
-   await apiRequest("/api/me/tickets/transfer/accept",{method:"POST",body:{token:String(fd.get("token")||"")}});
-   state.ticketTransferOpen="";state.ticketTransferResult=null;refreshWorkspaceCache();render();toast("Ticket transfer accepted.");return;
-  }
   if(kind==="volunteer-permissions-load"){
    const eventId=Number(fd.get("eventId")),accountId=String(fd.get("volunteerAccountId")||"");
    if(!Number.isInteger(eventId)||!accountId)throw new Error("Choose an event and an assigned Volunteer.");
@@ -1379,7 +1365,7 @@ function dataError(key){
 }
 function roleSidebar(role,path){
  const groups={
-  guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/tickets","▣","tickets"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
+  guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
   admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],]
  };
@@ -1422,7 +1408,6 @@ function loadWorkspaceData(path){
   key=path.startsWith("/me/support")?"guestSupport":"guest";
   job=async()=>{
    const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];
-   if(path==="/me/tickets"){const t=await apiRequest("/api/me/tickets");state.tickets=t.tickets||[];}
    if(path==="/me/certificates"){const c=await apiRequest("/api/me/certificates");state.certificates=c.certificates||[];}
    if(path==="/me/notifications"){
     const [inbox,prefs]=await Promise.all([apiRequest("/api/me/inbox"),apiRequest("/api/me/notification-preferences")]);
@@ -1677,18 +1662,6 @@ function workspaceParticipant(path){
  if(path==="/me/profile"){
   const account=state.account||{};
   return pageHead(t("profile").toUpperCase(),t("profile"),"Update the name and phone number attached to your account.")+'<form class="glass panel" data-form="profile" style="max-width:760px"><div class="field"><label>'+t("fullName")+'</label><input class="input" name="fullName" required minlength="2" maxlength="100" value="'+safeText(account.fullName||"")+'"></div><div class="field"><label>'+t("email")+'</label><input class="input" type="email" value="'+safeText(account.email||"")+'" readonly></div><div class="field"><label>'+t("phone")+' (+country code)</label><input class="input" name="phone" type="tel" value="'+safeText(account.phone||"")+'" placeholder="+7 900 000 00 00"></div><button class="btn btn-primary" type="submit">'+t("save")+'</button></form>';
- }
- if(path==="/me/tickets"){
-  const tickets=state.tickets||[];
-  const items=tickets.map(ticket=>{
-   const canTransfer=ticket.registration_status==="approved"&&ticket.is_holder,open=state.ticketTransferOpen===ticket.id;
-   const transferResult=state.ticketTransferResult?.ticketId===ticket.id?state.ticketTransferResult:null;
-   return '<article class="glass panel"><div class="panel-head"><div><span class="badge '+(ticket.registration_status==="approved"?"success":"warning")+'">'+safeText(ticket.registration_status)+'</span><h3 style="margin-top:10px">'+safeText(ticket.ticket_type_name||"Event ticket")+'</h3></div><span class="tiny">'+safeText(ticket.currency||"")+' '+(Number(ticket.unit_price_minor||0)/100).toFixed(2)+'</span></div><p class="muted">'+safeText(ticket.event_name||("Event #"+ticket.event_id))+' · '+displayDate(ticket.event_date)+'</p><p class="tiny">'+safeText(ticket.session_title||"General admission")+(ticket.starts_at?" · "+displayDateTime(ticket.starts_at):"")+'</p>'+(ticket.transfer_status==="pending"?'<div class="notice">A transfer is awaiting acceptance.</div>':"")+(canTransfer?'<button class="btn btn-ghost btn-small" data-action="toggle-ticket-transfer" data-id="'+safeText(ticket.id)+'">'+(open?"Close transfer":"Transfer ticket")+'</button>':"")+(open?'<form class="stack" data-form="ticket-transfer" data-ticket-id="'+safeText(ticket.id)+'" style="margin-top:14px"><div class="field"><label>Recipient EventHub account email</label><input class="input" type="email" name="toEmail" required maxlength="254"></div><button class="btn btn-primary btn-small" type="submit">Create secure transfer</button><p class="tiny">The transfer is single-use, expires after 48 hours and can only be accepted by the recipient account matching this email. You must share the generated token privately.</p></form>':"")+(transferResult?'<div class="notice success" style="margin-top:12px">Transfer created. Share this token with '+safeText(transferResult.toEmail)+':<p><code>'+safeText(transferResult.token)+'</code></p><button class="btn btn-ghost btn-small" data-action="copy-transfer-token" data-token="'+safeText(transferResult.token)+'">Copy token</button></div>':"")+'</article>';
-  });
-  return pageHead("PARTICIPANT","My tickets","Tickets currently held by your EventHub account. Transfers require the recipient to sign in with the invited email.",'<a class="btn btn-ghost btn-small" href="#/me/tickets/accept" data-route="/me/tickets/accept">Accept a transfer</a>')+(items.length?'<div class="grid-cards">'+items.join("")+'</div>':'<div class="glass panel"><p class="muted">You do not currently hold any tickets. Approved registrations with a ticket selection will appear here.</p></div>');
- }
- if(path==="/me/tickets/accept"){
-  return pageHead("TICKET TRANSFER","Accept a ticket","Enter the one-time token shared by the current ticket holder. You must be signed in with the recipient email address.")+'<form class="glass panel" style="max-width:620px" data-form="ticket-transfer-accept"><div class="field"><label>One-time acceptance token</label><input class="input" name="token" required minlength="40" maxlength="60" autocomplete="off"></div><button class="btn btn-primary" type="submit">Accept ticket</button></form>';
  }
  if(path==="/me/certificates"){
   const certs=state.certificates||[];
@@ -2063,7 +2036,6 @@ document.addEventListener("click",async ev=>{
   const token=String(b.dataset.token||"");if(!token)return;
   try{await navigator.clipboard.writeText(token);toast("Token copied.");}catch{window.prompt("Copy this one-time token",token);}return;
  }
- if(action==="toggle-ticket-transfer"){state.ticketTransferOpen=state.ticketTransferOpen===id?"":id;state.ticketTransferResult=null;render();return;}
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
  if(action==="community-retry"){delete state.communityCache[String(id)];render();return;}
  if(action==="certificate-retry"){delete state.certificateLookups[String(id)];render();return;}

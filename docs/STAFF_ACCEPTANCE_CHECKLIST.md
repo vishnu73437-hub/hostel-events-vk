@@ -10,7 +10,7 @@ Use this checklist with real accounts and real phones before a launch or a large
 
 ## Participant flow
 1. Register for an open event.
-2. Confirm the registration appears in My registrations and My tickets.
+2. Confirm the registration appears in My registrations. Confirm no Tickets tab and no ticket transfer controls are shown.
 3. After approval, open My passes and check the QR image and H5 pass code.
 4. Download the QR pass and test scanning it at Entry.
 5. Check the upcoming event reminder appears on the dashboard.

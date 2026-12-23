@@ -5,7 +5,7 @@ Production architecture remains GitHub Pages for the frontend and Cloudflare Wor
 ## Released backend foundation
 
 The additive migration `0005_eventhub_platform_features.sql` creates tables for:
-- Event sessions, ticket types, registration ticket ownership and ticket transfers
+- Event sessions, ticket types and registration ticket ownership (ticket transfers are disabled; the transfer table and records are preserved)
 - Event-scoped staff invitations and volunteer shifts
 - In-app notification inbox, deduplication and per-account delivery preferences
 - Event discussions, comments, polls and surveys

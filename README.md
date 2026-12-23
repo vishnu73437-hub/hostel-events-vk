@@ -59,7 +59,7 @@ The production website and Worker source include the following account and event
 - Public event catalogue, event detail pages, search/category filters, calendar links and announcements.
 - Email/password account flows, email verification, password recovery, Google and Telegram OAuth routing.
 - Guest profiles, registrations, registration status, cancellation, notification inbox and preferences.
-- Event sessions and ticket types, capacity checks, waitlist handling, participant ticket ownership and transfers.
+- Event sessions and ticket types, capacity checks, waitlist handling, participant ticket ownership. Ticket transfers are disabled; existing transfer records are preserved.
 - Admin event creation/editing/publishing/archival, role assignment, registration decisions, audit history and exports.
 - Guest, Admin and volunteer workspaces with server-side permissions and server-verified QR/attendance APIs.
 - Private B2 object storage with owner/event authorization and encrypted database backup/restore-test tooling.

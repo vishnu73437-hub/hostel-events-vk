@@ -2226,37 +2226,6 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const rows=await env.DB.prepare("SELECT * FROM eventhub_web_ticket_types WHERE event_id=? ORDER BY name").bind(eventId).all();
   return json({ok:true,ticketTypes:rows.results||[]});
  }
- if(path==="/api/me/tickets"&&method==="GET"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const rows=await env.DB.prepare("SELECT t.id,t.registration_id,t.session_id,t.quantity,t.unit_price_minor,t.currency,COALESCE(t.holder_account_id,r.account_id) AS holder_account_id,r.account_id AS registration_owner_id,r.status AS registration_status,e.id AS event_id,e.name AS event_name,e.event_date,e.event_time,e.venue,tt.name AS ticket_type_name,s.title AS session_title,s.starts_at,s.ends_at,(SELECT tr.status FROM eventhub_web_ticket_transfers tr WHERE tr.registration_ticket_id=t.id AND tr.status='pending' ORDER BY tr.created_at DESC LIMIT 1) AS transfer_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id JOIN eventhub_web_ticket_types tt ON tt.id=t.ticket_type_id LEFT JOIN eventhub_web_sessions s ON s.id=t.session_id WHERE COALESCE(t.holder_account_id,r.account_id)=? AND r.status NOT IN ('cancelled','rejected') ORDER BY e.event_date,s.starts_at,tt.name").bind(u.id).all();
-  return json({ok:true,tickets:(rows.results||[]).map(t=>({...t,is_holder:t.holder_account_id===u.id}))});
- }
- if(path==="/api/me/tickets/transfer"&&method==="POST"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const b=await request.json().catch(()=>null),ticketId=String(b?.ticketId||""),email=String(b?.toEmail||"").trim().toLowerCase();
-  if(!ticketId||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email===String(u.email).toLowerCase())return fail("Provide a different valid recipient email.");
-  const ticket=await env.DB.prepare("SELECT t.id,t.holder_account_id,r.id AS registration_id,r.account_id,r.status AS registration_status,e.status AS event_status FROM eventhub_web_registration_tickets t JOIN eventhub_web_registrations r ON r.id=t.registration_id JOIN events e ON e.id=r.event_id WHERE t.id=? AND COALESCE(t.holder_account_id,r.account_id)=?").bind(ticketId,u.id).first();
-  if(!ticket||ticket.registration_status!=="approved"||ticket.event_status!=="active")return fail("Only active tickets from approved registrations can be transferred.",409);
-  const raw=token(32),transferId=id(),expires=new Date(Date.now()+48*3600000).toISOString();
-  await env.DB.prepare("INSERT INTO eventhub_web_ticket_transfers(id,registration_ticket_id,from_account_id,to_email,token_hash,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(transferId,ticketId,u.id,email,await digest(raw),expires,now()).run();
-  await audit(env,u.id,"ticket_transfer_created","ticket_transfer",transferId,{ticketId,toEmail:email});
-  return json({ok:true,transfer:{id:transferId,acceptanceToken:raw,toEmail:email,expiresAt:expires},message:"Share the one-time acceptance token securely with the recipient."},201);
- }
- if(path==="/api/me/tickets/transfer/accept"&&method==="POST"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const b=await request.json().catch(()=>null),raw=String(b?.token||"");
-  const transfer=await env.DB.prepare("SELECT tr.*,t.registration_id,r.event_id FROM eventhub_web_ticket_transfers tr JOIN eventhub_web_registration_tickets t ON t.id=tr.registration_ticket_id JOIN eventhub_web_registrations r ON r.id=t.registration_id WHERE tr.token_hash=? AND tr.status='pending' AND tr.expires_at>?").bind(await digest(raw),now()).first();
-  if(!transfer||String(transfer.to_email).toLowerCase()!==String(u.email).toLowerCase())return fail("Transfer is invalid, expired or addressed to another account.",403);
-  const stamp=now();
-  const claimed=await env.DB.prepare("UPDATE eventhub_web_ticket_transfers SET status='accepted',to_account_id=?,accepted_at=? WHERE id=? AND status='pending' AND expires_at>?").bind(u.id,stamp,transfer.id,stamp).run();
-  if(!(claimed.meta?.changes>0))return fail("Transfer has already been accepted.",409);
-  await env.DB.batch([
-   env.DB.prepare("UPDATE eventhub_web_registration_tickets SET holder_account_id=? WHERE id=? AND COALESCE(holder_account_id,(SELECT account_id FROM eventhub_web_registrations WHERE id=registration_id))=?").bind(u.id,transfer.registration_ticket_id,transfer.from_account_id),
-   env.DB.prepare("UPDATE eventhub_web_ticket_transfers SET status='expired' WHERE registration_ticket_id=? AND id<>? AND status='pending'").bind(transfer.registration_ticket_id,transfer.id)
-  ]);
-  await audit(env,u.id,"ticket_transfer_accepted","ticket_transfer",transfer.id,{eventId:transfer.event_id});
-  return json({ok:true,message:"Ticket transfer accepted."});
- }
  if(path==="/api/admin/analytics"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const eventIdRaw=url.searchParams.get("eventId"),eventId=eventIdRaw?Number(eventIdRaw):null;

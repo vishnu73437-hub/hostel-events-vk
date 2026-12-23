@@ -734,14 +734,16 @@ test("multi-session registration validates live ticket inventory and atomically 
   assert.ok(handler.includes("Please review your selections."));
 });
 
-test("participants can list only tickets they currently hold and their issued certificates", () => {
-  const ticketsStart = api.indexOf('if(path==="/api/me/tickets"&&method==="GET")');
-  const transferStart = api.indexOf('if(path==="/api/me/tickets/transfer"&&method==="POST")', ticketsStart);
-  assert.ok(ticketsStart >= 0 && transferStart > ticketsStart);
-  const tickets = api.slice(ticketsStart, transferStart);
-  assert.ok(tickets.includes("requireUser(request,env)"));
-  assert.ok(tickets.includes("holder_account_id"));
-  assert.ok(tickets.includes("COALESCE(t.holder_account_id,r.account_id)=?"));
+test("participant ticket list and transfer routes are removed while passes and issued certificates stay", () => {
+  assert.ok(!api.includes('/api/me/tickets'));
+  assert.ok(!frontend.includes('/api/me/tickets'));
+  assert.ok(!frontend.includes('/me/tickets'));
+  assert.ok(!frontend.includes('ticket-transfer'));
+  assert.ok(!frontend.includes('toggle-ticket-transfer'));
+  assert.ok(api.includes('if(passMatch&&method==="GET")'));
+  assert.ok(api.includes('if(path==="/api/admin/ticket-types"&&method==="GET")'));
+  assert.ok(frontend.includes('/api/admin/ticket-types'));
+  assert.ok(frontend.includes('ticketSelections=ticketSelections'));
   const certificatesStart = api.indexOf('if(path==="/api/me/certificates"&&method==="GET")');
   const issueStart = api.indexOf('if(path==="/api/admin/certificates/issue"&&method==="POST")', certificatesStart);
   assert.ok(certificatesStart >= 0 && issueStart > certificatesStart);
@@ -766,13 +768,12 @@ test("public registration UI loads sessions and ticket inventory, and submits ti
   assert.ok(frontend.includes("Choose a ticket for each selected session."));
 });
 
-test("participant ticket transfers, staff invitations, shifts and certificate controls call live API routes", () => {
-  assert.ok(frontend.includes('data-form="ticket-transfer"'));
-  assert.ok(frontend.includes('data-form="ticket-transfer-accept"'));
+test("staff invitations, shifts and certificate controls call live API routes", () => {
+  assert.ok(!frontend.includes('data-form="ticket-transfer"'));
+  assert.ok(!frontend.includes('data-form="ticket-transfer-accept"'));
+  assert.ok(!frontend.includes('data-action="toggle-ticket-transfer"'));
   assert.ok(frontend.includes('data-form="staff-invitation"'));
   assert.ok(frontend.includes('data-form="staff-invitation-accept"'));
-  assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer"'));
-  assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer/accept"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/staff/invitations"'));
   assert.ok(frontend.includes('apiRequest("/api/staff/invitations/accept"'));
   assert.ok(frontend.includes('"/admin/scan":"scanner"'));
