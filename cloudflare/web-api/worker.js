@@ -985,9 +985,10 @@ async function handle(request,env){
  if(publicEventMediaMatch&&method==="GET"){
   const row=await env.DB.prepare("SELECT o.object_key,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE m.id=? AND o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL").bind(publicEventMediaMatch[1]).first();
   if(!row)return fail("Event image not found.",404);
-  const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);
-  if(!stored.ok)return fail("Event image is temporarily unavailable.",502);
-  return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"public, max-age=300, stale-while-revalidate=3600","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
+  const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:900});
+  // Send the browser straight to Backblaze B2. Streaming the file through the
+  // Worker puts it behind Cloudflare, where Russian ISPs cut files over 16 KB.
+  return new Response(null,{status:302,headers:{"Location":getUrl,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
  } 
 
  if(path==="/api/super-admin/search"&&method==="GET"){
@@ -1744,8 +1745,9 @@ async function handle(request,env){
   const row=await env.DB.prepare("SELECT m.event_id,o.object_key,o.content_type,o.size_bytes,o.status FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.id=?").bind(adminEventMediaFileMatch[1]).first();
   if(!row||row.status!=="active")return fail("Event photo not found.",404);
   if(!hasRole(u,["admin","super_admin"],Number(row.event_id)))return fail("Event administrator permission required.",403);
-  const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),stored=await fetch(getUrl);if(!stored.ok)return fail("Stored image is temporarily unavailable.",502);
-  return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type,"Content-Length":String(row.size_bytes),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
+  const adminGetUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:900});
+  // Same redirect as the public photo route: streaming through Cloudflare is cut in Russia.
+  return new Response(null,{status:302,headers:{"Location":adminGetUrl,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
  }
  const eventMediaItemMatch=path.match(/^\/api\/admin\/event-media\/([0-9a-f-]{36})$/i);
  if(eventMediaItemMatch&&(method==="PATCH"||method==="DELETE")){
@@ -2679,7 +2681,36 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    const objectId=id(),filename=storageFilename(b?.filename),key=safeObjectKey("eventhub/"+purpose+"/"+(eventId??("accounts/"+u.id))+"/"+objectId+"/"+filename),stamp=now();
    await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)").bind(objectId,key,u.id,eventId,purpose,filename,contentType,sizeBytes,"private",stamp,stamp).run();
    await audit(env,u.id,"storage_upload_created","storage_object",objectId,{purpose,eventId,sizeBytes,contentType});
+   if(purpose==="event_image"){
+    const putUrl=await createB2PresignedUrl(env,{method:"PUT",key,contentType,expiresIn:900});
+    // The browser uploads the photo straight to Backblaze B2, then asks the Worker to verify it.
+    return json({ok:true,upload:{id:objectId,method:"PUT",direct:true,url:putUrl,completeUrl:"/api/storage/objects/"+objectId+"/complete",contentType,expiresIn:900,maxBytes:limit}},201);
+   }
    return json({ok:true,upload:{id:objectId,method:"PUT",url:"/api/storage/objects/"+objectId,contentType,expiresIn:1800,maxBytes:limit}},201);
+  }
+  const storageCompleteMatch=path.match(/^\/api\/storage\/objects\/([0-9a-f-]{36})\/complete$/i);
+  if(storageCompleteMatch&&method==="POST"){
+   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+   const row=await storageObject(env,storageCompleteMatch[1]);
+   if(!row||row.owner_account_id!==u.id)return fail("Upload not found or no longer available.",404);
+   if(row.status==="active")return json({ok:true,object:{id:row.id,status:"active",sizeBytes:Number(row.size_bytes),contentType:row.content_type}});
+   if(row.status!=="pending")return fail("Upload not found or no longer available.",404);
+   if(Date.now()-Date.parse(row.created_at)>30*60*1000)return fail("Upload request expired. Start a new upload.",410);
+   const quarantine=async()=>{await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=? AND status='pending'").bind(now(),row.id).run();};
+   const checkUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:120}),checkResponse=await fetch(checkUrl);
+   if(!checkResponse.ok){await quarantine();return fail("Uploaded file was not found in storage.",422);}
+   const fileBytes=new Uint8Array(await checkResponse.arrayBuffer());
+   if(fileBytes.byteLength!==Number(row.size_bytes)){await quarantine();return fail("Uploaded file did not pass storage verification.",422);}
+   if(row.purpose==="event_image"){
+    const b=fileBytes,content=String(row.content_type||"");
+    const jpeg=b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255,png=b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v),webp=b.length>=12&&String.fromCharCode(...b.subarray(0,4))==="RIFF"&&String.fromCharCode(...b.subarray(8,12))==="WEBP";
+    if(!((content==="image/jpeg"&&jpeg)||(content==="image/png"&&png)||(content==="image/webp"&&webp))){await quarantine();return fail("The uploaded bytes do not match a supported image format.",415);}
+   }
+   const checksum=[...new Uint8Array(await crypto.subtle.digest("SHA-256",fileBytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+   const stamp=now();
+   await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='active',checksum_sha256=?,updated_at=? WHERE id=? AND owner_account_id=? AND status='pending'").bind(checksum,stamp,row.id,u.id).run();
+   await audit(env,u.id,"storage_upload_completed","storage_object",row.id,{sizeBytes:fileBytes.byteLength,contentType:row.content_type});
+   return json({ok:true,object:{id:row.id,status:"active",sizeBytes:fileBytes.byteLength,contentType:row.content_type}});
   }
   const storageMatch=path.match(/^\/api\/storage\/objects\/([0-9a-f-]{36})$/i);
   if(storageMatch&&method==="PUT"){

@@ -32,13 +32,19 @@ test("event media APIs enforce event scope, verified image signatures and publis
  assert.ok(api.includes("event_media_attached"));
  assert.ok(api.includes("event_media_deleted"));
  assert.ok(api.includes("eventhub_web_event_media"));
- assert.ok(api.includes('"Cache-Control":"public, max-age=300'));
+ assert.ok(api.includes('return new Response(null,{status:302,headers:{"Location":getUrl,"Cache-Control":"no-store"'));
+ assert.ok(api.includes('const adminGetUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:900})'));
+ assert.ok(api.includes('return new Response(stored.body,{status:200,headers:{"Content-Type":row.content_type'));
+ assert.ok(api.includes('direct:true,url:putUrl,completeUrl:"/api/storage/objects/"+objectId+"/complete"'));
+ assert.ok(api.includes('if(storageCompleteMatch&&method==="POST")'+'{'));
 });
 
 test("event media manager supports upload, metadata editing, cover selection and public gallery rendering",()=>{
  assert.ok(frontend.includes('data-form="event-media-upload"'));
  assert.ok(frontend.includes('data-form="event-media-edit"'));
  assert.ok(frontend.includes('data-action="event-media-delete"'));
+ assert.ok(frontend.includes('const uploadTarget=String(intent.upload?.url||""),direct=/^https:\\/\\//i.test(uploadTarget);'));
+ assert.ok(frontend.includes('if(direct)await apiRequest(String(intent.upload.completeUrl||""),{method:"POST",body:{}});'));
  assert.ok(frontend.includes('name="is_cover"'));
  assert.ok(frontend.includes("createImageBitmap(file)"));
  assert.ok(frontend.includes("canvas.toBlob(resolve,\"image/webp\",0.86)"));

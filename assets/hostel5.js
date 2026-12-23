@@ -1006,7 +1006,7 @@ function render(){
  $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
  document.documentElement.lang=state.lang;
  document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
- if(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/admin"))loadWorkspaceData(path);
+ if(state.account&&(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/admin")))loadWorkspaceData(path);
  if(!path.startsWith("/volunteer/scan"))stopCamera();
 }
 function renderAuth(kind){
@@ -1108,11 +1108,24 @@ function renderAnnouncements(){
 function renderTerms(){
  return pageShell(pageHead(t("terms").toUpperCase(),t("termsTitle"),"KSMU Hostel 5 EventHub")+'<div class="glass panel"><h3>Account and event data</h3><p class="muted">Event registrations, account data and attendance are processed by the EventHub service. Only submit information requested by the event registration form. QR passes are personal and must not be shared.</p><h3>Payments</h3><p class="muted">Online payments are not currently enabled on this website. Free-event registration is available when an organiser publishes an event.</p></div>');
 }
+function absoluteEventMediaUrl(url){
+ const value=String(url||"").trim();
+ if(!value)return "";
+ if(/^https?:\/\//i.test(value))return value;
+ return EVENTHUB_WEB_API+(value.startsWith("/")?value:"/"+value);
+}
+function mapEventMedia(list){
+ return (Array.isArray(list)?list:[]).filter(item=>item&&item.url).map(item=>({
+  id:item.id,url:absoluteEventMediaUrl(item.url),sort_order:Number(item.sort_order)||0,is_cover:!!item.is_cover,
+  alt_en:item.alt_en||"",alt_ru:item.alt_ru||"",caption_en:item.caption_en||"",caption_ru:item.caption_ru||"",
+  content_type:item.content_type||"",size_bytes:Number(item.size_bytes)||0
+ })).sort((a,b)=>a.sort_order-b.sort_order);
+}
 async function loadPublicEvents(){
  try{
   const p=await apiRequest("/api/public/events");
   const rows=Array.isArray(p.events)?p.events:[];
-  events=rows.map(row=>({id:String(row.id),name:{en:String(row.title_en||row.name||""),ru:String(row.title_ru||row.name||"")},desc:{en:String(row.description_en||row.description||""),ru:String(row.description_ru||row.description||"")},event_date:row.event_date||"",date:row.event_date||"",time:row.event_time||"",venue:row.venue||"",category:row.category||"community",status:row.status||"",registration_open:row.registration_open===true,registration_schema:row.registration_schema||[],price:row.payment_mode==="free"?"Free":"Manual payment",capacity:row.capacity||null,sessions:["Main session"]}));
+  events=rows.map(row=>{const media=mapEventMedia(row.media);return {id:String(row.id),name:{en:String(row.title_en||row.name||""),ru:String(row.title_ru||row.name||"")},desc:{en:String(row.description_en||row.description||""),ru:String(row.description_ru||row.description||"")},event_date:row.event_date||"",date:row.event_date||"",time:row.event_time||"",venue:row.venue||"",category:row.category||"community",status:row.status||"",registration_open:row.registration_open===true,registration_schema:row.registration_schema||[],price:row.payment_mode==="free"?"Free":"Manual payment",capacity:row.capacity||null,sessions:["Main session"],media,cover_image_url:absoluteEventMediaUrl(row.cover_image_url)||((media.find(item=>item.is_cover)||{}).url||"")};});
   eventsLoadState="ready";eventsLoadError="";
  }catch(error){events=[];eventsLoadState="error";eventsLoadError=error.message||"Catalogue unavailable";}
  if(["/","/events","/calendar"].includes(currentRoute()))render();
@@ -1639,9 +1652,11 @@ if(form.id==="manual-scan"){
     }
    }catch{}
    const intent=await apiRequest("/api/storage/uploads",{method:"POST",body:{purpose:"event_image",eventId:Number(eventId),filename:uploadFile.name,contentType:uploadFile.type,sizeBytes:uploadFile.size}});
-   const uploaded=await fetch(EVENTHUB_WEB_API+intent.upload.url,{method:"PUT",headers:{"Authorization":"Bearer "+sessionToken(),"Content-Type":file.type},body:await uploadFile.arrayBuffer()});
-   const result=await uploaded.json().catch(()=>({ok:false,message:"Image upload returned an invalid response."}));
+   const uploadTarget=String(intent.upload?.url||""),direct=/^https:\/\//i.test(uploadTarget);
+   const uploaded=await fetch(direct?uploadTarget:EVENTHUB_WEB_API+uploadTarget,{method:"PUT",headers:direct?{"Content-Type":uploadFile.type}:{"Authorization":"Bearer "+sessionToken(),"Content-Type":uploadFile.type},body:await uploadFile.arrayBuffer()});
+   const result=direct?{ok:uploaded.ok}:await uploaded.json().catch(()=>({ok:false,message:"Image upload returned an invalid response."}));
    if(!uploaded.ok||!result.ok)throw new Error(result.message||"Image upload failed.");
+   if(direct)await apiRequest(String(intent.upload.completeUrl||""),{method:"POST",body:{}});
    await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media",{method:"POST",body:{objectId:intent.upload.id,alt_en:String(fd.get("alt_en")||""),alt_ru:String(fd.get("alt_ru")||""),caption_en:String(fd.get("caption_en")||""),caption_ru:String(fd.get("caption_ru")||""),is_cover:fd.has("is_cover")}});
    state.eventMediaEventId=eventId;state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();toast("Event photo uploaded and verified.");return;
   }
@@ -1938,7 +1953,7 @@ function loadWorkspaceData(path){
   };
   job=jobs[key];
  }
- if(!key||!job||state.workspaceLoaded[key]||state.workspaceLoading[key])return;
+ if(!key||!job||state.workspaceLoaded[key]||state.workspaceLoading[key]||state.workspaceErrors[key])return;
  state.workspaceLoading[key]=true;
  job().then(()=>{state.workspaceLoaded[key]=true;delete state.workspaceErrors[key];})
  .catch(error=>{state.workspaceErrors[key]=error.message||"Unable to load live workspace data.";})
@@ -2328,7 +2343,12 @@ function renderEventDetail(id){
  const e=eventById(id||state.selectedEvent);
  if(!e)return pageShell('<div class="glass panel" style="max-width:620px;margin:35px auto;text-align:center"><h2>'+t("notFound")+'</h2><p class="muted">This event is not in the published catalogue.</p><a class="btn btn-primary" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div>');
  const canRegister=e.registration_open===true;
- return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div><div class="hero" style="padding:0 0 28px;grid-template-columns:1fr .8fr"><div><span class="badge '+(canRegister?"success":"warning")+'">● '+(canRegister?t("open"):t("closed"))+'</span><div class="eyebrow" style="margin-top:16px">'+t("events")+'</div><h1 style="font-size:clamp(34px,4.6vw,52px)">'+safeText(local(e.name))+'</h1><p class="lead">'+safeText(local(e.desc))+'</p><div class="hero-actions"><button class="btn btn-primary" data-action="register-event" data-id="'+safeText(e.id)+'" '+(canRegister?"":"disabled")+'>'+t("register")+' ↗</button><button class="btn btn-ghost" data-action="share">↗ Share</button><a class="btn btn-ghost" href="#/events/'+safeText(e.id)+'/community" data-route="/events/'+safeText(e.id)+'/community">Community</a></div></div><div class="featured-card glass" style="transform:none;width:100%"><div class="featured-cover cover-2" style="height:250px"><span class="cover-label">'+t("featured")+'</span></div><div class="featured-info"><div class="featured-topline"><span>'+displayDate(e.event_date)+'</span><span>'+safeText(e.time||"")+'</span></div><h3>'+safeText(local(e.name))+'</h3></div></div></div><div class="split"><div class="stack"><article class="glass panel"><h3>'+t("eventAbout")+'</h3><p class="muted">'+safeText(local(e.desc))+'</p></article></div><aside class="glass panel"><h3>'+t("whatToKnow")+'</h3>'+detailRow("◷",t("date"),displayDate(e.event_date)+" · "+(e.time||""))+detailRow("⌖",t("venue"),e.venue||"")+detailRow("♧",t("status"),canRegister?t("open"):t("closed"))+'<p class="tiny">Registration requires an active EventHub account. An approved registration receives a signed QR pass.</p></aside></div>'+publicFeedbackSection(e.id));
+ const gallery=Array.isArray(e.media)?e.media:[];
+ const cover=e.cover_image_url||"";
+ const mediaText=(item,base)=>{const a=state.lang==="ru"?item[base+"_ru"]:item[base+"_en"];return a||item[base+"_en"]||item[base+"_ru"]||"";};
+ const coverStyle=cover?"height:250px;background-image:linear-gradient(180deg,rgba(8,18,30,.08),rgba(8,18,30,.45)),url("+safeText(cover)+");background-size:cover;background-position:center":"height:250px";
+ const galleryHtml=gallery.length?'<section class="glass panel" style="margin-top:18px"><h3>'+(state.lang==="ru"?"Фотографии события":"Event photos")+'</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">'+gallery.map(item=>'<figure style="margin:0"><img src="'+safeText(item.url)+'" alt="'+safeText(mediaText(item,"alt")||local(e.name))+'" loading="lazy" decoding="async" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px">'+(mediaText(item,"caption")?'<figcaption class="tiny">'+safeText(mediaText(item,"caption"))+'</figcaption>':"")+'</figure>').join("")+'</div></section>':"";
+ return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events" data-route="/events">← '+t("backEvents")+'</a></div><div class="hero" style="padding:0 0 28px;grid-template-columns:1fr .8fr"><div><span class="badge '+(canRegister?"success":"warning")+'">● '+(canRegister?t("open"):t("closed"))+'</span><div class="eyebrow" style="margin-top:16px">'+t("events")+'</div><h1 style="font-size:clamp(34px,4.6vw,52px)">'+safeText(local(e.name))+'</h1><p class="lead">'+safeText(local(e.desc))+'</p><div class="hero-actions"><button class="btn btn-primary" data-action="register-event" data-id="'+safeText(e.id)+'" '+(canRegister?"":"disabled")+'>'+t("register")+' ↗</button><button class="btn btn-ghost" data-action="share">↗ Share</button><a class="btn btn-ghost" href="#/events/'+safeText(e.id)+'/community" data-route="/events/'+safeText(e.id)+'/community">Community</a></div></div><div class="featured-card glass" style="transform:none;width:100%"><div class="featured-cover cover-2" style="'+coverStyle+'"><span class="cover-label">'+t("featured")+'</span></div><div class="featured-info"><div class="featured-topline"><span>'+displayDate(e.event_date)+'</span><span>'+safeText(e.time||"")+'</span></div><h3>'+safeText(local(e.name))+'</h3></div></div></div><div class="split"><div class="stack"><article class="glass panel"><h3>'+t("eventAbout")+'</h3><p class="muted">'+safeText(local(e.desc))+'</p></article></div><aside class="glass panel"><h3>'+t("whatToKnow")+'</h3>'+detailRow("◷",t("date"),displayDate(e.event_date)+" · "+(e.time||""))+detailRow("⌖",t("venue"),e.venue||"")+detailRow("♧",t("status"),canRegister?t("open"):t("closed"))+'<p class="tiny">Registration requires an active EventHub account. An approved registration receives a signed QR pass.</p></aside></div>'+galleryHtml+publicFeedbackSection(e.id));
 }
 function loadRegistrationCatalog(eventId){
  state.registrationCatalogs=state.registrationCatalogs||{};
