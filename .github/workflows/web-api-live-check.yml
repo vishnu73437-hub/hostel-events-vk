@@ -109,6 +109,20 @@ jobs:
           cancel=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/api/me/registrations/00000000-0000-4000-8000-000000000000/cancel)
           test "$cancel" = "401"
           echo "anonymous profile, registration and cancellation requests correctly rejected"
+      - name: Confirm removed participant ticket routes are not exposed
+        run: |
+          set -euo pipefail
+          origin='https://ksmuhostel5.cc.cd'
+          api='https://eventhub-web-api.ksmu.workers.dev'
+          check_removed() {
+            method="$1"; path="$2"
+            code=$(curl --silent --show-error -o /tmp/eventhub-removed-ticket.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
+            if [ "$code" != "404" ]; then echo "Expected 404 for $method $path, received $code"; cat /tmp/eventhub-removed-ticket.json; exit 1; fi
+          }
+          check_removed GET /api/me/tickets
+          check_removed POST /api/me/tickets/transfer
+          check_removed POST /api/me/tickets/transfer/accept
+          echo "removed participant ticket routes correctly return 404"
       - name: Verify new production guest, volunteer, organizer and admin endpoints fail closed
         run: |
           set -euo pipefail
@@ -135,8 +149,6 @@ jobs:
           check_unauthorized POST /api/me/sessions/revoke-others
           check_unauthorized GET /api/me/inbox
           check_unauthorized PATCH /api/me/notification-preferences
-          check_unauthorized POST /api/me/tickets/transfer
-          check_unauthorized POST /api/me/tickets/transfer/accept
           check_unauthorized GET /api/admin/sessions?eventId=1
           check_unauthorized GET /api/admin/ticket-types?eventId=1
           check_unauthorized POST /api/admin/sessions
