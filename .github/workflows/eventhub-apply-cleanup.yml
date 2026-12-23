@@ -1,0 +1,69 @@
+name: EventHub apply site cleanup and photo sizes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js
+        uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
+        with:
+          node-version: 22
+      - name: Apply frontend cleanup
+        run: |
+          set -euo pipefail
+          cat .eventhub-cleanup-a.b64 .eventhub-cleanup-b.b64 | base64 -d > /tmp/apply-cleanup.mjs
+          node /tmp/apply-cleanup.mjs
+          grep -q 'name="coverFile"' assets/hostel5.js
+      - name: Rebuild smaller site images
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pillow
+          curl -fsSL -o /tmp/orig.webp https://raw.githubusercontent.com/vishnu73437-hub/hostel-events-vk/new-building-photo/assets/hostel5-original-photo.webp
+          echo "5a8be53b61a158f339cf26c8b129d8be44d22a41c39210e6f5b5a52c9d90949c  /tmp/orig.webp" | sha256sum -c -
+          python3 - <<'PY'
+          from PIL import Image
+          import base64, glob, os, pathlib
+          src = Image.open('/tmp/orig.webp').convert('RGB')
+          src.resize((1024,1024), Image.LANCZOS).save('assets/hostel5-building.webp', 'WEBP', quality=80, method=6)
+          src.resize((128,128), Image.LANCZOS).save('assets/hostel5-brand.webp', 'WEBP', quality=82, method=6)
+          data = pathlib.Path('assets/hostel5-building.webp').read_bytes()
+          enc = base64.b64encode(data).decode()
+          for old in glob.glob('assets/approved-building-photo.part-*.b64'):
+              os.remove(old)
+          chunks = [enc[i:i+9000] for i in range(0, len(enc), 9000)]
+          for index, chunk in enumerate(chunks, 1):
+              pathlib.Path(f'assets/approved-building-photo.part-{index:02d}.b64').write_text(chunk)
+          pathlib.Path('/tmp/hero.webp').write_bytes(data)
+          print('hero bytes', len(data), 'parts', len(chunks))
+          PY
+          rm -f assets/hostel5-building.webp
+          node scripts/prepare-approved-building-photo.mjs
+          cmp /tmp/hero.webp assets/hostel5-building.webp
+          test -s assets/hostel5-brand.webp
+          wc -c assets/hostel5-brand.webp assets/hostel5-building.webp
+      - name: Run contract checks
+        run: |
+          set -euo pipefail
+          node --check assets/hostel5.js
+          node scripts/validate-hostel5-preview.mjs
+          cd cloudflare
+          npm run check
+          npm test
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f .eventhub-cleanup-a.b64 .eventhub-cleanup-b.b64
+          git add -A
+          git status --short | head -60
+          git commit -m "Add legal pages, smaller images, and remove unused modules and legacy files"
+          git push origin HEAD:main
