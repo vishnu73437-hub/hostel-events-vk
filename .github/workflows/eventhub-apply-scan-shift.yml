@@ -1,0 +1,33 @@
+name: EventHub apply scanner and shift cleanup
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Decode and verify patch
+        run: |
+          cat .eventhub-ss-00.b64 .eventhub-ss-01.b64 .eventhub-ss-02.b64 .eventhub-ss-03.b64 | base64 -d | gunzip > /tmp/change.patch
+          echo "f312a8f7a9ee73c6ce4f5a2779771e344466bc4fde84a961a58850af1614862c  /tmp/change.patch" | sha256sum -c -
+      - name: Apply patch
+        run: |
+          git apply --check /tmp/change.patch
+          git apply /tmp/change.patch
+          node --check assets/hostel5.js
+      - name: Run contract tests
+        run: cd cloudflare && npm run check && npm test
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md assets/hostel5.js cloudflare/loadtest/admin-route-smoke.mjs cloudflare/test/pwa-contract.test.mjs cloudflare/test/web-api-contract.test.mjs cloudflare/web-api/worker.js docs/ROLES_AND_PERMISSIONS.md index.html service-worker.js
+          git commit -m "Remove volunteer shifts and add QR scanner for admins"
+          git push origin HEAD:main
