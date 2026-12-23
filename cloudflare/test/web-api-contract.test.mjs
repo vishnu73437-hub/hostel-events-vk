@@ -684,8 +684,24 @@ test("participant inbox and session controls call authenticated server routes", 
   assert.ok(frontend.includes('"/api/me/inbox/read"'));
   assert.ok(frontend.includes('"/api/me/sessions/revoke-others"'));
   const guestLoader=frontend.slice(frontend.lastIndexOf("function loadWorkspaceData(path)"),frontend.lastIndexOf("function renderWorkspace(path,role)"));
-  assert.ok(guestLoader.includes('key=path.startsWith("/me/support")?"guestSupport":"guest";'));
+  assert.ok(guestLoader.includes('key=(path.startsWith("/me/support")?"guestSupport:":"guest:")+path;'));
   assert.ok(guestLoader.includes('state.adminScanEvents=p.events||[]'));
+});
+
+test("guest workspace cache keys follow the active My Hub tab and pass loading handles failures in parallel", () => {
+  const loaderStart=frontend.lastIndexOf("function loadWorkspaceData(path)");
+  const guestLoader=frontend.slice(loaderStart,frontend.lastIndexOf("function renderWorkspace(path,role)"));
+  const renderStart=frontend.indexOf("function renderWorkspace(path,role){");
+  const renderBlock=frontend.slice(renderStart,frontend.indexOf("function renderGuestSupport(path){",renderStart));
+  assert.ok(guestLoader.includes('key=(path.startsWith("/me/support")?"guestSupport:":"guest:")+path;'));
+  assert.ok(renderBlock.includes('role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:'));
+  assert.ok(guestLoader.includes('Promise.allSettled(approved.map(reg=>apiRequest("/api/me/pass/"+encodeURIComponent(reg.id))))'));
+  assert.ok(guestLoader.includes('state.passesError=failures.length?failures[0]:""'));
+  assert.ok(frontend.includes('data-action="retry-passes"'));
+  assert.ok(frontend.includes('if(action==="retry-passes"){ev.preventDefault();refreshWorkspaceCache();render();return;}'));
+  assert.equal((frontend.match(/if\(action==="download-pass"\)\{/g)||[]).length,1);
+  assert.ok(frontend.includes('KSMU-Hostel-5-pass-'));
+  assert.ok(frontend.includes('This pass has no QR token.'));
 });
 
 test("offline volunteer scans remain pending locally until server verification", () => {

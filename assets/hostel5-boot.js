@@ -1,8 +1,10 @@
 import qrcode from "./qrcode.mjs";
 
 window.createHostel5QR = (value) => {
+  const text = String(value || "").trim();
+  if (!text) return "";
   const qr = qrcode(0, "M");
-  qr.addData(String(value));
+  qr.addData(text);
   qr.make();
   return qr.createDataURL(5, 4);
 };

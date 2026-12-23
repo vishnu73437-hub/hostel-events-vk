@@ -287,23 +287,6 @@ document.addEventListener("click",async ev=>{
  // Later capture-phase production handlers own these actions. Do not execute
  // them a second time from this older bubble-phase handler.
  if(["download-pass","support-attachment-download","notification-read","logout","submit-event-approval","approve-event","reject-event","publish-event","registration-decision","request-recovery","copy-transfer-token","print-certificate","export-analytics","print-analytics"].includes(action))return;
- if(action==="download-pass"){
-  const pass=(state.passes||[]).find(item=>String(item.id)===String(actionEl.dataset.id||""));
-  if(!pass||!pass.qrToken||!window.createHostel5QR){toast("This signed pass is not available. Refresh and try again.");return;}
-  try{
-   const source=window.createHostel5QR(pass.qrToken);
-   const response=await fetch(source,{cache:"no-store"});
-   if(!response.ok)throw new Error("QR image could not be prepared.");
-   const blob=await response.blob();
-   const objectUrl=URL.createObjectURL(blob);
-   const link=document.createElement("a");
-   link.href=objectUrl;
-   link.download="KSMU-Hostel-5-pass-"+String(pass.passCode||"event").replace(/[^A-Za-z0-9_-]/g,"")+".png";
-   document.body.appendChild(link);link.click();link.remove();
-   setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
-  }catch(error){toast(error?.message||"Unable to download the QR pass.");}
-  return;
- }
  if(action==="storage-provider-check"||action==="storage-create-backup"||action==="storage-verify-backup"||action==="storage-restore-test"||action==="storage-full-acceptance"){
   if(state.storageBusy)return;
   const backupInput=$("#storage-backup-id");
@@ -448,7 +431,7 @@ document.addEventListener("change",ev=>{
 // Storage acceptance diagnostics use the production Worker; do not cache API responses in the app shell.
 const EVENTHUB_WEB_API = "https://eventhub-web-api.ksmu.workers.dev";
 Object.assign(state, {
-  account: null, roles: [], registrations: [], passes: [],
+  account: null, roles: [], registrations: [], passes: [], passesError: "",
   adminEvents: [], adminRegistrations: [], adminRoles: [],
   superAdminOverview: null, superAdminUsers: [], superAdminSecurityEvents: [], superAdminIncidents: [], superAdminOperations: null, superAdminSettings: [], superAdminReviews: [],
   volunteerEvents: [], organizerEvents: [], adminSummary: null,
@@ -900,7 +883,7 @@ function renderCertificate(verificationCode){
  const certificate=lookup.certificate;
  return pageShell('<div class="glass panel" style="max-width:760px;margin:30px auto;padding:32px;text-align:center"><span class="badge success">'+(en?"VALID CERTIFICATE":"ПОДЛИННЫЙ СЕРТИФИКАТ")+'</span><div class="eyebrow" style="justify-content:center;margin-top:18px">KSMU HOSTEL 5 · EVENTHUB</div><h1 style="margin:18px 0">'+(en?"Certificate verified":"Сертификат подтверждён")+'</h1><p class="lead">'+(en?"This certificate was issued by EventHub and has not been revoked.":"Этот сертификат выдан EventHub и не был отозван.")+'</p><div class="stack" style="max-width:520px;margin:24px auto;text-align:left"><div class="list-item"><div class="list-main"><span>'+(en?"Participant":"Участник")+'</span><b>'+safeText(certificate.participant||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Event":"Мероприятие")+'</span><b>'+safeText(certificate.event||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Issued":"Дата выдачи")+'</span><b>'+safeText(displayDateTime(certificate.issuedAt))+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Verification code":"Код проверки")+'</span><b>'+safeText(certificate.verificationCode||code)+'</b></div></div></div><a class="btn btn-ghost" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
 }
-function refreshWorkspaceCache(){state.workspaceLoaded={};state.workspaceLoading={};state.workspaceErrors={};}
+function refreshWorkspaceCache(){state.passesError="";state.workspaceLoaded={};state.workspaceLoading={};state.workspaceErrors={};}
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
  const action=b.dataset.action;
@@ -1405,8 +1388,9 @@ function workspaceLayout(role,path,content){
 function loadWorkspaceData(path){
  let key="",job=null;
  if(path.startsWith("/me")){
-  key=path.startsWith("/me/support")?"guestSupport":"guest";
+  key=(path.startsWith("/me/support")?"guestSupport:":"guest:")+path;
   job=async()=>{
+   if(path==="/me/pass")state.passesError="";
    const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];
    if(path==="/me/certificates"){const c=await apiRequest("/api/me/certificates");state.certificates=c.certificates||[];}
    if(path==="/me/notifications"){
@@ -1425,11 +1409,15 @@ function loadWorkspaceData(path){
     if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];state.supportAttachments=d.attachments||[];}
    }
    if(path==="/me/pass"){
-    const rows=[];
-    for(const reg of state.registrations.filter(x=>x.status==="approved")){
-     try{rows.push((await apiRequest("/api/me/pass/"+encodeURIComponent(reg.id))).pass);}catch{}
-    }
+    const approved=state.registrations.filter(x=>x.status==="approved");
+    const results=await Promise.allSettled(approved.map(reg=>apiRequest("/api/me/pass/"+encodeURIComponent(reg.id))));
+    const rows=[],failures=[];
+    results.forEach(result=>{
+     if(result.status==="fulfilled"&&result.value?.pass)rows.push(result.value.pass);
+     else failures.push(result.status==="rejected"?(result.reason?.message||"The pass request failed."):"The server did not return the pass.");
+    });
     state.passes=rows;
+    state.passesError=failures.length?failures[0]:"";
    }
   };
  }else if(path.startsWith("/volunteer")){
@@ -1597,7 +1585,7 @@ function renderWorkspace(path,role){
   if(role==="admin"&&!hasWebRole("admin"))return noPermission();
   if(path==="/admin/control-centre"&&!hasWebRole("super_admin"))return noPermission();
  loadWorkspaceData(path);
- const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport":"guest"):role==="volunteer"?"volunteer":path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+ const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:role==="volunteer"?"volunteer":path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
  const content=loading?loadingPanel():dataError(key)+(path==="/admin/control-centre"?renderSuperAdminControlCentre():role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
@@ -1651,13 +1639,18 @@ function workspaceParticipant(path){
   return pageHead(t("registrations").toUpperCase(),t("registrations"),"Real registration records associated with your account.")+'<div class="glass panel">'+(rows.length?table([t("event"),t("tableDate"),t("tableName"),t("status"),t("action")],rows):emptyPanel("No registrations yet. Discover an event to get started."))+'</div>';
  }
  if(path==="/me/pass"){
-  const passes=state.passes||[];
+  const en=state.lang!=="ru",passes=state.passes||[];
   const items=passes.map(pass=>{
    const title=state.lang==="ru"?(pass.title_ru||pass.title_en):(pass.title_en||pass.title_ru);
-   const qr=window.createHostel5QR?window.createHostel5QR(pass.qrToken):"";
-   return '<article class="glass panel pass-preview"><div><span class="badge success">Approved</span><h2>'+safeText(title||"Event pass")+'</h2><p class="muted">'+displayDate(pass.event_date)+' · '+safeText(pass.event_time||"")+' · '+safeText(pass.venue||"")+'</p><strong>'+safeText(pass.passCode||"")+'</strong><p class="tiny">This QR pass is personal. Present it to the event check-in team.</p><button class="btn btn-ghost btn-small" data-action="download-pass" data-id="'+safeText(pass.id)+'">Download QR pass</button></div><div class="qr-placeholder">'+(qr?'<img alt="Secure event entry QR code" src="'+qr+'" style="width:190px;height:190px;border-radius:8px">':'<div class="notice warning">QR rendering is unavailable in this browser session. Refresh the page to retry.</div>')+'</div></article>';
+   const hasToken=!!String(pass.qrToken||"").trim();
+   let qr="";
+   if(hasToken&&window.createHostel5QR){try{qr=window.createHostel5QR(pass.qrToken);}catch{qr="";}}
+   const qrBlock=qr?'<img alt="Secure event entry QR code" src="'+qr+'" style="width:190px;height:190px;border-radius:8px">':'<div class="notice warning">'+safeText(!hasToken?(en?"This pass has no QR token. Refresh the page or contact the event team.":"У этого пропуска нет QR-токена. Обновите страницу или обратитесь к организаторам."):(en?"QR rendering is unavailable in this browser session. Refresh the page to retry.":"QR-код недоступен в этой сессии браузера. Обновите страницу и повторите попытку."))+'</div>';
+   return '<article class="glass panel pass-preview"><div><span class="badge success">Approved</span><h2>'+safeText(title||"Event pass")+'</h2><p class="muted">'+displayDate(pass.event_date)+' · '+safeText(pass.event_time||"")+' · '+safeText(pass.venue||"")+'</p><strong>'+safeText(pass.passCode||"")+'</strong><p class="tiny">This QR pass is personal. Present it to the event check-in team.</p><button class="btn btn-ghost btn-small" data-action="download-pass" data-id="'+safeText(pass.id)+'">Download QR pass</button></div><div class="qr-placeholder">'+qrBlock+'</div></article>';
   });
-  return pageHead(t("myPass").toUpperCase(),t("myPass"),"Only approved registrations have a valid, server-verified QR pass.")+(items.length?'<div class="stack">'+items.join("")+'</div>':emptyPanel("No approved passes are available yet."));
+  const passError=state.passesError?'<div class="notice error" role="alert"><b>'+safeText(en?"Some passes could not be loaded.":"Не удалось загрузить некоторые пропуска.")+'</b> '+safeText(state.passesError)+' <button class="btn btn-ghost btn-small" data-action="retry-passes">'+safeText(en?"Try again":"Повторить")+'</button></div>':"";
+  const body=items.length?passError+'<div class="stack">'+items.join("")+'</div>':(passError||emptyPanel("No approved passes are available yet."));
+  return pageHead(t("myPass").toUpperCase(),t("myPass"),"Only approved registrations have a valid, server-verified QR pass.")+body;
  }
  if(path==="/me/profile"){
   const account=state.account||{};
@@ -2032,6 +2025,7 @@ function renderLegal(path){
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
  const action=b.dataset.action,id=b.dataset.id;
+ if(action==="retry-passes"){ev.preventDefault();refreshWorkspaceCache();render();return;}
  if(action==="copy-transfer-token"){
   const token=String(b.dataset.token||"");if(!token)return;
   try{await navigator.clipboard.writeText(token);toast("Token copied.");}catch{window.prompt("Copy this one-time token",token);}return;
@@ -2070,12 +2064,23 @@ document.addEventListener("click",async ev=>{
  if(action==="print-analytics"){window.print();return;}
  
  if(action==="download-pass"){
+  ev.preventDefault();
   const pass=(state.passes||[]).find(p=>String(p.id)===String(id));
   if(!pass){toast("Pass is no longer available. Refresh your passes.");return;}
-  const qr=window.createHostel5QR?window.createHostel5QR(pass.qrToken):"";
-  if(!qr){toast("QR image could not be generated.");return;}
-  const link=document.createElement("a");link.href=qr;link.download="eventhub-pass-"+String(pass.passCode||pass.id)+".png";
-  document.body.appendChild(link);link.click();link.remove();return;
+  if(!String(pass.qrToken||"").trim()||!window.createHostel5QR){toast("This pass has no QR token. Refresh the page and try again.");return;}
+  try{
+   const source=window.createHostel5QR(pass.qrToken);
+   const response=await fetch(source,{cache:"no-store"});
+   if(!response.ok)throw new Error("QR image could not be prepared.");
+   const blob=await response.blob();
+   const objectUrl=URL.createObjectURL(blob);
+   const link=document.createElement("a");
+   link.href=objectUrl;
+   link.download="KSMU-Hostel-5-pass-"+String(pass.passCode||pass.id||"event").replace(/[^A-Za-z0-9_-]/g,"")+".gif";
+   document.body.appendChild(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+  }catch(error){toast(error?.message||"Unable to download the QR pass.");}
+  return;
  }
  if(action==="add-calendar"){
   const event=eventById(id);if(!event){toast("Event is not available in the published catalogue.");return;}
