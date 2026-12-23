@@ -358,6 +358,47 @@ test("manual check-in verifies H5 pass codes against the approved registration a
   assert.ok(frontend.includes("QR pass token or H5 pass code"));
 });
 
+test("pass tokens bind to the current pass code so a reissued pass invalidates the old QR", async () => {
+  const start = api.indexOf("const b64url =");
+  const end = api.indexOf("const PASS_CODE_PATTERN=", start);
+  assert.ok(start >= 0 && end > start);
+  const helpers = new Function("const encoder=new TextEncoder();" + api.slice(start, end) + "; return {passToken,verifyPass,digest};")();
+  const env = { PASS_SIGNING_SECRET: "test-signing-secret" };
+  const legacy = await helpers.passToken("reg-1", 4, env);
+  assert.equal((await helpers.verifyPass(legacy, env)).v, 1);
+  const oldPass = "H5-AAAAAAAAAAAA", newPass = "H5-BBBBBBBBBBBB";
+  const oldToken = await helpers.passToken("reg-1", 4, env, oldPass);
+  const newToken = await helpers.passToken("reg-1", 4, env, newPass);
+  assert.notEqual(oldToken, newToken);
+  assert.notEqual(await helpers.digest(oldToken), await helpers.digest(newToken));
+  const payload = await helpers.verifyPass(newToken, env);
+  assert.equal(payload.v, 2);
+  assert.equal(payload.passCode, newPass);
+  assert.equal(await helpers.verifyPass(newToken, { PASS_SIGNING_SECRET: "wrong" }), null);
+});
+
+test("Admins and Super Admins can reissue an approved pass and invalidate the old pass", () => {
+  const start = api.indexOf("const reissueRegistrationMatch=");
+  const end = api.indexOf("const revokeRegistrationMatch=", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes("path.match(/^\\/api\\/admin\\/registrations\\/([0-9a-f-]+)\\/reissue-pass$/i)"));
+  assert.ok(handler.includes("requireAdmin(request,env)"));
+  assert.ok(handler.includes('r.status!=="approved"'));
+  assert.ok(handler.includes('const pass="H5-"+token(9).toUpperCase()'));
+  assert.ok(handler.includes("passToken(r.id,r.event_id,env,pass)"));
+  assert.ok(handler.includes("pass_code=?,qr_token_hash=?,updated_at=? WHERE id=? AND status='approved'"));
+  assert.ok(!handler.includes("status='cancelled'"));
+  assert.ok(handler.includes('audit(env,u.id,"registration_pass_reissued","registration",r.id'));
+  assert.ok(api.includes('const pass="H5-"+token(9).toUpperCase(),qr=await passToken(r.id,r.event_id,env,pass),hash=await digest(qr);'));
+  const passRoute = api.slice(api.indexOf("const passMatch=path.match"), api.indexOf('if(path==="/api/me/registrations"'));
+  assert.ok(passRoute.includes("legacyToken=await passToken(r.id,r.event_id,env),currentToken=await passToken(r.id,r.event_id,env,r.pass_code)"));
+  assert.ok(passRoute.includes("(await digest(legacyToken))===r.qr_token_hash?legacyToken:currentToken"));
+  assert.ok(frontend.includes('data-action="reissue-pass"'));
+  assert.ok(frontend.includes('if(action==="reissue-pass")'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reissue-pass"'));
+});
+
 test("CSV downloads neutralize spreadsheet formulas in participant-supplied values", () => {
   const exports = api.slice(api.indexOf('if(path==="/api/organizer/export/registrations.csv"'), api.indexOf('return fail("Route not found.",404)'));
   assert.equal((exports.match(/const cell=value=>/g)||[]).length,3);

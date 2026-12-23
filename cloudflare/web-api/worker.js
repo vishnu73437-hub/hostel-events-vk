@@ -63,9 +63,9 @@ const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).repl
 const token = (n=32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 async function digest(value){const bytes=await crypto.subtle.digest("SHA-256",encoder.encode(value));return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 function fromB64url(value){const raw=value.replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(raw+"=".repeat((4-raw.length%4)%4)),c=>c.charCodeAt(0));}
-async function passToken(registrationId,eventId,env){
+async function passToken(registrationId,eventId,env,passCode){
  if(!env.PASS_SIGNING_SECRET)throw new Error("Pass signing is not configured.");
- const payload=b64url(encoder.encode(JSON.stringify({registrationId:String(registrationId),eventId:Number(eventId),v:1})));
+ const payload=b64url(encoder.encode(JSON.stringify(passCode?{registrationId:String(registrationId),eventId:Number(eventId),passCode:String(passCode),v:2}:{registrationId:String(registrationId),eventId:Number(eventId),v:1})));
  const key=await crypto.subtle.importKey("raw",encoder.encode(env.PASS_SIGNING_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const mac=await crypto.subtle.sign("HMAC",key,encoder.encode(payload));
  return payload+"."+b64url(new Uint8Array(mac));
@@ -77,7 +77,7 @@ async function verifyPass(value,env){
   const key=await crypto.subtle.importKey("raw",encoder.encode(env.PASS_SIGNING_SECRET),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
   const ok=await crypto.subtle.verify("HMAC",key,fromB64url(parts[1]),encoder.encode(parts[0]));if(!ok)return null;
   const payload=JSON.parse(new TextDecoder().decode(fromB64url(parts[0])));
-  return payload&&payload.v===1&&payload.registrationId&&Number.isInteger(payload.eventId)?payload:null;
+  return payload&&(payload.v===1||(payload.v===2&&typeof payload.passCode==="string"))&&payload.registrationId&&Number.isInteger(payload.eventId)?payload:null;
  }catch{return null;}
 }
 const PASS_CODE_PATTERN=/^H5-[A-Z0-9_-]{12}$/;
@@ -1355,7 +1355,8 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   const r=await env.DB.prepare("SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,e.event_date,e.event_time,e.venue,c.title_en,c.title_ru FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=? AND r.account_id=?").bind(passMatch[1],u.id).first();
   if(!r||r.status!=="approved")return fail("An approved registration is required for a pass.",404);
-  const qrToken=await passToken(r.id,r.event_id,env);
+  const legacyToken=await passToken(r.id,r.event_id,env),currentToken=await passToken(r.id,r.event_id,env,r.pass_code);
+  const qrToken=(await digest(legacyToken))===r.qr_token_hash?legacyToken:currentToken;
   return json({ok:true,pass:{id:r.id,eventId:r.event_id,passCode:r.pass_code,qrToken,title_en:r.title_en||"",title_ru:r.title_ru||"",event_date:r.event_date,event_time:r.event_time,venue:r.venue}});
  }
  if(path==="/api/me/registrations"&&method==="GET"){
@@ -1534,7 +1535,7 @@ async function handle(request,env){
       if(Number(other?.total||0)+Number(ticket.quantity)>Number(ticket.session_capacity))return fail("A selected session no longer has enough capacity. Update the ticket selection before approving.",409);
      }
     }
-    const qr=await passToken(r.id,r.event_id,env),hash=await digest(qr),pass="H5-"+token(9).toUpperCase();
+    const pass="H5-"+token(9).toUpperCase(),qr=await passToken(r.id,r.event_id,env,pass),hash=await digest(qr);
     await env.DB.prepare("UPDATE eventhub_web_registrations SET status='approved',pass_code=?,qr_token_hash=?,approved_at=?,updated_at=? WHERE id=?").bind(pass,hash,now(),now(),r.id).run();
   }else await env.DB.prepare("UPDATE eventhub_web_registrations SET status='rejected',updated_at=? WHERE id=?").bind(now(),r.id).run();
   await audit(env,u.id,"registration_"+decision,"registration",r.id,{});
@@ -1995,6 +1996,17 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const sql="SELECT a.id,a.event_id,a.checkpoint,a.scanned_at,r.pass_code,ac.full_name,ac.email,COALESCE(c.title_en,e.name) AS event_title,e.event_date FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id JOIN events e ON e.id=a.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id "+(eventId?"WHERE a.event_id=? ":"")+"ORDER BY a.scanned_at DESC LIMIT 1000";
   const rows=eventId?await env.DB.prepare(sql).bind(eventId).all():await env.DB.prepare(sql).all();
   return json({ok:true,attendance:rows.results||[]});
+ }
+ const reissueRegistrationMatch=path.match(/^\/api\/admin\/registrations\/([0-9a-f-]+)\/reissue-pass$/i);
+ if(reissueRegistrationMatch&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const r=await env.DB.prepare("SELECT id,status,event_id FROM eventhub_web_registrations WHERE id=?").bind(reissueRegistrationMatch[1]).first();
+  if(!r)return fail("Registration not found.",404);
+  if(r.status!=="approved")return fail("Only approved registrations have a pass that can be reissued.",409);
+  const pass="H5-"+token(9).toUpperCase(),qr=await passToken(r.id,r.event_id,env,pass),hash=await digest(qr);
+  await env.DB.prepare("UPDATE eventhub_web_registrations SET pass_code=?,qr_token_hash=?,updated_at=? WHERE id=? AND status='approved'").bind(pass,hash,now(),r.id).run();
+  await audit(env,u.id,"registration_pass_reissued","registration",r.id,{eventId:r.event_id});
+  return json({ok:true,status:"approved",passCode:pass,message:"A new pass code and QR pass have been issued. The old pass no longer works."});
  }
  const revokeRegistrationMatch=path.match(/^\/api\/admin\/registrations\/([0-9a-f-]+)\/revoke$/i);
  if(revokeRegistrationMatch&&method==="POST"){
