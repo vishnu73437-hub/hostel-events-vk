@@ -1993,9 +1993,24 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const raw=url.searchParams.get("eventId"),eventId=raw?Number(raw):null;
   if(raw&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
-  const sql="SELECT a.id,a.event_id,a.checkpoint,a.scanned_at,r.pass_code,ac.full_name,ac.email,COALESCE(c.title_en,e.name) AS event_title,e.event_date FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id JOIN events e ON e.id=a.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id "+(eventId?"WHERE a.event_id=? ":"")+"ORDER BY a.scanned_at DESC LIMIT 1000";
+  const sql="SELECT a.id,a.event_id,a.registration_id,a.checkpoint,a.scanned_at,r.pass_code,ac.full_name,ac.email,COALESCE(c.title_en,e.name) AS event_title,e.event_date FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id JOIN accounts ac ON ac.id=r.account_id JOIN events e ON e.id=a.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id "+(eventId?"WHERE a.event_id=? ":"")+"ORDER BY a.scanned_at DESC LIMIT 1000";
   const rows=eventId?await env.DB.prepare(sql).bind(eventId).all():await env.DB.prepare(sql).all();
   return json({ok:true,attendance:rows.results||[]});
+ }
+ if(path==="/api/admin/attendance/reset"&&method==="POST"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),registrationId=String(b?.registrationId||"").trim(),checkpoint=String(b?.checkpoint||"");
+  if(!/^[0-9a-f-]{36}$/i.test(registrationId)||!["entry","proof","exit"].includes(checkpoint))return fail("Choose a valid registration and checkpoint.");
+  const r=await env.DB.prepare("SELECT id,event_id FROM eventhub_web_registrations WHERE id=?").bind(registrationId).first();
+  if(!r)return fail("Registration not found.",404);
+  const [attendance,offline]=await env.DB.batch([
+   env.DB.prepare("DELETE FROM eventhub_web_attendance WHERE registration_id=? AND event_id=? AND checkpoint=?").bind(r.id,r.event_id,checkpoint),
+   env.DB.prepare("DELETE FROM eventhub_web_offline_scan_batches WHERE registration_id=? AND event_id=? AND checkpoint=?").bind(r.id,r.event_id,checkpoint)
+  ]);
+  const deletedAttendance=Number(attendance?.meta?.changes||0),deletedOfflineScans=Number(offline?.meta?.changes||0);
+  if(!deletedAttendance&&!deletedOfflineScans)return fail("No attendance record was found for this registration and checkpoint.",404);
+  await audit(env,u.id,"attendance_reset","registration",r.id,{eventId:r.event_id,checkpoint,deletedAttendance,deletedOfflineScans});
+  return json({ok:true,registrationId:r.id,eventId:r.event_id,checkpoint,deletedAttendance,deletedOfflineScans,message:"Attendance was reset. Related offline scan records were cleared."});
  }
  const reissueRegistrationMatch=path.match(/^\/api\/admin\/registrations\/([0-9a-f-]+)\/reissue-pass$/i);
  if(reissueRegistrationMatch&&method==="POST"){

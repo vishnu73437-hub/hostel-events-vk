@@ -1852,8 +1852,8 @@ function workspaceAdmin(path){
   return pageHead(t("communications").toUpperCase(),t("communications"),"Publish public updates or targeted bilingual campaigns with delivery tracking.")+'<div class="stack"><div class="split"><div>'+form+targeted+'</div><div class="glass panel"><h3>Published announcements</h3>'+(notices||emptyPanel("No announcements have been published."))+'</div></div><section class="glass panel"><h3>Targeted campaign delivery history</h3>'+(campaignHistory||emptyPanel("No targeted campaigns have been sent."))+'</section></div>';
  }
  if(path==="/admin/attendance"){
-  const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.checkpoint),displayDateTime(a.scanned_at)]);
-  return pageHead(t("attendance").toUpperCase(),t("attendance"),"All server-verified attendance records.",'<button class="btn btn-ghost btn-small" data-action="export-attendance">Export CSV</button>')+'<div class="glass panel">'+(rows.length?table([t("tableName"),t("event"),"Checkpoint","Scanned at"],rows):emptyPanel("No check-ins have been recorded."))+'</div>';
+  const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.checkpoint),displayDateTime(a.scanned_at),'<button class="btn btn-danger btn-small" data-action="reset-attendance" data-registration-id="'+safeText(a.registration_id||"")+'" data-checkpoint="'+safeText(a.checkpoint||"")+'">Reset everything</button>']);
+  return pageHead(t("attendance").toUpperCase(),t("attendance"),"All server-verified attendance records. Reset everything clears a wrong scan for one registration and checkpoint, including related offline scan records.",'<button class="btn btn-ghost btn-small" data-action="export-attendance">Export CSV</button>')+'<div class="glass panel">'+(rows.length?table([t("tableName"),t("event"),"Checkpoint","Scanned at","Actions"],rows):emptyPanel("No check-ins have been recorded."))+'</div>';
  }
  if(path==="/admin/audit"){
   const rows=(state.adminAudit||[]).map(a=>[safeText(a.full_name||a.email||"Administrator"),safeText(a.action),safeText((a.target_type||"")+" #"+(a.target_id||"")),safeText(JSON.stringify(a.details||{})),displayDateTime(a.created_at)]);
@@ -2053,6 +2053,12 @@ document.addEventListener("click",async ev=>{
  if(action==="revoke-role"){
   if(!window.confirm("Revoke this role assignment?"))return;
   b.disabled=true;try{await apiRequest("/api/admin/roles/"+encodeURIComponent(id),{method:"DELETE"});refreshWorkspaceCache();render();toast("Role revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="reset-attendance"){
+  const registrationId=b.dataset.registrationId||"",checkpoint=b.dataset.checkpoint||"";
+  if(!registrationId||!checkpoint){toast("Attendance record is incomplete.");return;}
+  if(!window.confirm("Reset everything for this registration and checkpoint? This deletes the attendance scan and related offline scan records."))return;
+  b.disabled=true;try{const p=await apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint}});refreshWorkspaceCache();render();toast(p.message||"Attendance reset.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="reissue-pass"){
   if(!window.confirm("Reissue this pass? The old pass code and QR pass will stop working."))return;

@@ -399,6 +399,27 @@ test("Admins and Super Admins can reissue an approved pass and invalidate the ol
   assert.ok(frontend.includes('apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reissue-pass"'));
 });
 
+test("Admins and Super Admins can reset attendance for one registration and checkpoint", () => {
+  const start = api.indexOf('if(path==="/api/admin/attendance/reset"&&method==="POST")');
+  const end = api.indexOf("const reissueRegistrationMatch=", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = api.slice(start, end);
+  assert.ok(handler.includes("requireAdmin(request,env)"));
+  assert.ok(handler.includes('/^[0-9a-f-]{36}$/i.test(registrationId)'));
+  assert.ok(handler.includes('["entry","proof","exit"].includes(checkpoint)'));
+  assert.ok(handler.includes("DELETE FROM eventhub_web_attendance WHERE registration_id=? AND event_id=? AND checkpoint=?"));
+  assert.ok(handler.includes("DELETE FROM eventhub_web_offline_scan_batches WHERE registration_id=? AND event_id=? AND checkpoint=?"));
+  assert.ok(handler.includes('audit(env,u.id,"attendance_reset","registration",r.id'));
+  assert.ok(handler.includes("deletedAttendance") && handler.includes("deletedOfflineScans"));
+  const listStart = api.indexOf('if(path==="/api/admin/attendance"&&method==="GET")');
+  const list = api.slice(listStart, start);
+  assert.ok(list.includes("a.registration_id"));
+  assert.ok(frontend.includes('data-action="reset-attendance"'));
+  assert.ok(frontend.includes(">Reset everything</button>"));
+  assert.ok(frontend.includes('if(action==="reset-attendance")'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint}}'));
+});
+
 test("CSV downloads neutralize spreadsheet formulas in participant-supplied values", () => {
   const exports = api.slice(api.indexOf('if(path==="/api/organizer/export/registrations.csv"'), api.indexOf('return fail("Route not found.",404)'));
   assert.equal((exports.match(/const cell=value=>/g)||[]).length,3);
