@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { createContext, runInContext } from "node:vm";
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const source = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
+
+function extractFunctions() {
+  const start = source.indexOf("function sessionToken()");
+  const marker = "function clearSessionCache()";
+  const markerIndex = source.indexOf(marker, start);
+  // find the matching closing brace of clearSessionCache
+  let i = source.indexOf("{", markerIndex);
+  let depth = 0;
+  for (; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === "{") depth++;
+    else if (ch === "}") { depth--; if (depth === 0) { i++; break; } }
+  }
+  return source.slice(start, i);
+}
+
+function makeEnv(token = "tok-1") {
+  const sessionStore = new Map();
+  const localStore = new Map();
+  const broadcastMessages = [];
+  const ctx = createContext({
+    console,
+    Date,
+    JSON,
+    Math,
+    window: { clearInterval() {}, setInterval() {}, setTimeout(cb, ms) { cb(); return 1; }, clearTimeout() {} },
+    document: { hidden: false, addEventListener() {} },
+    BroadcastChannel: class {
+      constructor(name) { this.name = name; }
+      postMessage(m) { broadcastMessages.push(m); }
+      close() {}
+    },
+    sessionStorage: {
+      getItem(k) { return sessionStore.has(k) ? sessionStore.get(k) : null; },
+      setItem(k, v) { sessionStore.set(k, String(v)); },
+      removeItem(k) { sessionStore.delete(k); }
+    },
+    localStorage: {
+      getItem(k) { return localStore.has(k) ? localStore.get(k) : null; },
+      setItem(k, v) { localStore.set(k, String(v)); },
+      removeItem(k) { localStore.delete(k); }
+    },
+    state: { account: null, roles: [] },
+    render() {},
+    refreshSession() { return Promise.resolve(true); },
+    startSessionKeepAlive() {},
+    stopSessionKeepAlive() {},
+    sessionSyncChannel: null
+  });
+  // seed access token
+  ctx.sessionStorage.setItem("eventhub-access-token", token);
+  runInContext(extractFunctions(), ctx);
+  return { ctx, sessionStore, localStore, broadcastMessages };
+}
+
+test("session cache: write then read returns minimal account and roles", () => {
+  const { ctx } = makeEnv("tok-1");
+  const account = { id: "u1", email: "a@b.com", fullName: "Alice", phone: "+1", language: "en", secret: "should-not-leak" };
+  ctx.writeSessionCache(account, ["admin"]);
+  const cached = ctx.readSessionCache();
+  assert.ok(cached);
+  assert.equal(cached.version, 2);
+  assert.equal(cached.token, "tok-1");
+  assert.equal(cached.account.id, "u1");
+  assert.equal(cached.account.email, "a@b.com");
+  assert.equal(cached.account.fullName, "Alice");
+  assert.equal(cached.account.phone, "+1");
+  assert.equal(cached.account.language, "en");
+  assert.equal(cached.account.secret, undefined);
+  assert.deepEqual(cached.roles, ["admin"]);
+});
+
+test("session cache: read returns null when token changed", () => {
+  const { ctx, sessionStore } = makeEnv("tok-1");
+  ctx.writeSessionCache({ id: "u1", email: "a@b.com" }, []);
+  // simulate token change
+  sessionStore.set("eventhub-access-token", "tok-2");
+  assert.equal(ctx.readSessionCache(), null);
+});
+
+test("session cache: stale cache (older than 7 days) is cleared", () => {
+  const { ctx, sessionStore } = makeEnv("tok-1");
+  const stale = { version: 2, token: "tok-1", account: { id: "u1" }, roles: [], at: Date.now() - 604800001 };
+  sessionStore.set("eventhub-session-cache", JSON.stringify(stale));
+  assert.equal(ctx.readSessionCache(), null);
+  assert.equal(sessionStore.has("eventhub-session-cache"), false);
+});
+
+test("session cache: clearSessionCache removes entry", () => {
+  const { ctx, sessionStore } = makeEnv("tok-1");
+  ctx.writeSessionCache({ id: "u1" }, []);
+  assert.ok(sessionStore.has("eventhub-session-cache"));
+  ctx.clearSessionCache();
+  assert.equal(sessionStore.has("eventhub-session-cache"), false);
+});
+
+test("session cache: write broadcasts a refresh sync", () => {
+  const { ctx, broadcastMessages } = makeEnv("tok-1");
+  ctx.writeSessionCache({ id: "u1" }, []);
+  assert.ok(broadcastMessages.some(m => m && m.reason === "refresh"));
+});
+
+test("session cache: saveSessionToken clears cache and broadcasts login/logout", () => {
+  const { ctx, sessionStore, broadcastMessages } = makeEnv("tok-1");
+  ctx.writeSessionCache({ id: "u1" }, []);
+  ctx.saveSessionToken("tok-2");
+  assert.equal(sessionStore.has("eventhub-session-cache"), false);
+  assert.ok(broadcastMessages.some(m => m && m.reason === "login"));
+});

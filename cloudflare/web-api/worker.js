@@ -1,6 +1,7 @@
 import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
 import { encryptBackup, decryptBackup } from "../backup-crypto.js";
 import { handleSuperAdminAiRequest, pruneSuperAdminAiData } from "./super-admin-ai.js";
+import { computeSessionExpiry } from "../session-expiry.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
@@ -96,11 +97,8 @@ async function account(request,env){
    const currentSeconds=Math.floor(Date.now()/1000);
  const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id,s.created_at,s.expires_at,s.mfa_step_up_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),currentSeconds).first();
  if(!row)return null;
- const createdSeconds=row.created_at?Math.floor(Date.parse(row.created_at)/1000):Number(row.expires_at)-86400;
- const originalTtl=Math.max(300,Number(row.expires_at)-createdSeconds);
- const remaining=Number(row.expires_at)-currentSeconds;
- const shouldSlide=remaining<Math.floor(originalTtl/2);
- const nextExpires=shouldSlide?currentSeconds+originalTtl:Number(row.expires_at);
+ const createdSeconds=row.created_at?Math.floor(Date.parse(row.created_at)/1000):null;
+ const {shouldSlide,nextExpires}=computeSessionExpiry(createdSeconds,Number(row.expires_at),currentSeconds);
  const [lastSeenUpdate,roles]=await Promise.all([
     shouldSlide?env.DB.prepare("UPDATE account_sessions SET last_seen_at=?,expires_at=? WHERE id=?").bind(now(),nextExpires,row.session_id).run():env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run(),
     env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(row.id).all()
@@ -215,7 +213,7 @@ async function retryFailedNotifications(env){
  }
 }
 async function sendEventReminders(env){
- const rows=await env.DB.prepare("SELECT r.id AS registration_id,r.account_id,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id WHERE r.status='approved' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL AND COALESCE(np.reminders_enabled,1)=1 ORDER BY e.event_date,e.event_time LIMIT 1000").all();
+ const rows=await env.DB.prepare("SELECT r.id AS registration_id,r.account_id,a.email,a.full_name,e.event_date,e.event_time,e.venue,COALESCE(c.title_en,e.name) AS event_title FROM eventhub_web_registrations r JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id WHERE r.status='approved' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL AND COALESCE(np.reminders_enabled,1)=1 AND e.event_date >= date('now','-1 day') AND e.event_date <= date('now','+2 days') ORDER BY e.event_date,e.event_time LIMIT 500").all();
  const nowMs=Date.now();
  for(const row of rows.results||[]){
   const time=String(row.event_time||"00:00").slice(0,5);
@@ -284,7 +282,7 @@ async function processTargetedAnnouncementEmailOutbox(env,limit=100){
  return {sent,failed,skipped,checked:(rows.results||[]).length};
 }
 async function processFeedbackInvitations(env){
- const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.timezone,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(c.title_ru,c.title_en,e.name) AS event_title_ru,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL ORDER BY e.event_date DESC LIMIT 1000").all();
+ const rows=await env.DB.prepare("SELECT DISTINCT r.id AS registration_id,r.account_id,a.email,a.full_name,a.preferred_language,e.id AS event_id,e.event_date,e.event_time,e.timezone,e.venue,COALESCE(c.title_en,e.name) AS event_title,COALESCE(c.title_ru,c.title_en,e.name) AS event_title_ru,COALESCE(np.reminders_enabled,1) AS reminders_enabled FROM eventhub_web_registrations r JOIN eventhub_web_attendance att ON att.registration_id=r.id AND att.event_id=r.event_id JOIN accounts a ON a.id=r.account_id JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id LEFT JOIN eventhub_web_notification_preferences np ON np.account_id=r.account_id LEFT JOIN eventhub_web_event_feedback f ON f.event_id=e.id AND f.account_id=r.account_id WHERE r.status='approved' AND f.id IS NULL AND e.event_date >= date('now','-14 days') ORDER BY e.event_date DESC LIMIT 500").all();
  const stamp=now(),nowMs=Date.now();
  for(const row of rows.results||[]){
   if(Number(row.reminders_enabled)===0||!eventHasEnded(row))continue;
@@ -3147,23 +3145,24 @@ export default {async fetch(request,env){
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
- try{await processAiAlertEmailOutbox(env,25);}catch(error){console.error("EventHub AI alert email outbox failed:",error?.message||"unknown");}
- try{await pruneSuperAdminAiData(env,scheduledAt);}catch(error){console.error("EventHub AI retention job failed:",error?.message||"unknown");}
  const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
+ // Run heavy database work only on the 15-minute tick so D1 row reads stay
+ // well under the free-tier daily limit. Time-critical retries are delayed by
+ // at most 15 minutes, which is acceptable for background email jobs.
  if(monitorTick){
-  try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}
-  catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
+  try{await processAiAlertEmailOutbox(env,25);}catch(error){console.error("EventHub AI alert email outbox failed:",error?.message||"unknown");}
+  try{await pruneSuperAdminAiData(env,scheduledAt);}catch(error){console.error("EventHub AI retention job failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},true);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),true);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"support-sla-monitor",()=>processSupportSlaAlerts(env),true);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"support-email-outbox",()=>processSupportEmailOutbox(env,100),true);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"announcement-email-outbox",()=>processTargetedAnnouncementEmailOutbox(env,100),true);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
  }
  if(scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15){
-  try{await runTrackedOperation(env,"daily-isolated-restore-rehearsal",()=>runScheduledRestoreRehearsal(env,scheduledAt),true);}
-  catch(error){console.error("EventHub scheduled isolated restore rehearsal failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"daily-isolated-restore-rehearsal",()=>runScheduledRestoreRehearsal(env,scheduledAt),true);}catch(error){console.error("EventHub scheduled isolated restore rehearsal failed:",error?.message||"unknown");}
  }
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
   try{await runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt),monitorTick);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}
  }
- try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},monitorTick);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),monitorTick);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"support-sla-monitor",()=>processSupportSlaAlerts(env),monitorTick);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"support-email-outbox",()=>processSupportEmailOutbox(env,100),monitorTick);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
- try{await runTrackedOperation(env,"announcement-email-outbox",()=>processTargetedAnnouncementEmailOutbox(env,100),monitorTick);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
 }};
