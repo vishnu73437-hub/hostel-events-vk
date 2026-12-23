@@ -28,8 +28,6 @@ jobs:
           (cd cloudflare && npm test)
           git config user.name "Freebuff"
           git config user.email "freebuff@users.noreply.github.com"
-          git commit -m "Fix My Hub pass loading and QR handling" -m "Load My Hub data per tab, fetch passes in parallel with retry errors, guard missing QR tokens, and keep one blob download handler with a clean file name.
-
-🤖 Generated with Freebuff
-Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          printf '%s\n' "Fix My Hub pass loading and QR handling" "" "Load My Hub data per tab, fetch passes in parallel with retry errors, guard missing QR tokens, and keep one blob download handler with a clean file name." "" "🤖 Generated with Freebuff" "Co-Authored-By: Freebuff <noreply@freebuff.com>" > /tmp/commit-msg.txt
+          git commit -F /tmp/commit-msg.txt
           git push origin HEAD:main
