@@ -12,7 +12,7 @@ EventHub has exactly four application roles. Anonymous visitors may browse publi
 |---|---|---|
 | **Super Admin** | Platform-wide | Highest authorized control of the platform, including Admin management, accounts and roles, events, registrations, tickets, QR/attendance, volunteers, communications, support, analytics, integrations, settings, security, backups/recovery, scheduler, reports and emergency controls. |
 | **Admin** | Authorized event operations; platform-wide scanner access as specified | Operational management of authorized events, registrations, waitlists, tickets, volunteers, announcements, feedback moderation, authorized reports and support. Admin may not promote, demote, revoke or suspend another Admin. Only Super Admin may change Admin privileges. |
-| **Volunteer** | Assigned events and duties only | Assigned shifts, instructions, own verified attendance/hours, announcements and QR check-in for assigned events. No broad guest data, administrative Support Inbox, other volunteers' private profiles, role management, duplicate override or attendance correction. |
+| **Volunteer** | Assigned events and duties only | Assigned events, instructions, own verified attendance/hours, announcements and QR check-in for assigned events. No broad guest data, administrative Support Inbox, other volunteers' private profiles, role management, duplicate override or attendance correction. |
 | **Guest** | Own account and records | Public event discovery, own registration, tickets, profile, attendance history, notifications, support, verified Google/Telegram linking, preferences and eligible reviews. No scanner or administrative access. |
 
 **Organizer is not a role.** Do not add, invite, assign, accept or authorize Organizer grants. Do not silently convert legacy Organizer records into Admin or Volunteer grants. Any historical records must be reviewed and migrated explicitly without increasing privileges.
@@ -40,7 +40,7 @@ EventHub has exactly four application roles. Anonymous visitors may browse publi
 | Issue/revoke tickets | All | Authorized operations | No | Own eligible tickets |
 | QR scanning | All events | All events | Assigned events only | No |
 | Duplicate-scan override / attendance correction | Yes, reason + audit | Yes, reason + audit | No | No |
-| Manage volunteer assignments and shifts | All | Authorized events | View/respond to own assignments | No |
+| Manage volunteer assignments | All | Authorized events | No | No |
 | Administrative Support Inbox | All | Authorized support | No | Own requests only |
 | Moderate feedback/reviews | All | Authorized events | No | Submit/edit own eligible review |
 | Manage Admin privileges | Yes | No | No | No |
@@ -54,7 +54,8 @@ EventHub has exactly four application roles. Anonymous visitors may browse publi
 - The Admin role assignment endpoint accepts only `admin` and `volunteer`; a Super Admin is required to assign an Admin grant. Volunteer grants require an event.
 - Revoking an Admin or Super Admin grant requires Super Admin authority. The last active Super Admin cannot be revoked.
 - Staff invitations are Volunteer-only. Legacy invitations carrying any other role are rejected on acceptance.
-- The former Organizer events endpoint returns HTTP 410. Legacy registration-read/export endpoints require a platform-wide Admin; the retained legacy shift URL is an Admin-only alias and does not authorize an Organizer account.
+- The former Organizer events endpoint returns HTTP 410. Legacy registration-read/export endpoints require a platform-wide Admin. The legacy shift URLs were removed with the shift feature.
+- Volunteer and Admin workspaces no longer include volunteer shifts. Volunteers, Admins and Super Admins have the QR scanner; Guests do not. An Admin can scan any active event, and a Volunteer can scan only assigned events with the matching permission.
 - The production D1 role inventory checked on 19 December 2026 contained one active Super Admin and no Organizer grants, staff assignments or pending staff invitations. No role data was migrated or deleted during this audit.
 
 ## 5. Safe change and migration procedure

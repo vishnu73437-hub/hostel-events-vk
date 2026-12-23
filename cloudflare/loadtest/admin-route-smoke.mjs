@@ -62,14 +62,12 @@ try{
    else if(p==="/api/me/feedback")payload={ok:true,events:[]};
    else if(p==="/api/me/support")payload={ok:true,threads:[]};
    else if(p==="/api/volunteer/events")payload={ok:true,events:[{id:12,title_en:"Route Smoke Event",status:"active",active:1,event_date:"2027-01-20",event_time:"18:00",venue:"Test venue"}]};
-   else if(p==="/api/volunteer/shifts")payload={ok:true,shifts:[]};
    else if(p==="/api/volunteer/attendance")payload={ok:true,attendance:[]};
    else if(p==="/api/public/announcements"||p==="/api/admin/announcements"||p==="/api/admin/announcements/targeted")payload={ok:true,announcements:[]};
    else if(p==="/api/admin/summary")payload={ok:true,summary:{events:0,registrations:0,checkedIn:0,volunteers:0}};
    else if(p==="/api/admin/registrations")payload={ok:true,registrations:[]};
    else if(p==="/api/admin/ticket-types")payload={ok:true,ticketTypes:[]};
    else if(p==="/api/admin/roles")payload={ok:true,roles:[]};
-   else if(p==="/api/admin/shifts")payload={ok:true,shifts:[]};
    else if(p==="/api/admin/attendance")payload={ok:true,attendance:[]};
    else if(p==="/api/admin/audit")payload={ok:true,audit:[]};
    else if(p==="/api/admin/analytics")payload={ok:true,analytics:{}};

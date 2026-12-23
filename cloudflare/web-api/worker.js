@@ -413,7 +413,7 @@ async function primaryOwnerMfaEnabled(user,env){
   return !!factor?.enabled_at;
  }catch{return false;}
 }
-const VOLUNTEER_PERMISSION_KEYS=["attendance.view","qr.entry","qr.proof","qr.exit","shift.view"];
+const VOLUNTEER_PERMISSION_KEYS=["attendance.view","qr.entry","qr.proof","qr.exit"];
 async function hasVolunteerPermission(user,eventId,permission,env){
  if(!Number.isInteger(Number(eventId))||!VOLUNTEER_PERMISSION_KEYS.includes(permission))return false;
  if(hasRole(user,["super_admin"],Number(eventId))){
@@ -1602,6 +1602,10 @@ async function handle(request,env){
  if(path==="/api/volunteer/events"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   if(!hasRole(u,["volunteer","admin","super_admin"]))return fail("Volunteer permission required.",403);
+  if(isAdmin(u)){
+   const all=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date").all();
+   return json({ok:true,events:all.results||[]});
+  }
   const stamp=now();
   const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' AND json_array_length(s.permissions_json)>0 AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) ORDER BY e.event_date").bind(u.id,stamp,stamp).all();
   return json({ok:true,events:rows.results||[]});
@@ -2155,12 +2159,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   ]);
   return json({ok:true,analytics:{registrations:registrations||{total:0,participants:0},attendance:attendance.results||[],byStatus:byStatus.results||[],byDay:(byDay.results||[]).reverse()}});
  }
- if(path==="/api/volunteer/shifts/respond"&&method==="POST"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  if(!hasRole(u,["volunteer","admin","super_admin"]))return fail("Volunteer permission required.",403);
-  return fail("Volunteer shift assignments are confirmed by an Admin and cannot be accepted or declined by volunteers.",410);
- }
- // --- Staff invitations and volunteer shifts ---
+ // --- Staff invitations ---
  if(path==="/api/admin/staff/invitations"&&method==="POST"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),email=String(b?.email||"").trim().toLowerCase(),role=String(b?.role||"");
@@ -2221,34 +2220,6 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   ]);
   await audit(env,u.id,"staff_invitation_accepted","staff_invitation",inv.id,{eventId:inv.event_id,role:inv.role});
   return json({ok:true,eventId:inv.event_id,role:inv.role});
- }
- if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="POST"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const b=await request.json().catch(()=>null),eventId=Number(b?.eventId),volunteerId=String(b?.volunteerAccountId||""),title=String(b?.title||"").trim(),starts=String(b?.startsAt||""),ends=String(b?.endsAt||"");
-  if(!Number.isInteger(eventId)||!isAdmin(u))return fail("Administrator permission required.",403);
-  if(!volunteerId||title.length<2||title.length>120||!Number.isFinite(Date.parse(starts))||!Number.isFinite(Date.parse(ends))||Date.parse(ends)<=Date.parse(starts))return fail("Invalid volunteer shift.");
-  const assigned=await env.DB.prepare("SELECT id FROM eventhub_web_staff WHERE event_id=? AND account_id=? AND role='volunteer'").bind(eventId,volunteerId).first();
-  if(!assigned)return fail("Volunteer is not assigned to this event.",409);
-  const shiftId=id(),stamp=now();
-  await env.DB.prepare("INSERT INTO eventhub_web_volunteer_shifts(id,event_id,volunteer_account_id,title,starts_at,ends_at,station,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(shiftId,eventId,volunteerId,title,starts,ends,String(b.station||"").slice(0,120),u.id,stamp,stamp).run();
-  await audit(env,u.id,"volunteer_shift_created","shift",shiftId,{eventId,volunteerId});
-  return json({ok:true,shift:{id:shiftId,eventId,volunteerAccountId:volunteerId,title,startsAt:starts,endsAt:ends}},201);
- }
- if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="GET"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent?Number(rawEvent):null;
-  if(rawEvent&&(!Number.isInteger(eventId)||eventId<1))return fail("Invalid event ID.");
-  if(!isAdmin(u))return fail("Administrator permission required.",403);
-  const sql="SELECT s.id,s.event_id,e.name AS event_name,s.volunteer_account_id,a.full_name,a.email,s.title,s.starts_at,s.ends_at,s.station,s.status,s.created_at FROM eventhub_web_volunteer_shifts s JOIN events e ON e.id=s.event_id JOIN accounts a ON a.id=s.volunteer_account_id WHERE EXISTS (SELECT 1 FROM eventhub_web_roles r WHERE r.account_id=? AND r.active=1 AND r.role IN ('admin','super_admin') AND r.event_id IS NULL)"+(eventId?" AND s.event_id=?":"")+" ORDER BY s.starts_at LIMIT 300";
-  const query=env.DB.prepare(sql);
-  const rows=eventId?await query.bind(u.id,eventId).all():await query.bind(u.id).all();
-  return json({ok:true,shifts:rows.results||[]});
- }
- if(path==="/api/volunteer/shifts"&&method==="GET"){
-  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const stamp=now();
-  const rows=await env.DB.prepare("SELECT sh.id,sh.event_id,sh.title,sh.starts_at,sh.ends_at,sh.station,sh.status FROM eventhub_web_volunteer_shifts sh JOIN eventhub_web_staff s ON s.event_id=sh.event_id AND s.account_id=sh.volunteer_account_id AND s.role='volunteer' JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 WHERE sh.volunteer_account_id=? AND sh.status<>'cancelled' AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) AND EXISTS (SELECT 1 FROM json_each(s.permissions_json) WHERE value='shift.view') ORDER BY sh.starts_at LIMIT 100").bind(u.id,stamp,stamp).all();
-  return json({ok:true,shifts:rows.results||[]});
  }
  // --- In-app inbox and notification preferences ---
  if(path==="/api/me/inbox"&&method==="GET"){

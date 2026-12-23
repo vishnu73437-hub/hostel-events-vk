@@ -33,16 +33,21 @@ test("Guest registration event labels resolve localized event-name objects safel
   assert.equal(english({ name: {} }), "Event");
 });
 
-test("Volunteer shifts are automatically confirmed by Admin and cannot be self-accepted", () => {
+test("Volunteer shifts are removed from the Volunteer and Admin workspaces and APIs", () => {
   assert.ok(!frontend.includes('data-action="respond-shift"'));
-  assert.ok(frontend.includes("Assignments are automatically confirmed when an Admin schedules a volunteer."));
-  const start = api.indexOf('if(path==="/api/volunteer/shifts/respond"&&method==="POST")');
-  const end = api.indexOf("// --- Staff invitations and volunteer shifts ---", start);
-  assert.ok(start >= 0 && end > start);
-  const route = api.slice(start, end);
-  assert.ok(route.includes("cannot be accepted or declined by volunteers"));
-  assert.ok(route.includes(",410)"));
-  assert.ok(!route.includes("UPDATE eventhub_web_volunteer_shifts"));
+  assert.ok(!frontend.includes('data-form="volunteer-shift"'));
+  assert.ok(!frontend.includes('apiRequest("/api/volunteer/shifts"'));
+  assert.ok(!frontend.includes('apiRequest("/api/admin/shifts"'));
+  assert.ok(!frontend.includes('data-route="/volunteer/shifts"'));
+  assert.ok(!frontend.includes('data-route="/admin/shifts"'));
+  assert.ok(!frontend.includes("volunteerShifts"));
+  assert.ok(!frontend.includes("shift.view"));
+  assert.ok(!api.includes("/api/volunteer/shifts"));
+  assert.ok(!api.includes("/api/admin/shifts"));
+  assert.ok(!api.includes("/api/organizer/shifts"));
+  assert.ok(!api.includes("eventhub_web_volunteer_shifts"));
+  assert.ok(frontend.includes('if(path==="/volunteer/shifts")path="/volunteer";'));
+  assert.ok(frontend.includes('if(path==="/admin/shifts")path="/admin";'));
 });
 test("Worker deployment configs preserve the production auth entrypoint and isolated restore database", () => {
   assert.ok(authWrangler.split("\n").includes('main = "auth.js"'));
@@ -248,13 +253,19 @@ test("Organizer endpoints cannot authorize Organizer users and legacy invitation
   assert.ok(!exports.includes("role='organizer'"));
 });
 
-test("Admin volunteer shift APIs are global Admin-only and support the current Admin workspace", () => {
-  assert.ok(api.includes('path==="/api/admin/shifts"||path==="/api/organizer/shifts"'));
-  const shiftStart = api.indexOf('if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="POST")');
-  const shiftEnd = api.indexOf('if((path==="/api/admin/shifts"||path==="/api/organizer/shifts")&&method==="GET")',shiftStart);
-  assert.ok(shiftStart>=0 && shiftEnd>shiftStart);
-  assert.ok(api.slice(shiftStart,shiftEnd).includes("!isAdmin(u)"));
-  assert.ok(api.slice(shiftEnd,api.indexOf('if(path==="/api/volunteer/shifts"',shiftEnd)).includes("!isAdmin(u)"));
+test("Admins and Super Admins can open the QR scanner for any active event", () => {
+  assert.ok(frontend.includes('["/admin/scan","▣","scanner"]'));
+  assert.ok(frontend.includes('if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");'));
+  assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(state.volunteerEvents||[],"No active assigned event is available for check-in.");'));
+  assert.ok(frontend.includes('adminScan:async()=>{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];}'));
+  assert.ok(!frontend.includes('"/me/scan"'));
+  const eventsStart=api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
+  const eventsEnd=api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")',eventsStart);
+  assert.ok(eventsStart>=0&&eventsEnd>eventsStart);
+  const events=api.slice(eventsStart,eventsEnd);
+  assert.ok(events.includes("if(isAdmin(u)){"));
+  assert.ok(events.includes("WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL"));
+  assert.ok(events.includes("json_array_length(s.permissions_json)>0"));
 });
 
 test("Organizer is absent from new role grants, announcements, and storage authorization", () => {
@@ -441,7 +452,7 @@ test("public event catalogue combines text search with category filters", () => 
 });
 
 test("platform extension routes are backed by authorization, idempotency and unique-vote constraints", () => {
-  for (const route of ["/api/admin/sessions","/api/admin/ticket-types","/api/admin/staff/invitations","/api/staff/invitations/accept","/api/organizer/shifts","/api/volunteer/shifts","/api/me/inbox","/api/me/notification-preferences","/api/events/discussions","/api/events/polls/vote","/api/events/surveys/respond","/api/admin/certificates/issue","/api/volunteer/scan/sync"]) assert.ok(api.includes(route));
+  for (const route of ["/api/admin/sessions","/api/admin/ticket-types","/api/admin/staff/invitations","/api/staff/invitations/accept","/api/me/inbox","/api/me/notification-preferences","/api/events/discussions","/api/events/polls/vote","/api/events/surveys/respond","/api/admin/certificates/issue","/api/volunteer/scan/sync"]) assert.ok(api.includes(route));
   assert.ok(api.includes("eventhub_web_offline_scan_batches"));
   assert.ok(api.includes("client_scan_id"));
   assert.ok(api.includes("hasRole(u,[\"admin\",\"super_admin\"],eventId)"));
@@ -488,7 +499,7 @@ test("participant inbox and session controls call authenticated server routes", 
   assert.ok(frontend.includes('"/api/me/sessions/revoke-others"'));
   const guestLoader=frontend.slice(frontend.lastIndexOf("function loadWorkspaceData(path)"),frontend.lastIndexOf("function renderWorkspace(path,role)"));
   assert.ok(guestLoader.includes('key=path.startsWith("/me/support")?"guestSupport":"guest";'));
-  assert.ok(guestLoader.includes('apiRequest("/api/admin/shifts")'));
+  assert.ok(guestLoader.includes('state.adminScanEvents=p.events||[]'));
 });
 
 test("offline volunteer scans remain pending locally until server verification", () => {
@@ -574,13 +585,11 @@ test("participant ticket transfers, staff invitations, shifts and certificate co
   assert.ok(frontend.includes('data-form="ticket-transfer-accept"'));
   assert.ok(frontend.includes('data-form="staff-invitation"'));
   assert.ok(frontend.includes('data-form="staff-invitation-accept"'));
-  assert.ok(frontend.includes('data-form="volunteer-shift"'));
   assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer"'));
   assert.ok(frontend.includes('apiRequest("/api/me/tickets/transfer/accept"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/staff/invitations"'));
   assert.ok(frontend.includes('apiRequest("/api/staff/invitations/accept"'));
-  assert.ok(frontend.includes('apiRequest("/api/admin/shifts"'));
-  assert.ok(frontend.includes('apiRequest("/api/volunteer/shifts/respond"'));
+  assert.ok(frontend.includes('"/admin/scan":"scanner"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/certificates/issue"'));
 });
 
@@ -1228,19 +1237,19 @@ test("Volunteer offline captures are account-owned and only that owner's records
   assert.ok(frontend.includes("if(navigator.onLine)await flushOfflineScans();"));
 });
 
-test("Volunteer dashboard uses live assignment and shift APIs, not sample statistics", () => {
+test("Volunteer dashboard uses live assignment APIs and keeps the QR scanner, not sample statistics", () => {
   const start=frontend.lastIndexOf("function workspaceVolunteer(path){");
   const end=frontend.indexOf("function workspaceOrganizer(path)",start);
   assert.ok(start>=0&&end>start);
   const volunteer=frontend.slice(start,end);
-  assert.ok(frontend.includes('if(path==="/volunteer"||path==="/volunteer/shifts")'));
-  assert.ok(frontend.includes('apiRequest("/api/volunteer/shifts")'));
+  assert.ok(frontend.includes('apiRequest("/api/volunteer/events")'));
   assert.ok(volunteer.includes("state.volunteerEvents||[]"));
-  assert.ok(volunteer.includes("state.volunteerShifts||[]"));
-  assert.ok(volunteer.includes("shifts.length"));
+  assert.ok(!volunteer.includes("state.volunteerShifts"));
+  assert.ok(!volunteer.includes("shifts.length"));
   assert.ok(!volunteer.includes("sampleOnly"));
   assert.ok(!volunteer.includes("23 JAN 2027"));
-  assert.ok(volunteer.includes('data-route="/volunteer/shifts"'));
+  assert.ok(volunteer.includes('data-route="/volunteer/scan"'));
+  assert.ok(!volunteer.includes('data-route="/volunteer/shifts"'));
   assert.ok(volunteer.includes('id="offline-sync-status"'));
 });
 
@@ -1646,7 +1655,7 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(routes.includes("admin_invitation_revoked"));
 
   const acceptStart = api.indexOf('if(path==="/api/staff/invitations/accept"&&method==="POST")');
-  const acceptEnd = api.indexOf('if((path==="/api/admin/shifts"', acceptStart);
+  const acceptEnd = api.indexOf('if(path==="/api/me/inbox"&&method==="GET")', acceptStart);
   assert.ok(acceptStart >= 0 && acceptEnd > acceptStart);
   const accept = api.slice(acceptStart, acceptEnd);
   assert.ok(accept.includes("eventhub_admin_invitations"));
@@ -1702,6 +1711,8 @@ test("Volunteer permissions are event-scoped, time-limited, validated and enforc
   assert.ok(migration.includes("eventhub_web_staff_permissions_insert"));
   assert.ok(migration.includes("eventhub_web_staff_permissions_update"));
   for (const permission of ["attendance.view","qr.entry","qr.proof","qr.exit","shift.view"]) assert.ok(migration.includes(permission));
+  assert.ok(!api.includes("shift.view"));
+  assert.ok(!frontend.includes("shift.view"));
   assert.ok(migration.includes("julianday(NEW.expires_at)<=julianday(NEW.starts_at)"));
 
   const helperStart = api.indexOf("async function hasVolunteerPermission");
@@ -1753,13 +1764,8 @@ test("Volunteer permissions are event-scoped, time-limited, validated and enforc
   assert.ok(sync.indexOf("hasVolunteerPermission(u,eventId,requiredPermission,env)")<sync.indexOf("const prior="),"offline replay must re-check current permission before returning an idempotent success");
   assert.ok(sync.includes("checkpoint==="));
 
-  const shiftsStart = api.indexOf('if(path==="/api/volunteer/shifts"&&method==="GET")');
-  const shiftsEnd = api.indexOf("// --- In-app inbox", shiftsStart);
-  const shifts = api.slice(shiftsStart, shiftsEnd);
-  assert.ok(shifts.includes("json_each(s.permissions_json)"));
-  assert.ok(shifts.includes("s.starts_at"));
-  assert.ok(shifts.includes("s.expires_at"));
-  assert.ok(shifts.includes("r.active=1"));
+  assert.ok(!api.includes('if(path==="/api/volunteer/shifts"&&method==="GET")'));
+  assert.ok(!api.includes("eventhub_web_volunteer_shifts"));
 
   assert.ok(frontend.includes('data-form="volunteer-permissions-load"'));
   assert.ok(frontend.includes('data-form="volunteer-permissions-save"'));
@@ -1818,7 +1824,7 @@ test("Every new Volunteer grant path persists a permission allow-list and bounde
 
 
   const acceptStart = api.indexOf('if(path==="/api/staff/invitations/accept"&&method==="POST")');
-  const acceptEnd = api.indexOf('if((path==="/api/admin/shifts"', acceptStart);
+  const acceptEnd = api.indexOf('if(path==="/api/me/inbox"&&method==="GET")', acceptStart);
   const acceptRoute = api.slice(acceptStart, acceptEnd);
   assert.ok(acceptRoute.includes("email_verified_at"));
   assert.ok(acceptRoute.includes("inv.volunteer_permissions_json"));
