@@ -294,7 +294,7 @@ test("production workspaces display account-backed data rather than demo metrics
   assert.ok(!adminUi.includes("1,284"));
   assert.ok(!adminUi.includes("Jordan Lee"));
   assert.ok(frontend.includes('apiRequest("/api/register"'));
-  assert.ok(frontend.includes('apiRequest("/api/me/pass/"'));
+  assert.ok(frontend.includes('apiRequest("/api/me/passes"'));
   assert.ok(frontend.includes('apiRequest("/api/volunteer/scan"'));
 });
 
@@ -688,20 +688,94 @@ test("participant inbox and session controls call authenticated server routes", 
   assert.ok(guestLoader.includes('state.adminScanEvents=p.events||[]'));
 });
 
-test("guest workspace cache keys follow the active My Hub tab and pass loading handles failures in parallel", () => {
+test("guest workspace cache keys follow the active My Hub tab and My passes uses one request with refresh", () => {
   const loaderStart=frontend.lastIndexOf("function loadWorkspaceData(path)");
   const guestLoader=frontend.slice(loaderStart,frontend.lastIndexOf("function renderWorkspace(path,role)"));
   const renderStart=frontend.indexOf("function renderWorkspace(path,role){");
   const renderBlock=frontend.slice(renderStart,frontend.indexOf("function renderGuestSupport(path){",renderStart));
   assert.ok(guestLoader.includes('key=(path.startsWith("/me/support")?"guestSupport:":"guest:")+path;'));
   assert.ok(renderBlock.includes('role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:'));
-  assert.ok(guestLoader.includes('Promise.allSettled(approved.map(reg=>apiRequest("/api/me/pass/"+encodeURIComponent(reg.id))))'));
-  assert.ok(guestLoader.includes('state.passesError=failures.length?failures[0]:""'));
+  assert.ok(guestLoader.includes('apiRequest("/api/me/passes")'));
+  assert.ok(guestLoader.includes('state.passesError=error.message||"The pass request failed."'));
+  assert.ok(!guestLoader.includes('Promise.allSettled(approved.map(reg=>apiRequest("/api/me/pass/"'));
+  assert.ok(frontend.includes('data-action="refresh-passes"'));
+  assert.ok(frontend.includes('document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshPasses();});'));
+  assert.ok(frontend.includes('window.addEventListener("focus",()=>{if(document.visibilityState!=="hidden")refreshPasses();});'));
   assert.ok(frontend.includes('data-action="retry-passes"'));
   assert.ok(frontend.includes('if(action==="retry-passes"){ev.preventDefault();refreshWorkspaceCache();render();return;}'));
   assert.equal((frontend.match(/if\(action==="download-pass"\)\{/g)||[]).length,1);
   assert.ok(frontend.includes('KSMU-Hostel-5-pass-'));
   assert.ok(frontend.includes('This pass has no QR token.'));
+});
+
+test("My passes upgrades cover direct links, full-screen QR, validity, actions, templates and bilingual copy", () => {
+  const migration=readFileSync(join(root,"migrations","0026_pass_templates.sql"),"utf8");
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_web_pass_templates"));
+  assert.ok(migration.includes("background_object_id"));
+  assert.ok(migration.includes("logo_object_id"));
+  assert.ok(migration.includes("layout TEXT NOT NULL DEFAULT 'cover'"));
+  assert.ok(!/DROP\\s+TABLE|DELETE\\s+FROM|ALTER\\s+TABLE\\s+.*DROP/i.test(migration));
+  assert.ok(api.includes('if(passMatch&&method==="GET")'));
+  assert.ok(api.includes('if(path==="/api/me/passes"&&method==="GET")'));
+  assert.ok(api.includes("PASS_ROW_SQL"));
+  assert.ok(api.includes("e.status AS event_status"));
+  assert.ok(api.includes("e.archived_at AS event_archived_at"));
+  assert.ok(api.includes("c.category"));
+  assert.ok(api.includes("cover_media_id"));
+  assert.ok(api.includes("eventhub_web_attendance"));
+  assert.ok(api.includes("checkedInAt"));
+  assert.ok(api.includes("validForEntry:eventState===\"active\""));
+  assert.ok(api.includes('eventState=archived?"archived":cancelled?"cancelled":"active"'));
+  assert.ok(api.includes('const publicPassMediaMatch=path.match'));
+  assert.ok(api.includes('purpose IN (\'pass_background\',\'pass_logo\')'));
+  assert.ok(api.includes('if(path==="/api/admin/pass-templates"&&method==="GET")'));
+  assert.ok(api.includes('if(path==="/api/admin/pass-templates"&&method==="PUT")'));
+  assert.ok(api.includes('if(path==="/api/admin/pass-templates"&&method==="DELETE")'));
+  assert.ok(api.includes('Only a Super Admin can change the global pass style.'));
+  assert.ok(api.includes('Only a Super Admin can reset the global pass style.'));
+  assert.ok(api.includes('pass_template_updated'));
+  assert.ok(api.includes('pass_template_reset'));
+  assert.ok(api.includes('"pass_background","pass_logo"'));
+  assert.ok(api.includes('Only a Super Admin can upload global pass style images.'));
+  assert.ok(api.includes('notificationType==="registration_pass_reissued"?"/me/pass/"+encodeURIComponent(registrationId)'));
+  const passBlock=frontend.slice(frontend.indexOf('if(path==="/me/pass"||path.startsWith("/me/pass/")){'),frontend.indexOf('if(path==="/me/profile")',frontend.indexOf('if(path==="/me/pass"||path.startsWith("/me/pass/")){')));
+  assert.ok(passBlock.includes('href="#/me/pass"'));
+  assert.ok(frontend.includes('if(path==="/me/pass"||path.startsWith("/me/pass/")){'));
+  assert.ok(frontend.includes('if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");'));
+  assert.ok(frontend.includes('data-route="/me/pass/\'+safeText(next.id)+\'"'));
+  assert.ok(frontend.includes('data-action="show-qr"'));
+  assert.ok(frontend.includes('data-action="close-qr"'));
+  assert.ok(frontend.includes('class="pass-qr-overlay"'));
+  assert.ok(frontend.includes('navigator.wakeLock.request("screen")'));
+  assert.ok(frontend.includes('data-action="copy-pass-code"'));
+  assert.ok(frontend.includes('data-action="add-pass-calendar"'));
+  assert.ok(frontend.includes('data-action="share-pass"'));
+  assert.ok(frontend.includes('data-action="download-pass"'));
+  assert.ok(frontend.includes('data-action="refresh-passes"'));
+  assert.ok(frontend.includes('Valid for entry'));
+  assert.ok(frontend.includes('Действителен для входа'));
+  assert.ok(frontend.includes('Event ended'));
+  assert.ok(frontend.includes('Event cancelled'));
+  assert.ok(frontend.includes('Event archived'));
+  assert.ok(frontend.includes('Checked in at entry'));
+  assert.ok(frontend.includes('template.showVenue'));
+  assert.ok(frontend.includes('pass-cat-'));
+  assert.ok(frontend.includes('class="glass panel pass-past"'));
+  assert.ok(frontend.includes('All your passes have ended.'));
+  assert.ok(frontend.includes('Your registration is awaiting review.'));
+  assert.ok(frontend.includes('pass-layout-'));
+  assert.ok(frontend.includes('Pass not found.'));
+  assert.ok(frontend.includes('data-form="pass-template"'));
+  assert.ok(frontend.includes('pass-template-preview'));
+  assert.ok(frontend.includes('data-action="reset-pass-template"'));
+  assert.ok(frontend.includes('data-action="load-pass-template"'));
+  assert.ok(frontend.includes('"/admin/pass-templates"'));
+  assert.ok(frontend.includes('uploadEventImageObject(eventId,backgroundFile,"pass_background")'));
+  assert.ok(frontend.includes('uploadEventImageObject(eventId,logoFile,"pass_logo")'));
+  assert.ok(frontend.includes('Live preview'));
+  assert.ok(frontend.includes('Reset to default'));
+  assert.ok(frontend.includes('function passCountLabel(n,en)'));
+  assert.ok(frontend.includes('pass-cat-\'+(allowed.includes(cat)?cat:"other")'));
 });
 
 test("offline volunteer scans remain pending locally until server verification", () => {
@@ -837,7 +911,7 @@ test("private B2 storage routes require account auth, event roles and verified o
 
 test("storage uploads are restricted to allowlisted MIME types, purposes and size caps", () => {
   assert.ok(api.includes('new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"])'));
-  assert.ok(api.includes('new Set(["profile_image","event_image","event_attachment"])'));
+  assert.ok(api.includes('new Set(["profile_image","event_image","event_attachment","pass_background","pass_logo"])'));
   assert.ok(api.includes("5*1024*1024"));
   assert.ok(api.includes("10*1024*1024"));
   assert.ok(api.includes("20*1024*1024"));

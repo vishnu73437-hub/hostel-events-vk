@@ -176,7 +176,7 @@ test("duplicate click handlers delegate overlapping actions exactly once", () =>
   const end = frontend.indexOf('document.addEventListener("input",ev=>', start);
   assert.ok(start >= 0 && end > start);
   const firstHandler = frontend.slice(start, end);
-  for (const action of ["download-pass","support-attachment-download","notification-read","logout","request-recovery","copy-transfer-token","print-certificate","export-analytics","print-analytics"]) {
+  for (const action of ["download-pass","show-qr","close-qr","copy-pass-code","share-pass","add-pass-calendar","refresh-passes","retry-passes","load-pass-template","reset-pass-template","support-attachment-download","notification-read","logout","request-recovery","copy-transfer-token","print-certificate","export-analytics","print-analytics"]) {
     assert.ok(firstHandler.includes('"'+action+'"'), "missing duplicate dispatch guard for "+action);
   }
   assert.ok(firstHandler.includes(".includes(action))return"));

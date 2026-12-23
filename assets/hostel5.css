@@ -806,3 +806,89 @@ body:before{background-image:radial-gradient(rgba(228,226,233,.12) .6px,transpar
  .eh-ai-chat-layout .toolbar{align-items:flex-start}
  .eh-ai-chat-layout .toolbar .btn{max-width:100%}
 }
+
+/* Pass cards, templates, full-screen QR and admin live preview. */
+article.glass.pass-preview{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,220px);grid-template-areas:"info qr" "actions actions" "notes notes";gap:16px 20px;align-items:center;padding:22px;border-radius:18px;color:#f4f7ff;background:linear-gradient(135deg,rgba(22,38,62,.94),rgba(12,24,42,.96));border:1px solid rgba(190,216,255,.28);box-shadow:0 14px 34px rgba(2,8,18,.28);overflow:hidden;min-width:0}
+article.pass-preview[style*="background-image"]{background-color:#0a1627}
+article.pass-preview.pass-cat-social{background-image:linear-gradient(135deg,#5b2a6e,#1f2a5c)}
+article.pass-preview.pass-cat-sports{background-image:linear-gradient(135deg,#114b5f,#12305a)}
+article.pass-preview.pass-cat-cultural{background-image:linear-gradient(135deg,#6b2d4f,#2a245f)}
+article.pass-preview.pass-cat-workshops{background-image:linear-gradient(135deg,#1f5a4a,#15365a)}
+article.pass-preview.pass-cat-academic{background-image:linear-gradient(135deg,#274472,#162447)}
+article.pass-preview.pass-cat-other{background-image:linear-gradient(135deg,#26415f,#122238)}
+.pass-preview.pass-layout-classic{border-left:6px solid var(--pass-accent,#6de3ec);border-radius:14px}
+.pass-preview.pass-layout-minimal{border-radius:12px;border-width:1px;box-shadow:none}
+.pass-preview.pass-layout-minimal .pass-qr-box{width:160px;height:160px}
+.pass-info{grid-area:info;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.pass-info h2{margin:0;font-size:clamp(22px,3vw,30px);line-height:1.15;color:#fff;overflow-wrap:anywhere}
+.pass-badges{display:flex;gap:8px;flex-wrap:wrap}
+.pass-date{color:#e3edf9;font-size:14px;line-height:1.5;margin:0;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.pass-code-row{display:flex;flex-direction:column;gap:2px}
+.pass-code-row span{color:#c6d6ea;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.pass-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(18px,2.4vw,24px);letter-spacing:.06em;color:#fff;overflow-wrap:anywhere}
+.pass-instructions,.pass-footer{color:#e6eefb;line-height:1.5;margin:0}
+.pass-footer{color:#c7d6ea}
+.pass-checkin{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0;font-size:12px;color:#e6eefb}
+.pass-logo{max-width:120px;max-height:48px;width:auto;height:auto;object-fit:contain;border-radius:8px;background:rgba(255,255,255,.92);padding:5px}
+.pass-qr{grid-area:qr;justify-self:end;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.pass-qr-button{display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;color:#e6eefb;padding:0;cursor:pointer;min-width:0;max-width:100%}
+.pass-qr-button:focus-visible{outline:3px solid var(--pass-accent,#6de3ec);outline-offset:4px;border-radius:14px}
+.pass-qr-box{width:190px;height:190px;max-width:100%;background:#fff;border-radius:14px;padding:14px;display:grid;place-items:center;overflow:hidden;box-sizing:border-box;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.pass-qr-box img,.pass-qr-box svg{display:block;width:100%;height:100%;object-fit:contain}
+.pass-qr-caption{font-size:11px;font-weight:700;color:#e6eefb}
+.pass-state-box{width:190px;max-width:100%;min-height:150px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:16px;border-radius:14px;border:1px dashed rgba(230,238,251,.45);background:rgba(5,12,24,.4);text-align:center}
+.pass-state-box .tiny{color:#e6eefb;margin:0}
+.pass-actions{grid-area:actions;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:2px}
+.pass-actions .btn{min-height:44px;padding:0 16px;font-weight:750}
+.pass-actions .btn-primary{background:var(--pass-accent,#6de3ec);color:#06111f;border-color:transparent}
+.pass-actions .btn-ghost{background:rgba(5,12,24,.42);color:#f4f7ff;border:1px solid rgba(230,238,251,.42)}
+.pass-actions .btn-ghost:hover{background:rgba(230,238,251,.16)}
+.pass-actions .btn:focus-visible,.pass-qr-close:focus-visible,.pass-qr-done:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.pass-notes{grid-area:notes;display:flex;flex-direction:column;gap:4px}
+.pass-inactive{filter:saturate(.72)}
+.pass-past{margin-top:18px;padding:0}
+.pass-past>summary{cursor:pointer;padding:18px 20px;font-weight:750;color:#f4f7ff;min-height:44px;display:flex;align-items:center;gap:8px;list-style-position:inside}
+.pass-past[open]>summary{border-bottom:1px solid var(--line)}
+.pass-past>div{padding:16px 20px 20px}
+.pass-section-head{display:flex;align-items:center;gap:10px;margin:6px 0 2px}
+.pass-section-head h3{margin:0;font-size:15px;letter-spacing:.04em;text-transform:uppercase;color:#c6d6ea}
+.pass-toolbar{justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.pass-count{font-weight:750}
+.pass-qr-overlay{position:fixed;inset:0;z-index:120;background:rgba(3,8,16,.96);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.pass-qr-sheet{width:min(100%,560px);background:linear-gradient(180deg,#12243d,#081321);border:1px solid rgba(109,227,236,.35);border-radius:24px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;color:#f4f7ff;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.pass-qr-sheet-head{width:100%;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;text-align:left}
+.pass-qr-sheet-head h2{margin:8px 0 0;font-size:clamp(20px,3.4vw,28px);line-height:1.2;overflow-wrap:anywhere}
+.pass-qr-close{min-height:48px;min-width:48px;font-size:15px;padding:0 16px;color:#f4f7ff;border:1px solid rgba(230,238,251,.4);background:rgba(230,238,251,.08)}
+.pass-qr-big{width:min(80vw,360px);height:auto;aspect-ratio:1;padding:16px;border-radius:20px;background:#fff;display:grid;place-items:center;box-sizing:border-box}
+.pass-qr-big img{width:100%;height:100%;object-fit:contain;display:block}
+.pass-qr-hint{margin:0;font-size:15px;color:#e6eefb;font-weight:650}
+.pass-code-big{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(24px,7vw,40px);font-weight:800;letter-spacing:.08em;color:#fff;background:rgba(109,227,236,.12);border:1px solid rgba(109,227,236,.35);border-radius:14px;padding:8px 16px;max-width:100%;overflow-wrap:anywhere}
+.pass-qr-meta{margin:0;color:#c7d6ea}
+.pass-qr-done{min-height:50px;min-width:180px;font-size:16px;padding:0 24px;background:linear-gradient(105deg,#65dbe7,#8db9ff 58%,#b49aff);color:#071528;border:0}
+.pass-template-layout{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pass-template-layout .stack{min-width:0}
+#pass-template-preview .pass-preview{grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "qr" "notes";gap:14px;padding:18px}
+#pass-template-preview .pass-qr{justify-self:stretch;align-items:flex-start;width:100%}
+#pass-template-preview .pass-qr-box,.pass-qr-mock{width:190px;height:190px;max-width:100%;aspect-ratio:1;display:grid;place-items:center;flex:0 0 auto}
+.pass-fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.pass-fieldset legend{padding:0 6px;font-weight:750;font-size:12px;color:var(--muted)}
+.pass-qr-mock{font-weight:800;color:#102036;font-size:22px;letter-spacing:.06em;background:#fff}
+@media(max-width:820px){
+ article.glass.pass-preview{grid-template-columns:minmax(0,1fr);grid-template-areas:"info" "qr" "actions" "notes";text-align:left;justify-items:stretch}
+ .pass-info{align-items:flex-start}
+ .pass-qr{justify-self:center;width:100%}
+ .pass-qr-box,.pass-state-box{width:min(210px,72vw);height:auto;aspect-ratio:1}
+ .pass-state-box{aspect-ratio:auto;min-height:140px}
+ .pass-actions{justify-content:stretch}
+ .pass-actions .btn{flex:1 1 calc(50% - 10px);min-width:140px}
+ .pass-actions .btn-primary{flex-basis:100%}
+ .pass-qr-sheet{padding:16px}
+ .pass-qr-sheet-head{flex-direction:column;align-items:stretch}
+ .pass-qr-close{align-self:flex-end}
+}
+@media(max-width:560px){
+ article.glass.pass-preview{padding:16px;border-radius:16px}
+ .pass-qr-box{width:min(200px,70vw)}
+ .pass-actions .btn{flex:1 1 100%;width:100%}
+ .pass-template-layout{grid-template-columns:minmax(0,1fr)}
+}

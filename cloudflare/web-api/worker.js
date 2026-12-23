@@ -136,7 +136,7 @@ async function sendEventNotification(env,registrationId,recipientAccountId,notif
   const ru=String(payload.language||"").toLowerCase().startsWith("ru");
   const title=notificationType==="registration_pass_reissued"?(ru?"Пропуск перевыпущен":"Pass reissued"):notificationType==="registration_confirmation"?"Registration received":notificationType==="registration_cancelled"?"Registration cancelled":notificationType==="event_reminder"?"Event reminder":notificationType==="feedback_invite"?(ru?"Оставьте отзыв о мероприятии":"Share your event feedback"):notificationType==="feedback_reminder"?(ru?"Напоминание: отзыв о мероприятии":"Reminder: share your event feedback"):notificationType.startsWith("registration_update")?"Registration update":notificationType==="admin_new_registration"?"New registration":"EventHub update";
   const body=[payload.eventTitle,notificationType==="registration_pass_reissued"?(ru?"Новый пропуск выдан. Старый пропуск больше не действует.":"A new pass was issued. The old pass no longer works."):notificationType.startsWith("feedback_")?(ru?"Расскажите о вашем опыте":"Tell us about your experience"):payload.status].filter(Boolean).join(" · ").slice(0,500);
-  const targetUrl=notificationType.startsWith("feedback_")?"/me/feedback":notificationType==="registration_pass_reissued"?"/me/pass":"/me/notifications";
+  const targetUrl=notificationType.startsWith("feedback_")?"/me/feedback":notificationType==="registration_pass_reissued"?"/me/pass/"+encodeURIComponent(registrationId):"/me/notifications";
   await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,(SELECT event_id FROM eventhub_web_registrations WHERE id=?),?,?,?,?,?,?)").bind(id(),recipientAccountId,registrationId,notificationType,title,body,targetUrl,registrationId+":"+recipientAccountId+":"+notificationType,now()).run();
  }
  if(preferences?.email_enabled===0||!env.EVENTHUB_INTERNAL_SECRET||!env.AUTH)return false;
@@ -329,6 +329,59 @@ async function eventById(env,eventId,activeOnly=false){
  const sql="SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode,c.payment_instructions_en,c.payment_instructions_ru FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.id=?"+(activeOnly?" AND e.status='active' AND e.active=1 AND e.archived_at IS NULL":"");
  return await env.DB.prepare(sql).bind(eventId).first();
 }
+const PASS_LAYOUTS=new Set(["cover","classic","minimal"]);
+const PASS_DEFAULT_TEMPLATE=Object.freeze({layout:"cover",accent_color:"#6de3ec",background_object_id:null,logo_object_id:null,show_name:1,show_pass_code:1,show_venue:1,show_instructions:1,show_footer:1,instructions_en:"Present this QR pass to the event check-in team.",instructions_ru:"Покажите этот QR-пропуск организаторам на входе.",footer_en:"This pass is personal. Do not share it.",footer_ru:"Пропуск личный. Не передавайте его другим."});
+function passTemplateView(row){
+ const src=row||PASS_DEFAULT_TEMPLATE;
+ const backgroundActive=!!row&&row.background_status==="active"&&!!row.background_object_id;
+ const logoActive=!!row&&row.logo_status==="active"&&!!row.logo_object_id;
+ return {
+  id:row?.id||"",scopeEventId:row?.scope_event_id??null,
+  layout:PASS_LAYOUTS.has(src.layout)?src.layout:"cover",
+  accentColor:/^#[0-9a-f]{6}$/i.test(src.accent_color||"")?src.accent_color:"#6de3ec",
+  backgroundObjectId:row?.background_object_id||"",logoObjectId:row?.logo_object_id||"",
+  backgroundUrl:backgroundActive?"/api/public/pass-media/"+row.background_object_id:"",
+  logoUrl:logoActive?"/api/public/pass-media/"+row.logo_object_id:"",
+  showName:row?row.show_name!==0:true,showPassCode:row?row.show_pass_code!==0:true,
+  showVenue:row?row.show_venue!==0:true,showInstructions:row?row.show_instructions!==0:true,
+  showFooter:row?row.show_footer!==0:true,
+  instructions_en:src.instructions_en||PASS_DEFAULT_TEMPLATE.instructions_en,
+  instructions_ru:src.instructions_ru||PASS_DEFAULT_TEMPLATE.instructions_ru,
+  footer_en:src.footer_en||PASS_DEFAULT_TEMPLATE.footer_en,
+  footer_ru:src.footer_ru||PASS_DEFAULT_TEMPLATE.footer_ru
+ };
+}
+const PASS_TEMPLATE_SQL="SELECT t.*,bg.status AS background_status,lg.status AS logo_status FROM eventhub_web_pass_templates t LEFT JOIN eventhub_web_storage_objects bg ON bg.id=t.background_object_id AND bg.purpose='pass_background' LEFT JOIN eventhub_web_storage_objects lg ON lg.id=t.logo_object_id AND lg.purpose='pass_logo' ";
+async function loadPassTemplates(env){
+ const rows=await env.DB.prepare(PASS_TEMPLATE_SQL+"ORDER BY CASE WHEN t.scope_event_id IS NULL THEN 0 ELSE 1 END").all().catch(()=>null);
+ const list=rows?.results||[],byEvent=new Map();
+ const global=list.find(item=>item.scope_event_id==null)||null;
+ for(const item of list)if(item.scope_event_id!=null)byEvent.set(Number(item.scope_event_id),item);
+ return {global,byEvent,all:list};
+}
+function passTemplateFor(eventId,templates){
+ return passTemplateView(templates.byEvent.get(Number(eventId))||templates.global||null);
+}
+const PASS_ROW_SQL="SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,e.event_date,e.event_time,e.venue,e.status AS event_status,e.active AS event_active,e.archived_at AS event_archived_at,e.timezone,c.title_en,c.title_ru,c.category,(SELECT m.id FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.event_id=e.id AND m.is_cover=1 AND o.status='active' LIMIT 1) AS cover_media_id FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ";
+function passView(r,qrToken,template,attendance){
+ const status=String(r.event_status||"");
+ const archived=!!r.event_archived_at||status==="archived";
+ const cancelled=!archived&&(status==="cancelled"||status!=="active"||r.event_active===0);
+ const eventState=archived?"archived":cancelled?"cancelled":"active";
+ const rows=Array.isArray(attendance)?attendance:[];
+ return {
+  id:r.id,eventId:r.event_id,passCode:r.pass_code,qrToken,
+  title_en:r.title_en||"",title_ru:r.title_ru||"",
+  event_date:r.event_date,event_time:r.event_time,venue:r.venue,
+  category:r.category||"community",
+  coverUrl:r.cover_media_id?"/api/public/event-media/"+r.cover_media_id:"",
+  eventState,eventStatus:status,eventArchived:!!r.event_archived_at,
+  validForEntry:eventState==="active",
+  attendance:rows,
+  checkedInAt:(rows.find(item=>item.checkpoint==="entry")||{}).scanned_at||null,
+  template
+ };
+}
 async function authProxy(request,env,url){
  const path=url.pathname.slice("/auth/".length);
  const oauthRedirect=/^oauth\/(google|telegram)\/(start|callback)$/.test(path);
@@ -386,7 +439,7 @@ function backupBase64ToBytes(value){
 }
 
 const STORAGE_MIME = new Set(["image/jpeg","image/png","image/webp","application/pdf","text/csv"]);
-const STORAGE_PURPOSES = new Set(["profile_image","event_image","event_attachment"]);
+const STORAGE_PURPOSES = new Set(["profile_image","event_image","event_attachment","pass_background","pass_logo"]);
 function storageFilename(value){
  const name=String(value||"").normalize("NFKC").split(/[\\/]/).pop().replace(/[^A-Za-z0-9._ -]/g,"_").replace(/\s+/g," ").trim().slice(0,120);
  return name && name!=="." && name!==".." ? name : "upload";
@@ -1011,7 +1064,14 @@ async function handle(request,env){
   // Send the browser straight to Backblaze B2. Streaming the file through the
   // Worker puts it behind Cloudflare, where Russian ISPs cut files over 16 KB.
   return new Response(null,{status:302,headers:{"Location":getUrl,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
- } 
+ }
+ const publicPassMediaMatch=path.match(/^\/api\/public\/pass-media\/([0-9a-f-]{36})$/i);
+ if(publicPassMediaMatch&&method==="GET"){
+  const row=await env.DB.prepare("SELECT o.object_key FROM eventhub_web_storage_objects o JOIN eventhub_web_pass_templates t ON (t.background_object_id=o.id OR t.logo_object_id=o.id) WHERE o.id=? AND o.status='active' AND o.purpose IN ('pass_background','pass_logo') LIMIT 1").bind(publicPassMediaMatch[1]).first();
+  if(!row)return fail("Pass image not found.",404);
+  const getUrl=await createB2PresignedUrl(env,{method:"GET",key:row.object_key,expiresIn:900});
+  return new Response(null,{status:302,headers:{"Location":getUrl,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+ }
 
  if(path==="/api/super-admin/search"&&method==="GET"){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
@@ -1373,11 +1433,28 @@ async function handle(request,env){
  const passMatch=path.match(/^\/api\/me\/pass\/([0-9a-f-]+)$/i);
  if(passMatch&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const r=await env.DB.prepare("SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,e.event_date,e.event_time,e.venue,c.title_en,c.title_ru FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE r.id=? AND r.account_id=?").bind(passMatch[1],u.id).first();
+  const r=await env.DB.prepare(PASS_ROW_SQL+"WHERE r.id=? AND r.account_id=?").bind(passMatch[1],u.id).first();
   if(!r||r.status!=="approved")return fail("An approved registration is required for a pass.",404);
   const legacyToken=await passToken(r.id,r.event_id,env),currentToken=await passToken(r.id,r.event_id,env,r.pass_code);
   const qrToken=(await digest(legacyToken))===r.qr_token_hash?legacyToken:currentToken;
-  return json({ok:true,pass:{id:r.id,eventId:r.event_id,passCode:r.pass_code,qrToken,title_en:r.title_en||"",title_ru:r.title_ru||"",event_date:r.event_date,event_time:r.event_time,venue:r.venue}});
+  const templates=await loadPassTemplates(env);
+  const attendance=(await env.DB.prepare("SELECT checkpoint,scanned_at FROM eventhub_web_attendance WHERE registration_id=? ORDER BY scanned_at DESC").bind(r.id).all()).results||[];
+  return json({ok:true,pass:passView(r,qrToken,passTemplateFor(r.event_id,templates),attendance)});
+ }
+ if(path==="/api/me/passes"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rows=await env.DB.prepare(PASS_ROW_SQL+"WHERE r.account_id=? AND r.status='approved' ORDER BY r.created_at DESC").bind(u.id).all();
+  const templates=await loadPassTemplates(env);
+  const attendanceRows=(await env.DB.prepare("SELECT a.registration_id,a.checkpoint,a.scanned_at FROM eventhub_web_attendance a JOIN eventhub_web_registrations r ON r.id=a.registration_id WHERE r.account_id=? AND r.status='approved' ORDER BY a.scanned_at DESC").bind(u.id).all()).results||[];
+  const attendanceBy=new Map();
+  for(const item of attendanceRows){if(!attendanceBy.has(item.registration_id))attendanceBy.set(item.registration_id,[]);attendanceBy.get(item.registration_id).push({checkpoint:item.checkpoint,scanned_at:item.scanned_at});}
+  const passes=[];
+  for(const r of rows.results||[]){
+   const legacyToken=await passToken(r.id,r.event_id,env),currentToken=await passToken(r.id,r.event_id,env,r.pass_code);
+   const qrToken=(await digest(legacyToken))===r.qr_token_hash?legacyToken:currentToken;
+   passes.push(passView(r,qrToken,passTemplateFor(r.event_id,templates),attendanceBy.get(r.id)||[]));
+  }
+  return json({ok:true,passes});
  }
  if(path==="/api/me/registrations"&&method==="GET"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
@@ -1459,6 +1536,64 @@ async function handle(request,env){
   await audit(env,u.id,"registration_created","registration",regId,{eventId,status,ticketCount:issued.length});
   await sendRegistrationEmails(env,regId,u,e,status);
   return json({ok:true,registration:{id:regId,status,eventId,ticketIds:issued},message:status==="waitlisted"?"You are on the waitlist.":"Your registration was submitted for approval."},201);
+ }
+ if(path==="/api/admin/pass-templates"&&method==="GET"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const rawEvent=url.searchParams.get("eventId"),eventId=rawEvent==null||rawEvent===""?null:Number(rawEvent);
+  if(eventId!==null&&(!Number.isInteger(eventId)||eventId<1))return fail("Enter a valid event ID.");
+  if(eventId===null){if(!isAdmin(u))return fail("Administrator permission required.",403);}
+  else if(!hasRole(u,["admin","super_admin"],eventId))return fail("Event organizer permission required.",403);
+  const templates=await loadPassTemplates(env),globalView=passTemplateView(templates.global);
+  let event=null,effective=globalView,preview=null;
+  if(eventId!==null){
+   const e=await eventById(env,eventId,false);if(!e)return fail("Event not found.",404);
+   event=passTemplateView(templates.byEvent.get(eventId)||null);
+   effective=passTemplateView(templates.byEvent.get(eventId)||templates.global||null);
+   const cover=await env.DB.prepare("SELECT m.id FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.event_id=? AND m.is_cover=1 AND o.status='active' LIMIT 1").bind(eventId).first();
+   preview={eventId:e.id,title_en:e.title_en||e.name||"",title_ru:e.title_ru||e.name||"",category:e.category||"community",coverUrl:cover?.id?"/api/public/event-media/"+cover.id:"",event_date:e.event_date||"",event_time:e.event_time||"",venue:e.venue||""};
+  }
+  return json({ok:true,global:globalView,event,effective,preview,canEditGlobal:isSuperAdmin(u),layouts:[...PASS_LAYOUTS],defaults:passTemplateView(null)});
+ }
+ if(path==="/api/admin/pass-templates"&&method==="PUT"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const b=await request.json().catch(()=>null);if(!b||typeof b!=="object")return fail("Invalid pass template.");
+  const rawEvent=b.eventId??null,eventId=rawEvent==null||rawEvent===""?null:Number(rawEvent);
+  if(eventId!==null&&(!Number.isInteger(eventId)||eventId<1))return fail("Enter a valid event ID.");
+  if(eventId===null){if(!isSuperAdmin(u))return fail("Only a Super Admin can change the global pass style.",403);}
+  else{if(!await eventById(env,eventId,false))return fail("Event not found.",404);if(!hasRole(u,["admin","super_admin"],eventId))return fail("Event organizer permission required.",403);}
+  const layout=String(b.layout||"");if(!PASS_LAYOUTS.has(layout))return fail("Choose a valid pass layout.");
+  const accentColor=String(b.accentColor||"").trim();if(!/^#[0-9a-f]{6}$/i.test(accentColor))return fail("Enter a six-digit accent color such as #6de3ec.");
+  const instructionsEn=String(b.instructions_en??"").trim(),instructionsRu=String(b.instructions_ru??"").trim(),footerEn=String(b.footer_en??"").trim(),footerRu=String(b.footer_ru??"").trim();
+  if(instructionsEn.length>300||instructionsRu.length>300)return fail("Pass instructions must be 300 characters or fewer.");
+  if(footerEn.length>200||footerRu.length>200)return fail("Pass footer text must be 200 characters or fewer.");
+  const checkObject=async(raw,purpose,label)=>{
+   const objectId=String(raw||"").trim();if(!objectId)return {id:null};
+   if(!/^[0-9a-f-]{36}$/i.test(objectId))return {error:"Choose a valid uploaded "+label+"."};
+   const object=await storageObject(env,objectId);if(!object||object.status!=="active"||object.purpose!==purpose)return {error:"The uploaded "+label+" is not available."};
+   if(eventId===null){if(object.event_id!=null)return {error:"The "+label+" must be uploaded for the global pass style."};}
+   else if(object.event_id!=null&&Number(object.event_id)!==eventId)return {error:"The "+label+" must be uploaded for this event."};
+   return {id:objectId};
+  };
+  const background=await checkObject(b.backgroundObjectId,"pass_background","background image");if(background.error)return fail(background.error);
+  const logo=await checkObject(b.logoObjectId,"pass_logo","logo");if(logo.error)return fail(logo.error);
+  const stamp=now(),scopeKey=eventId===null?"global":"event:"+eventId;
+  const current=await env.DB.prepare("SELECT id FROM eventhub_web_pass_templates WHERE scope_key=?").bind(scopeKey).first(),templateId=current?.id||id();
+  await env.DB.prepare("INSERT INTO eventhub_web_pass_templates(id,scope_key,scope_event_id,layout,accent_color,background_object_id,logo_object_id,show_name,show_pass_code,show_venue,show_instructions,show_footer,instructions_en,instructions_ru,footer_en,footer_ru,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope_key) DO UPDATE SET scope_event_id=excluded.scope_event_id,layout=excluded.layout,accent_color=excluded.accent_color,background_object_id=excluded.background_object_id,logo_object_id=excluded.logo_object_id,show_name=excluded.show_name,show_pass_code=excluded.show_pass_code,show_venue=excluded.show_venue,show_instructions=excluded.show_instructions,show_footer=excluded.show_footer,instructions_en=excluded.instructions_en,instructions_ru=excluded.instructions_ru,footer_en=excluded.footer_en,footer_ru=excluded.footer_ru,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(templateId,scopeKey,eventId,layout,accentColor.toLowerCase(),background.id,logo.id,b.showName===false?0:1,b.showPassCode===false?0:1,b.showVenue===false?0:1,b.showInstructions===false?0:1,b.showFooter===false?0:1,instructionsEn||PASS_DEFAULT_TEMPLATE.instructions_en,instructionsRu||PASS_DEFAULT_TEMPLATE.instructions_ru,footerEn||PASS_DEFAULT_TEMPLATE.footer_en,footerRu||PASS_DEFAULT_TEMPLATE.footer_ru,u.id,stamp,stamp).run();
+  await audit(env,u.id,"pass_template_updated","pass_template",templateId,{eventId,layout,accentColor:accentColor.toLowerCase(),backgroundObjectId:background.id,logoObjectId:logo.id});
+  const templates=await loadPassTemplates(env);
+  return json({ok:true,event:eventId===null?null:passTemplateView(templates.byEvent.get(eventId)||null),global:passTemplateView(templates.global),effective:passTemplateView(templates.byEvent.get(eventId)||templates.global||null)});
+ }
+ if(path==="/api/admin/pass-templates"&&method==="DELETE"){
+  const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
+  const body=await request.json().catch(()=>null),rawEvent=url.searchParams.has("eventId")?url.searchParams.get("eventId"):(body?.eventId??""),eventId=rawEvent===""||rawEvent==null?null:Number(rawEvent);
+  if(eventId!==null&&(!Number.isInteger(eventId)||eventId<1))return fail("Enter a valid event ID.");
+  if(eventId===null){if(!isSuperAdmin(u))return fail("Only a Super Admin can reset the global pass style.",403);}
+  else{if(!await eventById(env,eventId,false))return fail("Event not found.",404);if(!hasRole(u,["admin","super_admin"],eventId))return fail("Event organizer permission required.",403);}
+  const scopeKey=eventId===null?"global":"event:"+eventId;
+  const existing=await env.DB.prepare("SELECT id FROM eventhub_web_pass_templates WHERE scope_key=?").bind(scopeKey).first();
+  if(existing){await env.DB.prepare("DELETE FROM eventhub_web_pass_templates WHERE scope_key=?").bind(scopeKey).run();await audit(env,u.id,"pass_template_reset","pass_template",existing.id,{eventId});}
+  const templates=await loadPassTemplates(env);
+  return json({ok:true,global:passTemplateView(templates.global),event:eventId===null?null:passTemplateView(templates.byEvent.get(eventId)||null),effective:passTemplateView(templates.byEvent.get(eventId)||templates.global||null)});
  }
  if(path==="/api/admin/events"&&method==="GET"){
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
@@ -2731,10 +2866,12 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
    const b=await request.json().catch(()=>null),purpose=String(b?.purpose||""),contentType=String(b?.contentType||"").toLowerCase(),sizeBytes=Number(b?.sizeBytes),eventId=b?.eventId==null?null:Number(b.eventId);
    if(!STORAGE_PURPOSES.has(purpose)||!STORAGE_MIME.has(contentType)||!Number.isSafeInteger(sizeBytes)||sizeBytes<1)return fail("Invalid upload details.");
-   const limit=purpose==="profile_image"?5*1024*1024:purpose==="event_image"?10*1024*1024:20*1024*1024;
+   const passImagePurpose=purpose==="pass_background"||purpose==="pass_logo";
+   const limit=purpose==="profile_image"||purpose==="pass_logo"?5*1024*1024:purpose==="event_image"||purpose==="pass_background"?10*1024*1024:20*1024*1024;
    if(sizeBytes>limit)return fail("The file exceeds the upload limit.",413);
    if((purpose==="event_image"||purpose==="event_attachment")&&(!Number.isInteger(eventId)||eventId<1))return fail("An event is required for this file.");
    if(purpose==="profile_image"&&eventId!==null)return fail("Profile images cannot be attached to an event.");
+   if(passImagePurpose&&eventId===null&&!isSuperAdmin(u))return fail("Only a Super Admin can upload global pass style images.",403);
    if(eventId!==null){
     if(!await eventById(env,eventId,false))return fail("Event not found.",404);
     if(!hasRole(u,["admin","super_admin"],eventId))return fail("Event organizer permission required.",403);
@@ -2742,9 +2879,9 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    const objectId=id(),filename=storageFilename(b?.filename),key=safeObjectKey("eventhub/"+purpose+"/"+(eventId??("accounts/"+u.id))+"/"+objectId+"/"+filename),stamp=now();
    await env.DB.prepare("INSERT INTO eventhub_web_storage_objects(id,object_key,owner_account_id,event_id,purpose,original_filename,content_type,size_bytes,visibility,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)").bind(objectId,key,u.id,eventId,purpose,filename,contentType,sizeBytes,"private",stamp,stamp).run();
    await audit(env,u.id,"storage_upload_created","storage_object",objectId,{purpose,eventId,sizeBytes,contentType});
-   if(purpose==="event_image"){
+   if(purpose==="event_image"||passImagePurpose){
     const putUrl=await createB2PresignedUrl(env,{method:"PUT",key,contentType,expiresIn:900});
-    // The browser uploads the photo straight to Backblaze B2, then asks the Worker to verify it.
+    // The browser uploads the image straight to Backblaze B2, then asks the Worker to verify it.
     return json({ok:true,upload:{id:objectId,method:"PUT",direct:true,url:putUrl,completeUrl:"/api/storage/objects/"+objectId+"/complete",contentType,expiresIn:900,maxBytes:limit}},201);
    }
    return json({ok:true,upload:{id:objectId,method:"PUT",url:"/api/storage/objects/"+objectId,contentType,expiresIn:1800,maxBytes:limit}},201);
@@ -2762,7 +2899,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    if(!checkResponse.ok){await quarantine();return fail("Uploaded file was not found in storage.",422);}
    const fileBytes=new Uint8Array(await checkResponse.arrayBuffer());
    if(fileBytes.byteLength!==Number(row.size_bytes)){await quarantine();return fail("Uploaded file did not pass storage verification.",422);}
-   if(row.purpose==="event_image"){
+   if(row.purpose==="event_image"||row.purpose==="pass_background"||row.purpose==="pass_logo"){
     const b=fileBytes,content=String(row.content_type||"");
     const jpeg=b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255,png=b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v),webp=b.length>=12&&String.fromCharCode(...b.subarray(0,4))==="RIFF"&&String.fromCharCode(...b.subarray(8,12))==="WEBP";
     if(!((content==="image/jpeg"&&jpeg)||(content==="image/png"&&png)||(content==="image/webp"&&webp))){await quarantine();return fail("The uploaded bytes do not match a supported image format.",415);}
@@ -2781,7 +2918,7 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
    const contentType=String(request.headers.get("Content-Type")||"").toLowerCase(),length=Number(request.headers.get("Content-Length"));
    if(contentType!==row.content_type||!Number.isSafeInteger(length)||length!==Number(row.size_bytes))return fail("Content type or file size does not match the upload request.",400);
    let fileBytes;try{fileBytes=await readBoundedBody(request,Number(row.size_bytes));}catch{return fail("Upload body size is invalid.",400);}
-   if(row.purpose==="event_image"){
+   if(row.purpose==="event_image"||row.purpose==="pass_background"||row.purpose==="pass_logo"){
     const b=fileBytes,content=String(row.content_type||"");
     const jpeg=b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255,png=b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v),webp=b.length>=12&&String.fromCharCode(...b.subarray(0,4))==="RIFF"&&String.fromCharCode(...b.subarray(8,12))==="WEBP";
     if(!((content==="image/jpeg"&&jpeg)||(content==="image/png"&&png)||(content==="image/webp"&&webp))){await env.DB.prepare("UPDATE eventhub_web_storage_objects SET status='quarantined',updated_at=? WHERE id=? AND status='pending'").bind(now(),row.id).run();return fail("The uploaded bytes do not match a supported image format.",415);}

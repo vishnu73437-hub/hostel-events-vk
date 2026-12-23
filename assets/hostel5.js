@@ -220,7 +220,8 @@ function qrArt(){
  return '<svg viewBox="0 0 23 23" role="img" aria-label="Decorative sample QR code"><rect width="23" height="23" rx="1" fill="#fff"/>'+cells.join("")+'</svg>';
 }
 function roleTitle(role,path){
- const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
+ if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");
+ const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/pass-templates":"Pass templates","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
 }
 function statCard(label,value,foot,icon){
@@ -286,7 +287,7 @@ document.addEventListener("click",async ev=>{
  const action=actionEl.dataset.action;
  // Later capture-phase production handlers own these actions. Do not execute
  // them a second time from this older bubble-phase handler.
- if(["download-pass","support-attachment-download","notification-read","logout","submit-event-approval","approve-event","reject-event","publish-event","registration-decision","request-recovery","copy-transfer-token","print-certificate","export-analytics","print-analytics"].includes(action))return;
+ if(["download-pass","show-qr","close-qr","copy-pass-code","share-pass","add-pass-calendar","refresh-passes","retry-passes","load-pass-template","reset-pass-template","support-attachment-download","notification-read","logout","submit-event-approval","approve-event","reject-event","publish-event","registration-decision","request-recovery","copy-transfer-token","print-certificate","export-analytics","print-analytics"].includes(action))return;
  if(action==="storage-provider-check"||action==="storage-create-backup"||action==="storage-verify-backup"||action==="storage-restore-test"||action==="storage-full-acceptance"){
   if(state.storageBusy)return;
   const backupInput=$("#storage-backup-id");
@@ -427,6 +428,8 @@ document.addEventListener("change",ev=>{
  if(ev.target.id==="settings-language"){state.lang=ev.target.value;savePref("hostel5-lang",state.lang);render();}
  if(ev.target.id==="settings-theme"){state.theme=ev.target.value;savePref("hostel5-theme",state.theme);render();}
 });
+document.addEventListener("input",ev=>{if(ev.target.closest('form[data-form="pass-template"]'))updatePassTemplatePreview();});
+document.addEventListener("change",ev=>{if(ev.target.closest('form[data-form="pass-template"]'))updatePassTemplatePreview();});
 // Live EventHub integration. All protected decisions are made by the Cloudflare API.
 // Storage acceptance diagnostics use the production Worker; do not cache API responses in the app shell.
 const EVENTHUB_WEB_API = "https://eventhub-web-api.ksmu.workers.dev";
@@ -578,6 +581,7 @@ function renderCommunity(eventId){
 }
 
 function renderRoute(path){
+ if(!(path==="/me/pass"||path.startsWith("/me/pass/"))){if(state.passQrId){state.passQrId="";releasePassWakeLock();}}
  if(path==="/volunteer/shifts")path="/volunteer";
  if(path==="/admin/shifts")path="/admin";
  if(path==="/")return renderHome();
@@ -884,6 +888,10 @@ function renderCertificate(verificationCode){
  return pageShell('<div class="glass panel" style="max-width:760px;margin:30px auto;padding:32px;text-align:center"><span class="badge success">'+(en?"VALID CERTIFICATE":"ПОДЛИННЫЙ СЕРТИФИКАТ")+'</span><div class="eyebrow" style="justify-content:center;margin-top:18px">KSMU HOSTEL 5 · EVENTHUB</div><h1 style="margin:18px 0">'+(en?"Certificate verified":"Сертификат подтверждён")+'</h1><p class="lead">'+(en?"This certificate was issued by EventHub and has not been revoked.":"Этот сертификат выдан EventHub и не был отозван.")+'</p><div class="stack" style="max-width:520px;margin:24px auto;text-align:left"><div class="list-item"><div class="list-main"><span>'+(en?"Participant":"Участник")+'</span><b>'+safeText(certificate.participant||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Event":"Мероприятие")+'</span><b>'+safeText(certificate.event||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Issued":"Дата выдачи")+'</span><b>'+safeText(displayDateTime(certificate.issuedAt))+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Verification code":"Код проверки")+'</span><b>'+safeText(certificate.verificationCode||code)+'</b></div></div></div><a class="btn btn-ghost" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
 }
 function refreshWorkspaceCache(){state.passesError="";state.workspaceLoaded={};state.workspaceLoading={};state.workspaceErrors={};}
+let passesRefreshBusy=false,passWakeLock=null;
+async function acquirePassWakeLock(){try{if(navigator.wakeLock?.request){const lock=await navigator.wakeLock.request("screen");passWakeLock=lock;lock.addEventListener("release",()=>{if(passWakeLock===lock)passWakeLock=null;});}}catch{}}
+async function releasePassWakeLock(){try{await passWakeLock?.release?.();}catch{}passWakeLock=null;}
+async function refreshPasses(){if(passesRefreshBusy||!state.account)return;const path=currentRoute();if(!(path==="/me/pass"||path.startsWith("/me/pass/")))return;passesRefreshBusy=true;try{const p=await apiRequest("/api/me/passes");state.passes=p.passes||[];state.passesError="";if(currentRoute()===path)render();}catch(error){state.passesError=error.message||"Unable to refresh passes.";if(currentRoute()===path)render();}finally{passesRefreshBusy=false;}}
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
  const action=b.dataset.action;
@@ -941,7 +949,7 @@ document.addEventListener("click",async ev=>{
   catch(error){authNotice(error.message,"error");}return;
  }
 },true);
-async function uploadEventImageObject(eventId,file){
+async function uploadEventImageObject(eventId,file,purpose="event_image"){
  let uploadFile=file;
  try{
   if(typeof createImageBitmap==="function"&&typeof document.createElement("canvas").toBlob==="function"){
@@ -954,7 +962,7 @@ async function uploadEventImageObject(eventId,file){
    }else bitmap.close?.();
   }
  }catch{}
- const intent=await apiRequest("/api/storage/uploads",{method:"POST",body:{purpose:"event_image",eventId:Number(eventId),filename:uploadFile.name,contentType:uploadFile.type,sizeBytes:uploadFile.size}});
+ const intent=await apiRequest("/api/storage/uploads",{method:"POST",body:{purpose,...(eventId?{eventId:Number(eventId)}:{}),filename:uploadFile.name,contentType:uploadFile.type,sizeBytes:uploadFile.size}});
  const uploadTarget=String(intent.upload?.url||""),direct=/^https:\/\//i.test(uploadTarget);
  const uploaded=await fetch(direct?uploadTarget:EVENTHUB_WEB_API+uploadTarget,{method:"PUT",headers:direct?{"Content-Type":uploadFile.type}:{"Authorization":"Bearer "+sessionToken(),"Content-Type":uploadFile.type},body:await uploadFile.arrayBuffer()});
  const result=direct?{ok:uploaded.ok}:await uploaded.json().catch(()=>({ok:false,message:"Image upload returned an invalid response."}));
@@ -1196,6 +1204,21 @@ if(form.id==="manual-scan"){
    await apiRequest("/api/admin/ticket-types",{method:"POST",body:{eventId:Number(eventId),name:String(fd.get("name")||"").trim(),description:String(fd.get("description")||""),priceMinor:Math.round(price*100),currency:String(fd.get("currency")||"RUB").trim().toUpperCase(),quantity}});
    state.adminTicketTypes=(await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[];state.workspaceLoaded.adminTickets=true;render();toast("Ticket type created.");return;
   }
+  if(kind==="pass-template"){
+   const scope=String(form.dataset.scope||state.passTemplateScope||""),eventId=scope==="global"?null:Number(scope);
+   if(scope!=="global"&&(!Number.isInteger(eventId)||eventId<1))throw new Error("Choose an event first.");
+   const backgroundFile=fd.get("backgroundFile"),logoFile=fd.get("logoFile"),hasFile=f=>!!f&&typeof f==="object"&&Number(f.size)>0;
+   const checkFile=(f,label,max)=>{if(!hasFile(f))return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)||f.size>max)throw new Error("Use a JPEG, PNG or WebP "+label+" up to "+(max/1024/1024)+" MB.");};
+   checkFile(backgroundFile,"background image",10*1024*1024);checkFile(logoFile,"logo",5*1024*1024);
+   let backgroundObjectId=String(fd.get("backgroundObjectId")||""),logoObjectId=String(fd.get("logoObjectId")||"");
+   if(hasFile(backgroundFile))backgroundObjectId=await uploadEventImageObject(eventId,backgroundFile,"pass_background");
+   else if(fd.has("removeBackground"))backgroundObjectId="";
+   if(hasFile(logoFile))logoObjectId=await uploadEventImageObject(eventId,logoFile,"pass_logo");
+   else if(fd.has("removeLogo"))logoObjectId="";
+   const body={eventId,layout:String(fd.get("layout")||"cover"),accentColor:String(fd.get("accentColor")||"#6de3ec"),backgroundObjectId,logoObjectId,showName:fd.has("showName"),showPassCode:fd.has("showPassCode"),showVenue:fd.has("showVenue"),showInstructions:fd.has("showInstructions"),showFooter:fd.has("showFooter"),instructions_en:String(fd.get("instructions_en")||""),instructions_ru:String(fd.get("instructions_ru")||""),footer_en:String(fd.get("footer_en")||""),footer_ru:String(fd.get("footer_ru")||"")};
+   await apiRequest("/api/admin/pass-templates",{method:"PUT",body});
+   state.workspaceLoaded.adminPassTemplates=false;delete state.workspaceErrors.adminPassTemplates;loadWorkspaceData("/admin/pass-templates");render();toast(state.lang==="en"?"Pass style saved.":"Стиль пропусков сохранён.");return;
+  }
   if(kind==="email-template"){
    const body=Object.fromEntries(["template_key","subject_en","subject_ru","heading_en","heading_ru","body_en","body_ru","cta_label_en","cta_label_ru","cta_route"].map(k=>[k,String(fd.get(k)||"")]));
    const templateId=String(form.dataset.templateId||"");
@@ -1297,7 +1320,9 @@ window.addEventListener("change",ev=>{
 });
 window.addEventListener("hashchange",()=>{render();});
 window.addEventListener("beforeunload",stopCamera);
-window.addEventListener("keydown",ev=>{if(ev.key==="Escape")closeModal();});
+window.addEventListener("keydown",ev=>{if(ev.key==="Escape"){if(state.passQrId){state.passQrId="";releasePassWakeLock();render();}closeModal();}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshPasses();});
+window.addEventListener("focus",()=>{if(document.visibilityState!=="hidden")refreshPasses();});
 
 function displayDate(value){
  if(!value)return "—";
@@ -1350,12 +1375,12 @@ function roleSidebar(role,path){
  const groups={
   guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],]
+  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/pass-templates","▦","Pass templates"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],]
  };
  const items=[...(groups[role]||groups.guest)];
  if(role==="admin"&&hasWebRole("super_admin"))items.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
  const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
- return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+(path===item[0]?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
+ return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+((path===item[0]||item[0]==="/me/pass"&&path.startsWith("/me/pass/"))?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
 function accountRoleIdentity(accountEmail){
  if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
@@ -1376,13 +1401,13 @@ function accountRoleIdentity(accountEmail){
   }
  }
  if(!visibleRoles.length)visibleRoles.push("Participant");
- return '<div class="account-identity"><span class="tiny">SIGNED IN</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
+ return '<div class="account-identity"><span class="tiny">'+(state.lang==="ru"?"ВЫ ВОШЛИ":"SIGNED IN")+'</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
 }
 function workspaceLayout(role,path,content){
  const accountEmail=state.account?.email||"";
- const desc=role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.";
+ const desc=state.lang==="ru"?(role==="guest"?"Ваши регистрации, пропуска и данные аккаунта.":role==="volunteer"?"Назначенные задачи, QR-отметка и посещение.":"Управление мероприятиями, регистрациями, билетами, волонтёрами и операциями платформы."):(role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.");
  const isOwnerControlCentre=role==="admin"&&path==="/admin/control-centre";
- const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button></div></div>';
+ const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+safeText(state.lang==="ru"?"Выйти":"Sign out")+'</button></div></div>';
  return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+footer();
 }
 function loadWorkspaceData(path){
@@ -1390,7 +1415,8 @@ function loadWorkspaceData(path){
  if(path.startsWith("/me")){
   key=(path.startsWith("/me/support")?"guestSupport:":"guest:")+path;
   job=async()=>{
-   if(path==="/me/pass")state.passesError="";
+   const passPath=path==="/me/pass"||path.startsWith("/me/pass/");
+   if(passPath)state.passesError="";
    const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];
    if(path==="/me/certificates"){const c=await apiRequest("/api/me/certificates");state.certificates=c.certificates||[];}
    if(path==="/me/notifications"){
@@ -1408,16 +1434,9 @@ function loadWorkspaceData(path){
     const parts=path.split("/").filter(Boolean);state.supportThread=null;state.supportMessages=[];state.supportAttachments=[];
     if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];state.supportAttachments=d.attachments||[];}
    }
-   if(path==="/me/pass"){
-    const approved=state.registrations.filter(x=>x.status==="approved");
-    const results=await Promise.allSettled(approved.map(reg=>apiRequest("/api/me/pass/"+encodeURIComponent(reg.id))));
-    const rows=[],failures=[];
-    results.forEach(result=>{
-     if(result.status==="fulfilled"&&result.value?.pass)rows.push(result.value.pass);
-     else failures.push(result.status==="rejected"?(result.reason?.message||"The pass request failed."):"The server did not return the pass.");
-    });
-    state.passes=rows;
-    state.passesError=failures.length?failures[0]:"";
+   if(passPath){
+    try{const passes=await apiRequest("/api/me/passes");state.passes=passes.passes||[];state.passesError="";}
+    catch(error){state.passes=state.passes||[];state.passesError=error.message||"The pass request failed.";}
    }
   };
  }else if(path.startsWith("/volunteer")){
@@ -1434,7 +1453,7 @@ function loadWorkspaceData(path){
    }
   };
  }else if(path.startsWith("/admin")){
-  key=path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+  key=path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/pass-templates"?"adminPassTemplates":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
   const jobs={
    superAdmin:async()=>{
     const specs=[
@@ -1504,6 +1523,17 @@ function loadWorkspaceData(path){
    },
    adminAudit:async()=>{const params=new URLSearchParams();if(state.adminAuditQuery)params.set("q",state.adminAuditQuery);if(state.adminAuditAction)params.set("action",state.adminAuditAction);const p=await apiRequest("/api/admin/audit"+(params.toString()?"?"+params.toString():""));state.adminAudit=p.audit||[];},
    emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
+   adminPassTemplates:async()=>{
+    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const isSuper=hasWebRole("super_admin"),available=state.adminEvents.filter(e=>e.status!=="archived");
+    let scope=state.passTemplateScope||"";
+    if(!scope){const first=available[0]||state.adminEvents[0];scope=isSuper&&!first?"global":(first?String(first.id):"");}
+    state.passTemplateScope=scope;
+    state.passTemplatePreviewBg="";state.passTemplatePreviewLogo="";state.passTemplatePreviewBgFile=null;state.passTemplatePreviewLogoFile=null;
+    if(!scope){state.passTemplateData=null;return;}
+    const data=await apiRequest("/api/admin/pass-templates"+(scope==="global"?"":"?eventId="+encodeURIComponent(scope)));
+    state.passTemplateData=data;
+   },
    adminMedia:async()=>{
     const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
     const eventId=state.eventMediaEventId||String(state.adminEvents.find(e=>e.status!=="archived")?.id||"");state.eventMediaEventId=eventId;
@@ -1585,7 +1615,7 @@ function renderWorkspace(path,role){
   if(role==="admin"&&!hasWebRole("admin"))return noPermission();
   if(path==="/admin/control-centre"&&!hasWebRole("super_admin"))return noPermission();
  loadWorkspaceData(path);
- const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:role==="volunteer"?"volunteer":path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
+ const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:role==="volunteer"?"volunteer":path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/pass-templates"?"adminPassTemplates":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
  const content=loading?loadingPanel():dataError(key)+(path==="/admin/control-centre"?renderSuperAdminControlCentre():role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
@@ -1622,6 +1652,75 @@ function eventFeedbackForm(item,en,editing=false){
   '<div class="toolbar"><button class="btn btn-primary" type="submit">'+(editing?(en?"Save changes":"Сохранить изменения"):(en?"Submit feedback":"Отправить отзыв"))+'</button>'+(editing?'<button class="btn btn-ghost" type="button" data-action="feedback-edit-cancel">'+(en?"Cancel":"Отмена")+'</button>':"")+'</div>'+
   '<p class="tiny">'+(en?"Only verified attendees can submit one review per event. Public reviews need moderation.":"Оставить отзыв могут только подтверждённые посетители, один раз на мероприятие. Публичные отзывы проходят модерацию.")+'</p></form>';
 }
+function passCategoryClass(category){const allowed=["social","sports","cultural","workshops","academic","other"],key=String(category||"").toLowerCase();return "pass-cat-"+(allowed.includes(key)?key:"other");}
+function passLocalDateKey(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");}
+function passTemplateData(pass){
+ const t=pass.template||{},en=state.lang!=="ru";
+ return {
+  layout:["cover","classic","minimal"].includes(t.layout)?t.layout:"cover",
+  accentColor:/^#[0-9a-f]{6}$/i.test(t.accentColor||"")?t.accentColor:"#6de3ec",
+  backgroundUrl:absoluteEventMediaUrl(t.backgroundUrl||""),
+  logoUrl:absoluteEventMediaUrl(t.logoUrl||""),
+  showName:t.showName!==false,showPassCode:t.showPassCode!==false,showVenue:t.showVenue!==false,
+  showInstructions:t.showInstructions!==false,showFooter:t.showFooter!==false,
+  instructions_en:t.instructions_en||"Present this QR pass to the event check-in team.",
+  instructions_ru:t.instructions_ru||"Покажите этот QR-пропуск организаторам на входе.",
+  footer_en:t.footer_en||"This pass is personal. Do not share it.",
+  footer_ru:t.footer_ru||"Пропуск личный. Не передавайте его другим."
+ };
+}
+function passEventTitle(pass){return state.lang==="ru"?(pass.title_ru||pass.title_en||"Пропуск"):(pass.title_en||pass.title_ru||"Event pass");}
+function passCountLabel(n,en){
+ if(en)return n+" "+(n===1?"pass":"passes");
+ const mod10=n%10,mod100=n%100,word=mod10===1&&mod100!==11?"пропуск":mod10>=2&&mod10<=4&&(mod100<12||mod100>14)?"пропуска":"пропусков";
+ return n+" "+word;
+}
+function passValidity(pass){
+ const en=state.lang!=="ru",today=passLocalDateKey(new Date()),date=String(pass.event_date||"");
+ const archived=pass.eventState==="archived"||pass.eventArchived;
+ const cancelled=pass.eventState==="cancelled";
+ const ended=!!date&&date<today;
+ let key="valid",label=en?"Valid for entry":"Действителен для входа",note="";
+ if(archived){key="archived";label=en?"Event archived":"Событие в архиве";note=en?"This event is archived. Entry is closed.":"Событие в архиве. Вход закрыт.";}
+ else if(cancelled){key="cancelled";label=en?"Event cancelled":"Событие отменено";note=en?"This event was cancelled. Entry is closed.":"Событие отменено. Вход закрыт.";}
+ else if(ended){key="ended";label=en?"Event ended":"Событие завершено";note=en?"This event has ended. Entry is closed.":"Событие завершено. Вход закрыт.";}
+ return {key,label,note,valid:key==="valid",ended,archived,cancelled};
+}
+function passQrSource(pass){if(!String(pass.qrToken||"").trim()||!window.createHostel5QR)return "";try{return window.createHostel5QR(pass.qrToken);}catch{return "";}}
+function passBackgroundStyle(pass,template){
+ const cover=absoluteEventMediaUrl(pass.coverUrl||""),bg=template.backgroundUrl||cover,accent=template.accentColor||"#6de3ec";
+ if(bg)return "--pass-accent:"+accent+";background-image:linear-gradient(180deg,rgba(5,12,24,.62),rgba(5,12,24,.88)),url("+String(bg).replace(/[)\s"']/g,"")+");background-size:cover;background-position:center";
+ return "--pass-accent:"+accent;
+}
+function renderPassQrOverlay(pass,validity,en){
+ const qr=passQrSource(pass),title=passEventTitle(pass);
+ return '<div class="pass-qr-overlay" role="dialog" aria-modal="true" aria-label="'+safeText(en?"Entry QR pass":"QR-пропуск для входа")+'"><div class="pass-qr-sheet"><div class="pass-qr-sheet-head"><div><span class="badge success">'+safeText(validity.label)+'</span><h2>'+safeText(title)+'</h2></div><button class="btn btn-ghost pass-qr-close" type="button" data-action="close-qr" autofocus aria-label="'+safeText(en?"Close QR view":"Закрыть QR-код")+'">✕ '+safeText(en?"Close":"Закрыть")+'</button></div>'+(qr?'<div class="qr-placeholder pass-qr-big"><img alt="'+safeText(en?"Secure event entry QR code":"Защищённый QR-код для входа на мероприятие")+'" src="'+qr+'"></div>':'<div class="notice warning">'+safeText(en?"QR rendering is unavailable in this browser session.":"QR-код недоступен в этой сессии браузера.")+'</div>')+'<p class="pass-qr-hint">'+safeText(en?"Show this code at the entrance.":"Покажите этот код на входе.")+'</p><div class="pass-code-big">'+safeText(pass.passCode||"")+'</div><p class="tiny pass-qr-meta">'+safeText(title)+' · '+displayDate(pass.event_date)+' '+safeText(pass.event_time||"")+(pass.venue?' · '+safeText(pass.venue):"")+'</p><button class="btn btn-primary pass-qr-done" type="button" data-action="close-qr">'+safeText(en?"Done":"Готово")+'</button></div></div>';
+}
+function passCardHtml(pass){
+ const en=state.lang!=="ru",template=passTemplateData(pass),validity=passValidity(pass),title=passEventTitle(pass);
+ const hasToken=!!String(pass.qrToken||"").trim(),qr=passQrSource(pass);
+ const logo=template.logoUrl?'<img class="pass-logo" src="'+safeText(template.logoUrl)+'" alt="" loading="lazy">':"";
+ let qrBlock="";
+ if(validity.valid&&hasToken&&qr){
+  qrBlock='<button type="button" class="pass-qr-button" data-action="show-qr" data-id="'+safeText(pass.id)+'" aria-label="'+safeText(en?"Show full-screen QR code":"Открыть QR-код на весь экран")+'"><span class="qr-placeholder pass-qr-box"><img alt="'+safeText(en?"Secure event entry QR code":"Защищённый QR-код для входа на мероприятие")+'" src="'+qr+'"></span><span class="pass-qr-caption">'+safeText(en?"Tap to enlarge":"Нажмите, чтобы увеличить")+'</span></button>';
+ }else if(validity.valid){
+  qrBlock='<div class="notice warning pass-qr-warning">'+safeText(!hasToken?(en?"This pass has no QR token. Refresh the page or contact the event team.":"У этого пропуска нет QR-токена. Обновите страницу или обратитесь к организаторам."):(en?"QR rendering is unavailable in this browser session. Refresh the page to retry.":"QR-код недоступен в этой сессии браузера. Обновите страницу и повторите попытку."))+'</div>';
+ }else{
+  qrBlock='<div class="pass-state-box" role="status"><span class="badge warning">'+safeText(validity.label)+'</span><p class="tiny">'+safeText(validity.note)+'</p></div>';
+ }
+ const checked=pass.checkedInAt?'<p class="pass-checkin"><span class="badge success">'+safeText(en?"Checked in at entry":"Вход подтверждён")+'</span> <span>'+safeText(displayDateTime(pass.checkedInAt))+'</span></p>':"";
+ const instructions=state.lang==="ru"?template.instructions_ru:template.instructions_en,footer=state.lang==="ru"?template.footer_ru:template.footer_en;
+ const actions=[];
+ if(validity.valid&&hasToken)actions.push('<button class="btn btn-primary" type="button" data-action="show-qr" data-id="'+safeText(pass.id)+'">'+safeText(en?"Show QR":"Показать QR")+'</button>');
+ if(pass.passCode)actions.push('<button class="btn btn-ghost" type="button" data-action="copy-pass-code" data-id="'+safeText(pass.id)+'">'+safeText(en?"Copy code":"Копировать код")+'</button>');
+ if(validity.valid)actions.push('<button class="btn btn-ghost" type="button" data-action="add-pass-calendar" data-id="'+safeText(pass.id)+'">'+safeText(en?"Add to calendar":"В календарь")+'</button>');
+ if(validity.valid)actions.push('<button class="btn btn-ghost" type="button" data-action="share-pass" data-id="'+safeText(pass.id)+'">'+safeText(en?"Share":"Поделиться")+'</button>');
+ if(validity.valid)actions.push('<button class="btn btn-ghost" type="button" data-action="download-pass" data-id="'+safeText(pass.id)+'">'+safeText(en?"Download":"Скачать")+'</button>');
+ const info='<div class="pass-info">'+logo+'<div class="pass-badges"><span class="badge '+(validity.valid?"success":"warning")+'">'+safeText(validity.label)+'</span><span class="badge">'+safeText(en?"Approved":"Подтверждено")+'</span></div>'+(template.showName?'<h2>'+safeText(title)+'</h2>':"")+'<p class="pass-date">'+displayDate(pass.event_date)+' · '+safeText(pass.event_time||"")+(template.showVenue&&pass.venue?' · '+safeText(pass.venue):"")+'</p>'+(template.showPassCode&&pass.passCode?'<div class="pass-code-row"><span>'+safeText(en?"H5 pass code":"Код пропуска H5")+'</span><strong class="pass-code">'+safeText(pass.passCode)+'</strong></div>':"")+checked+'</div>';
+ const note=(template.showInstructions&&instructions?'<p class="pass-instructions tiny">'+safeText(instructions)+'</p>':"")+(template.showFooter&&footer?'<p class="pass-footer tiny">'+safeText(footer)+'</p>':"");
+ const cls="pass-preview pass-layout-"+template.layout+" "+passCategoryClass(pass.category)+(validity.valid?"":" pass-inactive");
+ return '<article class="glass panel '+cls+'" style="'+passBackgroundStyle(pass,template)+'">'+info+'<div class="pass-qr">'+qrBlock+'</div>'+(actions.length?'<div class="pass-actions">'+actions.join("")+'</div>':"")+'<div class="pass-notes">'+note+'</div></article>';
+}
 function workspaceParticipant(path){
  if(path.startsWith("/me/support"))return renderGuestSupport(path);
  const regs=state.registrations||[];
@@ -1630,27 +1729,49 @@ function workspaceParticipant(path){
   const recent=regs.slice(0,5);
   const today=new Date().toISOString().slice(0,10);
   const next=regs.filter(r=>r.status==="approved"&&r.event_date&&r.event_date>=today).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))))[0];
-  const reminder=next?'<div class="notice success" role="status"><b>Upcoming event reminder</b><br>'+safeText(registrationEventName(next))+' · '+displayDate(next.event_date)+' '+safeText(next.event_time||"")+' · '+safeText(next.venue||"")+' <a class="text-link" href="#/me/pass" data-route="/me/pass">Open my pass →</a></div>':"";
-  const rows=recent.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),liveStatus(r.status),r.status==="approved"?'<a class="text-link" href="#/me/pass" data-route="/me/pass">View pass</a>':"—"]);
+  const reminder=next?'<div class="notice success" role="status"><b>Upcoming event reminder</b><br>'+safeText(registrationEventName(next))+' · '+displayDate(next.event_date)+' '+safeText(next.event_time||"")+' · '+safeText(next.venue||"")+' <a class="text-link" href="#/me/pass/'+safeText(next.id)+'" data-route="/me/pass/'+safeText(next.id)+'">Open my pass →</a></div>':"";
+  const rows=recent.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),liveStatus(r.status),r.status==="approved"?'<a class="text-link" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">View pass</a>':"—"]);
   return reminder+'<div class="stats">'+statCard(t("registrations"),String(regs.length),"Saved to your account","▤")+statCard(t("pending"),String(countStatus("pending")),"Awaiting event team review","◷")+statCard(t("approved"),String(countStatus("approved")),"Passes available after approval","▦")+statCard(t("waitlisted"),String(countStatus("waitlisted")),"When event capacity is reached","⌁")+'</div><div class="glass panel"><div class="panel-head"><h3>'+t("upcomingRegistrations")+'</h3><a class="text-link" href="#/me/registrations" data-route="/me/registrations">View all →</a></div>'+(rows.length?table([t("event"),t("tableDate"),t("status"),t("action")],rows):emptyPanel("You have no event registrations yet."))+'</div><div class="glass panel"><div class="panel-head"><h3>Account security</h3><a class="text-link" href="#/me/sessions" data-route="/me/sessions">Active sessions →</a></div><p class="tiny">Review devices signed in to your account and sign out other devices.</p></div>';
  }
  if(path==="/me/registrations"){
-  const rows=regs.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),safeText(registrationName(r)),liveStatus(r.status),(["pending","waitlisted","approved"].includes(r.status)?'<button class="action-link" data-action="cancel-registration" data-id="'+safeText(r.id)+'">Cancel</button>':"—")+(r.status==="approved"?' <a class="text-link" href="#/me/pass" data-route="/me/pass">Pass</a>':"")]);
+  const rows=regs.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),safeText(registrationName(r)),liveStatus(r.status),(["pending","waitlisted","approved"].includes(r.status)?'<button class="action-link" data-action="cancel-registration" data-id="'+safeText(r.id)+'">Cancel</button>':"—")+(r.status==="approved"?' <a class="text-link" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">Pass</a>':"")]);
   return pageHead(t("registrations").toUpperCase(),t("registrations"),"Real registration records associated with your account.")+'<div class="glass panel">'+(rows.length?table([t("event"),t("tableDate"),t("tableName"),t("status"),t("action")],rows):emptyPanel("No registrations yet. Discover an event to get started."))+'</div>';
  }
- if(path==="/me/pass"){
-  const en=state.lang!=="ru",passes=state.passes||[];
-  const items=passes.map(pass=>{
-   const title=state.lang==="ru"?(pass.title_ru||pass.title_en):(pass.title_en||pass.title_ru);
-   const hasToken=!!String(pass.qrToken||"").trim();
-   let qr="";
-   if(hasToken&&window.createHostel5QR){try{qr=window.createHostel5QR(pass.qrToken);}catch{qr="";}}
-   const qrBlock=qr?'<img alt="Secure event entry QR code" src="'+qr+'" style="width:190px;height:190px;border-radius:8px">':'<div class="notice warning">'+safeText(!hasToken?(en?"This pass has no QR token. Refresh the page or contact the event team.":"У этого пропуска нет QR-токена. Обновите страницу или обратитесь к организаторам."):(en?"QR rendering is unavailable in this browser session. Refresh the page to retry.":"QR-код недоступен в этой сессии браузера. Обновите страницу и повторите попытку."))+'</div>';
-   return '<article class="glass panel pass-preview"><div><span class="badge success">Approved</span><h2>'+safeText(title||"Event pass")+'</h2><p class="muted">'+displayDate(pass.event_date)+' · '+safeText(pass.event_time||"")+' · '+safeText(pass.venue||"")+'</p><strong>'+safeText(pass.passCode||"")+'</strong><p class="tiny">This QR pass is personal. Present it to the event check-in team.</p><button class="btn btn-ghost btn-small" data-action="download-pass" data-id="'+safeText(pass.id)+'">Download QR pass</button></div><div class="qr-placeholder">'+qrBlock+'</div></article>';
-  });
-  const passError=state.passesError?'<div class="notice error" role="alert"><b>'+safeText(en?"Some passes could not be loaded.":"Не удалось загрузить некоторые пропуска.")+'</b> '+safeText(state.passesError)+' <button class="btn btn-ghost btn-small" data-action="retry-passes">'+safeText(en?"Try again":"Повторить")+'</button></div>':"";
-  const body=items.length?passError+'<div class="stack">'+items.join("")+'</div>':(passError||emptyPanel("No approved passes are available yet."));
-  return pageHead(t("myPass").toUpperCase(),t("myPass"),"Only approved registrations have a valid, server-verified QR pass.")+body;
+ if(path==="/me/pass"||path.startsWith("/me/pass/")){
+  const en=state.lang!=="ru",passes=state.passes||[],regs=state.registrations||[];
+  const directId=path.startsWith("/me/pass/")?decodeURIComponent(path.split("/")[3]||""):"";
+  const today=passLocalDateKey(new Date());
+  const passError=state.passesError?'<div class="notice error" role="alert"><b>'+safeText(en?"Passes could not be loaded.":"Не удалось загрузить пропуска.")+'</b> '+safeText(state.passesError)+' <button class="btn btn-ghost btn-small" type="button" data-action="retry-passes">'+safeText(en?"Try again":"Повторить")+'</button></div>':"";
+  const refreshBtn='<button class="btn btn-ghost btn-small" type="button" data-action="refresh-passes">↻ '+safeText(en?"Refresh":"Обновить")+'</button>';
+  const regLink='<a class="text-link" href="#/me/registrations" data-route="/me/registrations">'+safeText(en?"My registrations":"Мои регистрации")+' →</a>';
+  const desc=state.lang==="ru"?"Только подтверждённые регистрации дают действующий QR-пропуск с серверной проверкой.":"Only approved registrations have a valid, server-verified QR pass.";
+  if(directId){
+   const pass=passes.find(item=>String(item.id)===String(directId));
+   const back='<div class="toolbar pass-toolbar"><a class="text-link" href="#/me/pass" data-route="/me/pass">← '+safeText(en?"All passes":"Все пропуска")+'</a>'+refreshBtn+'</div>';
+   if(!pass)return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,refreshBtn)+back+(passError||('<div class="empty glass panel"><div class="empty-icon">▦</div><b>'+safeText(en?"Pass not found.":"Пропуск не найден.")+'</b><p class="tiny">'+safeText(en?"It may belong to another account or no longer be available.":"Возможно, он относится к другому аккаунту или больше недоступен.")+'</p>'+regLink+'</div>'));
+   const validity=passValidity(pass),overlay=state.passQrId===pass.id?renderPassQrOverlay(pass,validity,en):"";
+   return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,refreshBtn)+back+passCardHtml(pass)+overlay;
+  }
+  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
+  const past=passes.filter(pass=>{const v=passValidity(pass);return v.ended||v.archived;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
+  const pendingCount=regs.filter(r=>["pending","waitlisted"].includes(r.status)).length;
+  let body="";
+  if(!passes.length){
+   if(passError)body=passError;
+   else if(pendingCount)body='<div class="empty glass panel"><div class="empty-icon">◷</div><b>'+safeText(en?"Your registration is awaiting review.":"Ваша регистрация ожидает проверки.")+'</b><p class="tiny">'+safeText(en?"A pass appears here after the event team approves it.":"Пропуск появится здесь после подтверждения организаторами.")+'</p>'+regLink+'</div>';
+   else if(!regs.length)body='<div class="empty glass panel"><div class="empty-icon">▦</div><b>'+safeText(en?"No passes yet.":"Пропусков пока нет.")+'</b><p class="tiny">'+safeText(en?"Register for an event to get your QR pass.":"Зарегистрируйтесь на мероприятие, чтобы получить QR-пропуск.")+'</p><a class="text-link" href="#/events" data-route="/events">'+safeText(en?"Explore events":"Смотреть мероприятия")+' →</a> '+regLink+'</div>';
+   else body='<div class="empty glass panel"><div class="empty-icon">▦</div><b>'+safeText(en?"No approved passes yet.":"Подтверждённых пропусков пока нет.")+'</b><p class="tiny">'+safeText(en?"Only approved registrations have a pass.":"Пропуск есть только у подтверждённых регистраций.")+'</p>'+regLink+'</div>';
+  }else{
+   const parts=[passError];
+   if(upcoming.length)parts.push('<div class="pass-section-head"><h3>'+safeText(en?"Upcoming passes":"Предстоящие пропуска")+'</h3><span class="badge">'+upcoming.length+'</span></div><div class="stack pass-list">'+upcoming.map(passCardHtml).join("")+'</div>');
+   else if(past.length)parts.push('<div class="notice">'+safeText(en?"All your passes have ended.":"Все ваши пропуска завершились.")+' '+regLink+'</div>');
+   if(past.length)parts.push('<details class="glass panel pass-past"><summary>'+safeText(en?"Past passes":"Прошедшие пропуска")+' · '+past.length+'</summary><div class="stack">'+past.map(passCardHtml).join("")+'</div></details>');
+   body=parts.join("");
+  }
+  const activePass=state.passQrId?passes.find(item=>String(item.id)===String(state.passQrId)):null;
+  const overlay=activePass&&passValidity(activePass).valid?renderPassQrOverlay(activePass,passValidity(activePass),en):"";
+  const countBadge='<span class="badge pass-count">'+safeText(passCountLabel(passes.length,en))+'</span>';
+  return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,countBadge+refreshBtn)+'<div class="toolbar pass-toolbar">'+regLink+'</div>'+body+overlay;
  }
  if(path==="/me/profile"){
   const account=state.account||{};
@@ -1662,7 +1783,7 @@ function workspaceParticipant(path){
   return pageHead("PARTICIPANT","My certificates","Official certificates issued for your approved EventHub registrations.")+'<div class="glass panel">'+(rows.length?table(["Event","Date","Issued","Status",""],rows):'<p class="muted">No certificates have been issued to this account yet.</p>')+'</div>';
  }
  if(path==="/me/notifications"){
-  const rows=(state.inbox||[]).map(n=>'<article class="glass panel"><div class="panel-head"><div><span class="badge '+(n.read_at?"":"success")+'">'+safeText(n.read_at?"Read":"New")+'</span><h3 style="margin-top:9px">'+safeText(n.title)+'</h3></div><span class="tiny">'+displayDateTime(n.created_at)+'</span></div><p class="muted">'+safeText(n.body||"")+'</p>'+(n.read_at?"":'<button class="action-link" data-action="mark-notification-read" data-id="'+safeText(n.id)+'">Mark as read</button>')+'</article>').join("");
+  const rows=(state.inbox||[]).map(n=>'<article class="glass panel"><div class="panel-head"><div><span class="badge '+(n.read_at?"":"success")+'">'+safeText(n.read_at?"Read":"New")+'</span><h3 style="margin-top:9px">'+safeText(n.title)+'</h3></div><span class="tiny">'+displayDateTime(n.created_at)+'</span></div><p class="muted">'+safeText(n.body||"")+'</p>'+(String(n.target_url||"").startsWith("/")?'<a class="text-link" href="#'+safeText(n.target_url)+'" data-route="'+safeText(n.target_url)+'">'+(state.lang==="ru"?"Открыть":"Open")+' →</a> ':"")+(n.read_at?"":'<button class="action-link" data-action="mark-notification-read" data-id="'+safeText(n.id)+'">Mark as read</button>')+'</article>').join("");
   const pref=state.notificationPreferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
   const prefs='<form class="glass panel" data-form="notification-preferences"><h3>Notification preferences</h3>'+[["email_enabled","Email notifications"],["inbox_enabled","In-app inbox"],["reminders_enabled","Event reminders"]].map(([key,label])=>'<div class="field"><label><input type="checkbox" name="'+key+'" value="true" '+(Number(pref[key])===1?"checked":"")+'> '+label+'</label></div>').join("")+'<button class="btn btn-primary" type="submit">Save preferences</button></form>';
   return pageHead(t("notifications").toUpperCase(),t("notifications"),"Personal notifications and delivery preferences.")+'<div class="split"><div class="stack">'+(rows||emptyPanel("Your inbox is empty. Event updates will appear here."))+'</div>'+prefs+'</div>';
@@ -1764,6 +1885,51 @@ function renderAdminSupport(path){
  return pageHead(safeText(thread.reference_code),safeText(thread.subject),safeText(thread.guest_name||thread.guest_email||"Guest"),'<a class="btn btn-ghost btn-small" href="#/admin/support" data-route="/admin/support">← '+(en?"Inbox":"Входящие")+'</a>')+'<div class="split"><section class="stack"><div class="glass panel"><div class="toolbar">'+liveStatus(thread.status)+' <span class="badge">'+safeText(thread.priority)+'</span></div><p class="muted">'+safeText(thread.guest_email||"")+'</p><p class="tiny">SLA due: '+displayDateTime(thread.sla_due_at)+(thread.sla_paused_at?" · Paused while waiting for Guest":"")+'</p></div>'+(msgs||emptyPanel("No messages."))+attachmentPanel+reply+'</section><aside class="stack">'+assign+status+'<section class="glass panel"><h3>Assignment history</h3>'+(history||'<p class="muted">No assignment history.</p>')+'</section></aside></div>';
 }
 
+function passTemplatePreviewHtml(template,previewEvent){
+ const en=state.lang!=="ru",allowed=["social","sports","cultural","workshops","academic","other"],cat=String(previewEvent.category||"community").toLowerCase();
+ const title=state.lang==="ru"?(previewEvent.title_ru||previewEvent.title_en||"Превью события"):(previewEvent.title_en||previewEvent.title_ru||"Event preview");
+ const bg=template.backgroundUrl||absoluteEventMediaUrl(previewEvent.coverUrl||""),accent=template.accentColor||"#6de3ec";
+ const style="--pass-accent:"+accent+";"+(bg?"background-image:linear-gradient(180deg,rgba(5,12,24,.62),rgba(5,12,24,.88)),url("+String(bg).replace(/[)\s"']/g,"")+");background-size:cover;background-position:center":"");
+ const logo=template.logoUrl?'<img class="pass-logo" src="'+safeText(template.logoUrl)+'" alt="">':"";
+ const instructions=state.lang==="ru"?template.instructions_ru:template.instructions_en,footer=state.lang==="ru"?template.footer_ru:template.footer_en;
+ return '<article class="glass panel pass-preview pass-layout-'+template.layout+' pass-cat-'+(allowed.includes(cat)?cat:"other")+'" style="'+style+'"><div class="pass-info">'+logo+'<div class="pass-badges"><span class="badge success">'+safeText(en?"Valid for entry":"Действителен для входа")+'</span><span class="badge">'+safeText(en?"Approved":"Подтверждено")+'</span></div>'+(template.showName?'<h2>'+safeText(title)+'</h2>':"")+'<p class="pass-date">'+displayDate(previewEvent.event_date)+' · '+safeText(previewEvent.event_time||"")+(template.showVenue&&previewEvent.venue?' · '+safeText(previewEvent.venue):"")+'</p>'+(template.showPassCode?'<div class="pass-code-row"><span>'+safeText(en?"H5 pass code":"Код пропуска H5")+'</span><strong class="pass-code">H5-PREVIEW</strong></div>':"")+'</div><div class="pass-qr"><span class="qr-placeholder pass-qr-box pass-qr-mock" aria-hidden="true">QR</span></div>'+(template.showInstructions||template.showFooter?'<div class="pass-notes">'+(template.showInstructions&&instructions?'<p class="pass-instructions tiny">'+safeText(instructions)+'</p>':"")+(template.showFooter&&footer?'<p class="pass-footer tiny">'+safeText(footer)+'</p>':"")+'</div>':"")+'</article>';
+}
+function passTemplatePreviewValues(form,data){
+ const fd=new FormData(form),existing=data.effective||{};
+ const template={layout:String(fd.get("layout")||"cover"),accentColor:String(fd.get("accentColor")||"#6de3ec"),showName:fd.has("showName"),showPassCode:fd.has("showPassCode"),showVenue:fd.has("showVenue"),showInstructions:fd.has("showInstructions"),showFooter:fd.has("showFooter"),instructions_en:String(fd.get("instructions_en")||existing.instructions_en||""),instructions_ru:String(fd.get("instructions_ru")||existing.instructions_ru||""),footer_en:String(fd.get("footer_en")||existing.footer_en||""),footer_ru:String(fd.get("footer_ru")||existing.footer_ru||""),backgroundUrl:absoluteEventMediaUrl(existing.backgroundUrl||""),logoUrl:absoluteEventMediaUrl(existing.logoUrl||"")};
+ const bgFile=form.elements.backgroundFile?.files?.[0];
+ if(bgFile&&String(bgFile.type).startsWith("image/")){
+  if(state.passTemplatePreviewBgFile!==bgFile){state.passTemplatePreviewBg=URL.createObjectURL(bgFile);state.passTemplatePreviewBgFile=bgFile;}
+  template.backgroundUrl=state.passTemplatePreviewBg||"";
+ }
+ if(fd.has("removeBackground"))template.backgroundUrl="";
+ const logoFile=form.elements.logoFile?.files?.[0];
+ if(logoFile&&String(logoFile.type).startsWith("image/")){
+  if(state.passTemplatePreviewLogoFile!==logoFile){state.passTemplatePreviewLogo=URL.createObjectURL(logoFile);state.passTemplatePreviewLogoFile=logoFile;}
+  template.logoUrl=state.passTemplatePreviewLogo||"";
+ }
+ if(fd.has("removeLogo"))template.logoUrl="";
+ return template;
+}
+function updatePassTemplatePreview(){
+ const box=$("#pass-template-preview"),form=document.querySelector('form[data-form="pass-template"]');if(!box||!form||!state.passTemplateData)return;
+ const template=passTemplatePreviewValues(form,state.passTemplateData);
+ box.innerHTML=passTemplatePreviewHtml(template,state.passTemplateData.preview||{title_en:"Hostel 5 Event",title_ru:"Мероприятие общежития 5",category:"community",event_date:new Date().toISOString().slice(0,10),event_time:"18:00",venue:"KSMU Hostel 5",coverUrl:""});
+}
+function renderPassTemplateAdmin(){
+ const en=state.lang!=="ru",data=state.passTemplateData||{},isSuper=hasWebRole("super_admin"),events=(state.adminEvents||[]).filter(e=>e.status!=="archived");
+ const head=pageHead("PASS TEMPLATES",en?"Pass templates":"Шаблоны пропусков",en?"Control the global pass style or override it for one event. Changes apply to new pass views immediately.":"Настройте глобальный стиль пропусков или переопределите его для мероприятия. Изменения сразу применяются к новым показам пропусков.");
+ const scope=state.passTemplateScope||"";
+ if(!scope||(!data.effective&&!data.global))return head+'<div class="glass panel">'+emptyPanel(en?"Choose an event to edit its pass style.":"Выберите мероприятие, чтобы настроить стиль пропусков.")+'</div>';
+ const t=data.effective||data.defaults||{};
+ const options=[];if(isSuper)options.push('<option value="global" '+(scope==="global"?"selected":"")+'>'+(en?"Global default (Super Admin)":"Глобальный стиль (Super Admin)")+'</option>');
+ events.forEach(e=>options.push('<option value="'+safeText(e.id)+'" '+(String(e.id)===String(scope)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>'));
+ const picker=options.length?'<article class="glass panel"><div class="field"><label>'+safeText(en?"Style scope":"Область стиля")+'</label><select class="select" id="pass-template-scope">'+options.join("")+'</select></div><p class="tiny">'+safeText(scope==="global"?(en?"This global style applies to all events without their own override.":"Этот глобальный стиль применяется ко всем мероприятиям без собственного переопределения."):(en?"This is an event override. Reset removes it and restores the global style.":"Это переопределение для мероприятия. Сброс удаляет его и возвращает глобальный стиль."))+'</p><button class="btn btn-ghost btn-small" type="button" data-action="load-pass-template">'+safeText(en?"Load style":"Загрузить стиль")+'</button></article>':"";
+ const previewEvent=data.preview||{title_en:"Hostel 5 Event",title_ru:"Мероприятие общежития 5",category:"community",event_date:new Date().toISOString().slice(0,10),event_time:"18:00",venue:"KSMU Hostel 5",coverUrl:""};
+ const initialTemplate={...t,backgroundUrl:absoluteEventMediaUrl(t.backgroundUrl||""),logoUrl:absoluteEventMediaUrl(t.logoUrl||"")};
+ const form='<form class="glass panel" data-form="pass-template" data-scope="'+safeText(scope)+'"><h3>'+safeText(scope==="global"?(en?"Global pass style":"Глобальный стиль пропусков"):(en?"Event pass override":"Переопределение стиля мероприятия"))+'</h3><input type="hidden" name="backgroundObjectId" value="'+safeText(t.backgroundObjectId||"")+'"><input type="hidden" name="logoObjectId" value="'+safeText(t.logoObjectId||"")+'"><div class="field-row"><div class="field"><label>'+safeText(en?"Layout":"Макет")+'</label><select class="select" name="layout">'+[["cover",en?"Cover":"Обложка"],["classic",en?"Classic":"Классический"],["minimal",en?"Minimal":"Минимальный"]].map(([v,l])=>'<option value="'+v+'" '+(t.layout===v?"selected":"")+'>'+safeText(l)+'</option>').join("")+'</select></div><div class="field"><label>'+safeText(en?"Accent color":"Акцентный цвет")+'</label><input class="input" type="color" name="accentColor" value="'+safeText(t.accentColor||"#6de3ec")+'"></div></div><div class="field"><label>'+safeText(en?"Background image (JPEG, PNG or WebP · up to 10 MB)":"Фоновое изображение (JPEG, PNG или WebP · до 10 МБ)")+'</label><input class="input" type="file" name="backgroundFile" accept="image/jpeg,image/png,image/webp"></div><label><input type="checkbox" name="removeBackground" value="true"> '+safeText(en?"Remove uploaded background (use event cover or category gradient)":"Убрать загруженный фон (использовать обложку события или градиент категории)")+'</label><div class="field"><label>'+safeText(en?"Logo (JPEG, PNG or WebP · up to 5 MB)":"Логотип (JPEG, PNG или WebP · до 5 МБ)")+'</label><input class="input" type="file" name="logoFile" accept="image/jpeg,image/png,image/webp"></div><label><input type="checkbox" name="removeLogo" value="true"> '+safeText(en?"Remove uploaded logo":"Убрать загруженный логотип")+'</label><fieldset class="field pass-fieldset"><legend>'+safeText(en?"Visible fields":"Видимые поля")+'</legend><label><input type="checkbox" name="showName" value="true" '+(t.showName!==false?"checked":"")+'> '+safeText(en?"Event title":"Название мероприятия")+'</label><label><input type="checkbox" name="showPassCode" value="true" '+(t.showPassCode!==false?"checked":"")+'> '+safeText(en?"H5 pass code":"Код пропуска H5")+'</label><label><input type="checkbox" name="showVenue" value="true" '+(t.showVenue!==false?"checked":"")+'> '+safeText(en?"Venue":"Место")+'</label><label><input type="checkbox" name="showInstructions" value="true" '+(t.showInstructions!==false?"checked":"")+'> '+safeText(en?"Instructions":"Инструкция")+'</label><label><input type="checkbox" name="showFooter" value="true" '+(t.showFooter!==false?"checked":"")+'> '+safeText(en?"Footer note":"Примечание внизу")+'</label></fieldset><div class="field-row"><div class="field"><label>Instructions (English)</label><textarea class="textarea" name="instructions_en" maxlength="300" rows="2">'+safeText(t.instructions_en||"")+'</textarea></div><div class="field"><label>Инструкция (Русский)</label><textarea class="textarea" name="instructions_ru" maxlength="300" rows="2">'+safeText(t.instructions_ru||"")+'</textarea></div></div><div class="field-row"><div class="field"><label>Footer (English)</label><textarea class="textarea" name="footer_en" maxlength="200" rows="2">'+safeText(t.footer_en||"")+'</textarea></div><div class="field"><label>Примечание (Русский)</label><textarea class="textarea" name="footer_ru" maxlength="200" rows="2">'+safeText(t.footer_ru||"")+'</textarea></div></div><div class="toolbar"><button class="btn btn-primary" type="submit">'+safeText(en?"Save pass style":"Сохранить стиль")+'</button><button class="btn btn-ghost" type="button" data-action="reset-pass-template">'+safeText(scope==="global"?(en?"Reset global style":"Сбросить глобальный стиль"):(en?"Reset to default":"Сбросить к стилю по умолчанию"))+'</button></div></form>';
+ return head+picker+'<div class="split pass-template-layout"><div class="stack">'+form+'</div><div class="stack"><div class="glass panel"><h3>'+safeText(en?"Live preview":"Предпросмотр")+'</h3><div id="pass-template-preview">'+passTemplatePreviewHtml(initialTemplate,previewEvent)+'</div><p class="tiny">'+safeText(en?"Preview updates as you edit. Default background is the event cover, then a category gradient.":"Предпросмотр обновляется при изменении настроек. По умолчанию используется обложка события, затем градиент категории.")+'</p></div></div></div>';
+}
 function workspaceAdmin(path){
  if(path.startsWith("/admin/support"))return renderAdminSupport(path);
  if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");
@@ -1778,6 +1944,7 @@ function workspaceAdmin(path){
   return pageHead(en?"EVENT FEEDBACK":"ОТЗЫВЫ О МЕРОПРИЯТИЯХ",en?"Feedback & reviews":"Отзывы и оценки",en?"Review verified attendee feedback. Private submissions remain private; only public submissions can be published after moderation.":"Модерация отзывов подтверждённых посетителей. Личные отзывы остаются закрытыми; публиковать можно только отзывы с согласием на публичный показ.")+'<div class="stack"><section class="glass panel"><h3>'+(en?"Event rating summaries":"Сводка оценок")+'</h3>'+(summaries||emptyPanel(en?"No feedback has been submitted.":"Пока нет отзывов."))+'</section><section class="glass panel"><h3>'+(en?"Submitted feedback":"Отправленные отзывы")+'</h3><div class="table-wrap">'+(rows.length?table([en?"Event":"Мероприятие",en?"Date":"Дата",en?"Rating":"Оценка",en?"Participant":"Участник",en?"Comment":"Отзыв",en?"Suggestion":"Предложение",en?"Visibility / status":"Видимость / статус",en?"Moderation":"Модерация"],rows):emptyPanel(en?"No feedback to moderate yet.":"Пока нечего модерировать."))+'</div></section></div>';
  }
  const summary=state.adminSummary||{},events=state.adminEvents||[];
+ if(path==="/admin/pass-templates")return renderPassTemplateAdmin();
  if(path==="/admin/email-templates"){
   if(!hasWebRole("super_admin"))return emptyPanel("Primary Owner permission required for global email templates.");
   const rows=(state.emailTemplates||[]).filter(x=>x.scope_event_id==null);
@@ -2026,6 +2193,45 @@ document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
  const action=b.dataset.action,id=b.dataset.id;
  if(action==="retry-passes"){ev.preventDefault();refreshWorkspaceCache();render();return;}
+ if(action==="refresh-passes"){
+  ev.preventDefault();const en=state.lang!=="ru";b.disabled=true;
+  try{const p=await apiRequest("/api/me/passes");state.passes=p.passes||[];state.passesError="";render();toast(en?"Passes refreshed.":"Пропуска обновлены.");}
+  catch(error){state.passesError=error.message||"Unable to refresh passes.";render();}
+  return;
+ }
+ if(action==="show-qr"){
+  ev.preventDefault();const pass=(state.passes||[]).find(item=>String(item.id)===String(id));
+  if(!pass||!passValidity(pass).valid){toast(state.lang==="ru"?"Этот пропуск больше не действует.":"This pass is no longer valid for entry.");return;}
+  state.passQrId=pass.id;render();acquirePassWakeLock();setTimeout(()=>document.querySelector(".pass-qr-close")?.focus(),0);return;
+ }
+ if(action==="close-qr"){ev.preventDefault();state.passQrId="";releasePassWakeLock();render();return;}
+ if(action==="copy-pass-code"){
+  ev.preventDefault();const en=state.lang!=="ru",pass=(state.passes||[]).find(item=>String(item.id)===String(id)),code=String(pass?.passCode||"");if(!code)return;
+  try{await navigator.clipboard.writeText(code);toast(en?"Pass code copied.":"Код пропуска скопирован.");}catch{window.prompt(en?"Copy this pass code":"Скопируйте код пропуска",code);}return;
+ }
+ if(action==="share-pass"){
+  ev.preventDefault();const en=state.lang!=="ru",pass=(state.passes||[]).find(item=>String(item.id)===String(id));if(!pass)return;
+  const url=location.origin+location.pathname+"#/me/pass/"+encodeURIComponent(pass.id),title=passEventTitle(pass);
+  if(navigator.share){try{await navigator.share({title,text:en?"My event pass":"Мой пропуск на мероприятие",url});return;}catch(error){if(error?.name==="AbortError")return;}}
+  try{await navigator.clipboard.writeText(url);toast(en?"Pass link copied.":"Ссылка на пропуск скопирована.");}catch{window.prompt(en?"Copy this pass link":"Скопируйте ссылку на пропуск",url);}return;
+ }
+ if(action==="add-pass-calendar"){
+  ev.preventDefault();const en=state.lang!=="ru",pass=(state.passes||[]).find(item=>String(item.id)===String(id));if(!pass||!passValidity(pass).valid)return;
+  const date=String(pass.event_date||"").replace(/-/g,"");if(!date){toast(en?"The event date is not available.":"Дата мероприятия недоступна.");return;}
+  const time=String(pass.event_time||"00:00").slice(0,5).replace(":","")+"00",esc=v=>String(v||"").replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;");
+  const template=passTemplateData(pass),note=state.lang==="ru"?template.instructions_ru:template.instructions_en;
+  const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//EventHub//KSMU Hostel 5//EN","CALSCALE:GREGORIAN","BEGIN:VEVENT","UID:eventhub-pass-"+pass.id+"@ksmuhostel5.cc.cd","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z"),"DTSTART;TZID=Europe/Moscow:"+date+"T"+time,"SUMMARY:"+esc(passEventTitle(pass)),"LOCATION:"+esc(pass.venue||""),"DESCRIPTION:"+esc(note),"END:VEVENT","END:VCALENDAR"].join("\r\n");
+  const blob=new Blob([ics],{type:"text/calendar;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="KSMU-Hostel-5-event-"+date+".ics";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
+ }
+ if(action==="load-pass-template"){
+  ev.preventDefault();const scope=$("#pass-template-scope")?.value||"";if(!scope)return;
+  state.passTemplateScope=scope;state.workspaceLoaded.adminPassTemplates=false;delete state.workspaceErrors.adminPassTemplates;loadWorkspaceData("/admin/pass-templates");render();return;
+ }
+ if(action==="reset-pass-template"){
+  ev.preventDefault();const en=state.lang!=="ru",scope=String(b.closest("form")?.dataset.scope||state.passTemplateScope||""),label=scope==="global"?(en?"Reset the global pass style to the built-in default?":"Сбросить глобальный стиль пропусков к встроенному значению?"):(en?"Reset this event pass style to the global default?":"Сбросить стиль пропусков мероприятия к глобальному стилю?");
+  if(!scope||!window.confirm(label))return;b.disabled=true;
+  try{await apiRequest("/api/admin/pass-templates"+(scope==="global"?"":"?eventId="+encodeURIComponent(scope)),{method:"DELETE",body:{}});state.workspaceLoaded.adminPassTemplates=false;delete state.workspaceErrors.adminPassTemplates;loadWorkspaceData("/admin/pass-templates");render();toast(en?"Pass style reset.":"Стиль пропусков сброшен.");}catch(error){b.disabled=false;toast(error.message);}return;
+ }
  if(action==="copy-transfer-token"){
   const token=String(b.dataset.token||"");if(!token)return;
   try{await navigator.clipboard.writeText(token);toast("Token copied.");}catch{window.prompt("Copy this one-time token",token);}return;
