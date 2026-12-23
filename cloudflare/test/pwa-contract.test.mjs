@@ -79,7 +79,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v14"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v15"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(!worker.includes('"/assets/jsQR.js"'), "large QR decoder must load on demand, not at install");
@@ -165,8 +165,9 @@ test("offline scans are uploaded in API-safe batches and only server-accepted ID
   assert.ok(flush.includes("owned.slice(offset,offset+100)"));
   assert.ok(flush.includes('apiRequest("/api/volunteer/scan/sync"'));
   assert.ok(flush.includes(".filter(item=>item.ok)"));
-  assert.ok(flush.includes("store.delete(scanId)"));
-  assert.ok(flush.includes("if(accepted.length!==batch.length)break"));
+  assert.ok(flush.includes("scans.delete(scanId)"));
+  assert.ok(flush.includes("if(handled<batch.length)"));
+  assert.ok(flush.includes("rejectedStore.put"));
   assert.ok(flush.includes('String(record.accountId||"")===accountId'));
 });
 

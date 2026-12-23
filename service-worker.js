@@ -1,10 +1,11 @@
 const CACHE_PREFIX = "eventhub-shell-";
-const CACHE = CACHE_PREFIX + "v14";
+const CACHE = CACHE_PREFIX + "v15";
 const SHELL = [
   "/",
   "/index.html",
   "/assets/hostel5.css",
   "/assets/hostel5.js",
+  "/assets/hostel5-door.js",
   "/assets/hostel5-boot.js",
   "/assets/super-admin-ai.js",
   "/assets/qrcode.mjs",
@@ -72,6 +73,18 @@ async function networkFirst(request, fallbackPath) {
     });
   }
 }
+
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+self.addEventListener("sync", event => {
+  if (event.tag !== "eventhub-scan-sync") return;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true })
+      .then(clients => clients.forEach(client => client.postMessage({ type: "eventhub-sync-scans" })))
+  );
+});
 
 self.addEventListener("fetch", event => {
   const request = event.request;

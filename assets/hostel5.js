@@ -56,7 +56,21 @@ const state = {
   adminFeedback: [],
   adminFeedbackSummaries: [],
   targetedAnnouncements: [],
-  publicFeedback: {}
+  publicFeedback: {},
+  publicConfig: {turnstileSiteKey:""},
+  doorMode: false,
+  recentScans: [],
+  offlineRejectedScans: [],
+  adminAttendanceEventId: "",
+  adminAttendanceCheckpoint: "",
+  adminAttendanceQuery: "",
+  adminAttendanceSummary: null,
+  adminAuditQuery: "",
+  adminAuditAction: "",
+  helpDeskQuery: "",
+  helpDeskResults: null,
+  helpDeskError: "",
+  attendanceRefreshTimer: null
 };
 const copy = {
 en: {
@@ -444,6 +458,20 @@ Object.assign(state, {
   volunteerEvents: [], organizerEvents: [], adminSummary: null,
   workspaceLoaded: {}, workspaceLoading: {}, workspaceErrors: {}
 });
+function turnstileWidget(){return state.publicConfig?.turnstileSiteKey?'<div class="field"><label>Security check</label><div data-turnstile></div><p class="tiny">Protected by Cloudflare Turnstile.</p></div>':"";}
+function turnstileToken(){const el=document.querySelector("[data-turnstile]");const id=el?.dataset.widgetId;try{return id&&window.turnstile?window.turnstile.getResponse(id):"";}catch{return "";}}
+function mountTurnstile(){if(!state.publicConfig?.turnstileSiteKey||!window.turnstile)return;$$("[data-turnstile]").forEach(el=>{if(el.dataset.widgetId)return;try{el.dataset.widgetId=window.turnstile.render(el,{sitekey:state.publicConfig.turnstileSiteKey});}catch{}});}
+function loadTurnstileScript(){if(!state.publicConfig?.turnstileSiteKey||window.turnstile||document.querySelector("script[data-eventhub-turnstile]"))return;const script=document.createElement("script");script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";script.async=true;script.defer=true;script.dataset.eventhubTurnstile="true";script.addEventListener("load",()=>mountTurnstile(),{once:true});document.head.appendChild(script);}
+function scanEventsCacheKey(role){return "eventhub-scan-events-v1:"+String(state.account?.id||"anonymous")+":"+role;}
+function saveScanEventsCache(role,events){try{localStorage.setItem(scanEventsCacheKey(role),JSON.stringify({events:(events||[]).filter(e=>e&&e.status==="active"&&e.active!==0&&!e.archived_at).map(e=>({id:e.id,name:e.name,title_en:e.title_en,title_ru:e.title_ru,event_date:e.event_date,event_time:e.event_time,venue:e.venue,entry_enabled:e.entry_enabled,proof_storage_enabled:e.proof_storage_enabled,exit_enabled:e.exit_enabled,status:e.status,active:e.active})),savedAt:Date.now()}));}catch{}}
+function loadScanEventsCache(role){try{const raw=JSON.parse(localStorage.getItem(scanEventsCacheKey(role))||"null");return Array.isArray(raw?.events)?raw.events:[];}catch{return [];}}
+function requestReason(message){const value=window.prompt(message+"\nEnter a short reason (required):","");if(value===null)return null;const reason=String(value).trim().slice(0,300);if(reason.length<2){toast("Enter a short reason.");return null;}return reason;}
+function recentScansHtml(){const rows=(state.recentScans||[]).slice(0,8);return rows.length?'<div class="glass panel" style="margin-top:12px"><h3>Recent scans</h3><div class="stack">'+rows.map(item=>'<div class="list-item"><div class="list-main"><b>'+safeText(item.passCode||item.label||"Scan")+'</b><span class="tiny">'+safeText(item.checkpoint||"")+(item.pending?' · Pending sync':'')+'</span></div><span class="tiny">'+displayDateTime(item.at)+'</span></div>').join("")+'</div></div>':"";}
+function rejectedScansHtml(){const rows=state.offlineRejectedScans||[];return rows.length?'<div class="glass panel" style="margin-top:12px"><h3>Needs attention</h3><p class="tiny">These saved scans were rejected by the server. Retry or remove them.</p><div class="stack">'+rows.map(item=>'<div class="list-item"><div class="list-main"><b>'+safeText(item.passCode||item.tokenPreview||"Scan")+'</b><span>'+safeText(item.error||"Server rejected this scan.")+'</span><span class="tiny">Checkpoint '+safeText(item.checkpoint||"")+' · '+displayDateTime(item.rejectedAt||item.scannedAt)+'</span></div><div class="toolbar"><button class="btn btn-ghost btn-small" data-action="retry-rejected-scan" data-id="'+safeText(item.clientScanId)+'">Retry</button><button class="btn btn-danger btn-small" data-action="remove-rejected-scan" data-id="'+safeText(item.clientScanId)+'">Remove</button></div></div>').join("")+'</div></div>':"";}
+function playScanTone(ok){try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;const ctx=new AudioCtx(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=ok?920:220;osc.type="sine";gain.gain.value=.08;osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.14);setTimeout(()=>ctx.close().catch(()=>{}),300);}catch{}}
+function scanFeedback(ok){try{if(navigator.vibrate)navigator.vibrate(ok?80:[120,60,120]);}catch{}playScanTone(ok);}
+function stopAttendanceAutoRefresh(){if(state.attendanceRefreshTimer){window.clearInterval(state.attendanceRefreshTimer);state.attendanceRefreshTimer=null;}}
+function startAttendanceAutoRefresh(){stopAttendanceAutoRefresh();if(currentRoute()!=="/admin/attendance"||!state.account||!hasWebRole("admin"))return;state.attendanceRefreshTimer=window.setInterval(async()=>{if(currentRoute()!=="/admin/attendance"||document.hidden)return;try{state.workspaceLoaded.adminAttendance=false;await loadWorkspaceData("/admin/attendance");if(currentRoute()==="/admin/attendance"&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName||""))render();}catch{}},20000);}
 function sessionToken(){ try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";} }
 function consumeReturnTo(){
  try{const path=sessionStorage.getItem("eventhub-return-to")||"";sessionStorage.removeItem("eventhub-return-to");return /^\/events\/[^/]+\/register$/.test(path)||/^\/invite\?token=[A-Za-z0-9_-]{40,60}$/.test(path)?path:"/me";}catch{return "/me";}
@@ -604,7 +632,9 @@ function render(){
  document.documentElement.lang=state.lang;
  document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
  if(state.account&&(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/admin")))loadWorkspaceData(path);
- if(!path.startsWith("/volunteer/scan")&&!path.startsWith("/admin/scan"))stopCamera();
+ if(!path.startsWith("/volunteer/scan")&&!path.startsWith("/admin/scan")){stopCamera();window.Hostel5Door?.releaseWakeLock();}
+ mountTurnstile();
+ startAttendanceAutoRefresh();
 }
 function publicStatus(status){return '<span class="badge '+(status==="approved"?"success":status==="rejected"?"warning":"")+'">'+safeText(statusLabel(status))+'</span>';}
 function renderAnnouncements(){
@@ -731,11 +761,17 @@ function syncVolunteerCheckpointOptions(eventId){
 const OFFLINE_SCAN_DB="eventhub-offline-scans-v1";
 function offlineScanStore(){
  return new Promise((resolve,reject)=>{
-  const request=indexedDB.open(OFFLINE_SCAN_DB,1);
-  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("scans"))db.createObjectStore("scans",{keyPath:"clientScanId"});};
+  const request=indexedDB.open(OFFLINE_SCAN_DB,2);
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("scans"))db.createObjectStore("scans",{keyPath:"clientScanId"});if(!db.objectStoreNames.contains("rejected"))db.createObjectStore("rejected",{keyPath:"clientScanId"});};
   request.onsuccess=()=>resolve(request.result);
   request.onerror=()=>reject(request.error);
  });
+}
+function offlineStoreAll(db,store){return new Promise((resolve,reject)=>{const tx=db.transaction(store,"readonly"),req=tx.objectStore(store).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
+async function refreshRejectedScans(){
+ const accountId=String(state.account?.id||"");if(!accountId)return [];
+ let db=null;try{db=await offlineScanStore();const rows=await offlineStoreAll(db,"rejected");state.offlineRejectedScans=rows.filter(row=>String(row.accountId||"")===accountId).sort((a,b)=>String(b.rejectedAt||b.scannedAt||"").localeCompare(String(a.rejectedAt||a.scannedAt||"")));const box=$("#rejected-scans-box");if(box)box.innerHTML=rejectedScansHtml();}catch{state.offlineRejectedScans=[];}finally{if(db)db.close();}
+ return state.offlineRejectedScans;
 }
 async function queueOfflineScan(scan){
  const accountId=String(state.account?.id||"");
@@ -748,6 +784,7 @@ async function queueOfflineScan(scan){
   tx.onerror=()=>reject(tx.error);
  });
  db.close();
+ try{if("serviceWorker" in navigator&&"SyncManager" in window)navigator.serviceWorker.ready.then(reg=>reg.sync.register("eventhub-scan-sync")).catch(()=>{});}catch{}
 }
 let offlineSyncInProgress=false;
 async function flushOfflineScans(){
@@ -757,57 +794,45 @@ async function flushOfflineScans(){
  let db=null;
  try{
   db=await offlineScanStore();
-  const allScans=await new Promise((resolve,reject)=>{
-   const tx=db.transaction("scans","readonly"),req=tx.objectStore("scans").getAll();
-   req.onsuccess=()=>resolve(req.result||[]);
-   req.onerror=()=>reject(req.error);
-  });
+  const allScans=await offlineStoreAll(db,"scans");
   const owned=allScans.filter(scan=>String(scan.accountId||"")===accountId);
   const unowned=allScans.length-owned.length;
-  if(!owned.length){
-   state.offlineScanSyncMessage=unowned?"Older offline captures without an owner are kept on this device and were not uploaded.":"";
-   const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
-   return;
-  }
-  let acceptedCount=0,failedCount=0,requestFailed=false;
-  // The backend deliberately caps a sync request at 100 scans.
-  for(let offset=0;offset<owned.length;offset+=100){
-   const batch=owned.slice(offset,offset+100);
-   const payloadScans=batch.map(scan=>({
-    clientScanId:String(scan.clientScanId||""),eventId:Number(scan.eventId),
-    token:String(scan.token||""),checkpoint:String(scan.checkpoint||""),
-    scannedAt:String(scan.scannedAt||"")
-   }));
-   let result;
-   try{result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans:payloadScans}});}
-   catch(error){failedCount+=owned.length-offset;requestFailed=true;state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+". The remaining captures are retained on this device.";break;}
-   const accepted=(result.results||[]).filter(item=>item.ok).map(item=>String(item.clientScanId||""));
-   if(accepted.length){
+  let acceptedCount=0,rejectedCount=0,pendingCount=0,requestFailed=false;
+  if(owned.length){
+   // The backend deliberately caps a sync request at 100 scans.
+   for(let offset=0;offset<owned.length;offset+=100){
+    const batch=owned.slice(offset,offset+100);
+    const payloadScans=batch.map(scan=>({clientScanId:String(scan.clientScanId||""),eventId:Number(scan.eventId),token:String(scan.token||""),checkpoint:String(scan.checkpoint||""),scannedAt:String(scan.scannedAt||"")}));
+    let result;
+    try{result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans:payloadScans}});}
+    catch(error){pendingCount+=owned.length-offset;requestFailed=true;state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+". The remaining captures are retained on this device.";break;}
+    const results=result.results||[];
+    const accepted=results.filter(item=>item.ok).map(item=>String(item.clientScanId||""));
+    const rejected=results.filter(item=>!item.ok).map(item=>({clientScanId:String(item.clientScanId||""),error:String(item.error||"Server rejected this scan.")}));
     await new Promise((resolve,reject)=>{
-     const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans");
-     accepted.forEach(scanId=>{
-      const record=batch.find(scan=>String(scan.clientScanId)===scanId);
-      if(record&&String(record.accountId||"")===accountId)store.delete(scanId);
-     });
-     tx.oncomplete=resolve;
-     tx.onerror=()=>reject(tx.error);
+     const tx=db.transaction(["scans","rejected"],"readwrite"),scans=tx.objectStore("scans"),rejectedStore=tx.objectStore("rejected");
+     accepted.forEach(scanId=>{const record=batch.find(scan=>String(scan.clientScanId)===scanId);if(record&&String(record.accountId||"")===accountId)scans.delete(scanId);});
+     rejected.forEach(item=>{const record=batch.find(scan=>String(scan.clientScanId)===item.clientScanId);if(record&&String(record.accountId||"")===accountId){scans.delete(item.clientScanId);rejectedStore.put({...record,error:item.error,rejectedAt:new Date().toISOString(),tokenPreview:String(record.token||"").slice(0,7)});}});
+     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
     });
-    acceptedCount+=accepted.length;
+    acceptedCount+=accepted.length;rejectedCount+=rejected.length;
+    const handled=accepted.length+rejected.length;
+    if(handled<batch.length){pendingCount+=batch.length-handled;break;}
    }
-   failedCount+=batch.length-accepted.length;
-   if(accepted.length!==batch.length)break;
   }
+  await refreshRejectedScans();
   if(!requestFailed){
    const parts=[];
    if(acceptedCount)parts.push(acceptedCount+" offline scan(s) were confirmed by the server.");
-   if(failedCount)parts.push(failedCount+" scan(s) remain pending server review.");
+   if(rejectedCount)parts.push(rejectedCount+" scan(s) need attention. Retry or remove them below.");
+   if(pendingCount)parts.push(pendingCount+" scan(s) remain pending server review.");
    if(unowned)parts.push(unowned+" older offline capture(s) without an owner were retained locally and not sent.");
    state.offlineScanSyncMessage=parts.join(" ");
   }
-  const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
+  const status=$("#offline-sync-status")||$("#scan-result");if(status&&!state.doorMode)status.textContent=state.offlineScanSyncMessage;
  }catch(error){
   state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+".";
-  const status=$("#offline-sync-status")||$("#scan-result");if(status)status.textContent=state.offlineScanSyncMessage;
+  const status=$("#offline-sync-status")||$("#scan-result");if(status&&!state.doorMode)status.textContent=state.offlineScanSyncMessage;
   console.warn("Offline scan sync deferred",error?.message||"");
  }finally{
   if(db)db.close();
@@ -816,35 +841,47 @@ async function flushOfflineScans(){
 }
 
 window.addEventListener("online",()=>flushOfflineScans());
+window.addEventListener("eventhub-sync-scans",()=>flushOfflineScans());
+if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",event=>{if(event.data?.type==="eventhub-sync-scans")flushOfflineScans();});
 async function submitScannedPass(raw){
  const eventId=Number($("#scan-event")?.value||$("#manual-scan input[name='eventId']")?.value);
  const checkpoint=$("#scan-checkpoint")?.value||"";
  const token=String(raw||"").trim();
  const n=$("#scan-result");
- if(!Number.isInteger(eventId)||eventId<=0){if(n)n.innerHTML='<div class="notice error">Select an assigned event before scanning.</div>';return null;}
- if(!token){if(n)n.innerHTML='<div class="notice error">Enter or scan a QR pass token or H5 pass code.</div>';return null;}
- if(!["entry","proof","exit"].includes(checkpoint)){if(n)n.innerHTML='<div class="notice error">This event has no enabled checkpoint available for scanning.</div>';return null;}
+ const showResult=(ok,html)=>{
+  if(n){n.classList.toggle("big",!!state.doorMode);n.innerHTML=html;}
+  scanFeedback(ok);
+ };
+ const remember=(ok,label,passCode="",pending=false)=>{
+  if(window.Hostel5Door){window.Hostel5Door.addRecentScan({ok,pending,passCode,label,eventId,checkpoint});state.recentScans=window.Hostel5Door.recentScans();const box=$("#recent-scans-box");if(box)box.innerHTML=recentScansHtml();}
+ };
+ if(!Number.isInteger(eventId)||eventId<=0){showResult(false,'<div class="notice error">Select an assigned event before scanning.</div>');return null;}
+ if(!token){showResult(false,'<div class="notice error">Enter or scan a QR pass token or H5 pass code.</div>');return null;}
+ if(!["entry","proof","exit"].includes(checkpoint)){showResult(false,'<div class="notice error">This event has no enabled checkpoint available for scanning.</div>');return null;}
  const saveOffline=async()=>{
   const clientScanId=crypto.randomUUID();
   await queueOfflineScan({clientScanId,eventId,token,checkpoint,scannedAt:new Date().toISOString()});
-  if(n)n.innerHTML='<div class="notice warning">Saved offline on this device. This is not recorded attendance until server verification.</div>';
+  showResult(false,'<div class="notice warning">Saved offline on this device. This is not recorded attendance until server verification.</div>');
+  remember(false,"Saved offline",token.startsWith("H5-")?token:"",true);
   return {ok:false,offline:true,clientScanId};
  };
  if(!navigator.onLine){
   try{return await saveOffline();}
-  catch(error){if(n)n.innerHTML='<div class="notice error">Offline storage is unavailable. No attendance was recorded.</div>';return null;}
+  catch(error){showResult(false,'<div class="notice error">Offline storage is unavailable. No attendance was recorded.</div>');return null;}
  }
  try{
   const p=await apiRequest("/api/volunteer/scan",{method:"POST",body:{eventId,token,checkpoint}});
-  if(n)n.innerHTML='<div class="notice success">'+t("verified")+' · '+safeText(p.passCode||"")+'</div>';
+  showResult(true,'<div class="notice success">'+t("verified")+' · '+safeText(p.passCode||"")+'</div>');
+  remember(true,"Verified",p.passCode||"");
   toast(state.lang==="en"?"Attendance recorded.":"Посещение записано.");
   return p;
  }catch(error){
   if(error instanceof TypeError||!navigator.onLine){
    try{return await saveOffline();}
-   catch(storageError){if(n)n.innerHTML='<div class="notice error">'+safeText(storageError.message||"The scan could not be saved offline.")+'</div>';return null;}
+   catch(storageError){showResult(false,'<div class="notice error">'+safeText(storageError.message||"The scan could not be saved offline.")+'</div>');return null;}
   }
-  if(n)n.innerHTML='<div class="notice error">'+safeText(error.message)+'</div>';
+  showResult(false,'<div class="notice error">'+safeText(error.message)+'</div>');
+  remember(false,error.message||"Scan failed",token.startsWith("H5-")?token:"");
   return null;
  }
 }
@@ -961,7 +998,7 @@ document.addEventListener("submit",async ev=>{
   const generalTicket=String(fd.get("ticketTypeId")||"");
   if(!sessionIds.length&&catalog.tickets?.length&&!generalTicket){$("#registration-result").innerHTML='<div class="notice error">Choose a ticket type.</div>';return;}
   const data=Object.fromEntries([...fd.entries()].filter(([key])=>key!=="consent"&&key!=="sessionIds"&&key!=="ticketTypeId"&&!key.startsWith("ticketType_")));
-  const body={eventId,formData:data};if(ticketSelections.length)body.ticketSelections=ticketSelections;else if(generalTicket)body.ticketTypeId=generalTicket;
+     const body={eventId,formData:data};if(ticketSelections.length)body.ticketSelections=ticketSelections;else if(generalTicket)body.ticketTypeId=generalTicket;const tt=turnstileToken();if(tt)body.turnstileToken=tt;
   const button=form.querySelector("button[type=submit]");if(button)button.disabled=true;
   try{
    const p=await apiRequest("/api/register",{method:"POST",body});
@@ -1000,7 +1037,8 @@ if(form.id==="manual-scan"){
    const current=String(currentRoute().split("/")[2]||"");delete state.communityCache?.[current];render();toast(state.lang==="en"?"Your vote has been recorded.":"Ваш голос учтён.");return;
   }
   if(kind==="support-create"){
-   const p=await apiRequest("/api/me/support",{method:"POST",body:{subject:String(fd.get("subject")||""),category:String(fd.get("category")||"other"),priority:String(fd.get("priority")||"normal"),message:String(fd.get("message")||"")}});
+   const supportBody={subject:String(fd.get("subject")||""),category:String(fd.get("category")||"other"),priority:String(fd.get("priority")||"normal"),message:String(fd.get("message")||"")};const supportToken=turnstileToken();if(supportToken)supportBody.turnstileToken=supportToken;
+   const p=await apiRequest("/api/me/support",{method:"POST",body:supportBody});
    refreshWorkspaceCache();go("/me/support/"+p.thread.id);render();toast(state.lang==="en"?"Your support request has been created.":"Обращение создано.");return;
   }
 
@@ -1143,6 +1181,23 @@ if(form.id==="manual-scan"){
   if(kind==="super-admin-access-review"){
    await apiRequest("/api/super-admin/access-reviews",{method:"POST",body:{subjectAccountId:String(fd.get("subjectAccountId")||""),period:String(fd.get("period")||""),decision:String(fd.get("decision")||"pending"),notes:String(fd.get("notes")||"")}});
    refreshWorkspaceCache();render();toast("Access review saved.");return;
+  }
+  if(kind==="admin-attendance-filter"){
+   state.adminAttendanceEventId=String(fd.get("eventId")||"");
+   state.adminAttendanceCheckpoint=String(fd.get("checkpoint")||"");
+   state.adminAttendanceQuery=String(fd.get("q")||"");
+   refreshWorkspaceCache();render();return;
+  }
+  if(kind==="admin-help-desk"){
+   const q=String(fd.get("q")||"").trim();
+   state.helpDeskQuery=q;state.helpDeskError="";
+   try{const p=await apiRequest("/api/admin/registrations/lookup?q="+encodeURIComponent(q));state.helpDeskResults=p.registrations||[];}catch(error){state.helpDeskResults=[];state.helpDeskError=error.message||"Lookup failed.";}
+   render();return;
+  }
+  if(kind==="admin-audit-filter"){
+   state.adminAuditQuery=String(fd.get("q")||"");
+   state.adminAuditAction=String(fd.get("action")||"");
+   refreshWorkspaceCache();render();return;
   }
   if(kind==="admin-registration-filter"){
    state.adminRegistrationQuery=String(fd.get("query")||"");
@@ -1395,7 +1450,8 @@ function loadWorkspaceData(path){
  }else if(path.startsWith("/volunteer")){
   key="volunteer";
   job=async()=>{
-   const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];
+   try{const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];saveScanEventsCache("volunteer",state.volunteerEvents);}catch(error){if(navigator.onLine)throw error;state.volunteerEvents=loadScanEventsCache("volunteer");}
+   await refreshRejectedScans();
    if(navigator.onLine)await flushOfflineScans();
    if(path==="/volunteer/attendance"&&state.volunteerEvents.length){
     const params=new URLSearchParams(location.hash.split("?")[1]||"");
@@ -1460,16 +1516,20 @@ function loadWorkspaceData(path){
    adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
    adminTickets:async()=>{const [e]=await Promise.all([apiRequest("/api/admin/events")]);state.adminEvents=e.events||[];const eventId=state.ticketEventId||String(state.adminEvents[0]?.id||"");state.ticketEventId=eventId;state.adminTicketTypes=eventId?(await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[]:[];},
    adminRoles:async()=>{const [r,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
-   adminScan:async()=>{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];},
+   adminScan:async()=>{try{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}catch(error){if(navigator.onLine)throw error;state.adminScanEvents=loadScanEventsCache("admin");}await refreshRejectedScans();if(navigator.onLine)await flushOfflineScans();},
    adminAnalytics:async()=>{const p=await apiRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
    announcements:async()=>{const [p,t]=await Promise.all([apiRequest("/api/admin/announcements"),apiRequest("/api/admin/announcements/targeted")]);state.adminAnnouncements=p.announcements||[];state.targetedAnnouncements=t.announcements||[];},
    adminAttendance:async()=>{
     const q=new URLSearchParams(location.hash.split("?")[1]||"");
-    const eventId=q.get("eventId");
-    const p=await apiRequest("/api/admin/attendance"+(eventId?"?eventId="+encodeURIComponent(eventId):""));
-    state.adminAttendance=p.attendance||[];
+    if(q.get("eventId")&&!state.adminAttendanceEventId)state.adminAttendanceEventId=q.get("eventId");
+    const params=new URLSearchParams();
+    if(state.adminAttendanceEventId)params.set("eventId",state.adminAttendanceEventId);
+    if(state.adminAttendanceCheckpoint)params.set("checkpoint",state.adminAttendanceCheckpoint);
+    if(state.adminAttendanceQuery)params.set("q",state.adminAttendanceQuery);
+    const [p,e]=await Promise.all([apiRequest("/api/admin/attendance"+(params.toString()?"?"+params.toString():"")),apiRequest("/api/admin/events")]);
+    state.adminAttendance=p.attendance||[];state.adminAttendanceSummary=p.summary||null;state.adminEvents=e.events||[];
    },
-   adminAudit:async()=>{const p=await apiRequest("/api/admin/audit");state.adminAudit=p.audit||[];},
+   adminAudit:async()=>{const params=new URLSearchParams();if(state.adminAuditQuery)params.set("q",state.adminAuditQuery);if(state.adminAuditAction)params.set("action",state.adminAuditAction);const p=await apiRequest("/api/admin/audit"+(params.toString()?"?"+params.toString():""));state.adminAudit=p.audit||[];},
    emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
    adminMedia:async()=>{
     const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
@@ -1564,13 +1624,13 @@ function renderGuestSupport(path){
   const threads=state.supportThreads||[];
   const rows=threads.map(x=>[safeText(x.reference_code),safeText(x.subject),safeText(x.priority),liveStatus(x.status),displayDateTime(x.updated_at),'<a class="text-link" href="#/me/support/'+safeText(x.id)+'" data-route="/me/support/'+safeText(x.id)+'">'+(en?"Open":"Открыть")+' →</a>']);
   const form='<form class="glass panel" data-form="support-create"><h3>'+(en?"Create a support request":"Создать обращение")+'</h3><div class="field"><label>'+(en?"Subject":"Тема")+'</label><input class="input" name="subject" required minlength="5" maxlength="160"></div><div class="field-row"><div class="field"><label>'+(en?"Category":"Категория")+'</label><select class="select" name="category">'+
-   (en?'<option value="other">General</option><option value="account">Account</option><option value="registration">Registration</option><option value="ticket">Tickets</option><option value="attendance">Attendance</option><option value="event">Event</option><option value="privacy">Privacy</option><option value="technical">Technical issue</option>':'<option value="other">Общий вопрос</option><option value="account">Аккаунт</option><option value="registration">Регистрация</option><option value="ticket">Билеты</option><option value="attendance">Посещение</option><option value="event">Событие</option><option value="privacy">Конфиденциальность</option><option value="technical">Техническая проблема</option>')+'</select></div><div class="field"><label>'+(en?"Priority":"Приоритет")+'</label><select class="select" name="priority"><option value="normal">'+(en?"Normal":"Обычный")+'</option><option value="important">'+(en?"Important":"Важный")+'</option><option value="urgent">'+(en?"Urgent":"Срочный")+'</option></select></div></div><div class="field"><label>'+(en?"Message":"Сообщение")+'</label><textarea class="textarea" name="message" minlength="10" maxlength="5000" rows="5" required></textarea></div><p class="tiny">'+(en?"Response targets: Normal 24h · Important 8h · Urgent 1h.":"Целевые сроки ответа: обычный — 24 ч · важный — 8 ч · срочный — 1 ч.")+'</p><button class="btn btn-primary" type="submit">'+(en?"Submit request":"Отправить")+'</button></form>';
+   (en?'<option value="other">General</option><option value="account">Account</option><option value="registration">Registration</option><option value="ticket">Tickets</option><option value="attendance">Attendance</option><option value="event">Event</option><option value="privacy">Privacy</option><option value="technical">Technical issue</option>':'<option value="other">Общий вопрос</option><option value="account">Аккаунт</option><option value="registration">Регистрация</option><option value="ticket">Билеты</option><option value="attendance">Посещение</option><option value="event">Событие</option><option value="privacy">Конфиденциальность</option><option value="technical">Техническая проблема</option>')+'</select></div><div class="field"><label>'+(en?"Priority":"Приоритет")+'</label><select class="select" name="priority"><option value="normal">'+(en?"Normal":"Обычный")+'</option><option value="important">'+(en?"Important":"Важный")+'</option><option value="urgent">'+(en?"Urgent":"Срочный")+'</option></select></div></div><div class="field"><label>'+(en?"Message":"Сообщение")+'</label><textarea class="textarea" name="message" minlength="10" maxlength="5000" rows="5" required></textarea></div><p class="tiny">'+(en?"Response targets: Normal 24h · Important 8h · Urgent 1h.":"Целевые сроки ответа: обычный — 24 ч · важный — 8 ч · срочный — 1 ч.")+turnstileWidget()+'<p class="tiny">'+(en?"PDF, JPEG, PNG, WebP or UTF-8 text up to 10 MB. Attachments are private but are not virus-scanned.":"PDF, JPEG, PNG, WebP или текст UTF-8 до 10 МБ. Вложения приватные, но не проверяются антивирусом.")+'</p><button class="btn btn-primary" type="submit">'+(en?"Submit request":"Отправить")+'</button></form>';
   return pageHead(en?"SUPPORT":"ПОДДЕРЖКА",en?"My support requests":"Мои обращения",en?"Track requests and continue a private conversation with support.":"Отслеживайте обращения и продолжайте личный диалог со службой поддержки.")+'<div class="split"><section class="glass panel"><h3>'+(en?"Request history":"История обращений")+'</h3>'+(rows.length?table([en?"Reference":"Номер",en?"Subject":"Тема",en?"Priority":"Приоритет",en?"Status":"Статус",en?"Updated":"Обновлено",""],rows):emptyPanel(en?"No support requests yet.":"Обращений пока нет."))+'<p class="tiny">'+(en?"Only you and authorized administrators can see these conversations.":"Переписку видите только вы и уполномоченные администраторы.")+'</p></section><div>'+form+'</div></div>';
  }
  const parts=path.split("/").filter(Boolean),thread=state.supportThread;
  if(parts.length!==3||!thread)return emptyPanel(en?"Support request not found. Return to My Support and refresh.":"Обращение не найдено. Вернитесь в поддержку.");
  const messages=(state.supportMessages||[]).map(m=>'<article class="glass panel"><div class="panel-head"><b>'+safeText(m.sender_name||(m.sender_kind==="admin"?(en?"KSMU Hostel 5 Support":"Поддержка КГМУ"):(en?"You":"Вы")))+'</b><span class="tiny">'+displayDateTime(m.created_at)+'</span></div><p style="white-space:pre-wrap">'+safeText(m.body)+'</p></article>').join("");
- const attachments=(state.supportAttachments||[]).map(x=>'<div class="list-item"><div class="list-main"><b>'+safeText(x.file_name)+'</b><span class="tiny">'+Math.max(1,Math.ceil(Number(x.size_bytes||0)/1024))+' KB · '+safeText(x.mime_type)+'</span></div><button class="btn btn-ghost btn-small" type="button" data-action="support-attachment-download" data-audience="guest" data-thread-id="'+safeText(thread.id)+'" data-attachment-id="'+safeText(x.id)+'" data-file-name="'+safeText(x.file_name)+'">'+(en?"Download":"Скачать")+'</button></div>').join("");
+ const attachments=(state.supportAttachments||[]).map(x=>'<div class="list-item"><div class="list-main"><b>'+safeText(x.file_name)+'</b><span class="tiny">'+Math.max(1,Math.ceil(Number(x.size_bytes||0)/1024))+' KB · '+safeText(x.mime_type)+'</span><span class="badge warning">NOT VIRUS-SCANNED</span><span class="tiny">'+(en?"Open only if you trust the sender.":"Открывайте, только если доверяете отправителю.")+'</span></div><button class="btn btn-ghost btn-small" type="button" data-action="support-attachment-download" data-audience="guest" data-thread-id="'+safeText(thread.id)+'" data-attachment-id="'+safeText(x.id)+'" data-file-name="'+safeText(x.file_name)+'">'+(en?"Download":"Скачать")+'</button></div>').join("");
  const attachmentPanel='<section class="glass panel"><h3>'+(en?"Attachments":"Вложения")+'</h3>'+(attachments||'<p class="muted">'+(en?"No attachments yet.":"Вложений пока нет.")+'</p>')+(thread.status==="closed"?"":'<form class="stack" style="margin-top:14px" data-form="support-attachment" data-thread-id="'+safeText(thread.id)+'"><div class="field"><label>'+(en?"Add a file":"Добавить файл")+'</label><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,application/pdf,image/jpeg,image/png,image/webp,text/plain" required></div><p class="tiny">'+(en?"PDF, JPEG, PNG, WebP or UTF-8 text · up to 10 MB. Files are private, but are not antivirus-scanned. Do not upload passwords or payment-card data.":"PDF, JPEG, PNG, WebP или текст UTF-8 · до 10 МБ. Файлы приватные, но не проверяются антивирусом. Не загружайте пароли или данные банковских карт.")+'</p><button class="btn btn-secondary" type="submit">'+(en?"Upload attachment":"Загрузить файл")+'</button></form>')+'</section>';
  const reply=thread.status==="closed"?"":'<form class="glass panel" data-form="support-reply" data-thread-id="'+safeText(thread.id)+'"><div class="field"><label>'+(en?"Your reply":"Ваш ответ")+'</label><textarea class="textarea" name="message" rows="4" maxlength="5000" required></textarea></div><button class="btn btn-primary" type="submit">'+(en?"Send reply":"Отправить ответ")+'</button></form>';
  const rating=["resolved","closed"].includes(thread.status)&&thread.guest_rating==null?'<form class="glass panel" data-form="support-rating" data-thread-id="'+safeText(thread.id)+'"><h3>'+(en?"Rate this support request":"Оцените поддержку")+'</h3><div class="field"><label>'+(en?"Rating (1–5)":"Оценка (1–5)")+'</label><select class="select" name="rating" required><option value="">—</option><option value="5">5 — '+(en?"Excellent":"Отлично")+'</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1 — '+(en?"Poor":"Плохо")+'</option></select></div><div class="field"><label>'+(en?"Optional comment":"Комментарий (необязательно)")+'</label><textarea class="textarea" name="feedback" maxlength="1000"></textarea></div><button class="btn btn-primary" type="submit">'+(en?"Submit rating":"Отправить оценку")+'</button></form>':"";
@@ -1595,8 +1655,11 @@ function workspaceParticipant(path){
  const countStatus=s=>regs.filter(r=>r.status===s).length;
  if(path==="/me"){
   const recent=regs.slice(0,5);
+  const today=new Date().toISOString().slice(0,10);
+  const next=regs.filter(r=>r.status==="approved"&&r.event_date&&r.event_date>=today).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))))[0];
+  const reminder=next?'<div class="notice success" role="status"><b>Upcoming event reminder</b><br>'+safeText(registrationEventName(next))+' · '+displayDate(next.event_date)+' '+safeText(next.event_time||"")+' · '+safeText(next.venue||"")+' <a class="text-link" href="#/me/pass" data-route="/me/pass">Open my pass →</a></div>':"";
   const rows=recent.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),liveStatus(r.status),r.status==="approved"?'<a class="text-link" href="#/me/pass" data-route="/me/pass">View pass</a>':"—"]);
-  return '<div class="stats">'+statCard(t("registrations"),String(regs.length),"Saved to your account","▤")+statCard(t("pending"),String(countStatus("pending")),"Awaiting event team review","◷")+statCard(t("approved"),String(countStatus("approved")),"Passes available after approval","▦")+statCard(t("waitlisted"),String(countStatus("waitlisted")),"When event capacity is reached","⌁")+'</div><div class="glass panel"><div class="panel-head"><h3>'+t("upcomingRegistrations")+'</h3><a class="text-link" href="#/me/registrations" data-route="/me/registrations">View all →</a></div>'+(rows.length?table([t("event"),t("tableDate"),t("status"),t("action")],rows):emptyPanel("You have no event registrations yet."))+'</div><div class="glass panel"><div class="panel-head"><h3>Account security</h3><a class="text-link" href="#/me/sessions" data-route="/me/sessions">Active sessions →</a></div><p class="tiny">Review devices signed in to your account and sign out other devices.</p></div>';
+  return reminder+'<div class="stats">'+statCard(t("registrations"),String(regs.length),"Saved to your account","▤")+statCard(t("pending"),String(countStatus("pending")),"Awaiting event team review","◷")+statCard(t("approved"),String(countStatus("approved")),"Passes available after approval","▦")+statCard(t("waitlisted"),String(countStatus("waitlisted")),"When event capacity is reached","⌁")+'</div><div class="glass panel"><div class="panel-head"><h3>'+t("upcomingRegistrations")+'</h3><a class="text-link" href="#/me/registrations" data-route="/me/registrations">View all →</a></div>'+(rows.length?table([t("event"),t("tableDate"),t("status"),t("action")],rows):emptyPanel("You have no event registrations yet."))+'</div><div class="glass panel"><div class="panel-head"><h3>Account security</h3><a class="text-link" href="#/me/sessions" data-route="/me/sessions">Active sessions →</a></div><p class="tiny">Review devices signed in to your account and sign out other devices.</p></div>';
  }
  if(path==="/me/registrations"){
   const rows=regs.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),safeText(registrationName(r)),liveStatus(r.status),(["pending","waitlisted","approved"].includes(r.status)?'<button class="action-link" data-action="cancel-registration" data-id="'+safeText(r.id)+'">Cancel</button>':"—")+(r.status==="approved"?' <a class="text-link" href="#/me/pass" data-route="/me/pass">Pass</a>':"")]);
@@ -1666,7 +1729,8 @@ function scannerPage(events,emptyText){
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(!scannable.length||!selected)return pageHead(t("scanner"),t("scanner"),"QR check-in for active events.")+emptyPanel(emptyText||"No active event is available for check-in.");
  const opts=scannable.map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===String(selectedId)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
- return pageHead(t("scanner").toUpperCase(),t("scanner"),"Scan the QR code, or enter the signed QR token or H5 pass code from an approved registration.")+'<div class="scanner-layout"><div class="stack"><div class="field"><label>Event</label><select class="select" id="scan-event">'+opts+'</select></div><div class="field"><label>Checkpoint</label><select class="select" id="scan-checkpoint">'+(selected.entry_enabled!==0?'<option value="entry">Entry</option>':"")+(selected.proof_storage_enabled!==0?'<option value="proof">Proof</option>':"")+(selected.exit_enabled!==0?'<option value="exit">Exit</option>':"")+'</select></div><div class="camera-box" id="camera-box"><video id="camera-video" autoplay muted playsinline></video><div class="scan-frame"></div><div class="camera-note" id="camera-note">Use the camera, or enter the H5 pass code or signed QR token.</div></div><div class="toolbar"><button class="btn btn-primary" data-action="camera-start">Start camera</button><button class="btn btn-ghost" data-action="camera-stop">Stop camera</button></div></div><div class="glass panel"><h3>Manual check-in</h3><form id="manual-scan"><input type="hidden" name="eventId" value="'+safeText(selected.id)+'"><div class="field"><label>QR pass token or H5 pass code</label><input class="input" name="token" autocomplete="off" required minlength="15" maxlength="200" placeholder="Scan the QR code, or paste the token / enter H5-..."></div><button class="btn btn-primary" type="submit">Verify and record attendance</button></form><div id="scan-result" style="margin-top:12px"></div><p class="tiny">The Worker verifies the signed pass, event access, approval status, enabled checkpoint and duplicate-scan rule. When offline, a scan is stored on this device and remains pending; attendance is counted only after the server confirms it on reconnection.</p></div></div>';
+ const recent=(window.Hostel5Door?window.Hostel5Door.recentScans():state.recentScans)||[];state.recentScans=recent;
+ return pageHead(t("scanner").toUpperCase(),t("scanner"),"Scan the QR code, or enter the signed QR token or H5 pass code from an approved registration.")+'<div class="scanner-layout'+(state.doorMode?' door-mode':'')+'"><div class="toolbar" style="grid-column:1/-1;justify-content:flex-end"><button class="btn btn-ghost btn-small" data-action="toggle-door-mode">'+(state.doorMode?'Exit door mode':'Door mode')+'</button></div><div class="stack"><div class="field"><label>Event</label><select class="select" id="scan-event" aria-label="Event">'+opts+'</select></div><div class="field"><label>Checkpoint</label><select class="select" id="scan-checkpoint" aria-label="Checkpoint">'+(selected.entry_enabled!==0?'<option value="entry">Entry</option>':"")+(selected.proof_storage_enabled!==0?'<option value="proof">Proof</option>':"")+(selected.exit_enabled!==0?'<option value="exit">Exit</option>':"")+'</select></div><div class="camera-box" id="camera-box"><video id="camera-video" autoplay muted playsinline></video><div class="scan-frame"></div><div class="camera-note" id="camera-note">Use the camera, or enter the H5 pass code or signed QR token.</div></div><div class="toolbar"><button class="btn btn-primary" data-action="camera-start">Start camera</button><button class="btn btn-ghost" data-action="camera-stop">Stop camera</button></div></div><div class="glass panel"><h3>Manual check-in</h3><form id="manual-scan"><input type="hidden" name="eventId" value="'+safeText(selected.id)+'"><div class="field"><label>QR pass token or H5 pass code</label><input class="input" name="token" autocomplete="off" required minlength="15" maxlength="200" placeholder="Scan the QR code, or paste the token / enter H5-..."></div><button class="btn btn-primary" type="submit">Verify and record attendance</button></form><div id="scan-result" class="scan-result'+(state.doorMode?' big':'')+'" style="margin-top:12px" role="status" aria-live="assertive"></div><div id="recent-scans-box" style="margin-top:12px">'+recentScansHtml()+'</div><div id="rejected-scans-box" style="margin-top:12px">'+rejectedScansHtml()+'</div><p class="tiny">The Worker verifies the signed pass, event access, approval status, enabled checkpoint and duplicate-scan rule. When offline, a scan is stored on this device and remains pending; attendance is counted only after the server confirms it on reconnection.</p></div></div>';
 }
 function workspaceVolunteer(path){
  const assigned=state.volunteerEvents||[];
@@ -1798,7 +1862,7 @@ function workspaceAdmin(path){
   const query=String(state.adminRegistrationQuery||"").trim().toLowerCase(),statusFilter=String(state.adminRegistrationStatus||"");
   const filtered=(state.adminRegistrations||[]).filter(r=>{const haystack=[registrationName(r),r.email||"",registrationEventName(r),JSON.stringify(r.form_data||{})].join(" ").toLowerCase();return (!query||haystack.includes(query))&&(!statusFilter||r.status===statusFilter);});
   const rows=filtered.map(r=>{
-   const actions=r.status==="pending"||r.status==="waitlisted"?'<button class="action-link" data-action="registration-decision" data-decision="approve" data-id="'+safeText(r.id)+'">Approve</button> <button class="action-link" data-action="registration-decision" data-decision="reject" data-id="'+safeText(r.id)+'">Reject</button>':r.status==="approved"?'<button class="action-link" data-action="reissue-pass" data-id="'+safeText(r.id)+'">Reissue pass</button> <button class="action-link" data-action="revoke-pass" data-id="'+safeText(r.id)+'">Revoke pass</button>':"—";
+   const actions=r.status==="pending"||r.status==="waitlisted"?'<button class="action-link" data-action="registration-decision" data-decision="approve" data-id="'+safeText(r.id)+'">Approve</button> <button class="action-link" data-action="registration-decision" data-decision="reject" data-id="'+safeText(r.id)+'">Reject</button>':r.status==="approved"?'<button class="action-link" data-action="reissue-pass" data-id="'+safeText(r.id)+'">Reissue pass</button> <button class="action-link" data-action="reset-all-attendance" data-id="'+safeText(r.id)+'">Reset all scans</button> <button class="action-link" data-action="revoke-pass" data-id="'+safeText(r.id)+'">Revoke pass</button>':"—";
    return [safeText(registrationName(r)),safeText(r.email||""),safeText(registrationEventName(r)),displayDate(r.event_date),liveStatus(r.status),actions];
   });
   return pageHead(t("adminRegistrations").toUpperCase(),t("adminRegistrations"),"Review real registration records, issue QR passes, reissue or revoke an approved pass.",'<button class="btn btn-ghost btn-small" data-action="export-admin">Export all CSV</button>')+'<form class="glass panel" data-form="admin-registration-filter" style="margin-bottom:14px"><div class="field-row"><div class="field"><label>Search name, email or event</label><input class="input" name="query" type="search" value="'+safeText(state.adminRegistrationQuery||"")+'" placeholder="Search registrations"></div><div class="field"><label>Registration status</label><select class="select" name="status"><option value="">All statuses</option>'+["pending","approved","waitlisted","rejected","cancelled"].map(x=>'<option value="'+x+'" '+(statusFilter===x?"selected":"")+' >'+safeText(statusLabel(x))+'</option>').join("")+'</select></div></div><button class="btn btn-primary btn-small" type="submit">Apply filters</button><span class="tiny" style="margin-left:10px">'+filtered.length+' matching records</span></form><div class="glass panel">'+(rows.length?table([t("tableName"),t("email"),t("event"),t("tableDate"),t("status"),t("action")],rows):emptyPanel("No registrations match these filters."))+'</div>';
@@ -1852,12 +1916,26 @@ function workspaceAdmin(path){
   return pageHead(t("communications").toUpperCase(),t("communications"),"Publish public updates or targeted bilingual campaigns with delivery tracking.")+'<div class="stack"><div class="split"><div>'+form+targeted+'</div><div class="glass panel"><h3>Published announcements</h3>'+(notices||emptyPanel("No announcements have been published."))+'</div></div><section class="glass panel"><h3>Targeted campaign delivery history</h3>'+(campaignHistory||emptyPanel("No targeted campaigns have been sent."))+'</section></div>';
  }
  if(path==="/admin/attendance"){
-  const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.checkpoint),displayDateTime(a.scanned_at),'<button class="btn btn-danger btn-small" data-action="reset-attendance" data-registration-id="'+safeText(a.registration_id||"")+'" data-checkpoint="'+safeText(a.checkpoint||"")+'">Reset everything</button>']);
-  return pageHead(t("attendance").toUpperCase(),t("attendance"),"All server-verified attendance records. Reset everything clears a wrong scan for one registration and checkpoint, including related offline scan records.",'<button class="btn btn-ghost btn-small" data-action="export-attendance">Export CSV</button>')+'<div class="glass panel">'+(rows.length?table([t("tableName"),t("event"),"Checkpoint","Scanned at","Actions"],rows):emptyPanel("No check-ins have been recorded."))+'</div>';
+  const summary=state.adminAttendanceSummary,events=state.adminEvents||[],selectedEvent=String(state.adminAttendanceEventId||""),selectedCheckpoint=String(state.adminAttendanceCheckpoint||"");
+  const eventOptions='<option value="">All events</option>'+events.map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===selectedEvent?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
+  const checkpointOptions=["","entry","proof","exit"].map(v=>'<option value="'+v+'" '+(v===selectedCheckpoint?"selected":"")+'>'+(v?v.charAt(0).toUpperCase()+v.slice(1):"All checkpoints")+'</option>').join("");
+  const summaryCards=summary?'<div class="stats">'+statCard("Approved registrations",String(summary.registered??0),"Expected participants for this event","▤")+statCard("Total scans",String(summary.totalScans??0),"All enabled checkpoints","✓")+statCard("Entry",String(summary.checkpoints?.entry??0),"Entry scans","⇥")+statCard("Proof / Exit",String(summary.checkpoints?.proof??0)+" / "+String(summary.checkpoints?.exit??0),"Proof and exit scans","⇤")+'</div>':"";
+  const rows=(state.adminAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.event_title||("Event #"+a.event_id)),safeText(a.pass_code||"—"),safeText(a.checkpoint),displayDateTime(a.scanned_at),'<button class="btn btn-danger btn-small" data-action="reset-attendance" data-registration-id="'+safeText(a.registration_id||"")+'" data-checkpoint="'+safeText(a.checkpoint||"")+'">Reset everything</button>']);
+  const helpResults=state.helpDeskError?'<div class="notice error">'+safeText(state.helpDeskError)+'</div>':Array.isArray(state.helpDeskResults)?(state.helpDeskResults.length?state.helpDeskResults.map(r=>{
+   const cps=Array.isArray(r.checkpoints)?r.checkpoints:[];
+   const actions=(r.status==="approved"?'<button class="action-link" data-action="reissue-pass" data-id="'+safeText(r.id)+'">Reissue pass</button> ':"")+(cps.length?'<button class="action-link" data-action="reset-all-attendance" data-id="'+safeText(r.id)+'">Reset all scans</button> ':"")+cps.map(cp=>'<button class="action-link" data-action="reset-attendance" data-registration-id="'+safeText(r.id)+'" data-checkpoint="'+safeText(cp)+'">Reset '+safeText(cp)+'</button>').join(" ");
+   return '<div class="list-item"><div class="list-main"><b>'+safeText(r.full_name||r.email||"Participant")+'</b><span>'+safeText(r.email||"")+(r.phone?' · '+safeText(r.phone):"")+' · '+safeText(r.event_title||("Event #"+r.event_id))+'</span><span class="tiny">Pass '+safeText(r.pass_code||"—")+' · '+safeText(r.status)+(cps.length?' · Scans: '+safeText(cps.join(", ")):" · No scans")+'</span></div><div class="toolbar">'+(actions||"<span class=\"tiny\">No actions</span>")+'</div></div>';
+  }).join(""):emptyPanel("No registrations match this lookup.")):"";
+  const pageTools='<button class="btn btn-ghost btn-small" data-action="export-attendance">Export CSV</button><button class="btn btn-primary btn-small" data-action="print-attendance">Print backup list</button>';
+  const filterForm='<form class="glass panel" data-form="admin-attendance-filter" style="margin-bottom:14px"><div class="field-row"><div class="field"><label>Event</label><select class="select" name="eventId">'+eventOptions+'</select></div><div class="field"><label>Checkpoint</label><select class="select" name="checkpoint">'+checkpointOptions+'</select></div><div class="field"><label>Search participant or pass code</label><input class="input" name="q" type="search" value="'+safeText(state.adminAttendanceQuery||"")+'" placeholder="Name, email or H5 code"></div></div><button class="btn btn-primary btn-small" type="submit">Apply filters</button></form>';
+  const helpForm='<section class="glass panel" style="margin-bottom:14px"><h3>Help desk lookup</h3><p class="tiny">Find one registration by name, email, phone, pass code or registration ID. Then reissue the pass or reset a wrong scan.</p><form data-form="admin-help-desk"><div class="field-row"><div class="field"><label>Participant or pass search</label><input class="input" name="q" type="search" value="'+safeText(state.helpDeskQuery||"")+'" placeholder="Name, email, phone or H5-..." required minlength="2" maxlength="100"></div><div class="field" style="align-self:end"><button class="btn btn-primary" type="submit">Look up participant</button></div></div></form><div style="margin-top:12px">'+helpResults+'</div></section>';
+  return pageHead(t("attendance").toUpperCase(),t("attendance"),"Live check-in dashboard and attendance records. Reset clears a wrong scan for one registration and checkpoint, including related offline scan records.",pageTools)+summaryCards+filterForm+helpForm+'<div class="glass panel">'+(rows.length?table([t("tableName"),t("event"),t("passCode"),"Checkpoint","Scanned at","Actions"],rows):emptyPanel("No check-ins match these filters."))+'</div>';
  }
  if(path==="/admin/audit"){
   const rows=(state.adminAudit||[]).map(a=>[safeText(a.full_name||a.email||"Administrator"),safeText(a.action),safeText((a.target_type||"")+" #"+(a.target_id||"")),safeText(JSON.stringify(a.details||{})),displayDateTime(a.created_at)]);
-  return pageHead("ADMINISTRATION","Audit log","Recent administrator and system actions recorded by the production API.")+'<div class="glass panel">'+(rows.length?table(["Actor","Action","Target","Details","Date"],rows):emptyPanel("No audit entries have been recorded yet."))+'</div>';
+  const actions=[...new Set((state.adminAudit||[]).map(a=>String(a.action||"")).filter(Boolean))].sort();
+  const filter='<form class="glass panel" data-form="admin-audit-filter" style="margin-bottom:14px"><div class="field-row"><div class="field"><label>Search actor, action, target or details</label><input class="input" name="q" type="search" value="'+safeText(state.adminAuditQuery||"")+'" placeholder="Search audit log"></div><div class="field"><label>Action</label><select class="select" name="action"><option value="">All actions</option>'+actions.map(action=>'<option value="'+safeText(action)+'" '+(state.adminAuditAction===action?"selected":"")+'>'+safeText(action)+'</option>').join("")+'</select></div></div><button class="btn btn-primary btn-small" type="submit">Apply filters</button></form>';
+  return pageHead("ADMINISTRATION","Audit log","Recent administrator and system actions recorded by the production API.",'<button class="btn btn-ghost btn-small" data-action="export-audit">Export CSV</button>')+filter+'<div class="glass panel">'+(rows.length?table(["Actor","Action","Target","Details","Date"],rows):emptyPanel("No audit entries match these filters."))+'</div>';
  }
  if(path==="/admin/payments"){
   return pageHead(t("adminPayments").toUpperCase(),t("adminPayments"),"Payment processing is not currently configured.")+'<div class="notice warning">No payment provider credentials or webhook configuration are installed. Online payments, refunds and transaction records are disabled; the website will not claim a payment succeeded.</div>';
@@ -1938,7 +2016,7 @@ function renderRegistration(id){
  }else if(catalog.tickets.length){
   selectionMarkup='<div class="field"><label>Ticket type</label><select class="select" name="ticketTypeId" required><option value="">Choose ticket</option>'+catalog.tickets.map(ticket=>'<option value="'+safeText(ticket.id)+'" '+(ticket.quantity_remaining!=null&&Number(ticket.quantity_remaining)===0?"disabled":"")+'>'+safeText(ticket.name)+' · '+registrationTicketPrice(ticket)+(ticket.quantity_remaining==null?"":" · "+safeText(ticket.quantity_remaining)+" left")+'</option>').join("")+'</select></div>';
  }else selectionMarkup='<div class="notice">Ticket inventory has not been configured for this event. Registration is paused until an authorized event administrator adds a ticket type. <a class="text-link" href="#/help" data-route="/help">Help centre</a>.</div>';
- return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),"Register for "+safeText(local(e.name)),"Choose sessions and tickets, then complete the participant details.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+displayDate(e.event_date)+' · '+safeText(e.time||"")+' · '+safeText(e.venue||"")+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+selectionMarkup+fields+'<div class="field"><label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" name="consent" value="yes" required style="width:16px;min-height:16px;margin:0"> I agree to the event terms and privacy notice.</label></div><div id="registration-result"></div><button class="btn btn-primary" type="submit" '+(catalog.loading||catalog.error||!catalog.tickets.length?"disabled":"")+' >Submit registration</button></form></section><aside class="stack"><div class="glass panel"><h3>What happens next?</h3><p class="muted">Your request is checked for duplicate registrations and capacity. Pending or waitlisted status appears in My Hub. A secure QR pass is issued only after approval. Tickets appear under My Tickets after registration.</p></div><div class="notice warning">Online card payments and refunds are not available. Any manual payment instructions are shown by the event organiser.</div></aside></div>');
+ return pageShell('<div style="margin-bottom:18px"><a class="text-link" href="#/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">← '+t("back")+'</a></div>'+pageHead(t("register").toUpperCase(),"Register for "+safeText(local(e.name)),"Choose sessions and tickets, then complete the participant details.")+'<div class="split"><section class="glass panel"><div class="eyebrow">'+t("event")+'</div><h3>'+safeText(local(e.name))+'</h3><p class="muted">'+displayDate(e.event_date)+' · '+safeText(e.time||"")+' · '+safeText(e.venue||"")+'</p><form id="registration-form" data-event-id="'+safeText(e.id)+'" style="margin-top:22px">'+selectionMarkup+fields+turnstileWidget()+'<div class="field"><label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" name="consent" value="yes" required style="width:16px;min-height:16px;margin:0"> I agree to the event terms and privacy notice.</label></div><div id="registration-result"></div><button class="btn btn-primary" type="submit" '+(catalog.loading||catalog.error||!catalog.tickets.length?"disabled":"")+' >Submit registration</button></form></section><aside class="stack"><div class="glass panel"><h3>What happens next?</h3><p class="muted">Your request is checked for duplicate registrations and capacity. Pending or waitlisted status appears in My Hub. A secure QR pass is issued only after approval. Tickets appear under My Tickets after registration.</p></div><div class="notice warning">Online card payments and refunds are not available. Any manual payment instructions are shown by the event organiser.</div></aside></div>');
 }
 function renderAuth(kind){
  const mfaHeading=Array.isArray(state.mfaRecoveryCodes)?"Save your recovery codes":state.mfaSetup?"Protect your Super Admin account":"Verify your identity";
@@ -2054,19 +2132,60 @@ document.addEventListener("click",async ev=>{
   if(!window.confirm("Revoke this role assignment?"))return;
   b.disabled=true;try{await apiRequest("/api/admin/roles/"+encodeURIComponent(id),{method:"DELETE"});refreshWorkspaceCache();render();toast("Role revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
+ if(action==="toggle-door-mode"){
+  state.doorMode=!state.doorMode;
+  if(state.doorMode)window.Hostel5Door?.requestWakeLock();else window.Hostel5Door?.releaseWakeLock();
+  render();return;
+ }
+ if(action==="retry-rejected-scan"){
+  const scanId=String(b.dataset.id||"");if(!scanId)return;
+  b.disabled=true;let db=null;try{
+   db=await offlineScanStore();
+   const record=await new Promise((resolve,reject)=>{const tx=db.transaction("rejected","readonly"),req=tx.objectStore("rejected").get(scanId);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);});
+   if(!record){toast("Saved scan not found.");await refreshRejectedScans();return;}
+   await new Promise((resolve,reject)=>{const tx=db.transaction("rejected","readwrite");tx.objectStore("rejected").delete(scanId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+   await queueOfflineScan({clientScanId:crypto.randomUUID(),eventId:Number(record.eventId),token:String(record.token||""),checkpoint:String(record.checkpoint||""),scannedAt:new Date().toISOString()});
+  }catch(error){toast(error.message||"Scan could not be queued again.");}finally{if(db)db.close();}
+  await refreshRejectedScans();await flushOfflineScans();render();return;
+ }
+ if(action==="remove-rejected-scan"){
+  const scanId=String(b.dataset.id||"");if(!scanId)return;
+  b.disabled=true;let db=null;try{db=await offlineScanStore();await new Promise((resolve,reject)=>{const tx=db.transaction("rejected","readwrite");tx.objectStore("rejected").delete(scanId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){toast(error.message||"Saved scan could not be removed.");}finally{if(db)db.close();}
+  await refreshRejectedScans();render();toast("Saved scan removed.");return;
+ }
  if(action==="reset-attendance"){
   const registrationId=b.dataset.registrationId||"",checkpoint=b.dataset.checkpoint||"";
   if(!registrationId||!checkpoint){toast("Attendance record is incomplete.");return;}
   if(!window.confirm("Reset everything for this registration and checkpoint? This deletes the attendance scan and related offline scan records."))return;
-  b.disabled=true;try{const p=await apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint}});refreshWorkspaceCache();render();toast(p.message||"Attendance reset.");}catch(error){b.disabled=false;toast(error.message);}return;
+  const reason=requestReason("Reset this attendance checkpoint?");if(!reason)return;
+  b.disabled=true;try{const p=await apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint,reason}});refreshWorkspaceCache();render();toast(p.message||"Attendance reset.");}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="reset-all-attendance"){
+  if(!window.confirm("Reset ALL checkpoints for this registration? This deletes every attendance scan and related offline scan records."))return;
+  const reason=requestReason("Reset all attendance checkpoints for this registration?");if(!reason)return;
+  b.disabled=true;try{const p=await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reset-attendance",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast(p.message||"All attendance checkpoints were reset.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="reissue-pass"){
   if(!window.confirm("Reissue this pass? The old pass code and QR pass will stop working."))return;
-  b.disabled=true;try{const p=await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reissue-pass",{method:"POST",body:{}});refreshWorkspaceCache();render();toast("New pass issued: "+(p.passCode||"")+". The old pass no longer works.");}catch(error){b.disabled=false;toast(error.message);}return;
+  const reason=requestReason("Reissue this pass?");if(!reason)return;
+  b.disabled=true;try{const p=await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reissue-pass",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast("New pass issued: "+(p.passCode||"")+". The old pass no longer works.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="revoke-pass"){
   if(!window.confirm("Revoke this approved registration and its QR pass?"))return;
-  b.disabled=true;try{await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:{}});refreshWorkspaceCache();render();toast("Pass revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+  const reason=requestReason("Revoke this pass?");if(!reason)return;
+  b.disabled=true;try{await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast("Pass revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+ }
+ if(action==="print-attendance"){
+  const rows=(state.adminAttendance||[]).map(a=>[a.full_name||a.email||"Participant",a.event_title||("Event #"+a.event_id),a.pass_code||"—",a.checkpoint||"",displayDateTime(a.scanned_at)]);
+  if(!rows.length){toast("No attendance rows to print.");return;}
+  const filters=[state.adminAttendanceEventId?"Event selected":"All events",state.adminAttendanceCheckpoint?"Checkpoint: "+state.adminAttendanceCheckpoint:"All checkpoints",state.adminAttendanceQuery?"Search: "+state.adminAttendanceQuery:""].filter(Boolean).join(" · ");
+  if(!window.Hostel5Door?.printTable("EventHub backup attendee list",["Participant","Event","Pass code","Checkpoint","Scanned at"],rows))toast("Allow pop-ups to print the backup list.");
+  toast("Backup list opened for printing. "+filters);return;
+ }
+ if(action==="export-audit"){
+  const rows=[["Date","Actor","Action","Target type","Target ID","Details"],...(state.adminAudit||[]).map(a=>[a.created_at||"",a.full_name||a.email||"System",a.action||"",a.target_type||"",a.target_id||"",JSON.stringify(a.details||{})])];
+  const csv="\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="eventhub-audit.csv";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
  }
  if(action==="export-attendance"){
   b.disabled=true;try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/export/attendance.csv",{headers:{Authorization:"Bearer "+sessionToken()}});if(!response.ok)throw new Error("Attendance CSV export failed.");const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="eventhub-attendance.csv";link.click();URL.revokeObjectURL(url);}catch(error){toast(error.message);}finally{b.disabled=false;}return;
@@ -2116,6 +2235,9 @@ async function bootEventHub(){
  const oauthRestored=await restoreOAuthSession();
  await refreshSession();
  if(oauthRestored&&state.account)go(consumeReturnTo());
+ try{const cfg=await apiRequest("/api/public/config");state.publicConfig={turnstileSiteKey:String(cfg.turnstileSiteKey||"")};if(state.publicConfig.turnstileSiteKey)loadTurnstileScript();}catch{}
+ if(window.Hostel5Door)state.recentScans=window.Hostel5Door.recentScans();
+ if(state.account)await refreshRejectedScans();
  await Promise.all([loadPublicEvents(),loadPublicAnnouncements()]);
  const path=currentRoute();
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();

@@ -257,7 +257,7 @@ test("Admins and Super Admins can open the QR scanner for any active event", () 
   assert.ok(frontend.includes('["/admin/scan","▣","scanner"]'));
   assert.ok(frontend.includes('if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");'));
   assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(state.volunteerEvents||[],"No active assigned event is available for check-in.");'));
-  assert.ok(frontend.includes('adminScan:async()=>{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];}'));
+  assert.ok(frontend.includes('adminScan:async()=>{try{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}'));
   assert.ok(!frontend.includes('"/me/scan"'));
   const eventsStart=api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
   const eventsEnd=api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")',eventsStart);
@@ -417,7 +417,97 @@ test("Admins and Super Admins can reset attendance for one registration and chec
   assert.ok(frontend.includes('data-action="reset-attendance"'));
   assert.ok(frontend.includes(">Reset everything</button>"));
   assert.ok(frontend.includes('if(action==="reset-attendance")'));
-  assert.ok(frontend.includes('apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint}}'));
+  assert.ok(frontend.includes('apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint,reason}}'));
+});
+
+test("Attendance dashboard, audit filters, help desk, reset-all and pass notifications are wired", () => {
+  const attendanceStart = api.indexOf('if(path==="/api/admin/attendance"&&method==="GET")');
+  const attendanceEnd = api.indexOf('if(path==="/api/admin/attendance/reset"', attendanceStart);
+  const attendance = api.slice(attendanceStart, attendanceEnd);
+  assert.ok(attendance.includes("if(checkpoint){conditions.push(\"a.checkpoint=?\")"));
+  assert.ok(attendance.includes("if(q){const needle="));
+  assert.ok(attendance.includes("summary={eventId,registered:"));
+  assert.ok(attendance.includes("env.DB.prepare(\"SELECT COUNT(*) AS n FROM eventhub_web_registrations WHERE event_id=? AND status='approved'\")"));
+  const auditStart = api.indexOf('if(path==="/api/admin/audit"&&method==="GET")');
+  const audit = api.slice(auditStart, attendanceStart);
+  assert.ok(audit.includes('url.searchParams.get("q")'));
+  assert.ok(audit.includes('url.searchParams.get("action")'));
+  assert.ok(audit.includes("LIMIT 1000"));
+  const resetAllStart = api.indexOf('const resetAllAttendanceMatch=');
+  const resetAll = api.slice(resetAllStart, api.indexOf('const reissueRegistrationMatch=', resetAllStart));
+  assert.ok(resetAll.includes("requireAdmin(request,env)"));
+  assert.ok(resetAll.includes("attendance_reset_all"));
+  assert.ok(resetAll.includes("DELETE FROM eventhub_web_attendance WHERE registration_id=? AND event_id=?"));
+  assert.ok(resetAll.includes("DELETE FROM eventhub_web_offline_scan_batches WHERE registration_id=? AND event_id=?"));
+  assert.ok(resetAll.includes("reason"));
+  const lookupStart = api.indexOf('if(path==="/api/admin/registrations/lookup"&&method==="GET")');
+  const lookup = api.slice(lookupStart, resetAllStart);
+  assert.ok(lookup.includes("requireAdmin(request,env)"));
+  assert.ok(lookup.includes("a.phone"));
+  assert.ok(lookup.includes("r.pass_code"));
+  assert.ok(lookup.includes("checkpoints:"));
+  const reissueStart = api.indexOf('const reissueRegistrationMatch=');
+  const reissue = api.slice(reissueStart, api.indexOf('const revokeRegistrationMatch=', reissueStart));
+  assert.ok(reissue.includes('sendEventNotification(env,r.id,r.account_id,"registration_pass_reissued"'));
+  assert.ok(reissue.includes("...(reason?{reason}:{})"));
+  const revoke = api.slice(api.indexOf('const revokeRegistrationMatch='), api.indexOf('const revokeRoleMatch=', api.indexOf('const revokeRegistrationMatch=')));
+  assert.ok(revoke.includes('const b=await request.json().catch(()=>null),reason='));
+  assert.ok(api.includes('registration_pass_reissued'));
+  assert.ok(auth.includes('registration_pass_reissued'));
+  assert.ok(auth.includes('Pass reissued'));
+  assert.ok(frontend.includes('data-form="admin-attendance-filter"'));
+  assert.ok(frontend.includes('data-form="admin-help-desk"'));
+  assert.ok(frontend.includes('if(kind==="admin-help-desk")'));
+  assert.ok(frontend.includes('data-action="print-attendance"'));
+  assert.ok(frontend.includes('data-form="admin-audit-filter"'));
+  assert.ok(frontend.includes('if(kind==="admin-audit-filter")'));
+  assert.ok(frontend.includes('data-action="export-audit"'));
+  assert.ok(frontend.includes('data-action="reset-all-attendance"'));
+  assert.ok(frontend.includes('function requestReason(message)'));
+  assert.ok(frontend.includes('Upcoming event reminder'));
+  assert.ok(frontend.includes('startAttendanceAutoRefresh()'));
+});
+
+test("Door mode, offline rejected scans, cached scanner events and PWA update support exist", () => {
+  const door = readFileSync(join(root, "..", "assets", "hostel5-door.js"), "utf8");
+  const boot = readFileSync(join(root, "..", "assets", "hostel5-boot.js"), "utf8");
+  const sw = readFileSync(join(root, "..", "service-worker.js"), "utf8");
+  assert.ok(door.includes("addRecentScan"));
+  assert.ok(door.includes("requestWakeLock"));
+  assert.ok(door.includes("printTable"));
+  assert.ok(frontend.includes('data-action="toggle-door-mode"'));
+  assert.ok(frontend.includes('class="scan-result'));
+  assert.ok(frontend.includes('role="status" aria-live="assertive"'));
+  assert.ok(frontend.includes("scanner-layout'+(state.doorMode?' door-mode':'')+'"));
+  assert.ok(frontend.includes("saveScanEventsCache(\"volunteer\",state.volunteerEvents)"));
+  assert.ok(frontend.includes("loadScanEventsCache(\"admin\")"));
+  assert.ok(frontend.includes("Needs attention"));
+  assert.ok(frontend.includes('data-action="retry-rejected-scan"'));
+  assert.ok(frontend.includes('data-action="remove-rejected-scan"'));
+  assert.ok(frontend.includes('navigator.serviceWorker.addEventListener("message"'));
+  assert.ok(frontend.includes('playScanTone'));
+  assert.ok(boot.includes("eventhub-update-banner"));
+  assert.ok(boot.includes("A new EventHub version is available."));
+  assert.ok(sw.includes('event.tag !== "eventhub-scan-sync"'));
+  assert.ok(sw.includes("eventhub-sync-scans"));
+  assert.ok(sw.includes("/assets/hostel5-door.js"));
+});
+
+test("Public forms support rate limiting, optional Turnstile and support attachment warnings", () => {
+  const migration = readFileSync(join(root, "migrations", "0025_web_rate_limits.sql"), "utf8");
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS eventhub_web_rate_limits"));
+  assert.ok(api.includes("async function enforceRateLimit"));
+  assert.ok(api.includes("async function verifyTurnstile"));
+  assert.ok(api.includes('if(path==="/api/public/config"&&method==="GET")'));
+  assert.ok(api.includes('enforceRateLimit(env,request,"register",20,60)'));
+  assert.ok(api.includes('enforceRateLimit(env,request,"support",10,60)'));
+  assert.ok(api.includes("verifyTurnstile(request,env,body)"));
+  assert.ok(api.includes("verifyTurnstile(request,env,b)"));
+  assert.ok(frontend.includes("function loadTurnstileScript"));
+  assert.ok(frontend.includes("turnstileWidget()"));
+  assert.ok(frontend.includes("turnstileToken()"));
+  assert.ok(frontend.includes("NOT VIRUS-SCANNED"));
+  assert.ok(frontend.includes("antivirus"));
 });
 
 test("CSV downloads neutralize spreadsheet formulas in participant-supplied values", () => {
@@ -484,7 +574,7 @@ test("audit and attendance export are connected to the active administrator work
   const admin = frontend.lastIndexOf("function workspaceAdmin(path)");
   assert.ok(frontend.slice(sidebar).includes('["/admin/audit","◷","auditLog"]'));
   assert.ok(frontend.slice(loader).includes('path==="/admin/audit"?"adminAudit"'));
-  assert.ok(frontend.slice(loader).includes('apiRequest("/api/admin/audit")'));
+  assert.ok(frontend.slice(loader).includes('apiRequest("/api/admin/audit"'));
   assert.ok(frontend.slice(admin).includes('if(path==="/admin/audit")'));
   assert.ok(frontend.slice(admin).includes('data-action="export-attendance"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/export/attendance.csv"') || frontend.includes('"/api/admin/export/attendance.csv"'));
@@ -1327,8 +1417,8 @@ test("Volunteer offline captures are account-owned and only that owner's records
   assert.ok(sync.includes('scannedAt:String(scan.scannedAt||"")'));
   assert.ok(!sync.slice(sync.indexOf("const payloadScans=batch.map"),sync.indexOf('apiRequest("/api/volunteer/scan/sync"')).includes("accountId:"));
   assert.ok(sync.includes("retained locally and not sent"));
-  assert.ok(sync.includes('const tx=db.transaction("scans","readwrite"),store=tx.objectStore("scans")'));
-  assert.ok(sync.includes("store.delete(scanId)"));
+  assert.ok(sync.includes('const tx=db.transaction(["scans","rejected"],"readwrite"),scans=tx.objectStore("scans"),rejectedStore=tx.objectStore("rejected")'));
+  assert.ok(sync.includes("scans.delete(scanId)"));
   assert.ok(sync.includes('record.accountId||"")===accountId'));
   assert.ok(frontend.includes("if(navigator.onLine)await flushOfflineScans();"));
 });

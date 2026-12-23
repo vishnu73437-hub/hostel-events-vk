@@ -74,6 +74,7 @@ function eventNotificationEmail(type,payload){
  if(type==="registration_confirmation"){title="Registration received";intro="Your registration has been saved. The event organiser will review your request.";subject="EventHub · Registration received";}
  else if(type==="registration_update"){title=status==="approved"?"Registration approved":status==="rejected"?"Registration not approved":"Registration updated";intro=status==="approved"?"Your registration has been approved. Your secure QR pass is available in My Hub.":status==="rejected"?"Your registration was not approved. Contact the event team if you need more information.":"Your registration status has changed to "+status+".";subject="EventHub · "+title;}
  else if(type==="registration_cancelled"){title="Registration cancelled";intro="Your registration has been cancelled. Any issued pass is no longer valid.";subject="EventHub · Registration cancelled";}
+ else if(type==="registration_pass_reissued"){title="Pass reissued";intro="A new QR pass and H5 pass code were issued. Your old pass no longer works. Open My Hub to view the new pass.";subject="EventHub · Pass reissued";}
  else if(type==="event_reminder"){title="Your event is tomorrow";intro="A friendly reminder about your upcoming Hostel 5 event.";subject="EventHub · Event reminder";}
  else if(type==="feedback_invite"||type==="feedback_reminder"){
   const ru=String(payload.language||"").toLowerCase().startsWith("ru");
@@ -182,7 +183,7 @@ async function handleInternalNotification(request,env){
  if(!await verifyInternalSignature(env,raw,request.headers.get("x-eventhub-signature")||""))return fail("Unauthorized internal notification.",401);
  let payload;try{payload=JSON.parse(raw);}catch{return fail("Invalid notification payload.");}
  const type=String(payload.type||"");
- if(!["registration_confirmation","registration_update","registration_cancelled","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification","template_preview","admin_invitation","ai_alert"].includes(type))return fail("Unsupported notification type.");
+ if(!["registration_confirmation","registration_update","registration_cancelled","registration_pass_reissued","event_reminder","feedback_invite","feedback_reminder","targeted_announcement","admin_new_registration","support_notification","template_preview","admin_invitation","ai_alert"].includes(type))return fail("Unsupported notification type.");
  const to=String(payload.to||"").trim().toLowerCase();if(!validEmail(to))return fail("Invalid notification recipient.");
  const managed=await managedEventNotificationEmail(env,type,payload);
  if(type==="template_preview"&&!managed)return fail("Template preview was not found.",404);
