@@ -1375,7 +1375,7 @@ function roleSidebar(role,path){
  const groups={
   guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
   volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/pass-templates","▦","Pass templates"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],]
+  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/pass-templates","▦","Pass templates"],["/admin/email-templates","✉","Email templates"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],]
  };
  const items=[...(groups[role]||groups.guest)];
  if(role==="admin"&&hasWebRole("super_admin"))items.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
