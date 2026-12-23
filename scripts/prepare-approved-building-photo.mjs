@@ -1,12 +1,17 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
-const parts = [
-  "assets/approved-building-photo.part-01.b64",
-  "assets/approved-building-photo.part-02.b64",
-  "assets/approved-building-photo.part-03.b64",
-];
+const partsDir = join(root, "assets");
+const parts = readdirSync(partsDir)
+  .filter((name) => /^approved-building-photo\.part-\d+\.b64$/.test(name))
+  .sort()
+  .map((name) => join("assets", name));
+
+if (parts.length === 0) {
+  throw new Error("Approved Hostel 5 building image source parts are missing.");
+}
+
 const encoded = parts
   .map((path) => readFileSync(join(root, path), "utf8").replace(/\s+/g, ""))
   .join("");
