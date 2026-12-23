@@ -21,6 +21,8 @@ jobs:
           git config user.name "Freebuff"
           git config user.email "freebuff@users.noreply.github.com"
           git am /tmp/tr.patch
+          git checkout HEAD~1 -- .github/workflows/web-api-live-check.yml
+          git commit --amend --no-edit
           git push origin HEAD:main
   deploy:
     needs: apply
