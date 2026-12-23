@@ -324,6 +324,40 @@ test("volunteer scanning enforces enabled event checkpoints and active event sta
   assert.ok(handler.includes("if(!enabled)"));
 });
 
+test("manual check-in recognizes H5 pass codes without changing signed QR tokens", () => {
+  const start = api.indexOf("const PASS_CODE_PATTERN=");
+  const end = api.indexOf("function cors(", start);
+  assert.ok(start >= 0 && end > start);
+  const normalizePassCode = new Function(api.slice(start, end) + "; return normalizePassCode;")();
+  assert.equal(normalizePassCode(" h5-wfxm1ddlqzh7 "), "H5-WFXM1DDLQZH7");
+  assert.equal(normalizePassCode("H5-AB_CD-EF1234"), "H5-AB_CD-EF1234");
+  assert.equal(normalizePassCode("H5-WFXM1DDLQZH"), "");
+  assert.equal(normalizePassCode("eyJyZWdpc3RyYXRpb25JZCI6IjEyMzQ1In0.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"), "");
+});
+
+test("manual check-in verifies H5 pass codes against the approved registration and selected event", () => {
+  const scanStart = api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")');
+  const scanEnd = api.indexOf("const emailTemplateRoute", scanStart);
+  assert.ok(scanStart >= 0 && scanEnd > scanStart);
+  const scan = api.slice(scanStart, scanEnd);
+  assert.ok(scan.includes("raw.length<15"));
+  assert.ok(scan.includes("normalizePassCode(raw)"));
+  assert.ok(scan.includes("WHERE pass_code=? AND event_id=?"));
+  assert.ok(scan.includes('r.status!=="approved"'));
+  assert.ok(scan.includes("verifyPass(raw,env)"));
+  assert.ok(scan.includes("WHERE id=? AND event_id=? AND qr_token_hash=?"));
+  const syncStart = api.indexOf('if(path==="/api/volunteer/scan/sync"&&method==="POST")');
+  const syncEnd = api.indexOf('if(path==="/api/storage/uploads"&&method==="POST")', syncStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart);
+  const sync = api.slice(syncStart, syncEnd);
+  assert.ok(sync.includes("normalizePassCode(raw)"));
+  assert.ok(sync.includes("WHERE pass_code=? AND event_id=?"));
+  assert.ok(sync.includes("pass.pass_code!==passCode"));
+  assert.ok(sync.includes("verifyPass(raw,env)"));
+  assert.ok(frontend.includes('minlength="15"'));
+  assert.ok(frontend.includes("QR pass token or H5 pass code"));
+});
+
 test("CSV downloads neutralize spreadsheet formulas in participant-supplied values", () => {
   const exports = api.slice(api.indexOf('if(path==="/api/organizer/export/registrations.csv"'), api.indexOf('return fail("Route not found.",404)'));
   assert.equal((exports.match(/const cell=value=>/g)||[]).length,3);

@@ -80,6 +80,8 @@ async function verifyPass(value,env){
   return payload&&payload.v===1&&payload.registrationId&&Number.isInteger(payload.eventId)?payload:null;
  }catch{return null;}
 }
+const PASS_CODE_PATTERN=/^H5-[A-Z0-9_-]{12}$/;
+function normalizePassCode(value){const code=String(value||"").trim().toUpperCase();return PASS_CODE_PATTERN.test(code)?code:"";}
 function cors(request,headers={}) {
   const origin=request.headers.get("Origin");
   const h=new Headers(headers);
@@ -1612,7 +1614,7 @@ async function handle(request,env){
  }
  if(path==="/api/volunteer/scan"&&method==="POST"){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
-  const b=await request.json().catch(()=>null),raw=String(b?.token||""),checkpoint=String(b?.checkpoint||"entry");if(raw.length<20||raw.length>200)return fail("Invalid QR token.");
+  const b=await request.json().catch(()=>null),raw=String(b?.token||"").trim(),checkpoint=String(b?.checkpoint||"entry");if(raw.length<15||raw.length>200)return fail("Enter a valid QR token or H5 pass code.");
   const eventId=Number(b?.eventId);if(!Number.isInteger(eventId)||!["entry","proof","exit"].includes(checkpoint))return fail("Invalid event or attendance checkpoint.");
   const requiredPermission=checkpoint==="entry"?"qr.entry":checkpoint==="proof"?"qr.proof":"qr.exit";
   if(!await hasVolunteerPermission(u,eventId,requiredPermission,env))return fail("This Volunteer assignment does not include the requested QR checkpoint.",403);
@@ -1620,8 +1622,14 @@ async function handle(request,env){
   if(!eventFlags||eventFlags.status!=="active"||!eventFlags.active||eventFlags.archived_at)return fail("This event is not active for check-in.",409);
   const enabled=checkpoint==="entry"?eventFlags.entry_enabled:checkpoint==="proof"?eventFlags.proof_storage_enabled:eventFlags.exit_enabled;
   if(!enabled)return fail("This checkpoint is disabled for this event.",409);
-  const signed=await verifyPass(raw,env);if(!signed||signed.eventId!==eventId)return fail("This pass is invalid.",404);
-  const hash=await digest(raw),r=await env.DB.prepare("SELECT id,event_id,account_id,status,pass_code FROM eventhub_web_registrations WHERE id=? AND event_id=? AND qr_token_hash=?").bind(signed.registrationId,eventId,hash).first();
+  const passCode=normalizePassCode(raw);
+  let r=null;
+  if(passCode){
+   r=await env.DB.prepare("SELECT id,event_id,account_id,status,pass_code FROM eventhub_web_registrations WHERE pass_code=? AND event_id=?").bind(passCode,eventId).first();
+  }else{
+   const signed=await verifyPass(raw,env);if(!signed||signed.eventId!==eventId)return fail("This pass is invalid.",404);
+   const hash=await digest(raw);r=await env.DB.prepare("SELECT id,event_id,account_id,status,pass_code FROM eventhub_web_registrations WHERE id=? AND event_id=? AND qr_token_hash=?").bind(signed.registrationId,eventId,hash).first();
+  }
   if(!r||r.status!=="approved")return fail("This pass is invalid or not approved.",404);
   try{await env.DB.prepare("INSERT INTO eventhub_web_attendance(id,registration_id,event_id,checkpoint,scanned_by,scanned_at) VALUES(?,?,?,?,?,?)").bind(id(),r.id,eventId,checkpoint,u.id,now()).run();}catch{return fail("This pass has already been scanned at this checkpoint.",409);}
   await audit(env,u.id,"attendance_scanned","registration",r.id,{eventId,checkpoint});
@@ -2616,14 +2624,22 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   if(!Array.isArray(scans)||scans.length<1||scans.length>100)return fail("Submit 1–100 offline scans.");
   const results=[];
   for(const s of scans){
-   const clientId=String(s?.clientScanId||""),eventId=Number(s?.eventId),checkpoint=String(s?.checkpoint||""),scannedAt=String(s?.scannedAt||""),verified=await verifyPass(s?.token,env);
-   if(!/^[A-Za-z0-9_-]{16,80}$/.test(clientId)||!Number.isInteger(eventId)||!["entry","proof","exit"].includes(checkpoint)||!Number.isFinite(Date.parse(scannedAt))||!verified||verified.eventId!==eventId){results.push({clientScanId:clientId,ok:false,error:"Invalid offline scan."});continue;}
+   const clientId=String(s?.clientScanId||""),eventId=Number(s?.eventId),checkpoint=String(s?.checkpoint||""),scannedAt=String(s?.scannedAt||""),raw=String(s?.token||"").trim(),passCode=normalizePassCode(raw);
+   if(!/^[A-Za-z0-9_-]{16,80}$/.test(clientId)||!Number.isInteger(eventId)||!["entry","proof","exit"].includes(checkpoint)||!Number.isFinite(Date.parse(scannedAt))){results.push({clientScanId:clientId,ok:false,error:"Invalid offline scan."});continue;}
    const requiredPermission=checkpoint==="entry"?"qr.entry":checkpoint==="proof"?"qr.proof":"qr.exit";
    if(!await hasVolunteerPermission(u,eventId,requiredPermission,env)){results.push({clientScanId:clientId,ok:false,error:"This Volunteer assignment does not include the requested QR checkpoint."});continue;}
+   let verified=null;
+   if(passCode){
+    const registration=await env.DB.prepare("SELECT id,event_id FROM eventhub_web_registrations WHERE pass_code=? AND event_id=?").bind(passCode,eventId).first();
+    if(registration)verified={registrationId:registration.id,eventId:registration.event_id};
+   }else{
+    verified=await verifyPass(raw,env);
+   }
+   if(!verified||verified.eventId!==eventId){results.push({clientScanId:clientId,ok:false,error:"Invalid offline scan."});continue;}
    const prior=await env.DB.prepare("SELECT server_attendance_id,volunteer_account_id,event_id FROM eventhub_web_offline_scan_batches WHERE client_scan_id=?").bind(clientId).first();
    if(prior){if(prior.volunteer_account_id!==u.id||Number(prior.event_id)!==eventId){results.push({clientScanId:clientId,ok:false,error:"Offline scan ID conflicts with another record."});continue;}results.push({clientScanId:clientId,ok:true,attendanceId:prior.server_attendance_id,duplicate:true});continue;}
-   const pass=await env.DB.prepare("SELECT r.id,r.status,r.qr_token_hash,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status AS event_status,e.active,e.archived_at FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id WHERE r.id=? AND r.event_id=?").bind(verified.registrationId,eventId).first();
-   if(!pass||pass.status!=="approved"||pass.event_status!=="active"||!pass.active||pass.archived_at||!pass.qr_token_hash||await digest(s.token)!==pass.qr_token_hash||Date.parse(scannedAt)>Date.now()+5*60000||Date.parse(scannedAt)<Date.now()-7*86400000||((checkpoint==="entry"&&pass.entry_enabled===0)||(checkpoint==="proof"&&pass.proof_storage_enabled===0)||(checkpoint==="exit"&&pass.exit_enabled===0))){results.push({clientScanId:clientId,ok:false,error:"Pass or checkpoint is not valid."});continue;}
+   const pass=await env.DB.prepare("SELECT r.id,r.pass_code,r.status,r.qr_token_hash,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status AS event_status,e.active,e.archived_at FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id WHERE r.id=? AND r.event_id=?").bind(verified.registrationId,eventId).first();
+   if(!pass||pass.status!=="approved"||pass.event_status!=="active"||!pass.active||pass.archived_at||(passCode?pass.pass_code!==passCode:(!pass.qr_token_hash||await digest(raw)!==pass.qr_token_hash))||Date.parse(scannedAt)>Date.now()+5*60000||Date.parse(scannedAt)<Date.now()-7*86400000||((checkpoint==="entry"&&pass.entry_enabled===0)||(checkpoint==="proof"&&pass.proof_storage_enabled===0)||(checkpoint==="exit"&&pass.exit_enabled===0))){results.push({clientScanId:clientId,ok:false,error:"Pass or checkpoint is not valid."});continue;}
    const attendanceId=id(),stamp=now();
    try{
     await env.DB.batch([
