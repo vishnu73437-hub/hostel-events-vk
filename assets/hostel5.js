@@ -273,11 +273,13 @@ function ensurePwaBanners(){
 function updatePwaBanners(){
  ensurePwaBanners();
  const offlineBanner=document.getElementById("pwa-offline-banner");
- if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";}
+ if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
  const installBanner=document.getElementById("pwa-install-banner");
  if(installBanner){
-  const show=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!window.matchMedia("(display-mode: standalone)").matches;
+  const show=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!window.matchMedia("(display-mode: standalone)").matches&&navigator.onLine;
   installBanner.style.display=show?"flex":"none";
+  const text=installBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.";
+  const installBtn=installBanner.querySelector("button");if(installBtn)installBtn.textContent=state.lang==="ru"?"Установить":"Install";
  }
 }
 function openModal(title,body){

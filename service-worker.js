@@ -22,10 +22,12 @@ const SHELL = [
 async function precacheShell() {
   const cache = await caches.open(CACHE);
   await Promise.all(SHELL.map(async path => {
-    const request = new Request(path, { cache: "reload" });
-    const response = await fetch(request);
-    if (!response.ok) throw new Error("PWA shell asset failed to load: " + path);
-    await cache.put(request, response);
+    try {
+      const request = new Request(path, { cache: "reload" });
+      const response = await fetch(request);
+      if (!response.ok) return;
+      await cache.put(request, response);
+    } catch {}
   }));
 }
 
