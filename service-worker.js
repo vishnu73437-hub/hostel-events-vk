@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "eventhub-shell-";
-const CACHE = CACHE_PREFIX + "v16";
+const CACHE = CACHE_PREFIX + "v17";
 const SHELL = [
   "/",
   "/index.html",
@@ -15,7 +15,8 @@ const SHELL = [
   "/assets/pwa-icon-180.png",
   "/assets/pwa-icon-192.png",
   "/assets/pwa-icon-512.png",
-  "/site.webmanifest"
+  "/site.webmanifest",
+  "/offline.html"
 ];
 
 async function precacheShell() {
@@ -67,6 +68,8 @@ async function networkFirst(request, fallbackPath) {
       const fallback = await cache.match(fallbackPath);
       if (fallback) return fallback;
     }
+    const offlinePage = await cache.match("/offline.html");
+    if (offlinePage) return offlinePage;
     return new Response("EventHub is offline and this resource is not cached.", {
       status: 503,
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }

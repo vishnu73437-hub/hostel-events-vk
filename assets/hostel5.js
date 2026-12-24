@@ -56,6 +56,8 @@ const state = {
   publicFeedback: {},
   publicConfig: {turnstileSiteKey:""},
   doorMode: false,
+  pwaInstallPrompt: null,
+  pwaInstallDismissed: false,
   recentScans: [],
   offlineRejectedScans: [],
   adminAttendanceEventId: "",
@@ -251,6 +253,33 @@ function toast(message){
  const item=document.createElement("div");item.className="toast";item.textContent=message;stack.appendChild(item);
  window.setTimeout(()=>item.remove(),4300);
 }
+function ensurePwaBanners(){
+ if(!document.getElementById("pwa-offline-banner")){
+  const banner=document.createElement("div");banner.id="pwa-offline-banner";banner.setAttribute("role","status");banner.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9998;display:none;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#3a1f1f;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:14px/1.4 Arial,sans-serif";
+  const text=document.createElement("span");text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";
+  banner.appendChild(text);document.body.appendChild(banner);
+ }
+ if(!document.getElementById("pwa-install-banner")){
+  const banner=document.createElement("div");banner.id="pwa-install-banner";banner.setAttribute("role","dialog");banner.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9997;display:none;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#10243e;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:14px/1.4 Arial,sans-serif;flex-wrap:wrap";
+  const text=document.createElement("span");text.textContent=state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.";
+  const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px";
+  const installBtn=document.createElement("button");installBtn.type="button";installBtn.textContent=state.lang==="ru"?"Установить":"Install";installBtn.style.cssText="border:0;border-radius:8px;padding:7px 12px;background:#8ee8ee;color:#10243e;font-weight:700;cursor:pointer";
+  installBtn.addEventListener("click",async()=>{const prompt=state.pwaInstallPrompt;if(!prompt)return;try{prompt.prompt();await prompt.userChoice;}catch{}state.pwaInstallPrompt=null;updatePwaBanners();});
+  const dismissBtn=document.createElement("button");dismissBtn.type="button";dismissBtn.textContent="×";dismissBtn.setAttribute("aria-label","Dismiss");dismissBtn.style.cssText="border:0;background:transparent;color:#fff;font-size:18px;cursor:pointer";
+  dismissBtn.addEventListener("click",()=>{state.pwaInstallDismissed=true;updatePwaBanners();});
+  actions.append(installBtn,dismissBtn);banner.append(text,actions);document.body.appendChild(banner);
+ }
+}
+function updatePwaBanners(){
+ ensurePwaBanners();
+ const offlineBanner=document.getElementById("pwa-offline-banner");
+ if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";}
+ const installBanner=document.getElementById("pwa-install-banner");
+ if(installBanner){
+  const show=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!window.matchMedia("(display-mode: standalone)").matches;
+  installBanner.style.display=show?"flex":"none";
+ }
+}
 function openModal(title,body){
  $("#modal-root").innerHTML='<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="'+safeText(title)+'"><div class="modal-head"><div><div class="eyebrow">'+t("brand")+'</div><h3>'+safeText(title)+'</h3></div><button class="modal-x" data-action="close-modal" aria-label="Close">×</button></div>'+body+'</section></div>';
 }
@@ -274,7 +303,7 @@ function authNotice(message,kind="success"){
  node.className="notice "+(kind==="error"?"warning":"success");node.textContent=message;
 }
 function setLanguage(){
- state.lang=state.lang==="en"?"ru":"en";savePref("hostel5-lang",state.lang);render();
+ state.lang=state.lang==="en"?"ru":"en";savePref("hostel5-lang",state.lang);render();ensurePwaBanners();updatePwaBanners();
 }
 function setTheme(){
  state.theme=state.theme==="system"?"light":state.theme==="light"?"dark":"system";savePref("hostel5-theme",state.theme);render();
@@ -2440,6 +2469,10 @@ async function restoreOAuthSession(){
   return false;
  }
 }
+window.addEventListener("beforeinstallprompt",(event)=>{event.preventDefault();state.pwaInstallPrompt=event;updatePwaBanners();});
+window.addEventListener("appinstalled",()=>{state.pwaInstallPrompt=null;updatePwaBanners();});
+window.addEventListener("online",()=>updatePwaBanners());
+window.addEventListener("offline",()=>updatePwaBanners());
 async function bootEventHub(){
  setupSessionSync();
  const oauthRestored=await restoreOAuthSession();
@@ -2456,6 +2489,7 @@ async function bootEventHub(){
  const path=currentRoute();
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
  render();
+ ensurePwaBanners();updatePwaBanners();
  if(state.oauthError)authNotice(state.oauthError,"error");
 }
 bootEventHub();
