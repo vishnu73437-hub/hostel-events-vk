@@ -2230,7 +2230,13 @@ test("public catalogue and announcement reads use D1 replica-capable unconstrain
 
 
 test("Live API smoke treats the retired Organizer shifts route as absent while real protected routes retain 401/403 checks",()=>{
- assert.ok(smokeWorkflow.includes("check_not_found POST /api/organizer/shifts"));
+ for (const route of [
+  "check_not_found POST /api/organizer/shifts",
+  "check_not_found GET /api/volunteer/shifts",
+  "check_not_found POST /api/volunteer/shifts/respond"
+ ]) assert.ok(smokeWorkflow.includes(route), route + " must expect the intentionally retired route to return 404");
  assert.ok(!smokeWorkflow.includes("check_unauthorized POST /api/organizer/shifts"));
+ assert.ok(!smokeWorkflow.includes("check_unauthorized GET /api/volunteer/shifts"));
+ assert.ok(!smokeWorkflow.includes("check_unauthorized POST /api/volunteer/shifts/respond"));
  assert.ok(smokeWorkflow.includes('case "$code" in 401|403)'));
 });
