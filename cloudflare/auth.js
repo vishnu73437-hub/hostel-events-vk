@@ -1,7 +1,7 @@
 import { encodeBase32, decryptTotpSecret, encryptTotpSecret, verifyTotp } from "./mfa-crypto.js";
 import { computeSessionExpiry } from "./session-expiry.js";
 const encoder = new TextEncoder();
-const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
+const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","content-security-policy":"default-src 'none'; frame-ancestors 'none'",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
 const now = () => new Date().toISOString();
 const hex = bytes => [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");

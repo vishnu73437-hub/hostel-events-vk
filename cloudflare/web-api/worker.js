@@ -88,6 +88,11 @@ function cors(request,headers={}) {
   const h=new Headers(headers);
   h.set("Vary","Origin");
   if(origin===ORIGIN){h.set("Access-Control-Allow-Origin",ORIGIN);h.set("Access-Control-Allow-Headers","Accept, Content-Type, Authorization");h.set("Access-Control-Allow-Methods","GET, POST, PUT, PATCH, DELETE, OPTIONS");h.set("Access-Control-Max-Age","86400");}
+  h.set("X-Content-Type-Options","nosniff");
+  h.set("X-Frame-Options","DENY");
+  h.set("Referrer-Policy","strict-origin-when-cross-origin");
+  h.set("Permissions-Policy","camera=(), microphone=(), geolocation=(), payment=()");
+  h.set("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'");
   return h;
 }
 async function account(request,env){
