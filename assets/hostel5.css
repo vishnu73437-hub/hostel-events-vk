@@ -942,4 +942,3 @@ th,td{white-space:normal}
 #pwa-install-banner button{background:#e4e2e9!important;color:#101015!important;border:1px solid #e4e2e9!important;border-radius:999px!important;min-height:40px!important;padding:0 16px!important;font-weight:700!important}
 #pwa-install-banner button+button{background:transparent!important;color:#e4e2e9!important;border-color:transparent!important}
 /* Legal pages: placeholder marks and third-party list. */
-.legal-tbc{color:var(--accent);font-weight:700}
