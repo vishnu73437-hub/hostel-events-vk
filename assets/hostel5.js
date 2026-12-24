@@ -414,7 +414,7 @@ document.addEventListener("click",async ev=>{
  if(action==="category-go"){state.category=actionEl.dataset.category;state.query="";go("/events");return;}
  if(action==="filter-category"){state.category=actionEl.dataset.category;render();return;}
  if(action==="clear-filters"){state.category="All";state.query="";state.eventDateFilter="all";state.eventAvailabilityFilter="all";render();return;}
- if(action==="share"){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(location.href).then(()=>toast(state.lang==="en"?"Link copied":"Ссылка скопирована")).catch(()=>toast(location.href));}else toast(location.href);return;}
+ if(action==="share"){const shareUrl=location.href;const shareTitle=document.title||"EventHub";if(navigator.share){navigator.share({title:shareTitle,url:shareUrl}).catch(()=>{});return;}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(shareUrl).then(()=>toast(state.lang==="en"?"Link copied":"Ссылка скопирована")).catch(()=>toast(shareUrl));}else toast(shareUrl);return;}
  if(action==="calendar-prev"){state.calendarMonth=Math.max(0,state.calendarMonth-1);render();return;}
  if(action==="calendar-next"){state.calendarMonth=Math.min(2,state.calendarMonth+1);render();return;}
  if(action==="fake-action"){toast(t("demoOnly"));return;}
@@ -701,7 +701,12 @@ async function loadPublicEvents(){
   const rows=Array.isArray(p.events)?p.events:[];
   events=rows.map(row=>{const media=mapEventMedia(row.media);return {id:String(row.id),name:{en:String(row.title_en||row.name||""),ru:String(row.title_ru||row.name||"")},desc:{en:String(row.description_en||row.description||""),ru:String(row.description_ru||row.description||"")},event_date:row.event_date||"",date:row.event_date||"",time:row.event_time||"",venue:row.venue||"",category:row.category||"community",status:row.status||"",registration_open:row.registration_open===true,registration_schema:row.registration_schema||[],price:row.payment_mode==="free"?"Free":"Manual payment",capacity:row.capacity||null,sessions:["Main session"],media,cover_image_url:absoluteEventMediaUrl(row.cover_image_url)||((media.find(item=>item.is_cover)||{}).url||"")};});
   eventsLoadState="ready";eventsLoadError="";
- }catch(error){events=[];eventsLoadState="error";eventsLoadError=error.message||"Catalogue unavailable";}
+  try{sessionStorage.setItem("eventhub-events-cache",JSON.stringify(events));}catch{}
+ }catch(error){
+  let restored=false;
+  try{const cached=sessionStorage.getItem("eventhub-events-cache");if(cached){events=JSON.parse(cached);eventsLoadState="ready";eventsLoadError="";restored=true;}}catch{}
+  if(!restored){events=[];eventsLoadState="error";eventsLoadError=error.message||"Catalogue unavailable";}
+ }
  if(["/","/events","/calendar"].includes(currentRoute()))render();
 }
 async function loadPublicAnnouncements(){
