@@ -260,7 +260,7 @@ function ensurePwaBanners(){
   banner.appendChild(text);document.body.appendChild(banner);
  }
  if(!document.getElementById("pwa-install-banner")){
-  const banner=document.createElement("div");banner.id="pwa-install-banner";banner.setAttribute("role","dialog");banner.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9997;display:none;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#10243e;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:14px/1.4 Arial,sans-serif;flex-wrap:wrap";
+  const banner=document.createElement("div");banner.id="pwa-install-banner";banner.setAttribute("role","status");banner.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9997;display:none;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#10243e;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:14px/1.4 Arial,sans-serif;flex-wrap:wrap";
   const text=document.createElement("span");text.textContent=state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.";
   const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px";
   const installBtn=document.createElement("button");installBtn.type="button";installBtn.textContent=state.lang==="ru"?"Установить":"Install";installBtn.style.cssText="border:0;border-radius:8px;padding:7px 12px;background:#8ee8ee;color:#10243e;font-weight:700;cursor:pointer";
@@ -270,14 +270,16 @@ function ensurePwaBanners(){
   actions.append(installBtn,dismissBtn);banner.append(text,actions);document.body.appendChild(banner);
  }
 }
+function isMobileViewport(){try{return window.matchMedia("(max-width: 820px)").matches;}catch{return window.innerWidth<=820;}}
 function updatePwaBanners(){
  ensurePwaBanners();
  const offlineBanner=document.getElementById("pwa-offline-banner");
- if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
+ if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";offlineBanner.style.bottom=isMobileViewport()?"72px":"12px";const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
  const installBanner=document.getElementById("pwa-install-banner");
  if(installBanner){
-  const show=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!window.matchMedia("(display-mode: standalone)").matches&&navigator.onLine;
+  const show=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!window.matchMedia("(display-mode: standalone)").matches&&navigator.onLine&&isMobileViewport();
   installBanner.style.display=show?"flex":"none";
+  installBanner.style.bottom=isMobileViewport()?"72px":"12px";
   const text=installBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.";
   const installBtn=installBanner.querySelector("button");if(installBtn)installBtn.textContent=state.lang==="ru"?"Установить":"Install";
  }
@@ -2475,6 +2477,7 @@ window.addEventListener("beforeinstallprompt",(event)=>{event.preventDefault();s
 window.addEventListener("appinstalled",()=>{state.pwaInstallPrompt=null;updatePwaBanners();});
 window.addEventListener("online",()=>updatePwaBanners());
 window.addEventListener("offline",()=>updatePwaBanners());
+window.addEventListener("resize",()=>updatePwaBanners());
 async function bootEventHub(){
  setupSessionSync();
  const oauthRestored=await restoreOAuthSession();

@@ -27,7 +27,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .brand-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#62dce8,#8c9bff 58%,#c49bff);color:#08172a;font:800 16px Manrope;box-shadow:0 8px 26px rgba(90,203,224,.22),inset 0 1px 0 rgba(255,255,255,.65)}
 .brand-title{font:800 14px/1.2 Manrope;letter-spacing:.015em}
 .brand-sub{color:var(--muted);font-size:10px;letter-spacing:.09em;text-transform:uppercase;margin-top:3px}
-.topnav{display:flex;align-items:center;gap:5px;flex:1}
+.topnav{display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none}.topnav::-webkit-scrollbar{display:none}
 .topnav a{padding:10px 12px;color:#b8c5da;font-size:12px;font-weight:650;border-radius:12px;transition:.18s}
 .topnav a:hover,.topnav a.active{background:rgba(255,255,255,.075);color:#fff}
 .header-actions{display:flex;align-items:center;gap:8px}
