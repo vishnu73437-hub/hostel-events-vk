@@ -19,7 +19,15 @@ function requestOwnerMfaCode(){
 }
 async function request(path,options={},retry=false){
  const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(token()?{"Authorization":"Bearer "+token()}:{} )};
- const response=await fetch(API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store"});
+ const controller=new AbortController();
+ const timeout=window.setTimeout(()=>controller.abort(),12000);
+ let response;
+ try{
+  response=await fetch(API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store",signal:controller.signal});
+ }catch(error){
+  if(error?.name==="AbortError")throw new Error("Super Admin service timed out after 12 seconds. Check your connection and retry.");
+  throw new Error(error?.message||"Super Admin service is unreachable.");
+ }finally{window.clearTimeout(timeout);}
  const payload=await response.json().catch(()=>({ok:false,message:"Invalid server response."}));
  if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!retry){
   const challenge=await request("/auth/mfa/step-up/start",{method:"POST",body:{}});
@@ -104,6 +112,7 @@ async function mount(){
  if(!root.dataset.bound){
   root.dataset.bound="1";
   root.addEventListener("click",async ev=>{
+   if(ev.target.closest("[data-ai-retry]")){void refresh(root);return;}
    const tab=ev.target.closest("[data-ai-tab]");if(tab){state.error="";state.tab=tab.dataset.aiTab;renderContent(root);if(state.tab==="approvals")await refresh(root);else if(["security","database","analytics","deployments","backups","access"].includes(state.tab)){try{state.intelligence=await request("/api/super-admin/ai/intelligence?kind="+state.tab);renderContent(root);}catch(e){state.error=e.message;renderContent(root);}}return;}
    if(ev.target.closest("[data-ai-new]")){try{const r=await request("/api/super-admin/ai/conversations",{method:"POST",body:{}});state.conversationId=r.conversation.id;state.messages=[];await refresh(root);state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
    const conv=ev.target.closest("[data-ai-conversation]");if(conv){state.conversationId=conv.dataset.aiConversation;try{const r=await request("/api/super-admin/ai/conversations/"+state.conversationId+"/messages");state.messages=r.messages||[];state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
