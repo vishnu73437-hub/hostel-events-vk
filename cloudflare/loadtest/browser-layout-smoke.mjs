@@ -3,9 +3,12 @@ import { chromium, webkit } from "playwright";
 
 const target = process.env.EVENTHUB_TARGET_URL || "http://127.0.0.1:4173";
 const cases = [
+  { name: "Compact mobile", width: 320, height: 740, isMobile: true, hasTouch: true },
   { name: "Android-sized mobile", width: 412, height: 915, isMobile: true, hasTouch: true },
   { name: "iPhone-sized mobile", width: 390, height: 844, isMobile: true, hasTouch: true },
-  { name: "iPad-sized tablet", width: 820, height: 1180, isMobile: true, hasTouch: true },
+  { name: "iPad-sized tablet", width: 768, height: 1024, isMobile: true, hasTouch: true },
+  { name: "Mobile navigation breakpoint", width: 820, height: 1180, isMobile: true, hasTouch: true },
+  { name: "Compact desktop navigation breakpoint", width: 840, height: 900, isMobile: false, hasTouch: false },
   { name: "Desktop", width: 1440, height: 900, isMobile: false, hasTouch: false }
 ];
 const results = [];
@@ -47,6 +50,31 @@ for (const engine of [
       assert.ok(home.shellVisible, engine.name + " " + device.name + ": homepage shell missing");
       assert.ok(home.navigation, engine.name + " " + device.name + ": primary navigation missing");
       assert.ok(home.documentWidth <= home.viewport + 2, engine.name + " " + device.name + ": horizontal overflow (" + home.documentWidth + " > " + home.viewport + ")");
+      const usesMobileNavigation = device.width <= 820;
+      const navigationSelector = usesMobileNavigation
+        ? '#mobile-bottom a[data-route="/events"]'
+        : '#site-header nav.topnav a[data-route="/events"]';
+      const eventsNavigationLink = page.locator(navigationSelector);
+      assert.equal(await eventsNavigationLink.isVisible(), true, engine.name + " " + device.name + ": expected navigation link is not visible");
+      await eventsNavigationLink.click();
+      await page.waitForFunction(() => location.hash === "#/events", null, { timeout: 8000 });
+      await page.waitForSelector("#event-results", { timeout: 12000 });
+      assert.match(await eventsNavigationLink.getAttribute("class") || "", /\bactive\b/, engine.name + " " + device.name + ": clicked navigation item did not become active");
+      const navigationState = await page.evaluate(() => ({
+        mobileVisible: getComputedStyle(document.querySelector("#mobile-bottom")).display !== "none",
+        topVisible: getComputedStyle(document.querySelector("#site-header nav.topnav")).display !== "none"
+      }));
+      assert.equal(navigationState.mobileVisible, usesMobileNavigation, engine.name + " " + device.name + ": mobile navigation visibility is wrong");
+      assert.equal(navigationState.topVisible, !usesMobileNavigation, engine.name + " " + device.name + ": desktop navigation visibility is wrong");
+      const updatePromptOverlap = await page.evaluate(() => {
+        const banner = document.querySelector("#eventhub-update-banner");
+        const mobileNav = document.querySelector("#mobile-bottom");
+        if (!banner || !mobileNav || getComputedStyle(mobileNav).display === "none") return false;
+        const promptRect = banner.getBoundingClientRect();
+        const navRect = mobileNav.getBoundingClientRect();
+        return promptRect.bottom > navRect.top && promptRect.top < navRect.bottom;
+      });
+      assert.equal(updatePromptOverlap, false, engine.name + " " + device.name + ": PWA update prompt overlaps mobile navigation");
       for (const route of publicRoutes) {
         const selector = route === "/events" ? "#event-results" :
           route === "/login" ? 'form[data-form="login"]' :
@@ -87,6 +115,14 @@ for (const engine of [
           payload = { ok: true, overview: { accounts: 2, assignedUsers: 1, openIncidents: 0, openAlerts: 0 } };
         } else if (url.pathname === "/api/super-admin/users") {
           payload = { ok: true, users: [] };
+        } else if (url.pathname === "/api/super-admin/ai/status") {
+          payload = { ok: true, status: { model: "@cf/zai-org/glm-4.7-flash", provider: "Cloudflare Workers AI", bindingAvailable: true, enabled: false, emergencyShutdown: false, retentionDays: 90, dailyBudgetUsd: 5, monthlyBudgetUsd: 50, dailyNeuronLimit: 7000, freeAllowanceNeurons: 10000, usage: { todayUsd: 0, monthUsd: 0, todayNeurons: 0, monthNeurons: 0, reservedNeurons: 0 }, ready: false } };
+        } else if (url.pathname === "/api/super-admin/ai/conversations") {
+          payload = { ok: true, conversations: [] };
+        } else if (url.pathname === "/api/super-admin/ai/approvals") {
+          payload = { ok: true, approvals: [] };
+        } else if (url.pathname === "/api/super-admin/ai/overview") {
+          payload = { ok: true, platform: { source: "browser-smoke", observedAt: new Date().toISOString(), facts: {} }, alerts: [], runs: [], securityEvents: [] };
         } else if (url.pathname === "/api/super-admin/providers") {
           await new Promise(resolve => setTimeout(resolve, 6000));
           window.__providerProbeCompleted = true;
@@ -131,8 +167,12 @@ for (const engine of [
       "Provider loading state missing. app=" + ownerCoreText.slice(0, 1800) + "; requests=" + JSON.stringify(await ownerPage.evaluate(() => window.__ownerApiRequests)));
     await ownerPage.waitForFunction(() => document.querySelector("#app")?.innerText.includes("Mock provider"), null, { timeout: 12000 });
     assert.equal(await ownerPage.evaluate(() => window.__providerProbeCompleted), true);
+    await ownerPage.waitForSelector(".eventhub-ai-panel", { timeout: 5000 });
+    const aiPanelText = await ownerPage.locator("#eh-ai-content").innerText();
+    assert.doesNotMatch(aiPanelText, /undefined is not an object|incomplete status response/i,
+      engine.name + ": Super Admin AI panel rendered a malformed status response: " + aiPanelText.slice(0, 1000));
     assert.equal(ownerErrors.length, 0, engine.name + ": Super Admin mock workspace produced browser errors: " + ownerErrors.join("; "));
-    results.push({ engine: engine.name, device: "Super Admin delayed-provider isolation", status: "passed", coreLoadMs: ownerCoreLoadMs, providerProbe: "background" });
+    results.push({ engine: engine.name, device: "Super Admin delayed-provider and AI status isolation", status: "passed", coreLoadMs: ownerCoreLoadMs, providerProbe: "background", aiStatusContract: "passed" });
     await ownerContext.close();
 
 

@@ -96,7 +96,9 @@ async function refresh(root){
    request("/api/super-admin/ai/approvals"),
    request("/api/super-admin/ai/overview")
   ]);
-  state.status=status.status;state.conversations=conversations.conversations||[];state.approvals=approvals.approvals||[];state.platformOverview=platformOverview;
+  const statusData=status?.status;
+  if(!statusData||typeof statusData!=="object"||Array.isArray(statusData))throw new Error("Super Admin AI returned an incomplete status response. Please retry.");
+  state.status=statusData;state.conversations=conversations.conversations||[];state.approvals=approvals.approvals||[];state.platformOverview=platformOverview;
   if(state.conversationId&&!state.conversations.some(c=>c.id===state.conversationId))state.conversationId="";
   if(state.conversationId){const m=await request("/api/super-admin/ai/conversations/"+state.conversationId+"/messages");state.messages=m.messages||[];}
   else state.messages=[];

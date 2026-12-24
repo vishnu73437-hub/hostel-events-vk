@@ -145,3 +145,11 @@ test("Super Admin AI frontend bounds stalled requests and exposes an in-panel re
  assert.match(uiSource,/12 seconds/);
  assert.match(uiSource,/data-ai-retry/);
 });
+
+
+test("Super Admin AI validates the status envelope before reading readiness and returns a retryable error",()=>{
+ assert.match(uiSource,/const statusData=status\?\.status/);
+ assert.match(uiSource,/incomplete status response\. Please retry\./);
+ assert.match(uiSource,/typeof statusData!=="object"/);
+ assert.match(uiSource,/Array\.isArray\(statusData\)/);
+});
