@@ -19,8 +19,16 @@ function requestOwnerMfaCode(){
 }
 async function request(path,options={},retry=false){
  const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(token()?{"Authorization":"Bearer "+token()}:{} )};
- const response=await fetch(API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store"});
- const payload=await response.json().catch(()=>({ok:false,message:"Invalid server response."}));
+ const controller=new AbortController();
+ const timeout=window.setTimeout(()=>controller.abort(),12000);
+ let response,payload;
+ try{
+  response=await fetch(API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store",signal:controller.signal});
+  payload=await response.json().catch(()=>({ok:false,message:"Invalid server response."}));
+ }catch(error){
+  if(error?.name==="AbortError")throw new Error("Super Admin service timed out after 12 seconds. Check your connection and retry.");
+  throw new Error(error?.message||"Super Admin service is unreachable.");
+ }finally{window.clearTimeout(timeout);}
  if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!retry){
   const challenge=await request("/auth/mfa/step-up/start",{method:"POST",body:{}});
   const code=await requestOwnerMfaCode();
@@ -37,7 +45,7 @@ function shell(){
  '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap"><div><div class="eyebrow">EVENTHUB · OWNER INTELLIGENCE</div><h2 style="margin:6px 0">Super Admin AI</h2><p class="muted" style="margin:0">Enterprise operational intelligence · '+MODEL_LABEL+'</p></div><span class="badge" id="eh-ai-state">Connecting…</span></div>'+
  '<nav class="toolbar" aria-label="Super Admin AI navigation" style="margin:18px 0;gap:8px;flex-wrap:wrap">'+
  [['overview','Overview'],['assistant','AI Assistant'],['security','Security'],['database','Database'],['analytics','Analytics'],['deployments','Deployments'],['backups','Backups'],['access','Access audit'],['approvals','Approval Centre'],['settings','AI Settings']].map(([key,label])=>'<button type="button" class="btn btn-small '+(state.tab===key?'btn-primary':'btn-ghost')+'" data-ai-tab="'+key+'">'+label+'</button>').join("")+'</nav>'+
- '<div id="eh-ai-content"><p class="muted">Loading owner-only AI services…</p></div>'+
+ '<div id="eh-ai-content"><p class="muted" role="status" aria-live="polite">Loading owner-only AI services…</p></div>'+
  '<p class="tiny muted" style="margin:16px 0 0">AI suggestions are advisory. Approval does not execute a production action. EventHub core services and deterministic monitoring remain independent of AI.</p></section>';
 }
 function overview(){
@@ -77,7 +85,7 @@ function intelligence(){
 function renderContent(root){
  const target=root.querySelector("#eh-ai-content");if(!target)return;
  const content=state.tab==="assistant"?assistant():state.tab==="approvals"?approvals():state.tab==="settings"?settings():["security","database","analytics","deployments","backups","access"].includes(state.tab)?intelligence():overview();
- target.innerHTML=(state.error?'<div class="notice">'+esc(state.error)+'</div>':"")+content;
+ target.innerHTML=(state.error?'<div class="notice" role="alert">'+esc(state.error)+' <button type="button" class="btn btn-small btn-ghost" data-ai-retry>Retry</button></div>':"")+content;
 }
 async function refresh(root){
  state.loading=true;state.error="";
@@ -104,6 +112,7 @@ async function mount(){
  if(!root.dataset.bound){
   root.dataset.bound="1";
   root.addEventListener("click",async ev=>{
+   if(ev.target.closest("[data-ai-retry]")){void refresh(root);return;}
    const tab=ev.target.closest("[data-ai-tab]");if(tab){state.error="";state.tab=tab.dataset.aiTab;renderContent(root);if(state.tab==="approvals")await refresh(root);else if(["security","database","analytics","deployments","backups","access"].includes(state.tab)){try{state.intelligence=await request("/api/super-admin/ai/intelligence?kind="+state.tab);renderContent(root);}catch(e){state.error=e.message;renderContent(root);}}return;}
    if(ev.target.closest("[data-ai-new]")){try{const r=await request("/api/super-admin/ai/conversations",{method:"POST",body:{}});state.conversationId=r.conversation.id;state.messages=[];await refresh(root);state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
    const conv=ev.target.closest("[data-ai-conversation]");if(conv){state.conversationId=conv.dataset.aiConversation;try{const r=await request("/api/super-admin/ai/conversations/"+state.conversationId+"/messages");state.messages=r.messages||[];state.tab="assistant";renderContent(root);}catch(e){state.error=e.message;renderContent(root);}return;}
