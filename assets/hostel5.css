@@ -896,3 +896,11 @@ article.pass-preview.pass-cat-other{background-image:linear-gradient(135deg,#264
 
 /* Keep the PWA update prompt clear of the fixed mobile navigation and its safe-area inset. */
 @media(max-width:820px){#eventhub-update-banner{bottom:calc(78px + env(safe-area-inset-bottom)) !important;z-index:59 !important}}
+
+
+/* Mobile workspace navigation: keep the active section visible and make tab scrolling predictable. */
+@media (max-width:820px){
+  .workspace .sidebar{scroll-snap-type:x proximity;scroll-padding-inline:12px;overscroll-behavior-x:contain;touch-action:pan-x pan-y;}
+  .workspace .sidebar .side-link{scroll-snap-align:center;scroll-margin-inline:12px;}
+  .workspace .sidebar .side-link.active{outline:1px solid rgba(132,220,229,.35);outline-offset:-1px;}
+}
