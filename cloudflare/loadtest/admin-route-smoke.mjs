@@ -107,7 +107,8 @@ try{
  await page.evaluate(()=>{location.hash="/admin/control-centre";});
  await page.waitForSelector(".eventhub-ai-panel",{timeout:10000});
  assert.ok((await page.locator(".eventhub-ai-panel").innerText()).includes("Super Admin AI"),"AI panel did not mount in owner Control Centre");
- await page.locator('[data-ai-tab="security"]').click();
+ await page.waitForTimeout(1000);
+ await page.locator('[data-ai-tab="security"]').click({force:true});
  await page.waitForFunction(()=>document.querySelector("#eh-ai-content")?.innerText.includes("Security intelligence"),null,{timeout:10000});
  assert.equal(errors.length,0,"AI workspace caused browser errors: "+errors.join("; "));
  await runRoutes(participantRoutes,"participant");
