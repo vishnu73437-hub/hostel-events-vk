@@ -3,6 +3,12 @@ main = "worker.js"
 compatibility_date = "2026-11-17"
 workers_dev = true
 
+# Public API address shown to users and OAuth providers. The main site stays
+# DNS-only on GitHub Pages; only this subdomain uses the Cloudflare proxy.
+routes = [
+  { pattern = "api.ksmuhostel5.cc.cd", custom_domain = true }
+]
+
 # Adaptive placement can reduce round trips when this API performs multiple
 # database/service operations during one request. Cloudflare keeps the
 # default request-near-user location unless a better backend-near placement
