@@ -16,6 +16,7 @@ const browserWorkflow = read(".github/workflows/eventhub-browser-smoke.yml");
 const iconGenerator = read("scripts/generate-pwa-icons.mjs");
 const frontend = read("assets/hostel5.js");
 const boot = read("assets/hostel5-boot.js");
+const css = read("assets/hostel5.css");
 const robots = read("robots.txt");
 const sitemap = read("sitemap.xml");
 const notFoundPage = read("404.html");
@@ -79,7 +80,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v17"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v18"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(!worker.includes('"/assets/jsQR.js"'), "large QR decoder must load on demand, not at install");
@@ -204,4 +205,24 @@ test("Active role workspaces do not display demo-role or sample-data badges", ()
   assert.ok(layout.includes('data-action="logout"'));
   assert.ok(!layout.includes('t("demoRole")'));
   assert.ok(!layout.includes('t("sampleOnly")'));
+});
+
+
+test("PWA update prompt stays above the fixed mobile navigation and respects safe-area insets", () => {
+  assert.ok(css.includes("@media(max-width:820px){#eventhub-update-banner{bottom:calc(78px + env(safe-area-inset-bottom)) !important;z-index:59 !important}}"));
+  assert.ok(css.includes(".mobile-bottom{display:flex;position:fixed;z-index:60;"));
+  assert.ok(boot.includes("eventhub-update-banner"));
+});
+
+
+test("HTML enforces one CSP policy without blocking configured challenge and metrics scripts", () => {
+  const cspTags = html.match(/<meta http-equiv="Content-Security-Policy"/gi) || [];
+  const referrerTags = html.match(/<meta name="referrer"/gi) || [];
+  assert.equal(cspTags.length, 1);
+  assert.equal(referrerTags.length, 1);
+  const policy = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || "";
+  const scriptSources = new Set(policy.match(/(?:^|;)\s*script-src\s+([^;]+)/i)?.[1]?.trim().split(/\s+/).slice(1) || []);
+  assert.ok(scriptSources.has("https://challenges.cloudflare.com"));
+  assert.ok(scriptSources.has("https://static.cloudflareinsights.com"));
+  assert.ok(policy.includes("object-src 'none'"));
 });

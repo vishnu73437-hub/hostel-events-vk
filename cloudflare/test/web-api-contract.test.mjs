@@ -13,6 +13,7 @@ const supportCalendarMigration = readFileSync(join(root, "migrations", "0009_sup
 const supportAttachmentMigration = readFileSync(join(root, "migrations", "0012_support_private_attachments.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
+const smokeWorkflow = readFileSync(join(root, "..", ".github", "workflows", "web-api-live-check.yml"), "utf8");
 
 const authWrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
 const webApiWrangler = readFileSync(join(root, "wrangler-web-api.toml"), "utf8");
@@ -2225,4 +2226,17 @@ test("public catalogue and announcement reads use D1 replica-capable unconstrain
   assert.ok(announcements.includes("const db=publicReadDatabase(env)"));
   assert.ok(announcements.includes("db.prepare("));
   assert.ok(!announcements.includes("env.DB.prepare("));
+});
+
+
+test("Live API smoke treats the retired Organizer shifts route as absent while real protected routes retain 401/403 checks",()=>{
+ for (const route of [
+  "check_not_found POST /api/organizer/shifts",
+  "check_not_found GET /api/volunteer/shifts",
+  "check_not_found POST /api/volunteer/shifts/respond"
+ ]) assert.ok(smokeWorkflow.includes(route), route + " must expect the intentionally retired route to return 404");
+ assert.ok(!smokeWorkflow.includes("check_unauthorized POST /api/organizer/shifts"));
+ assert.ok(!smokeWorkflow.includes("check_unauthorized GET /api/volunteer/shifts"));
+ assert.ok(!smokeWorkflow.includes("check_unauthorized POST /api/volunteer/shifts/respond"));
+ assert.ok(smokeWorkflow.includes('case "$code" in 401|403)'));
 });

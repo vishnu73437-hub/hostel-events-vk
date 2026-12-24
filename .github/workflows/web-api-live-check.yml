@@ -133,6 +133,11 @@ jobs:
             code=$(curl --silent --show-error -o /tmp/eventhub-protected.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
             case "$code" in 401|403) ;; *) echo "Expected 401 or 403 for $method $path, received $code"; cat /tmp/eventhub-protected.json; exit 1;; esac
           }
+          check_not_found() {
+            method="$1"; path="$2"
+            code=$(curl --silent --show-error -o /tmp/eventhub-protected.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
+            if [ "$code" != "404" ]; then echo "Expected 404 for retired route $method $path, received $code"; cat /tmp/eventhub-protected.json; exit 1; fi
+          }
           check_unauthorized PATCH /api/admin/events/1
           check_unauthorized POST /api/admin/events/1/archive
           check_unauthorized GET /api/admin/announcements
@@ -155,9 +160,9 @@ jobs:
           check_unauthorized POST /api/admin/ticket-types
           check_unauthorized POST /api/admin/staff/invitations
           check_unauthorized POST /api/staff/invitations/accept
-          check_unauthorized POST /api/organizer/shifts
-          check_unauthorized GET /api/volunteer/shifts
-          check_unauthorized POST /api/volunteer/shifts/respond
+          check_not_found POST /api/organizer/shifts
+          check_not_found GET /api/volunteer/shifts
+          check_not_found POST /api/volunteer/shifts/respond
           check_unauthorized GET /api/admin/analytics
           check_unauthorized POST /api/events/discussions
           check_unauthorized POST /api/events/polls/vote
