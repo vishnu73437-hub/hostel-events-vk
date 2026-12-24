@@ -87,6 +87,8 @@ jobs:
           cp sitemap.xml _site/
           cp 404.html _site/
           cp offline.html _site/
+          cp privacy.html _site/
+          cp terms.html _site/
           cp _headers _site/
           touch _site/.nojekyll
           test -s _site/index.html
@@ -96,6 +98,8 @@ jobs:
           test -s _site/sitemap.xml
           test -s _site/404.html
           test -s _site/offline.html
+          test -s _site/privacy.html
+          test -s _site/terms.html
           test -s _site/_headers
           test -s _site/assets/pwa-icon-180.png
           test -s _site/assets/pwa-icon-192.png
@@ -147,6 +151,8 @@ jobs:
           cp sitemap.xml _site/
           cp 404.html _site/
           cp offline.html _site/
+          cp privacy.html _site/
+          cp terms.html _site/
           cp _headers _site/
           touch _site/.nojekyll
           test -s _site/index.html
@@ -156,6 +162,8 @@ jobs:
           test -s _site/sitemap.xml
           test -s _site/404.html
           test -s _site/offline.html
+          test -s _site/privacy.html
+          test -s _site/terms.html
           test -s _site/_headers
           test -s _site/assets/pwa-icon-180.png
           test -s _site/assets/pwa-icon-192.png
@@ -208,7 +216,7 @@ jobs:
           grep -q 'assets/hostel5-boot.js' /tmp/eventhub.html
           grep -q 'rel="canonical" href="https://ksmuhostel5.cc.cd/"' /tmp/eventhub.html
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/assets/hostel5-boot.js -o /tmp/eventhub-boot.js
-          for seo_file in robots.txt sitemap.xml 404.html; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/$seo_file" -o "/tmp/$seo_file"; done
+          for seo_file in robots.txt sitemap.xml 404.html privacy.html terms.html; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/$seo_file" -o "/tmp/$seo_file"; done
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/service-worker.js -o /tmp/eventhub-sw.js
           grep -q 'CACHE_PREFIX = "eventhub-shell-"' /tmp/eventhub-sw.js
           grep -Eq 'CACHE = CACHE_PREFIX \+ "v[0-9]+"' /tmp/eventhub-sw.js

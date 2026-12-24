@@ -18,6 +18,8 @@ cp robots.txt _site/
 cp sitemap.xml _site/
 cp 404.html _site/
 cp offline.html _site/
+cp privacy.html _site/
+cp terms.html _site/
 cp _headers _site/
 touch _site/.nojekyll
 
@@ -28,6 +30,8 @@ test -s _site/robots.txt
 test -s _site/sitemap.xml
 test -s _site/404.html
 test -s _site/offline.html
+test -s _site/privacy.html
+test -s _site/terms.html
 test -s _site/_headers
 test -s _site/assets/pwa-icon-180.png
 test -s _site/assets/pwa-icon-192.png
