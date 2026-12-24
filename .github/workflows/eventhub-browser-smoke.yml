@@ -66,6 +66,7 @@ jobs:
           cp sitemap.xml _site/
           cp 404.html _site/
           cp offline.html _site/
+          cp _headers _site/
           touch _site/.nojekyll
           test -s _site/index.html
           test -s _site/service-worker.js
@@ -74,6 +75,7 @@ jobs:
           test -s _site/sitemap.xml
           test -s _site/404.html
           test -s _site/offline.html
+          test -s _site/_headers
           test -s _site/assets/pwa-icon-180.png
           test -s _site/assets/pwa-icon-192.png
           test -s _site/assets/pwa-icon-512.png

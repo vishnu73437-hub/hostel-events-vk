@@ -12,6 +12,9 @@ const html = read("index.html");
 const manifest = JSON.parse(read("site.webmanifest"));
 const worker = read("service-worker.js");
 const pagesWorkflow = read(".github/workflows/deploy-github-pages.yml");
+const responseHeaders = read("_headers");
+const netlifyConfig = read("netlify.toml");
+const staticBuildScript = read("scripts/build-static-site.sh");
 const browserWorkflow = read(".github/workflows/eventhub-browser-smoke.yml");
 const iconGenerator = read("scripts/generate-pwa-icons.mjs");
 const frontend = read("assets/hostel5.js");
@@ -214,6 +217,28 @@ test("PWA update prompt stays above the fixed mobile navigation and respects saf
   assert.ok(boot.includes("eventhub-update-banner"));
 });
 
+
+test("Report-Only CSP header ships through header-capable hosting and matches the enforced policy", () => {
+  assert.ok(responseHeaders.includes("/*"));
+  const reportOnly = responseHeaders.match(/Content-Security-Policy-Report-Only:\s*([^\n]+)/i)?.[1]?.trim() || "";
+  assert.ok(reportOnly, "_headers must define the Report-Only CSP header");
+  assert.ok(reportOnly.includes("frame-ancestors 'none'"), "header policy must include header-only frame-ancestors");
+  assert.ok(!reportOnly.includes("report-uri"), "no report collector is configured yet");
+  const directives = policy => new Map(policy.split(";").map(part => part.trim()).filter(Boolean).map(part => {
+    const [name, ...sources] = part.split(/\s+/);
+    return [name, sources.join(" ")];
+  }));
+  const metaPolicy = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || "";
+  const metaDirectives = directives(metaPolicy);
+  const headerDirectives = directives(reportOnly);
+  for (const [name, value] of metaDirectives) assert.equal(headerDirectives.get(name), value, `Report-Only directive ${name} must match the meta policy`);
+  assert.deepEqual([...headerDirectives.keys()].filter(name => !metaDirectives.has(name)), ["frame-ancestors"]);
+  assert.ok(netlifyConfig.includes("command = \"bash scripts/build-static-site.sh\""));
+  assert.ok(netlifyConfig.includes('publish = "_site"'));
+  assert.ok(staticBuildScript.includes("cp _headers _site/"));
+  assert.ok(pagesWorkflow.includes("cp _headers _site/"));
+  assert.ok(browserWorkflow.includes("cp _headers _site/"));
+});
 
 test("HTML enforces one CSP policy without blocking configured challenge and metrics scripts", () => {
   const cspTags = html.match(/<meta http-equiv="Content-Security-Policy"/gi) || [];

@@ -1,0 +1,4 @@
+# Response headers for header-capable hosts (Netlify).
+# GitHub Pages ignores this file. The enforcing CSP remains the meta tag in index.html.
+/*
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://eventhub-web-api.ksmu.workers.dev https://s3.eu-central-003.backblazeb2.com; media-src 'self' blob:; connect-src 'self' https://eventhub-web-api.ksmu.workers.dev https://eventhub-vk.ksmu.workers.dev https://eventhub-telegram-auth-preview.ksmu.workers.dev https://cloudflareinsights.com https://s3.eu-central-003.backblazeb2.com https://challenges.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
