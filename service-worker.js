@@ -6,6 +6,7 @@ const SHELL = [
   "/assets/hostel5.css",
   "/assets/hostel5.js",
   "/assets/hostel5-door.js",
+  "/assets/frame-guard.js",
   "/assets/hostel5-boot.js",
   "/assets/super-admin-ai.js",
   "/assets/qrcode.mjs",
