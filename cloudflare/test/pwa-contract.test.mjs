@@ -83,7 +83,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v18"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v19"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(!worker.includes('"/assets/jsQR.js"'), "large QR decoder must load on demand, not at install");
@@ -238,6 +238,25 @@ test("Report-Only CSP header ships through header-capable hosting and matches th
   assert.ok(staticBuildScript.includes("cp _headers _site/"));
   assert.ok(pagesWorkflow.includes("cp _headers _site/"));
   assert.ok(browserWorkflow.includes("cp _headers _site/"));
+});
+
+test("iOS and Android mobile PWA support covers splash screens, safe areas, input zoom and install guidance", () => {
+  assert.ok(html.includes('rel="apple-touch-startup-image"'));
+  assert.ok(html.includes('/assets/apple-splash-1170x2532.png'));
+  assert.ok(html.includes('/assets/apple-splash-1290x2796.png'));
+  assert.ok(iconGenerator.includes("function makeSplash("));
+  assert.ok(iconGenerator.includes("apple-splash-${width}x${height}.png"));
+  assert.ok(css.includes("html{-webkit-text-size-adjust:100%;text-size-adjust:100%}"));
+  assert.ok(css.includes("padding-top:env(safe-area-inset-top)"));
+  assert.ok(css.includes("padding-left:env(safe-area-inset-left)"));
+  assert.ok(css.includes(".input,.select,.textarea{font-size:16px}"));
+  assert.ok(css.includes("touch-action:manipulation"));
+  assert.ok(frontend.includes("function isIOSDevice()"));
+  assert.ok(frontend.includes("function isStandalonePwa()"));
+  assert.ok(frontend.includes("Add to Home Screen"));
+  assert.ok(frontend.includes('themeMeta.setAttribute("content"'));
+  assert.ok(frontend.includes("env(safe-area-inset-bottom)"));
+  assert.equal(manifest.launch_handler?.client_mode, "navigate-existing");
 });
 
 test("HTML enforces one CSP policy without blocking configured challenge and metrics scripts", () => {

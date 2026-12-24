@@ -76,12 +76,16 @@ function makeIcon(size) {
       for (let channel = 0; channel < 4; channel++) pixels[target + channel] = Math.round(sum[channel] / samples);
     }
   }
-  const stride = size * 4;
-  const raw = Buffer.alloc(size * (stride + 1));
-  for (let y = 0; y < size; y++) pixels.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+  return encodePng(size, size, pixels);
+}
+
+function encodePng(width, height, pixels) {
+  const stride = width * 4;
+  const raw = Buffer.alloc(height * (stride + 1));
+  for (let y = 0; y < height; y++) pixels.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(size, 0);
-  header.writeUInt32BE(size, 4);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 6;
   return Buffer.concat([
@@ -91,9 +95,51 @@ function makeIcon(size) {
     pngChunk("IEND", Buffer.alloc(0))
   ]);
 }
+
+// iOS launch (splash) images use the production obsidian background and a
+// centred Hostel 5 mark so a home-screen launch does not flash white.
+const splashBackground = [16, 16, 21, 255];
+function makeSplash(width, height) {
+  const pixels = Buffer.alloc(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const offset = i * 4;
+    pixels[offset] = splashBackground[0];
+    pixels[offset + 1] = splashBackground[1];
+    pixels[offset + 2] = splashBackground[2];
+    pixels[offset + 3] = splashBackground[3];
+  }
+  const size = Math.round(Math.min(width, height) * 0.34);
+  const left = Math.round((width - size) / 2);
+  const top = Math.round((height - size) / 2);
+  const radius = size * 0.22;
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const dx = Math.min(px + 0.5, size - px - 0.5);
+      const dy = Math.min(py + 0.5, size - py - 0.5);
+      if (dx < radius && dy < radius && (radius - dx) ** 2 + (radius - dy) ** 2 > radius * radius) continue;
+      const vx = ((px + 0.5) * 128) / size;
+      const vy = ((py + 0.5) * 128) / size;
+      const gx = (vx - 68) / 0.8 + 68;
+      const gy = (vy - 67) / 0.8 + 67;
+      const color = insidePolygon(gx, gy, five) ? foreground : background;
+      const offset = ((top + py) * width + (left + px)) * 4;
+      pixels[offset] = color[0];
+      pixels[offset + 1] = color[1];
+      pixels[offset + 2] = color[2];
+      pixels[offset + 3] = color[3];
+    }
+  }
+  return encodePng(width, height, pixels);
+}
+
 await mkdir(outputDir, { recursive: true });
 for (const size of [180, 192, 512]) {
   const file = path.join(outputDir, `pwa-icon-${size}.png`);
   await writeFile(file, makeIcon(size));
+  process.stdout.write(`Generated ${file}\n`);
+}
+for (const [width, height] of [[750, 1334], [828, 1792], [1170, 2532], [1179, 2556], [1206, 2622], [1290, 2796], [1536, 2048], [2048, 2732]]) {
+  const file = path.join(outputDir, `apple-splash-${width}x${height}.png`);
+  await writeFile(file, makeSplash(width, height));
   process.stdout.write(`Generated ${file}\n`);
 }

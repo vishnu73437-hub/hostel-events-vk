@@ -58,6 +58,7 @@ const state = {
   doorMode: false,
   pwaInstallPrompt: null,
   pwaInstallDismissed: false,
+  pwaIosHintDismissed: (()=>{try{return localStorage.getItem("hostel5-ios-install-dismissed")==="1";}catch{return false;}})(),
   recentScans: [],
   offlineRejectedScans: [],
   adminAttendanceEventId: "",
@@ -266,22 +267,30 @@ function ensurePwaBanners(){
   const installBtn=document.createElement("button");installBtn.type="button";installBtn.textContent=state.lang==="ru"?"Установить":"Install";installBtn.style.cssText="border:0;border-radius:8px;padding:7px 12px;background:#8ee8ee;color:#10243e;font-weight:700;cursor:pointer";
   installBtn.addEventListener("click",async()=>{const prompt=state.pwaInstallPrompt;if(!prompt)return;try{prompt.prompt();await prompt.userChoice;}catch{}state.pwaInstallPrompt=null;updatePwaBanners();});
   const dismissBtn=document.createElement("button");dismissBtn.type="button";dismissBtn.textContent="×";dismissBtn.setAttribute("aria-label","Dismiss");dismissBtn.style.cssText="border:0;background:transparent;color:#fff;font-size:18px;cursor:pointer";
-  dismissBtn.addEventListener("click",()=>{state.pwaInstallDismissed=true;updatePwaBanners();});
+  dismissBtn.addEventListener("click",()=>{state.pwaInstallDismissed=true;if(!state.pwaInstallPrompt){state.pwaIosHintDismissed=true;try{localStorage.setItem("hostel5-ios-install-dismissed","1");}catch{}}updatePwaBanners();});
   actions.append(installBtn,dismissBtn);banner.append(text,actions);document.body.appendChild(banner);
  }
 }
 function isMobileViewport(){try{return window.matchMedia("(max-width: 820px)").matches;}catch{return window.innerWidth<=820;}}
+function isIOSDevice(){return /iphone|ipad|ipod/i.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);}
+function isStandalonePwa(){try{return window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;}catch{return false;}}
 function updatePwaBanners(){
  ensurePwaBanners();
+ const bottom=isMobileViewport()?"calc(72px + env(safe-area-inset-bottom))":"calc(12px + env(safe-area-inset-bottom))";
  const offlineBanner=document.getElementById("pwa-offline-banner");
- if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";offlineBanner.style.bottom=isMobileViewport()?"72px":"12px";const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
+ if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";offlineBanner.style.bottom=bottom;const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
  const installBanner=document.getElementById("pwa-install-banner");
  if(installBanner){
-  const show=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!window.matchMedia("(display-mode: standalone)").matches&&navigator.onLine&&isMobileViewport();
-  installBanner.style.display=show?"flex":"none";
-  installBanner.style.bottom=isMobileViewport()?"72px":"12px";
-  const text=installBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.";
-  const installBtn=installBanner.querySelector("button");if(installBtn)installBtn.textContent=state.lang==="ru"?"Установить":"Install";
+  const standalone=isStandalonePwa(),mobile=isMobileViewport();
+  const showNative=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!standalone&&navigator.onLine&&mobile;
+  // iOS Safari has no install prompt. Show the Share > Add to Home Screen hint instead.
+  const showIos=!showNative&&isIOSDevice()&&!standalone&&!state.pwaIosHintDismissed&&navigator.onLine&&mobile;
+  installBanner.style.display=(showNative||showIos)?"flex":"none";
+  installBanner.style.bottom=bottom;
+  const text=installBanner.querySelector("span");
+  if(text)text.textContent=showIos?(state.lang==="ru"?"Установите EventHub: нажмите «Поделиться», затем «На экран «Домой»».":"Install EventHub: tap Share, then Add to Home Screen."):(state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.");
+  const installBtn=installBanner.querySelector("button");
+  if(installBtn){installBtn.style.display=showIos?"none":"";installBtn.textContent=state.lang==="ru"?"Установить":"Install";}
  }
 }
 function openModal(title,body){
@@ -670,6 +679,7 @@ function render(){
  if(path.startsWith("/me"))state.role="guest";else if(path.startsWith("/volunteer"))state.role="volunteer";else if(path.startsWith("/organizer"))state.role="organizer";else if(path.startsWith("/admin"))state.role="admin";
  const useLight=state.theme==="light"||(state.theme==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches);
  document.body.classList.toggle("light-mode",!!useLight);
+ const themeMeta=document.querySelector('meta[name="theme-color"]');if(themeMeta)themeMeta.setAttribute("content",useLight?"#f5f4ef":"#101015");
  $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
  const activeWorkspaceLink=$("#app .sidebar .side-link.active");const workspaceNav=activeWorkspaceLink?.closest(".sidebar");if(workspaceNav&&window.matchMedia("(max-width: 820px)").matches){const navRect=workspaceNav.getBoundingClientRect();const activeRect=activeWorkspaceLink.getBoundingClientRect();workspaceNav.scrollTo({left:Math.max(0,workspaceNav.scrollLeft+activeRect.left-navRect.left-(workspaceNav.clientWidth-activeRect.width)/2),behavior:"auto"});}
  document.documentElement.lang=state.lang;
