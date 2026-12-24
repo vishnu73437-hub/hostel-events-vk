@@ -282,11 +282,36 @@ function ensurePwaBanners(){
 function isMobileViewport(){try{return window.matchMedia("(max-width: 820px)").matches;}catch{return window.innerWidth<=820;}}
 function isIOSDevice(){return /iphone|ipad|ipod/i.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);}
 function isStandalonePwa(){try{return window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;}catch{return false;}}
+let offlineProbeSeq=0,offlineProbeTimer=0;
+function setOfflineBannerVisible(visible){
+ const banner=document.getElementById("pwa-offline-banner");if(!banner)return;
+ const bottom=isMobileViewport()?"calc(72px + env(safe-area-inset-bottom))":"calc(12px + env(safe-area-inset-bottom))";
+ banner.style.bottom=bottom;
+ banner.style.display=visible?"flex":"none";
+}
+function probeSiteReachable(){
+ const controller=typeof AbortController!=="undefined"?new AbortController():null;
+ const timer=controller?window.setTimeout(()=>{try{controller.abort();}catch{}},5000):0;
+ const options={method:"GET",cache:"no-store"};if(controller)options.signal=controller.signal;
+ return fetch(EVENTHUB_WEB_API+"/health?probe="+Date.now(),options)
+  .then(response=>!!response.ok)
+  .catch(()=>false)
+  .finally(()=>{if(timer)window.clearTimeout(timer);});
+}
+async function refreshOfflineBanner(){
+ if(!document.getElementById("pwa-offline-banner"))return;
+ const seq=++offlineProbeSeq;
+ if(offlineProbeTimer){window.clearTimeout(offlineProbeTimer);offlineProbeTimer=0;}
+ const reachable=await probeSiteReachable();
+ if(seq!==offlineProbeSeq)return;
+ setOfflineBannerVisible(!reachable);
+ if(!reachable)offlineProbeTimer=window.setTimeout(()=>{offlineProbeTimer=0;refreshOfflineBanner();},15000);
+}
 function updatePwaBanners(){
  ensurePwaBanners();
  const bottom=isMobileViewport()?"calc(72px + env(safe-area-inset-bottom))":"calc(12px + env(safe-area-inset-bottom))";
  const offlineBanner=document.getElementById("pwa-offline-banner");
- if(offlineBanner){offlineBanner.style.display=navigator.onLine?"none":"flex";offlineBanner.style.bottom=bottom;const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
+ if(offlineBanner){offlineBanner.style.bottom=bottom;const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
  const installBanner=document.getElementById("pwa-install-banner");
  if(installBanner){
   const standalone=isStandalonePwa(),mobile=isMobileViewport();
@@ -2557,8 +2582,8 @@ async function restoreOAuthSession(){
 }
 window.addEventListener("beforeinstallprompt",(event)=>{event.preventDefault();state.pwaInstallPrompt=event;updatePwaBanners();});
 window.addEventListener("appinstalled",()=>{state.pwaInstallPrompt=null;updatePwaBanners();});
-window.addEventListener("online",()=>updatePwaBanners());
-window.addEventListener("offline",()=>updatePwaBanners());
+window.addEventListener("online",()=>{updatePwaBanners();refreshOfflineBanner();});
+window.addEventListener("offline",()=>{updatePwaBanners();refreshOfflineBanner();});
 window.addEventListener("resize",()=>updatePwaBanners());
 async function bootEventHub(){
  setupSessionSync();
@@ -2576,7 +2601,7 @@ async function bootEventHub(){
  const path=currentRoute();
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
  render();
- ensurePwaBanners();updatePwaBanners();
+ ensurePwaBanners();updatePwaBanners();refreshOfflineBanner();
  if(state.oauthError)authNotice(state.oauthError,"error");
 }
 bootEventHub();
