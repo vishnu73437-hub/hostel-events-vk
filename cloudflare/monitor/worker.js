@@ -51,7 +51,24 @@ async function resolveAlert(env,source,stamp){
  const result=await env.DB.prepare("UPDATE eventhub_ops_alerts SET status='resolved',resolved_at=?,updated_at=? WHERE source=? AND status IN ('open','acknowledged')").bind(stamp,stamp,source).run();
  return Number(result?.meta?.changes||0);
 }
-export async function runPlatformMonitor(env,scheduledTime=Date.now()){
+export const RUN_RETENTION_MS = 90*86400000;
+const CLEANUP_BATCH_SIZE = 500;
+const CLEANUP_MAX_BATCHES = 20;
+// Retention cleanup runs once per UTC hour instead of every minute tick, and
+// deletes in bounded batches. This keeps the minute monitor cheap on D1 rows.
+async function cleanupOldRuns(env,started){
+ if(new Date(started).getUTCMinutes()!==0)return 0;
+ const cutoff=new Date(started-RUN_RETENTION_MS).toISOString();
+ let removed=0;
+ for(let batch=0;batch<CLEANUP_MAX_BATCHES;batch++){
+  const result=await env.DB.prepare("DELETE FROM eventhub_ops_runs WHERE id IN (SELECT id FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' AND completed_at<? LIMIT ?)").bind(cutoff,CLEANUP_BATCH_SIZE).run();
+  const changes=Number(result?.meta?.changes||0);
+  removed+=changes;
+  if(changes<CLEANUP_BATCH_SIZE)break;
+ }
+ return removed;
+}
+async function runPlatformMonitor(env,scheduledTime=Date.now()){
  const started=Number(scheduledTime)||Date.now(),stamp=now(started),runId=id(),checks={};
  let status="succeeded",summary="All independent platform health checks passed.";
  try{
@@ -82,7 +99,7 @@ export async function runPlatformMonitor(env,scheduledTime=Date.now()){
   else await resolveAlert(env,"independent-monitor:security-monitor",stamp);
   if(alerts.length){status="failed";summary=alerts.length+" health condition(s) require attention.";}
   await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,completed_at,summary,details_json) VALUES(?,'independent-core-health-monitor',?,?,?, ?,?)").bind(runId,status,stamp,now(),summary,JSON.stringify({checks,alertCount:alerts.length})).run();
-  await env.DB.prepare("DELETE FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' AND completed_at<?").bind(new Date(started-90*86400000).toISOString()).run();
+  await cleanupOldRuns(env,started);
   return {ok:status==="succeeded",runId,checkedAt:stamp,checks,alertCount:alerts.length};
  }catch(error){
   status="failed";summary="Independent platform monitor execution failed.";

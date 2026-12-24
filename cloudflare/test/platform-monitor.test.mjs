@@ -22,7 +22,9 @@ test("Health alerts are deduplicated and resolved on recovery",()=>{
 });
 test("Monitor persists bounded operations history and 90-day cleanup",()=>{
  assert.match(source,/independent-core-health-monitor/);
- assert.match(source,/90\*86400000/);
+   assert.match(source,/90\*86400000/);
+  assert.match(source,/getUTCMinutes\(\)!==0/);
+  assert.match(source,/LIMIT \?/);
 });
 
 test("Active alert notifications are retried idempotently and recovery resolves acknowledged alerts",()=>{
