@@ -925,7 +925,6 @@ body{-webkit-tap-highlight-color:transparent}
 
 /* VK Mini App viewport and safe-area integration */
 html.eventhub-vk-embedded,html.eventhub-vk-embedded body{min-height:100%;height:auto}
-html.eventhub-vk-embedded body{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html.eventhub-vk-embedded #app{min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 html.eventhub-vk-embedded{overscroll-behavior-y:contain}
 html.eventhub-vk-embedded[data-vk-view="hidden"]{visibility:hidden}
