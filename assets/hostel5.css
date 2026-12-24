@@ -700,22 +700,7 @@ td{color:#354239;border-color:#e8ebe5}
  .hero-art-card{width:90%}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.event-card,.btn{transition:none}}
-/* Keep the alternate dark theme intentionally restrained. */
-body:not(.light-mode){background:#17231b!important;color:#f0f1e8}
-body:not(.light-mode) .topbar{background:rgba(25,38,29,.94);border-color:rgba(240,241,232,.12)}
-body:not(.light-mode) .brand-title,body:not(.light-mode) h1,body:not(.light-mode) h2,body:not(.light-mode) h3,body:not(.light-mode) h4{color:#f0f1e8}
-body:not(.light-mode) .brand-sub,body:not(.light-mode) .topnav a,body:not(.light-mode) p,body:not(.light-mode) .lead{color:#b7c2b6}
-body:not(.light-mode) .topnav a.active,body:not(.light-mode) .topnav a:hover{background:#304638;color:#fff}
-body:not(.light-mode) .glass,body:not(.light-mode) .panel,body:not(.light-mode) .event-card,body:not(.light-mode) .auth-card,body:not(.light-mode) .sidebar{background:#243429;border-color:rgba(240,241,232,.12)}
-body:not(.light-mode) .hero-premium h1 em{color:#b3c9b0}
-body:not(.light-mode) .hero-art-orbit{border-color:#3a5140;box-shadow:0 0 0 34px rgba(75,105,79,.14),0 0 0 70px rgba(75,105,79,.08)}
-body:not(.light-mode) .hero-art-card{background:#355d45}
-body:not(.light-mode) .hero-side-note,body:not(.light-mode) .home-empty,body:not(.light-mode) .value-card,body:not(.light-mode) .home-cta-inner{background:#293b2e;border-color:#405545;color:#dce6d9}
-body:not(.light-mode) .home-empty b,body:not(.light-mode) .value-card h3{color:#edf1e8}
-body:not(.light-mode) .input,body:not(.light-mode) .select,body:not(.light-mode) .textarea{background:#1d2c21;border-color:#46594a;color:#f0f1e8}
-body:not(.light-mode) .btn-quiet,body:not(.light-mode) .btn-ghost{color:#e0e8dd;border-color:#506252}
-body:not(.light-mode) .mobile-bottom{background:rgba(25,38,29,.96);border-color:#3c5040}
-
+/* Dark theme colours live in one place: the Living Titanium layer below. */
 
 /* Living Titanium — canonical production surface */
 :root{color-scheme:dark;--lt-obsidian:#101015;--lt-gunmetal:#25252D;--lt-titanium:#77747D;--lt-silver:#B8B8C2;--lt-platinum:#E4E2E9;--lt-porcelain:#F7F6FA}
@@ -934,3 +919,41 @@ html.eventhub-vk-embedded[data-vk-view="hidden"]{visibility:hidden}
 html.eventhub-vk-embedded[data-vk-view="visible"]{visibility:visible}
 html.eventhub-vk-embedded[data-vk-theme="dark"]{color-scheme:dark}
 html.eventhub-vk-embedded[data-vk-theme="light"]{color-scheme:light}
+
+
+/* Readability and interaction pass (December 2026): minimum text size,
+   one accent colour for links and active navigation, clear header brand stack. */
+:root{--accent:#D9BE8A;--accent-soft:rgba(217,190,138,.14);--accent-line:rgba(217,190,138,.38)}
+body.light-mode{--accent:#8A6A2F;--accent-soft:rgba(138,106,47,.1);--accent-line:rgba(138,106,47,.32)}
+.brand-copy{display:flex;flex-direction:column;min-width:0}
+.brand-copy .brand-title,.brand-copy .brand-sub{display:block}
+.footer .brand-title,.footer .brand-sub{display:block}
+.text-link,.action-link{color:var(--accent)}
+.text-link:hover,.action-link:hover{color:var(--ink)}
+body:not(.light-mode) .text-link,body:not(.light-mode) .action-link{color:var(--accent)}
+body:not(.light-mode) .text-link:hover,body:not(.light-mode) .action-link:hover{color:var(--lt-porcelain)}
+.topnav a.active{box-shadow:inset 0 -2px 0 var(--accent)}
+body:not(.light-mode) .topnav a.active{color:var(--accent)}
+body:not(.light-mode) .eyebrow,body:not(.light-mode) .hero-kicker{color:var(--accent)}
+.mobile-bottom a.active{color:var(--accent)}
+body:not(.light-mode) .mobile-bottom a.active{color:var(--accent)}
+.mobile-bottom a span{display:flex;align-items:center;justify-content:center}
+.mobile-bottom svg{width:22px;height:22px;display:block}
+/* Compact notice for a temporary event-load failure. */
+.home-empty.home-notice{grid-template-columns:44px minmax(0,1fr) auto;gap:14px;padding:16px 18px;background:transparent;border-style:dashed}
+.home-empty.home-notice .home-empty-mark{width:40px;height:40px;background:var(--accent-soft);color:var(--accent)}
+.home-empty.home-notice .btn{flex:0 0 auto}
+@media(max-width:560px){.home-empty.home-notice{grid-template-columns:minmax(0,1fr)}.home-empty.home-notice .btn{width:100%}}
+/* Minimum readable text sizes (at least 12px for content, 11px for compact labels). */
+.tiny,.field label,.field .hint,.event-meta-line,.event-bottom span,.event-body p,.stat-label,.stat-foot,.footer a,.footer-brand,.footer-bottom,.list-main span,.notice,.callout,.pass-code-row span,.pass-qr-caption,.pass-instructions,.pass-footer,.empty{font-size:12px}
+.badge,.chip,.event-status,.role-switch button,.demo-ribbon,.hero-kicker,.eyebrow,.side-label,.brand-sub{font-size:11px}
+.topnav a{font-size:13px}
+.side-link{font-size:12px}
+.list-main b,.footer h4{font-size:13px}
+th{font-size:11px}
+td{font-size:12px}
+th,td{white-space:normal}
+.mobile-bottom a{font-size:11px}
+.cal-head,.cal-cell{font-size:11px}
+.cal-event{font-size:10px}
+@media(max-width:360px){.container,.topbar-inner{width:calc(100% - 18px)}.mobile-bottom a{font-size:11px}}

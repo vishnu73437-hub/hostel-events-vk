@@ -45,15 +45,17 @@ function pngChunk(type, data) {
   checksum.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])), 0);
   return Buffer.concat([length, typeBytes, data, checksum]);
 }
-function makeIcon(size) {
+function makeIcon(size, inset = 0) {
   const highSize = size * supersample;
   const high = Buffer.alloc(highSize * highSize * 4);
   for (let y = 0; y < highSize; y++) {
     for (let x = 0; x < highSize; x++) {
-      const vx = (x + 0.5) * 128 / highSize;
-      const vy = (y + 0.5) * 128 / highSize;
-      const color = insidePolygon(vx, vy, five) ? foreground :
-        (vx >= 92 && vx <= 108 && vy >= 18 && vy <= 23 ? accent : background);
+      // Inset keeps the mark inside the maskable safe zone (center 80%).
+      const vx = ((x + 0.5) * 128 / highSize - inset * 128) / (1 - 2 * inset);
+      const vy = ((y + 0.5) * 128 / highSize - inset * 128) / (1 - 2 * inset);
+      const inSafe = inset === 0 || (vx >= 0 && vx <= 128 && vy >= 0 && vy <= 128);
+      const color = inSafe && insidePolygon(vx, vy, five) ? foreground :
+        (inSafe && vx >= 92 && vx <= 108 && vy >= 18 && vy <= 23 ? accent : background);
       const offset = (y * highSize + x) * 4;
       high[offset] = color[0];
       high[offset + 1] = color[1];
@@ -138,6 +140,10 @@ for (const size of [180, 192, 512]) {
   await writeFile(file, makeIcon(size));
   process.stdout.write(`Generated ${file}\n`);
 }
+// Padded maskable icon: Android crops maskable icons to a circle or squircle,
+// so the building mark stays inside the centre 80% safe zone.
+await writeFile(path.join(outputDir, "pwa-icon-maskable-512.png"), makeIcon(512, 0.1));
+process.stdout.write(`Generated ${path.join(outputDir, "pwa-icon-maskable-512.png")}\n`);
 for (const [width, height] of [[750, 1334], [828, 1792], [1170, 2532], [1179, 2556], [1206, 2622], [1290, 2796], [1536, 2048], [2048, 2732]]) {
   const file = path.join(outputDir, `apple-splash-${width}x${height}.png`);
   await writeFile(file, makeSplash(width, height));

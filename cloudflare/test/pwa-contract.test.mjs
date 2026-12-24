@@ -76,6 +76,8 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
   assert.ok(manifest.icons.some(icon => icon.sizes === "192x192" && icon.type === "image/png" && icon.purpose === "any"));
   assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "any"));
   assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "maskable"));
+  assert.ok(iconGenerator.includes("pwa-icon-maskable-512.png"));
+  assert.ok(manifest.screenshots.some(shot => shot.form_factor === "narrow" && shot.src === "/assets/pwa-screenshot-home.png"));
   assert.ok(manifest.shortcuts.some(item => item.url === "/#/events"));
   assert.ok(manifest.shortcuts.some(item => item.url === "/#/me"));
   assert.ok(iconGenerator.includes("for (const size of [180, 192, 512])"));
@@ -83,7 +85,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v21"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v22"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(!worker.includes('"/assets/jsQR.js"'), "large QR decoder must load on demand, not at install");
