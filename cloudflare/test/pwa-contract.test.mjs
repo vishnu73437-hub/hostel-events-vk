@@ -221,7 +221,7 @@ test("HTML enforces one CSP policy without blocking configured challenge and met
   assert.equal(cspTags.length, 1);
   assert.equal(referrerTags.length, 1);
   const policy = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || "";
-  const scriptSources = new Set(policy.match(/(?:^|;)\\s*script-src\\s+([^;]+)/i)?.[1]?.trim().split(/\\s+/).slice(1) || []);
+  const scriptSources = new Set(policy.match(/(?:^|;)\s*script-src\s+([^;]+)/i)?.[1]?.trim().split(/\s+/).slice(1) || []);
   assert.ok(scriptSources.has("https://challenges.cloudflare.com"));
   assert.ok(scriptSources.has("https://static.cloudflareinsights.com"));
   assert.ok(policy.includes("object-src 'none'"));
