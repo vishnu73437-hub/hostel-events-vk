@@ -18,17 +18,36 @@
     button{border:1px solid #e4e2e9;border-radius:999px;min-height:48px;padding:0 26px;background:#e4e2e9;color:#101015;font:700 14px/1 'DM Sans',system-ui,sans-serif;cursor:pointer}
     button:hover{background:#f7f6fa}
     button:focus-visible{outline:2px solid #d9be8a;outline-offset:3px}
+    .winter-note{display:none;margin:-8px 0 22px;color:#c3d4ea;font-size:14px;line-height:1.55}
+    body.winter{background:radial-gradient(ellipse at 12% 0%,rgba(130,170,230,.28),transparent 42%),radial-gradient(ellipse at 90% 100%,rgba(190,215,255,.16),transparent 40%),linear-gradient(150deg,#0b1526 0%,#101f38 48%,#172c4a 100%)}
+    body.winter .card{background:rgba(16,31,54,.92);border-color:rgba(190,215,255,.28);box-shadow:0 24px 70px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08)}
+    body.winter .mark{border-color:rgba(190,215,255,.4);box-shadow:0 0 0 3px rgba(190,215,255,.12)}
+    body.winter .eyebrow{color:#bcd7ff}
+    body.winter h1{color:#f3f8ff}
+    body.winter p{color:#c3d4ea}
+    body.winter button{background:#e8f1ff;border-color:#e8f1ff;color:#0b1526}
+    body.winter button:hover{background:#fff}
+    body.winter button:focus-visible{outline-color:#bcd7ff}
+    body.winter .winter-note{display:block}
+    body.winter:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(circle at 12% 18%,rgba(255,255,255,.8) 1.5px,transparent 2px),radial-gradient(circle at 78% 12%,rgba(255,255,255,.65) 1.5px,transparent 2px),radial-gradient(circle at 34% 72%,rgba(255,255,255,.6) 1.5px,transparent 2px),radial-gradient(circle at 88% 64%,rgba(255,255,255,.7) 1.5px,transparent 2px),radial-gradient(circle at 58% 36%,rgba(255,255,255,.55) 1.5px,transparent 2px),radial-gradient(circle at 20% 92%,rgba(255,255,255,.6) 1.5px,transparent 2px);background-size:240px 240px,200px 200px,260px 260px,220px 220px,280px 280px,210px 210px}
+    @media(prefers-reduced-motion:reduce){body.winter:before{display:none}}
   </style>
 </head>
 <body>
   <main class="card">
     <div class="mark"><img src="/assets/hostel5-brand.webp" alt="KSMU Hostel 5" width="56" height="56"></div>
-    <p class="eyebrow">KSMU Hostel 5</p>
+    <p class="eyebrow" id="offline-eyebrow">KSMU Hostel 5</p>
     <h1>You're offline</h1>
     <p>Public pages and previously cached content may still be available. Account actions, registrations and attendance need a connection.</p>
+    <p class="winter-note" lang="ru">С Новым годом и Рождеством! Проверьте интернет и попробуйте снова.</p>
     <button type="button" id="offline-retry">Try again</button>
   </main>
   <script>
+    var now = new Date(), month = now.getMonth() + 1, day = now.getDate();
+    if ((month === 12 && day >= 15) || (month === 1 && day <= 15)) {
+      document.body.classList.add("winter");
+      document.getElementById("offline-eyebrow").textContent = "KSMU Hostel 5 · Winter";
+    }
     document.getElementById("offline-retry").addEventListener("click", function () { location.reload(); });
   </script>
 </body>
