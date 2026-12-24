@@ -1321,7 +1321,7 @@ async function handle(request,env){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const [alerts,runs,backups]=await Promise.all([
    env.DB.prepare("SELECT * FROM eventhub_ops_alerts ORDER BY updated_at DESC LIMIT 200").all(),
-   env.DB.prepare("SELECT * FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 100").all(),
+   env.DB.prepare("SELECT automation_key,status,started_at,completed_at,summary FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 100").all(),
    env.DB.prepare("SELECT id,status,checksum_sha256,size_bytes,created_at,completed_at,error_message FROM eventhub_web_backup_jobs ORDER BY created_at DESC LIMIT 30").all()
   ]);
   return json({ok:true,alerts:alerts.results||[],runs:runs.results||[],backups:backups.results||[]});
