@@ -12,7 +12,7 @@ const routes=[
  ["/admin/tickets","Ticket types"],
  ["/admin/team","Team"],
  ["/admin/media","Event photos"],
- ["/admin/shifts","Volunteer shift planner"],
+ ["/admin/shifts","Administration"],
  ["/admin/analytics","Production analytics"],
  ["/admin/attendance","Attendance"],
  ["/admin/audit","Audit log"],
@@ -36,7 +36,7 @@ const volunteerRoutes=[
  ["/volunteer","Volunteer"],
  ["/volunteer/scan","QR check-in"],
  ["/volunteer/attendance","Server-confirmed check-ins"],
- ["/volunteer/shifts","My shifts"]
+ ["/volunteer/shifts","Volunteer"]
 ];
 
 const browser=await chromium.launch({headless:true});
