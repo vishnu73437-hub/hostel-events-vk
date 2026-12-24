@@ -21,14 +21,14 @@ async function request(path,options={},retry=false){
  const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(token()?{"Authorization":"Bearer "+token()}:{} )};
  const controller=new AbortController();
  const timeout=window.setTimeout(()=>controller.abort(),12000);
- let response;
+ let response,payload;
  try{
   response=await fetch(API+path,{method:options.method||"GET",headers,...(options.body?{body:JSON.stringify(options.body)}:{}),cache:"no-store",signal:controller.signal});
+  payload=await response.json().catch(()=>({ok:false,message:"Invalid server response."}));
  }catch(error){
   if(error?.name==="AbortError")throw new Error("Super Admin service timed out after 12 seconds. Check your connection and retry.");
   throw new Error(error?.message||"Super Admin service is unreachable.");
  }finally{window.clearTimeout(timeout);}
- const payload=await response.json().catch(()=>({ok:false,message:"Invalid server response."}));
  if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!retry){
   const challenge=await request("/auth/mfa/step-up/start",{method:"POST",body:{}});
   const code=await requestOwnerMfaCode();
