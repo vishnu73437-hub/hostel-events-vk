@@ -1067,6 +1067,27 @@ async function handle(request,env){
  if(path==="/api/public/config"&&method==="GET")return json({ok:true,turnstileSiteKey:String(env.TURNSTILE_SITE_KEY||"")});
  if(path==="/api/public/events"&&method==="GET")return cachedPublicJson(request,"/api/public/events",async()=>json({ok:true,events:await publicEvents(env)}));
  if(path==="/api/public/announcements"&&method==="GET")return cachedPublicJson(request,"/api/public/announcements",async()=>json({ok:true,announcements:await publicAnnouncements(env)}));
+ // --- Public Guest Support request: Help page form for visitors without an account ---
+ if(path==="/api/public/support-request"&&method==="POST"){
+  if(!await enforceRateLimit(env,request,"guest-support",10,60))return fail("Too many support requests. Try again shortly.",429);
+  const b=await request.json().catch(()=>null);if(!b||typeof b!=="object")return fail("Invalid support request.");
+  // Honeypot field: real visitors never see or fill this field.
+  if(String(b.website||"").trim())return fail("Invalid support request.");
+  if(!await verifyTurnstile(request,env,b))return fail("Complete the security check and try again.");
+  const fullName=String(b?.fullName||"").trim().replace(/\s+/g," "),email=String(b?.email||"").trim().toLowerCase(),subject=String(b?.subject||"").trim().replace(/\s+/g," "),message=String(b?.message||"").trim(),category=String(b?.category||"other");
+  if(fullName.length<2||fullName.length>120)return fail("Enter your name between 2 and 120 characters.");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return fail("Enter a valid email address.");
+  if(subject.length<5||subject.length>160)return fail("Enter a subject between 5 and 160 characters.");
+  if(message.length<10||message.length>5000)return fail("Enter a message between 10 and 5,000 characters.");
+  if(!["account","registration","ticket","attendance","event","privacy","technical","other"].includes(category))return fail("Choose a supported support category.");
+  // Smaller hourly cap per client to limit spam from one address.
+  if(!await enforceRateLimit(env,request,"guest-support-hourly",4,3600))return fail("You have reached the hourly support-request limit. Please try later.",429);
+  const stamp=now(),requestId=id(),reference="H5-"+token(8).replace(/[-_]/g,"").toUpperCase(),admins=await supportAdminAccounts(env);
+  const statements=[env.DB.prepare("INSERT INTO eventhub_guest_support_requests(id,reference_code,full_name,email,subject,category,message,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'open',?,?)").bind(requestId,reference,fullName,email,subject,category,message,stamp,stamp)];
+  for(const admin of admins)statements.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,'guest_support_new','New guest support request',?,?,?,?)").bind(id(),admin.id,reference+" · "+subject,"/admin/support","guest-support-new:"+requestId+":"+admin.id,stamp));
+  await env.DB.batch(statements);
+  return json({ok:true,request:{id:requestId,reference_code:reference,status:"open"},message:"Your support request has been received."},201);
+ }
  const publicEventMediaMatch=path.match(/^\/api\/public\/event-media\/([0-9a-f-]{36})$/i);
  if(publicEventMediaMatch&&method==="GET"){
   const row=await env.DB.prepare("SELECT o.object_key,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE m.id=? AND o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL").bind(publicEventMediaMatch[1]).first();
@@ -2150,6 +2171,27 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const row=await env.DB.prepare("SELECT * FROM eventhub_support_attachments WHERE id=? AND thread_id=?").bind(adminSupportAttachmentDownload[2],adminSupportAttachmentDownload[1]).first();
   return downloadSupportAttachment(request,env,row,true);
+ }
+
+ // --- Admin view of accountless Guest Support requests from the Help page ---
+ if(path==="/api/admin/support/guest-requests"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const status=url.searchParams.get("status")||"";
+  if(status&&!["open","in_progress","resolved","closed"].includes(status))return fail("Invalid guest support status.");
+  const rows=status?await env.DB.prepare("SELECT id,reference_code,full_name,email,subject,category,message,status,created_at,updated_at FROM eventhub_guest_support_requests WHERE status=? ORDER BY created_at DESC LIMIT 500").bind(status).all():await env.DB.prepare("SELECT id,reference_code,full_name,email,subject,category,message,status,created_at,updated_at FROM eventhub_guest_support_requests ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,created_at DESC LIMIT 500").all();
+  return json({ok:true,requests:rows.results||[]});
+ }
+ const adminGuestSupportStatusMatch=path.match(/^\/api\/admin\/support\/guest-requests\/([0-9a-f-]{36})$/i);
+ if(adminGuestSupportStatusMatch&&method==="PATCH"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),status=String(b?.status||"");
+  if(!["open","in_progress","resolved","closed"].includes(status))return fail("Invalid guest support status.");
+  const row=await env.DB.prepare("SELECT id,reference_code,status FROM eventhub_guest_support_requests WHERE id=?").bind(adminGuestSupportStatusMatch[1]).first();
+  if(!row)return fail("Guest support request not found.",404);
+  const stamp=now();
+  await env.DB.prepare("UPDATE eventhub_guest_support_requests SET status=?,updated_at=? WHERE id=?").bind(status,stamp,row.id).run();
+  await audit(env,u.id,"guest_support_status_changed","guest_support_request",row.id,{reference:row.reference_code,previousStatus:row.status,status});
+  return json({ok:true,status});
  }
 
  if(path==="/api/admin/audit"&&method==="GET"){
