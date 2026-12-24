@@ -23,6 +23,8 @@ assert.ok(html.includes("@vkontakte/vk-bridge@2.15.0/dist/browser.min.js"), "Pin
 assert.ok(html.includes('vk-mini-app.js?v=20261224-1') && html.includes("https://unpkg.com"), "VK Bridge loader or CSP allow-list is missing.");
 assert.ok(vkBridge.includes("VKWebAppInit") && vkBridge.includes("VKWebAppHistoryBack"), "VK Bridge initialization or back navigation is missing.");
 assert.ok(vkBridge.includes("getLaunchParams") && vkBridge.includes("not trusted"), "VK launch parameters are not explicitly treated as untrusted.");
+assert.ok(vkBridge.includes("replace(/^\\\\?/, \"\"") === false, "VK launch query prefix must not be double-escaped.");
+assert.ok(html.includes("vk-mini-app.js?v=20261224-2"), "VK Bridge asset cache key is stale.");
 assert.ok(vkBridge.includes("VKWebAppUpdateConfig") && css.includes("safe-area-inset-bottom"), "VK theme or viewport integration is missing.");
 assert.ok(frameGuard.includes('data-eventhub-embedded') && frameGuard.includes('window.top.location'), "VK-aware embedding and unknown-frame breakout guard are missing.");
 assert.ok(html.includes('frame-guard.js?v=20261224-2'), "VK iframe guard cache version is stale.");
