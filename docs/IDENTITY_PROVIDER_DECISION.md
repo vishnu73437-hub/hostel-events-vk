@@ -44,7 +44,7 @@ Production OAuth start URLs, configured callback URIs, Cloudflare callback relay
 
 The production authentication Worker uses the public Cloudflare `eventhub-web-api` Worker as its callback relay. Register these exact HTTPS redirect URIs in the corresponding provider applications:
 
-- Google Authorized redirect URI: `https://eventhub-web-api.ksmu.workers.dev/auth/oauth/google/callback`
-- Telegram Redirect URI: `https://eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/callback`
+- Google Authorized redirect URI: `https://api.ksmuhostel5.cc.cd/auth/oauth/google/callback`
+- Telegram Redirect URI: `https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/callback`
 
-The authentication Worker constructs both provider redirect URIs from `https://eventhub-web-api.ksmu.workers.dev/auth/oauth`. The web API Worker forwards the callback to the existing `eventhub-vk` authentication service binding. Keep the provider client IDs and secrets in Cloudflare secret bindings; do not put them in GitHub Pages assets.
+The authentication Worker constructs both provider redirect URIs from `https://api.ksmuhostel5.cc.cd/auth/oauth`. The web API Worker forwards the callback to the existing `eventhub-vk` authentication service binding. Keep the provider client IDs and secrets in Cloudflare secret bindings; do not put them in GitHub Pages assets.

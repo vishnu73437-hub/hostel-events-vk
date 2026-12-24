@@ -27,7 +27,7 @@ jobs:
           node-version: 22
       - name: Run 600-user edge smoke test
         env:
-          EVENTHUB_TARGET_URL: https://eventhub-web-api.ksmu.workers.dev
+          EVENTHUB_TARGET_URL: https://api.ksmuhostel5.cc.cd
           VUS: "600"
           ROUNDS: "3"
           TIMEOUT_MS: "10000"

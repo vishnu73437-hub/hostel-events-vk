@@ -31,7 +31,7 @@ The latest verified release baseline is recorded in the [production checkpoint](
 | Public website | [https://ksmuhostel5.cc.cd](https://ksmuhostel5.cc.cd) |
 | Frontend source | [GitHub repository](https://github.com/vishnu73437-hub/hostel-events-vk), `main` |
 | Static hosting | GitHub Pages |
-| Website API | `eventhub-web-api` — https://eventhub-web-api.ksmu.workers.dev |
+| Website API | `eventhub-web-api` — https://api.ksmuhostel5.cc.cd |
 | Account-auth service | `eventhub-vk` — https://eventhub-vk.ksmu.workers.dev |
 | Auth service binding | `eventhub-web-api` → `AUTH` → `eventhub-vk` |
 | Production database | Cloudflare D1 `eventhub-db` — `87928d1e-9bf6-49ee-9082-0631f9933333` |

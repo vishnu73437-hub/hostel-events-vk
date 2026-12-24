@@ -102,7 +102,7 @@ for (const engine of [
       const originalFetch = window.fetch.bind(window);
       window.fetch = async (input, init) => {
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
-        if (url.hostname !== "eventhub-web-api.ksmu.workers.dev") return originalFetch(input, init);
+        if (url.hostname !== "api.ksmuhostel5.cc.cd") return originalFetch(input, init);
         window.__ownerApiRequests.push(url.pathname);
         let payload = { ok: true };
         if (url.pathname === "/api/me") {

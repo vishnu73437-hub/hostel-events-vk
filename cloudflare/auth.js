@@ -425,7 +425,7 @@ async function readBody(request){try{return await request.json();}catch{return n
 function validEmail(value){return typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);}
 function normalizePhone(value){const raw=String(value||"").trim();if(!/^\+[0-9\s().-]+$/.test(raw))return null;const digits=raw.replace(/\D/g,"");if(digits.length<8||digits.length>15)return null;return "+"+digits;}
 
-const OAUTH_REDIRECT_BASE="https://eventhub-web-api.ksmu.workers.dev/auth/oauth";
+const OAUTH_REDIRECT_BASE="https://api.ksmuhostel5.cc.cd/auth/oauth";
 const APP_URL="https://ksmuhostel5.cc.cd";
 const LOGIN_URL=APP_URL+"/#/login";
 const OAUTH_PROVIDERS={

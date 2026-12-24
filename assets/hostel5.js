@@ -526,7 +526,7 @@ document.addEventListener("input",ev=>{if(ev.target.closest('form[data-form="pas
 document.addEventListener("change",ev=>{if(ev.target.closest('form[data-form="pass-template"]'))updatePassTemplatePreview();});
 // Live EventHub integration. All protected decisions are made by the Cloudflare API.
 // Storage acceptance diagnostics use the production Worker; do not cache API responses in the app shell.
-const EVENTHUB_WEB_API = "https://eventhub-web-api.ksmu.workers.dev";
+const EVENTHUB_WEB_API = "https://api.ksmuhostel5.cc.cd";
 Object.assign(state, {
   account: null, roles: [], registrations: [], passes: [], passesError: "",
   adminEvents: [], adminRegistrations: [], adminRoles: [],
@@ -781,8 +781,8 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-function beginGoogleLogin(){window.location.assign("https://eventhub-web-api.ksmu.workers.dev/auth/oauth/google/start");}
-function beginTelegramLogin(){window.location.assign("https://eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/start");}
+function beginGoogleLogin(){window.location.assign("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start");}
+function beginTelegramLogin(){window.location.assign("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start");}
 function loadTelegramSession(){}
 function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
 async function startCamera(){

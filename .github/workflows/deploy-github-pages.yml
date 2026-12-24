@@ -225,20 +225,20 @@ jobs:
           for icon in pwa-icon-180.png pwa-icon-192.png pwa-icon-512.png jsQR.js; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/assets/$icon" -o "/tmp/$icon"; done
       - name: Verify the production Cloudflare API and public catalogue
         run: |
-          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/health | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j.ok!==true)process.exit(1);console.log(j)})'
-          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/api/public/events | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j.ok!==true||!Array.isArray(j.events))process.exit(1);console.log("public events:",j.events.length)})'
+          curl --fail --silent --show-error https://api.ksmuhostel5.cc.cd/health | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j.ok!==true)process.exit(1);console.log(j)})'
+          curl --fail --silent --show-error https://api.ksmuhostel5.cc.cd/api/public/events | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j.ok!==true||!Array.isArray(j.events))process.exit(1);console.log("public events:",j.events.length)})'
       - name: Verify protected APIs reject anonymous requests
         run: |
           origin='https://ksmuhostel5.cc.cd'
-          profile=$(curl --silent --output /tmp/profile.json --write-out '%{http_code}' -X PATCH https://eventhub-web-api.ksmu.workers.dev/api/me/profile -H "Origin: $origin" -H 'Content-Type: application/json' --data '{"fullName":"Test User","phone":""}')
+          profile=$(curl --silent --output /tmp/profile.json --write-out '%{http_code}' -X PATCH https://api.ksmuhostel5.cc.cd/api/me/profile -H "Origin: $origin" -H 'Content-Type: application/json' --data '{"fullName":"Test User","phone":""}')
           test "$profile" = "401"
-          registration=$(curl --silent --output /tmp/registration.json --write-out '%{http_code}' -X POST https://eventhub-web-api.ksmu.workers.dev/api/register -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
+          registration=$(curl --silent --output /tmp/registration.json --write-out '%{http_code}' -X POST https://api.ksmuhostel5.cc.cd/api/register -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
           test "$registration" = "401"
       - name: Verify Google and Telegram OAuth starts
         run: |
           set -euo pipefail
           for provider in google telegram; do
-            code=$(curl --silent --show-error --dump-header "oauth-$provider.headers" --output /dev/null --write-out '%{http_code}' "https://eventhub-web-api.ksmu.workers.dev/auth/oauth/$provider/start")
+            code=$(curl --silent --show-error --dump-header "oauth-$provider.headers" --output /dev/null --write-out '%{http_code}' "https://api.ksmuhostel5.cc.cd/auth/oauth/$provider/start")
             test "$code" = "302"
             node - "$provider" <<'NODE'
           const fs=require('node:fs');
@@ -248,7 +248,7 @@ jobs:
           if(!line) throw new Error(provider+' OAuth redirect is missing');
           const u=new URL(line.slice(line.indexOf(':')+1).trim());
           const host=provider==='google'?'accounts.google.com':'oauth.telegram.org';
-          const callback='https://eventhub-web-api.ksmu.workers.dev/auth/oauth/'+provider+'/callback';
+          const callback='https://api.ksmuhostel5.cc.cd/auth/oauth/'+provider+'/callback';
           if(u.hostname!==host||u.searchParams.get('redirect_uri')!==callback||u.searchParams.get('code_challenge_method')!=='S256') throw new Error(provider+' OAuth redirect contract failed');
           console.log(provider+' OAuth start verified');
           NODE
@@ -256,13 +256,13 @@ jobs:
       - name: Verify existing provider callback relay reaches Cloudflare
         run: |
           for provider in google telegram; do
-            code=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://eventhub-web-api.ksmu.workers.dev/auth/oauth/$provider/callback")
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' "https://api.ksmuhostel5.cc.cd/auth/oauth/$provider/callback")
             test "$code" = "303"
           done
       - name: Verify GitHub Pages auth CORS and internal email signature gate
         run: |
           origin='https://ksmuhostel5.cc.cd'
-          auth_login=$(curl --silent --output /tmp/auth-login.json --write-out '%{http_code}' -X POST https://eventhub-web-api.ksmu.workers.dev/auth/login -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
+          auth_login=$(curl --silent --output /tmp/auth-login.json --write-out '%{http_code}' -X POST https://api.ksmuhostel5.cc.cd/auth/login -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}')
           case "$auth_login" in 400|401) ;; *) echo "Unexpected auth login status: $auth_login"; cat /tmp/auth-login.json; exit 1;; esac
           internal_notify=$(curl --silent --output /tmp/internal-notify.json --write-out '%{http_code}' -X POST https://eventhub-vk.ksmu.workers.dev/auth/internal/notify -H 'Content-Type: application/json' -H 'X-EventHub-Signature: invalid' --data '{"type":"registration_confirmation","to":"nobody@example.invalid"}')
           test "$internal_notify" = "401"

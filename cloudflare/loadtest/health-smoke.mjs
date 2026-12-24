@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-const target = process.env.EVENTHUB_TARGET_URL || "https://eventhub-web-api.ksmu.workers.dev";
+const target = process.env.EVENTHUB_TARGET_URL || "https://api.ksmuhostel5.cc.cd";
 const vus = Number(process.env.VUS || 600);
 const rounds = Number(process.env.ROUNDS || 3);
 const timeoutMs = Number(process.env.TIMEOUT_MS || 10000);

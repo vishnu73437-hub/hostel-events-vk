@@ -1,4 +1,4 @@
-const API="https://eventhub-web-api.ksmu.workers.dev";
+const API="https://api.ksmuhostel5.cc.cd";
 const MODEL_LABEL="Cloudflare Workers AI · GLM-4.7-Flash";
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const token=()=>{try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";}};

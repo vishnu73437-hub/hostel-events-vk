@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           origin='https://ksmuhostel5.cc.cd'
           for path in otp/request otp/verify; do
-            code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' "https://eventhub-web-api.ksmu.workers.dev/auth/$path")
+            code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' "https://api.ksmuhostel5.cc.cd/auth/$path")
             test "$code" = "404"
             direct=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' "https://eventhub-vk.ksmu.workers.dev/auth/$path")
             test "$direct" = "404"

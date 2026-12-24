@@ -28,8 +28,8 @@ jobs:
       - name: Guard against duplicate demo form handlers
         run: |
           test "$(grep -o 'document.addEventListener("submit"' assets/hostel5.js | wc -l)" -eq 1
-          grep -q 'eventhub-web-api.ksmu.workers.dev/auth/oauth/google/start' assets/hostel5.js
-          grep -q 'eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/start' assets/hostel5.js
+          grep -q 'api.ksmuhostel5.cc.cd/auth/oauth/google/start' assets/hostel5.js
+          grep -q 'api.ksmuhostel5.cc.cd/auth/oauth/telegram/start' assets/hostel5.js
           grep -q 'async function restoreOAuthSession' assets/hostel5.js
           grep -q 'oauth/exchange' cloudflare/web-api/worker.js
       - name: Check Telegram API function syntax

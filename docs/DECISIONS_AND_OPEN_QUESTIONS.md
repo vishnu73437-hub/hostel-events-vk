@@ -50,7 +50,7 @@ This register consolidates the requirements confirmed during discovery. It is th
 ### D01 — Canonical public frontend and hosting
 **Confirmed by owner:** GitHub is the frontend source and production hosting platform; Cloudflare Workers are the backend/API and OAuth relay platform. Vercel is not part of the production architecture.
 
-**Verified in production:** GitHub Actions builds the static _site artifact, publishes it to GitHub Pages, and verifies the custom domain https://ksmuhostel5.cc.cd. The public site calls https://eventhub-web-api.ksmu.workers.dev; the web API forwards account-auth/OAuth operations to eventhub-vk through its Cloudflare service binding. CORS and protected-route behavior are covered by live-check workflows.
+**Verified in production:** GitHub Actions builds the static _site artifact, publishes it to GitHub Pages, and verifies the custom domain https://ksmuhostel5.cc.cd. The public site calls https://api.ksmuhostel5.cc.cd; the web API forwards account-auth/OAuth operations to eventhub-vk through its Cloudflare service binding. CORS and protected-route behavior are covered by live-check workflows.
 
 **Remaining:** preserve this architecture in all future documentation and workflows; keep OAuth secrets and server-side logic exclusively in Cloudflare. Do not introduce Vercel as a production frontend host.
 

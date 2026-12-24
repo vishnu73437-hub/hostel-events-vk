@@ -10,7 +10,7 @@
 - **Frontend source and hosting:** GitHub repository `vishnu73437-hub/hostel-events-vk`, default branch `main`, deployed through GitHub Pages.
 - **Production website:** https://ksmuhostel5.cc.cd/
 - **Backend:** Cloudflare Workers and D1.
-- **Web API Worker:** `eventhub-web-api` — https://eventhub-web-api.ksmu.workers.dev
+- **Web API Worker:** `eventhub-web-api` — https://api.ksmuhostel5.cc.cd
 - **Authentication Worker:** `eventhub-vk` — https://eventhub-vk.ksmu.workers.dev
 - **Production D1:** `eventhub-db`.
 - **AI:** Cloudflare AI only. Do not introduce paid OpenAI, Gemini or Claude API dependencies.

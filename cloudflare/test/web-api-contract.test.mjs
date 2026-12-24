@@ -156,8 +156,11 @@ test("the Cloudflare auth proxy forwards the GitHub Pages origin, not the legacy
 });
 
 test("Google and Telegram OAuth starts and callbacks are proxied through the Cloudflare web API", () => {
-  assert.ok(frontend.includes("eventhub-web-api.ksmu.workers.dev/auth/oauth/google/start"));
-  assert.ok(frontend.includes("eventhub-web-api.ksmu.workers.dev/auth/oauth/telegram/start"));
+  assert.ok(frontend.includes("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start"));
+  assert.ok(!frontend.includes("eventhub-web-api.ksmu.workers.dev"));
+  assert.ok(auth.includes("const OAUTH_REDIRECT_BASE=\"https://api.ksmuhostel5.cc.cd/auth/oauth\""));
+  assert.ok(frontend.includes("const EVENTHUB_WEB_API = \"https://api.ksmuhostel5.cc.cd\""));
+  assert.ok(frontend.includes("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start"));
   assert.ok(!frontend.includes("eventhub-vk.ksmu.workers.dev/auth/oauth/"));
   assert.ok(api.includes("const oauthRedirect="));
   assert.ok(api.includes('const expectedMethod=oauthRedirect?"GET":"POST"'));

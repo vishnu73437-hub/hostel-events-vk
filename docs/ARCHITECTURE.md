@@ -71,7 +71,7 @@ The restore test used only `DB_RESTORE_TEST`; production `DB` was not restored o
 - VK Mini App ID: `54902627`
 
 ### Public website API runtime (production)
-- Cloudflare Worker: `eventhub-web-api` at `https://eventhub-web-api.ksmu.workers.dev` (deployed version at 100% traffic).
+- Cloudflare Worker: `eventhub-web-api` at `https://api.ksmuhostel5.cc.cd` (deployed version at 100% traffic).
 - Service binding: `AUTH` → `eventhub-vk` in production.
 - D1 `DB`: production database `87928d1e-9bf6-49ee-9082-0631f9933333`.
 - D1 `DB_RESTORE_TEST`: isolated rehearsal database `5edd6b2e-158b-4758-97df-b4ea06b76a44`; backup restore tests must target only this binding.

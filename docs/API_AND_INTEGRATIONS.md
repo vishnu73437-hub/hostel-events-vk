@@ -27,7 +27,7 @@ These routes belong to the legacy VK Mini App Worker surface and rely on VK laun
 
 ## 2. Standalone website API (production)
 
-The production static frontend is hosted on GitHub Pages at https://ksmuhostel5.cc.cd. It calls the Cloudflare Worker eventhub-web-api at https://eventhub-web-api.ksmu.workers.dev. The web API uses a Cloudflare service binding to eventhub-vk for account authentication and a D1 binding to eventhub-db for website event/registration data.
+The production static frontend is hosted on GitHub Pages at https://ksmuhostel5.cc.cd. It calls the Cloudflare Worker eventhub-web-api at https://api.ksmuhostel5.cc.cd. The web API uses a Cloudflare service binding to eventhub-vk for account authentication and a D1 binding to eventhub-db for website event/registration data.
 
 Implemented route families include:
 

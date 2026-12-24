@@ -24,41 +24,41 @@ jobs:
       - name: Check public health endpoint
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/health -o health.json
+          curl --fail --silent --show-error https://api.ksmuhostel5.cc.cd/health -o health.json
           node -e "const x=require('./health.json'); if(!x.ok || x.service!=='eventhub-web-api') process.exit(1); console.log('health ok')"
       - name: Check public event catalogue and CORS
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error -H 'Origin: https://ksmuhostel5.cc.cd' https://eventhub-web-api.ksmu.workers.dev/api/public/events -o events.json
+          curl --fail --silent --show-error -H 'Origin: https://ksmuhostel5.cc.cd' https://api.ksmuhostel5.cc.cd/api/public/events -o events.json
           node -e "const x=require('./events.json'); if(!x.ok || !Array.isArray(x.events) || x.events.some(e=>!Array.isArray(e.media) || typeof e.cover_image_url!=='string')) process.exit(1); console.log('public catalogue and event media metadata ok; active events:',x.events.length)"
-          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://eventhub-web-api.ksmu.workers.dev/api/register)
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' https://api.ksmuhostel5.cc.cd/api/register)
           test "$code" = "204"
-          auth_code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' https://eventhub-web-api.ksmu.workers.dev/auth/register)
+          auth_code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' https://api.ksmuhostel5.cc.cd/auth/register)
           test "$auth_code" = "204"
       - name: Verify Event 4 exposes its configured free General Admission ticket
         run: |
           set -euo pipefail
           node -e "const x=require('./events.json'); if(!(x.events||[]).some(e=>Number(e.id)===4)) { console.error('Expected active Event 4 is missing from the public catalogue'); process.exit(1); }"
-          curl --fail --silent --show-error https://eventhub-web-api.ksmu.workers.dev/api/public/events/4/tickets -o event-4-tickets.json
+          curl --fail --silent --show-error https://api.ksmuhostel5.cc.cd/api/public/events/4/tickets -o event-4-tickets.json
           node -e "const x=require('./event-4-tickets.json'); const t=(x.tickets||[]).filter(v=>v.id==='eventhub-event-4-general-admission-free' && v.name==='General Admission · Свободный вход' && v.price_minor===0 && v.currency==='RUB' && v.quantity_remaining===null); if(!x.ok || t.length!==1) { console.error('Event 4 free General Admission ticket is missing or invalid'); process.exit(1); } console.log('Event 4 free General Admission catalogue verified')";
       - name: Check Maileroo-backed account-auth bridge without creating an account
         run: |
           set -euo pipefail
-          code=$(curl --silent --show-error -o auth.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/register)
+          code=$(curl --silent --show-error -o auth.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://api.ksmuhostel5.cc.cd/auth/register)
           echo "Account-auth HTTP status: $code"
           cat auth.json
           test "$code" = "400"
           node -e "const x=require('./auth.json'); if(x.ok!==false) process.exit(1); console.log('account-auth service binding reachable; validation rejected empty registration as expected')"
-          login_code=$(curl --silent --show-error -o login.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/auth/login)
+          login_code=$(curl --silent --show-error -o login.json -w '%{http_code}' -X POST -H 'Origin: https://ksmuhostel5.cc.cd' -H 'Content-Type: application/json' -d '{}' https://api.ksmuhostel5.cc.cd/auth/login)
           test "$login_code" = "401"
           node -e "const x=require('./login.json'); if(x.ok!==false) process.exit(1); console.log('login route reaches existing account service; empty credentials are rejected')"
       - name: Verify live Google and Telegram OAuth starts and callback relay
         run: |
           set -euo pipefail
-          worker='https://eventhub-web-api.ksmu.workers.dev'
+          worker='https://api.ksmuhostel5.cc.cd'
           echo 'Checking OAuth redirects via the production Cloudflare API service binding'
           echo 'Account auth fetch entrypoint deployed as eventhub-vk v138'
-          relay='https://eventhub-web-api.ksmu.workers.dev'
+          relay='https://api.ksmuhostel5.cc.cd'
           oauth_failures=0
           for provider in google telegram; do
             code=$(curl --silent --show-error -D "${provider}.headers" -o "${provider}.body" -w '%{http_code}' "${worker}/auth/oauth/${provider}/start")
@@ -72,7 +72,7 @@ jobs:
           if(!line) throw new Error(provider+' OAuth start did not return Location');
           const u=new URL(line.slice(line.indexOf(':')+1).trim());
           const expectedHost=provider==='google'?'accounts.google.com':'oauth.telegram.org';
-          const expectedRedirect='https://eventhub-web-api.ksmu.workers.dev/auth/oauth/'+provider+'/callback';
+          const expectedRedirect='https://api.ksmuhostel5.cc.cd/auth/oauth/'+provider+'/callback';
           if(u.hostname!==expectedHost) throw new Error(provider+' wrong authorization host: '+u.hostname);
           if(u.searchParams.get('response_type')!=='code') throw new Error(provider+' missing authorization-code flow');
           if(u.searchParams.get('state')?.length<32) throw new Error(provider+' missing strong state');
@@ -100,20 +100,20 @@ jobs:
         run: |
           set -euo pipefail
           origin='https://ksmuhostel5.cc.cd'
-          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -H "Origin: $origin" https://eventhub-web-api.ksmu.workers.dev/api/me)
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -H "Origin: $origin" https://api.ksmuhostel5.cc.cd/api/me)
           test "$code" = "401"
-          profile=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X PATCH -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"fullName":"Test User","phone":""}' https://eventhub-web-api.ksmu.workers.dev/api/me/profile)
+          profile=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X PATCH -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"fullName":"Test User","phone":""}' https://api.ksmuhostel5.cc.cd/api/me/profile)
           test "$profile" = "401"
-          registration=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"eventId":1,"formData":{}}' https://eventhub-web-api.ksmu.workers.dev/api/register)
+          registration=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{"eventId":1,"formData":{}}' https://api.ksmuhostel5.cc.cd/api/register)
           test "$registration" = "401"
-          cancel=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' https://eventhub-web-api.ksmu.workers.dev/api/me/registrations/00000000-0000-4000-8000-000000000000/cancel)
+          cancel=$(curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' https://api.ksmuhostel5.cc.cd/api/me/registrations/00000000-0000-4000-8000-000000000000/cancel)
           test "$cancel" = "401"
           echo "anonymous profile, registration and cancellation requests correctly rejected"
       - name: Confirm removed participant ticket routes are not exposed
         run: |
           set -euo pipefail
           origin='https://ksmuhostel5.cc.cd'
-          api='https://eventhub-web-api.ksmu.workers.dev'
+          api='https://api.ksmuhostel5.cc.cd'
           check_removed() {
             method="$1"; path="$2"
             code=$(curl --silent --show-error -o /tmp/eventhub-removed-ticket.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euo pipefail
           origin='https://ksmuhostel5.cc.cd'
-          api='https://eventhub-web-api.ksmu.workers.dev'
+          api='https://api.ksmuhostel5.cc.cd'
           check_unauthorized() {
             method="$1"; path="$2"
             code=$(curl --silent --show-error -o /tmp/eventhub-protected.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
@@ -192,7 +192,7 @@ jobs:
         run: |
           set -euo pipefail
           origin='https://ksmuhostel5.cc.cd'
-          api='https://eventhub-web-api.ksmu.workers.dev'
+          api='https://api.ksmuhostel5.cc.cd'
           check_unauthorized() {
             method="$1"; path="$2"
             code=$(curl --silent --show-error -o /tmp/eventhub-media-email.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
@@ -224,7 +224,7 @@ jobs:
         run: |
           set -euo pipefail
           origin='https://ksmuhostel5.cc.cd'
-          api='https://eventhub-web-api.ksmu.workers.dev'
+          api='https://api.ksmuhostel5.cc.cd'
           check_owner_only() {
             method="$1"; path="$2"
             code=$(curl --silent --show-error -o /tmp/eventhub-owner-only.json -w '%{http_code}' -X "$method" -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api$path")
@@ -252,7 +252,7 @@ jobs:
         run: |
           set -euo pipefail
           origin='https://ksmuhostel5.cc.cd'
-          api='https://eventhub-web-api.ksmu.workers.dev'
+          api='https://api.ksmuhostel5.cc.cd'
           upload=$(curl --silent --show-error -o /tmp/storage-upload.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/storage/uploads")
           test "$upload" = "401"
           backup=$(curl --silent --show-error -o /tmp/storage-backup.json -w '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$api/api/admin/storage/backups")
@@ -269,7 +269,7 @@ jobs:
       - name: Verify storage-admin browser preflight
         run: |
           set -euo pipefail
-          api='https://eventhub-web-api.ksmu.workers.dev'
+          api='https://api.ksmuhostel5.cc.cd'
           origin='https://ksmuhostel5.cc.cd'
           curl --silent --show-error --dump-header /tmp/storage-preflight.headers --output /dev/null -X OPTIONS "$api/api/admin/storage/provider-check" -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type'
           grep -Eqi '^HTTP/[^ ]+ 204' /tmp/storage-preflight.headers

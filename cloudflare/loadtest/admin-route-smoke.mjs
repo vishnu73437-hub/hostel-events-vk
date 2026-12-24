@@ -47,7 +47,7 @@ try{
   const originalFetch=window.fetch.bind(window);
   window.fetch=async(input,init)=>{
    const url=new URL(typeof input==="string"?input:input.url,location.href);
-   if(url.hostname!=="eventhub-web-api.ksmu.workers.dev")return originalFetch(input,init);
+   if(url.hostname!=="api.ksmuhostel5.cc.cd")return originalFetch(input,init);
    const p=url.pathname;
    let payload={ok:true};
    if(p==="/api/me")payload={ok:true,account:{id:"route-smoke-owner",email:"owner-route-smoke@example.invalid",full_name:"Route Smoke Owner",status:"active"},roles:[{role:"super_admin",active:1,event_id:null},{role:"participant",active:1,event_id:null},{role:"volunteer",active:1,event_id:12}]};
