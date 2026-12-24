@@ -5,7 +5,7 @@
   var launchParams = "";
   var embedded = false;
   try {
-    launchParams = window.location.search.replace(/^\\?/, "");
+    launchParams = window.location.search.replace(/^\?/, "");
     embedded = window.self !== window.top;
     if (bridge && typeof bridge.isEmbedded === "function") embedded = embedded || bridge.isEmbedded();
   } catch (_) {}
