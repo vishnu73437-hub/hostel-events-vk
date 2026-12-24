@@ -32,7 +32,7 @@ The latest verified release baseline is recorded in the [production checkpoint](
 | Frontend source | [GitHub repository](https://github.com/vishnu73437-hub/hostel-events-vk), `main` |
 | Static hosting | GitHub Pages |
 | Website API | `eventhub-web-api` — https://eventhub-web-api.ksmu.workers.dev |
-| Account-auth service | `eventhub-vk` — https://eventhub-vk.ksmu.workers.dev |
+| Account-auth service | `eventhub-vk` — private Worker; reachable through `eventhub-web-api` Service Binding only (workers.dev disabled 21 December 2026) |
 | Auth service binding | `eventhub-web-api` → `AUTH` → `eventhub-vk` |
 | Production database | Cloudflare D1 `eventhub-db` — `87928d1e-9bf6-49ee-9082-0631f9933333` |
 | Restore rehearsal database | Separate D1 `DB_RESTORE_TEST` — `5edd6b2e-158b-4758-97df-b4ea06b76a44` |
