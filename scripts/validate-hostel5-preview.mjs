@@ -16,6 +16,11 @@ assert.ok(app.includes('src="/assets/hostel5-building.webp"'), "Homepage does no
 assert.ok(app.includes("KSMU HOSTEL 5") && app.includes("ОБЩЕЖИТИЕ № 5 КГМУ"), "Bilingual brand copy is missing");
 for (const route of ['"/events"','"/calendar"','"/announcements"','"/about"','"/login"','"/signup"','"/verify-email"','"/forgot-password"','"/me"','"/me/registrations"','"/me/pass"','"/me/payments"','"/me/notifications"','"/me/profile"','"/me/feedback"','"/volunteer"','"/volunteer/scan"','"/volunteer/attendance"','"/admin"','"/admin/events"','"/admin/registrations"','"/admin/team"','"/admin/stations"','"/admin/payments"','"/admin/communications"','"/admin/media"','"/admin/certificates"','"/admin/feedback"','"/admin/analytics"','"/admin/settings"']) assert.ok(app.includes(route), `Missing page route marker: ${route}`);
 assert.ok(app.includes("getUserMedia") && app.includes("BarcodeDetector"), "Camera scanner preview is missing");
+const frameGuard = readFileSync("assets/frame-guard.js", "utf8");
+assert.ok(frameGuard.includes('host === "vk.com"') && frameGuard.includes('host === "vk.ru"'), "VK Mini App iframe origins are not allow-listed.");
+assert.ok(frameGuard.includes('data-eventhub-embedded') && frameGuard.includes('window.top.location'), "VK-aware embedding and unknown-frame breakout guard are missing.");
+assert.ok(html.includes('frame-guard.js?v=20261224-2'), "VK iframe guard cache version is stale.");
+
 assert.ok(app.includes('state.role="guest"') && app.includes('guest:['), "Guest workspace is missing");
 const activeRouteStart = app.lastIndexOf("function renderRoute(path){");
 const activeRenderStart = app.indexOf("function render(){", activeRouteStart);
