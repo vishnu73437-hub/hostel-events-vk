@@ -20,7 +20,7 @@ const frameGuard = readFileSync("assets/frame-guard.js", "utf8");
 assert.ok(frameGuard.includes('host === "vk.com"') && frameGuard.includes('host === "vk.ru"'), "VK Mini App iframe origins are not allow-listed.");
 const vkBridge = readFileSync("assets/vk-mini-app.js", "utf8");
 assert.ok(html.includes("@vkontakte/vk-bridge@2.15.0/dist/browser.min.js"), "Pinned official VK Bridge SDK is missing.");
-assert.ok(html.includes('vk-mini-app.js?v=20261224-1') && html.includes("https://unpkg.com"), "VK Bridge loader or CSP allow-list is missing.");
+assert.ok(html.includes('vk-mini-app.js?v=20261224-2') && html.includes("https://unpkg.com"), "VK Bridge loader or CSP allow-list is missing.");
 assert.ok(vkBridge.includes("VKWebAppInit") && vkBridge.includes("VKWebAppHistoryBack"), "VK Bridge initialization or back navigation is missing.");
 assert.ok(vkBridge.includes("getLaunchParams") && vkBridge.includes("not trusted"), "VK launch parameters are not explicitly treated as untrusted.");
 assert.ok(vkBridge.includes("replace(/^\\\\?/, \"\"") === false, "VK launch query prefix must not be double-escaped.");
