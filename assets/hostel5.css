@@ -244,7 +244,10 @@ td .muted{font-size:9px}
 
 /* Mobile-first refinement — 320px through tablet, including all role workspaces */
 @media(max-width:820px){
-  html,body{width:100%;max-width:100%;overflow-x:hidden}
+  html,body{width:100%;max-width:100%}
+  /* Never put overflow-x:hidden on html/body: on iOS WebKit it turns them into scroll containers and can block vertical scrolling and fixed items. */
+  body{overflow-x:hidden}
+  @supports (overflow-x:clip){html{overflow-x:clip}body{overflow-x:visible}}
   .container,.topbar-inner{width:calc(100% - 28px);max-width:100%}
   .topbar{height:auto;min-height:0}
   .topbar-inner{height:auto;min-height:62px;flex-wrap:wrap;gap:9px;padding:9px 0}
