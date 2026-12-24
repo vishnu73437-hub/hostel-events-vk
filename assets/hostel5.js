@@ -671,6 +671,7 @@ function render(){
  const useLight=state.theme==="light"||(state.theme==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches);
  document.body.classList.toggle("light-mode",!!useLight);
  $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
+ const activeWorkspaceLink=$("#app .sidebar .side-link.active");const workspaceNav=activeWorkspaceLink?.closest(".sidebar");if(workspaceNav&&window.matchMedia("(max-width: 820px)").matches){const navRect=workspaceNav.getBoundingClientRect();const activeRect=activeWorkspaceLink.getBoundingClientRect();workspaceNav.scrollTo({left:Math.max(0,workspaceNav.scrollLeft+activeRect.left-navRect.left-(workspaceNav.clientWidth-activeRect.width)/2),behavior:"auto"});}
  document.documentElement.lang=state.lang;
  document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
  if(state.account&&(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/admin")))loadWorkspaceData(path);
@@ -1444,7 +1445,7 @@ function roleSidebar(role,path){
  const items=[...(groups[role]||groups.guest)];
  if(role==="admin"&&hasWebRole("super_admin"))items.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
  const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
- return '<aside class="sidebar glass"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+((path===item[0]||item[0]==="/me/pass"&&path.startsWith("/me/pass/"))?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
+ return '<aside class="sidebar glass" aria-label="Workspace navigation"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+((path===item[0]||item[0]==="/me/pass"&&path.startsWith("/me/pass/"))?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
 }
 function accountRoleIdentity(accountEmail){
  if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
