@@ -3,6 +3,14 @@ import { computeSessionExpiry } from "./session-expiry.js";
 const encoder = new TextEncoder();
 const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","content-security-policy":"default-src 'none'; frame-ancestors 'none'",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
+function isD1QuotaExceeded(error){
+  const message=String(error?.message||error||"");
+  return /\b7500\b|daily row read limit/i.test(message);
+}
+function d1QuotaUnavailable(){
+  return json({ok:false,code:"D1_QUOTA_EXCEEDED",message:"EventHub is temporarily unable to reach its database. Please try again shortly."},503,{"retry-after":"60"});
+}
+
 const now = () => new Date().toISOString();
 const hex = bytes => [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
@@ -630,6 +638,10 @@ export async function handleAccountAuth(request,env){
     }
     return fail("Unknown authentication endpoint.",404);
   }catch(error){
+    if(isD1QuotaExceeded(error)){
+      console.error("EventHub auth temporarily unavailable: D1 daily row-read quota exceeded.");
+      return d1QuotaUnavailable();
+    }
     console.error("EventHub auth failure:", error?.message || "unknown error");
     return fail(error?.message==="Email delivery is not configured."?"Email services are not configured yet.":"Authentication service temporarily unavailable.",503);
   }
