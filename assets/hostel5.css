@@ -922,3 +922,13 @@ body{-webkit-tap-highlight-color:transparent}
 @media(hover:none) and (pointer:coarse){
   a,button,[role="button"],summary,.btn,.chip,.side-link,.mobile-bottom a{touch-action:manipulation}
 }
+
+/* VK Mini App viewport and safe-area integration */
+html.eventhub-vk-embedded,html.eventhub-vk-embedded body{min-height:100%;height:auto}
+html.eventhub-vk-embedded body{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html.eventhub-vk-embedded #app{min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+html.eventhub-vk-embedded{overscroll-behavior-y:contain}
+html.eventhub-vk-embedded[data-vk-view="hidden"]{visibility:hidden}
+html.eventhub-vk-embedded[data-vk-view="visible"]{visibility:visible}
+html.eventhub-vk-embedded[data-vk-theme="dark"]{color-scheme:dark}
+html.eventhub-vk-embedded[data-vk-theme="light"]{color-scheme:light}
