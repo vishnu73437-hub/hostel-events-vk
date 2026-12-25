@@ -115,7 +115,7 @@ for (const engine of [
           payload = { ok: true, overview: { accounts: 2, assignedUsers: 1, openIncidents: 0, openAlerts: 0 } };
         } else if (url.pathname === "/api/super-admin/users") {
           payload = { ok: true, users: [] };
- else if (url.pathname === "/api/super-admin/providers") {
+        } else if (url.pathname === "/api/super-admin/providers") {
           await new Promise(resolve => setTimeout(resolve, 6000));
           window.__providerProbeCompleted = true;
           payload = { ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] };
