@@ -1237,7 +1237,7 @@ test("Support Inbox is wired to Guest and Admin routes and real API form handler
     assert.ok(frontend.includes('kind==="'+form+'"'));
   }
   assert.ok(frontend.includes('workspaceRequest("/api/me/support"'));
-  assert.ok(frontend.includes('apiRequest("/api/admin/support"'));
+  assert.ok(frontend.includes('workspaceRequest("/api/admin/support"'));
   assert.ok(frontend.includes('internalOnly:fd.has("internalOnly")'));
 });
 
@@ -1610,7 +1610,7 @@ test("Guest feedback screens, Admin moderation and public event reviews use the 
   assert.ok(admin.includes('if(path==="/admin/feedback"){'));
   assert.ok(admin.includes('data-action="feedback-moderate"'));
   assert.ok(admin.includes("Private — not publishable"));
-  assert.ok(frontend.includes('apiRequest("/api/admin/feedback")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/admin/feedback")'));
   assert.ok(frontend.includes('apiRequest("/api/admin/feedback/moderate"'));
   assert.ok(frontend.includes('data-form==="event-feedback"') || frontend.includes('kind==="event-feedback"'));
   assert.ok(frontend.includes('publicFeedbackSection(e.id)'));
