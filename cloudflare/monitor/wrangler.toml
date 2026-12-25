@@ -14,4 +14,4 @@ service = "eventhub-web-api"
 environment = "production"
 
 [triggers]
-crons = ["* * * * *"]
+crons = ["*/5 * * * *"]
