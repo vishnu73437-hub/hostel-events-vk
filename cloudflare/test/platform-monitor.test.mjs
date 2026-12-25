@@ -6,7 +6,7 @@ const config=await readFile(new URL("../monitor/wrangler.toml",import.meta.url),
 const apiConfig=await readFile(new URL("../web-api/wrangler.toml",import.meta.url),"utf8");
 const apiWorker=await readFile(new URL("../web-api/worker.js",import.meta.url),"utf8");
 const retirementMigration=await readFile(new URL("../migrations/0033_retire_super_admin_ai.sql",import.meta.url),"utf8");
-test("Independent monitor runs every minute and uses only D1, not AI",()=>{
+test("Independent monitor runs every minute using D1 and the Web API service binding",()=>{
  assert.match(config,/crons = \["\* \* \* \* \*"\]/);
  assert.match(config,/database_name = "eventhub-db"/);
  assert.match(config,/binding = "WEB_API"[\s\S]*service = "eventhub-web-api"/);
