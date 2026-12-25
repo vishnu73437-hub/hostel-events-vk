@@ -2269,3 +2269,20 @@ test("My Hub registrations provide mobile cards without removing the desktop tab
   assert.ok(css.includes(".registrations-desktop{display:none}"));
   assert.ok(css.includes(".registrations-mobile{display:grid;gap:12px}"));
 });
+
+
+test("My Hub navigation groups Personal, Volunteer and Administrator destinations without changing routes", () => {
+  const start = frontend.lastIndexOf("function roleSidebar(role,path)");
+  const end = frontend.indexOf("function accountRoleIdentity(accountEmail)", start);
+  const nav = frontend.slice(start, end);
+  for (const route of ["/me","/me/registrations","/me/pass","/me/support","/me/feedback","/me/notifications","/me/profile","/volunteer","/volunteer/scan","/volunteer/attendance","/admin","/admin/feedback","/admin/events","/admin/registrations","/admin/tickets","/admin/team","/admin/scan","/admin/attendance","/admin/audit","/admin/control-centre"]) {
+    assert.ok(nav.includes('"'+route+'"'), "missing existing workspace destination "+route);
+  }
+  assert.ok(nav.includes('data-workspace-group="'+name+'"'));
+  assert.ok(nav.includes('localStorage.getItem("eventhub.workspace."+name)'));
+  assert.ok(nav.includes('aria-current="page"'));
+  assert.ok(frontend.includes('document.addEventListener("toggle"'));
+  assert.ok(frontend.includes('closest(".workspace-nav-links")'));
+  assert.ok(css.includes(".workspace-nav-links{display:flex;flex-direction:column"));
+  assert.ok(css.includes(".workspace .sidebar.workspace-nav{display:flex;flex-direction:column"));
+});
