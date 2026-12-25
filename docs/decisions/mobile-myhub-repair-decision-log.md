@@ -273,6 +273,13 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** The route allowlist and server-side authorization must agree. The shortcut is a convenience only and must not imply that every Administrator or Volunteer automatically has scanner permission.
 - **Still open:** Exact route allowlist, role/permission matrix, and whether the shortcut is hidden while dialogs, keyboard, or other floating controls are active.
 
+
+### D3d — Floating QR Scanner appearance
+- **Owner choice:** B — rounded floating button with a QR icon and the visible label “Scan QR”.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Use an icon plus text label so the action is understandable without relying on icon recognition alone. Preserve adequate touch target size, readable contrast, and keyboard/screen-reader naming.
+- **Still open:** Exact dimensions, visual style, localized label (including Russian), placement offsets, and responsive behaviour when screen space is constrained.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
