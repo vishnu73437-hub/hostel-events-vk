@@ -239,16 +239,16 @@ async function sendTargetedAnnouncementEmail(env,row){
  const result=await response.json().catch(()=>({}));
  if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo did not accept the announcement email.");
 }
-async function processAiAlertEmailOutbox(env,limit=20){
+async function processOwnerAlertEmailOutbox(env,limit=20){
  if(!env.AUTH?.fetch||!env.EVENTHUB_INTERNAL_SECRET)return {status:"not_configured",sent:0,failed:0};
  const stamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
- const rows=await env.DB.prepare("SELECT q.id,q.attempts,q.payload_json,a.email,COALESCE(p.email_enabled,1) AS email_enabled FROM eventhub_ai_alert_email_outbox q JOIN accounts a ON a.id=q.recipient_account_id LEFT JOIN eventhub_web_notification_preferences p ON p.account_id=q.recipient_account_id WHERE q.attempts<5 AND q.next_attempt_at<=? AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(stamp,retryBefore,staleBefore,Math.max(1,Math.min(100,Number(limit)||20))).all();
+ const rows=await env.DB.prepare("SELECT q.id,q.attempts,q.payload_json,a.email,COALESCE(p.email_enabled,1) AS email_enabled FROM eventhub_ops_alert_email_outbox q JOIN accounts a ON a.id=q.recipient_account_id LEFT JOIN eventhub_web_notification_preferences p ON p.account_id=q.recipient_account_id WHERE q.attempts<5 AND q.next_attempt_at<=? AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(stamp,retryBefore,staleBefore,Math.max(1,Math.min(100,Number(limit)||20))).all();
  let sent=0,failed=0,skipped=0;
  for(const row of rows.results||[]){
   if(Number(row.email_enabled)===0||!String(row.email||"").trim()){
-   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the owner.":"Owner email address is unavailable.",stamp,row.id).run();skipped++;continue;
+   await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the owner.":"Owner email address is unavailable.",stamp,row.id).run();skipped++;continue;
   }
-  const claimed=await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id,attempts").bind(stamp,row.id,retryBefore,staleBefore).first();
+  const claimed=await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id,attempts").bind(stamp,row.id,retryBefore,staleBefore).first();
   if(!claimed)continue;
   try{
    const payload={...parseJson(row.payload_json,{}),type:"ai_alert",to:row.email},body=JSON.stringify(payload);
@@ -257,10 +257,10 @@ async function processAiAlertEmailOutbox(env,limit=20){
    const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
    const result=await response.json().catch(()=>({}));
    if(!response.ok||result.ok!==true)throw new Error("Owner alert email was not accepted.");
-   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=?").bind(now(),now(),row.id).run();sent++;
+   await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=?").bind(now(),now(),row.id).run();sent++;
   }catch(error){
    const delay=Math.min(60,2**Number(claimed.attempts||1))*60*1000,next=new Date(Date.now()+delay).toISOString();
-   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='failed',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(String(error?.message||"Email delivery failed.").slice(0,200),next,now(),row.id).run();failed++;
+   await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='failed',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(String(error?.message||"Email delivery failed.").slice(0,200),next,now(),row.id).run();failed++;
   }
  }
  return {status:"completed",sent,failed,skipped};
@@ -3180,7 +3180,7 @@ export default {async fetch(request,env){
  // well under the free-tier daily limit. Time-critical retries are delayed by
  // at most 15 minutes, which is acceptable for background email jobs.
  if(monitorTick){
-  try{await processAiAlertEmailOutbox(env,25);}catch(error){console.error("EventHub AI alert email outbox failed:",error?.message||"unknown");}
+  try{await processOwnerAlertEmailOutbox(env,25);}catch(error){console.error("EventHub owner alert email outbox failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},true);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),true);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
