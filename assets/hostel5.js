@@ -2677,6 +2677,7 @@ async function restoreVKLaunch(){
   if(result.linked){
    clearVkRegistrationState();
    toast(state.lang==="en"?"VK identity linked successfully.":"VK-аккаунт успешно привязан.");
+   return false;
   }
   if(result.accessToken){
    const ok=await refreshSession();if(!ok)throw new Error("The VK session could not be verified.");
