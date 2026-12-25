@@ -384,6 +384,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Display roles from authoritative account/session data; never allow role changes or privilege escalation from this menu. MFA status must be accurate and sensitive recovery material must never be displayed casually. Sign out must revoke/use the existing secure logout flow and clear local account state safely.
 - **Still open:** Menu vs panel presentation, profile fields shown, exact settings destinations, MFA management flow, mobile dismissal behaviour, and whether account details open a dedicated profile page.
 
+
+### D5b — Account menu presentation by viewport
+- **Owner choice:** C — full-screen account page/panel on mobile, dropdown on desktop.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** On mobile, tapping the account icon opens a dedicated full-screen account surface with a clear close/back action. On desktop, it opens a compact dropdown anchored to the account control.
+- **Safeguards:** Preserve browser back behaviour, keyboard focus management, screen-reader announcements, and safe-area spacing. Do not lose unsaved changes without warning. Sign out uses the existing secure logout flow. The presentation change must not alter account permissions or MFA requirements.
+- **Still open:** Tablet transition, whether mobile account surface is a route or modal, deep-link support, and exact close/back behaviour.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
