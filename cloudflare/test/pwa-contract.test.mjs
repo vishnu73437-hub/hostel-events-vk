@@ -85,7 +85,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v27"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v28"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(!worker.includes('"/assets/jsQR.js"'), "large QR decoder must load on demand, not at install");
@@ -207,7 +207,7 @@ test("Active role workspaces do not display demo-role or sample-data badges", ()
   assert.ok(start >= 0 && end > start);
   const layout = frontend.slice(start, end);
   assert.ok(layout.includes("state.account?.email"));
-  assert.ok(layout.includes('data-action="logout"'));
+  assert.ok(!layout.includes('data-action="logout"'));
   assert.ok(!layout.includes('t("demoRole")'));
   assert.ok(!layout.includes('t("sampleOnly")'));
 });

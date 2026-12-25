@@ -1585,7 +1585,7 @@ function workspaceLayout(role,path,content){
  const accountEmail=state.account?.email||"";
  const desc=state.lang==="ru"?(role==="guest"?"Ваши регистрации, пропуска и данные аккаунта.":role==="volunteer"?"Назначенные задачи, QR-отметка и посещение.":"Управление мероприятиями, регистрациями, билетами, волонтёрами и операциями платформы."):(role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.");
  const isOwnerControlCentre=role==="admin"&&path==="/admin/control-centre";
- const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'<button class="btn btn-ghost btn-small" data-action="logout">'+safeText(state.lang==="ru"?"Выйти":"Sign out")+'</button></div></div>';
+ const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'</div></div>';
  return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+footer();
 }
 function loadWorkspaceData(path){
@@ -1802,11 +1802,14 @@ function renderWorkspace(path,role){
 function renderGuestSupport(path){
  const en=state.lang!=="ru";
  if(path==="/me/support"){
+  const supportKey="guestSupport:/me/support";
+  const supportLoading=!!state.workspaceLoading?.[supportKey];
+  const supportError=state.workspaceErrors?.[supportKey];
   const threads=state.supportThreads||[];
   const rows=threads.map(x=>[safeText(x.reference_code),safeText(x.subject),safeText(x.priority),liveStatus(x.status),displayDateTime(x.updated_at),'<a class="text-link" href="#/me/support/'+safeText(x.id)+'" data-route="/me/support/'+safeText(x.id)+'">'+(en?"Open":"Открыть")+' →</a>']);
   const form='<form class="glass panel" data-form="support-create"><h3>'+(en?"Create a support request":"Создать обращение")+'</h3><div class="field"><label>'+(en?"Subject":"Тема")+'</label><input class="input" name="subject" required minlength="5" maxlength="160"></div><div class="field-row"><div class="field"><label>'+(en?"Category":"Категория")+'</label><select class="select" name="category">'+
    (en?'<option value="other">General</option><option value="account">Account</option><option value="registration">Registration</option><option value="ticket">Tickets</option><option value="attendance">Attendance</option><option value="event">Event</option><option value="privacy">Privacy</option><option value="technical">Technical issue</option>':'<option value="other">Общий вопрос</option><option value="account">Аккаунт</option><option value="registration">Регистрация</option><option value="ticket">Билеты</option><option value="attendance">Посещение</option><option value="event">Событие</option><option value="privacy">Конфиденциальность</option><option value="technical">Техническая проблема</option>')+'</select></div><div class="field"><label>'+(en?"Priority":"Приоритет")+'</label><select class="select" name="priority"><option value="normal">'+(en?"Normal":"Обычный")+'</option><option value="important">'+(en?"Important":"Важный")+'</option><option value="urgent">'+(en?"Urgent":"Срочный")+'</option></select></div></div><div class="field"><label>'+(en?"Message":"Сообщение")+'</label><textarea class="textarea" name="message" minlength="10" maxlength="5000" rows="5" required></textarea></div><p class="tiny">'+(en?"Response targets: Normal 24h · Important 8h · Urgent 1h.":"Целевые сроки ответа: обычный — 24 ч · важный — 8 ч · срочный — 1 ч.")+turnstileWidget()+'<p class="tiny">'+(en?"PDF, JPEG, PNG, WebP or UTF-8 text up to 10 MB. Attachments are private but are not virus-scanned.":"PDF, JPEG, PNG, WebP или текст UTF-8 до 10 МБ. Вложения приватные, но не проверяются антивирусом.")+'</p><button class="btn btn-primary" type="submit">'+(en?"Submit request":"Отправить")+'</button></form>';
-  return pageHead(en?"SUPPORT":"ПОДДЕРЖКА",en?"My support requests":"Мои обращения",en?"Track requests and continue a private conversation with support.":"Отслеживайте обращения и продолжайте личный диалог со службой поддержки.")+'<div class="split"><section class="glass panel"><h3>'+(en?"Request history":"История обращений")+'</h3>'+(rows.length?table([en?"Reference":"Номер",en?"Subject":"Тема",en?"Priority":"Приоритет",en?"Status":"Статус",en?"Updated":"Обновлено",""],rows):emptyPanel(en?"No support requests yet.":"Обращений пока нет."))+'<p class="tiny">'+(en?"Only you and authorized administrators can see these conversations.":"Переписку видите только вы и уполномоченные администраторы.")+'</p></section><div>'+form+'</div></div>';
+  return pageHead(en?"SUPPORT":"ПОДДЕРЖКА",en?"My support requests":"Мои обращения",en?"Track requests and continue a private conversation with support.":"Отслеживайте обращения и продолжайте личный диалог со службой поддержки.")+'<div class="split"><section class="glass panel"><h3>'+(en?"Request history":"История обращений")+'</h3>'+(supportLoading?'<div class="empty glass panel"><div class="empty-icon">◷</div><b>'+(en?"Loading support requests…":"Загрузка обращений…")+'</b></div>':supportError?'<div class="notice error"><b>'+(en?"Support requests could not be loaded.":"Не удалось загрузить обращения.")+'</b><p class="tiny">'+safeText(supportError)+'</p><button class="btn btn-ghost btn-small" type="button" data-action="retry-support">'+(en?"Retry":"Повторить")+'</button></div>':(rows.length?table([en?"Reference":"Номер",en?"Subject":"Тема",en?"Priority":"Приоритет",en?"Status":"Статус",en?"Updated":"Обновлено",""],rows):emptyPanel(en?"No support requests yet.":"Обращений пока нет.")))+'<p class="tiny">'+(en?"Only you and authorized administrators can see these conversations.":"Переписку видите только вы и уполномоченные администраторы.")+'</p></section><div>'+form+'</div></div>';
  }
  const parts=path.split("/").filter(Boolean),thread=state.supportThread;
  if(parts.length!==3||!thread)return emptyPanel(en?"Support request not found. Return to My Support and refresh.":"Обращение не найдено. Вернитесь в поддержку.");
@@ -1948,7 +1951,8 @@ function workspaceParticipant(path){
   }
   const activePass=state.passQrId?passes.find(item=>String(item.id)===String(state.passQrId)):null;
   const overlay=activePass&&passValidity(activePass).valid?renderPassQrOverlay(activePass,passValidity(activePass),en):"";
-  const countBadge='<span class="badge pass-count">'+safeText(passCountLabel(passes.length,en))+'</span>';
+  const upcomingCount=upcoming.length;
+  const countBadge='<span class="badge pass-count" title="'+safeText((en?"Total passes: ":"Всего пропусков: ")+passes.length)+'">'+safeText(upcomingCount)+' '+(en?"upcoming":"предстоящих")+(passes.length!==upcomingCount?' / '+passes.length:'')+'</span>';
   return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,countBadge+refreshBtn)+'<div class="toolbar pass-toolbar">'+regLink+'</div>'+body+overlay;
  }
  if(path==="/me/profile"){
@@ -2471,6 +2475,7 @@ document.addEventListener("click",async ev=>{
   try{await navigator.clipboard.writeText(token);toast("Token copied.");}catch{window.prompt("Copy this one-time token",token);}return;
  }
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
+ if(action==="retry-support"){ev.preventDefault();const key="guestSupport:/me/support";delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData("/me/support");render();return;}
  if(action==="community-retry"){delete state.communityCache[String(id)];render();return;}
  if(action==="certificate-retry"){delete state.certificateLookups[String(id)];render();return;}
  if(action==="system-retry"){location.reload();return;}
