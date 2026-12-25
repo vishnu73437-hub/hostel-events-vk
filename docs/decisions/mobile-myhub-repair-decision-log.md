@@ -456,6 +456,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Preserve all existing registration fields, status meanings, ticket types, event links, QR/ticket access, and role-based actions. Do not hide critical status or deadlines in the detail view. Only expose fields/actions the current user is authorized to see. Ensure cards are keyboard accessible and have clear action affordances.
 - **Still open:** Which fields appear in the summary, card ordering/filtering, whether detail opens as a route or panel, and desktop/tablet breakpoint behaviour.
 
+
+### D9b — Registration card summary fields
+- **Owner choice:** C — show the fields in option B plus registration ID and important event details.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** The mobile summary card includes event name, date, ticket type, registration status, QR/ticket availability, registration ID, and concise important event details. Full registration information and existing permitted actions remain available in the detail view.
+- **Safeguards:** Do not expose private/internal fields or QR credentials beyond the existing authorization rules. Registration ID must be displayed accurately and must not be treated as an authorization secret. Keep cards readable at narrow widths; move secondary event details into a well-structured secondary area rather than allowing overflow.
+- **Still open:** Exact definition of “important event details”, card field order, handling long event names/IDs, and which details are hidden behind expansion on 320px screens.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
