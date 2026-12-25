@@ -2351,3 +2351,22 @@ test("Participant workspace label is distinct from account roles and never impli
   assert.ok(identity.includes('visibleRoles.push("Volunteer")'));
   assert.ok(identity.includes('visibleRoles.push("Participant")'));
 });
+
+
+test("My Hub live data requests have a bounded timeout and abort the underlying fetch", () => {
+  const requestStart = frontend.lastIndexOf("async function apiRequest(path,options={},stepUpRetry=false)");
+  const requestEnd = frontend.indexOf("function hasWebRole(role)", requestStart);
+  const request = frontend.slice(requestStart, requestEnd);
+  assert.ok(request.includes("options.signal?{signal:options.signal}"));
+  const workspaceStart = frontend.lastIndexOf("async function workspaceRequest(path,timeoutMs=25000)");
+  const workspaceEnd = frontend.indexOf("function refreshWorkspaceCache()", workspaceStart);
+  const workspace = frontend.slice(workspaceStart, workspaceEnd);
+  assert.ok(workspace.includes("new AbortController()"));
+  assert.ok(workspace.includes("Math.min(30000"));
+  assert.ok(workspace.includes("controller.abort()"));
+  assert.ok(workspace.includes("window.clearTimeout(timer)"));
+  const loaderStart = frontend.lastIndexOf("function loadWorkspaceData(path)");
+  const loaderEnd = frontend.indexOf("function renderSuperAdminControlCentre()", loaderStart);
+  assert.ok(frontend.slice(loaderStart, loaderEnd).includes('workspaceRequest("/api/me/feedback")'));
+  assert.ok(frontend.slice(loaderStart, loaderEnd).includes('workspaceRequest("/api/me/support")'));
+});
