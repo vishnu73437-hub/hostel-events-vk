@@ -218,7 +218,6 @@ No design choice in this section is approved yet. Each decision will be marked P
 ## 8. Proposed decisions — Phase 1: Global header and My Hub navigation
 
 **Recorded:** 2026-12-25  **Status:** Proposed by owner; not approved for implementation.
-
 | ID | Choice | Proposed decision | Rationale / constraints |
 |---|---|---|---|
 | D1 | Compact global header | Use a compact header with language/theme controls and an account menu. Move Sign out into the account menu rather than keeping it permanently visible. | Reduce mobile header height and avoid duplicated sign-out controls. Preserve all account actions and existing session behaviour. |
@@ -437,8 +436,7 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Still open:** Empty-state copy, request lifecycle explanation, whether drafts are supported, and what happens for users who cannot create requests.
 
 ### D8b — Support request history loading and failure states
-- **Owner choice:** C — retain safe previously loaded data when available; otherwise show a clear error with Retry.
-- **Status:** Proposed; not approved for implementation.
+- **Owner choice:** C — retain safe previously loaded data when available; otherwise show a clear error with Retry.- **Status:** Proposed; not approved for implementation.
 - **Expected behaviour:** While loading, show a skeleton. On refresh failure, retain previously loaded requests if still authorized and within the safe freshness window, display their last-updated time and a stale-data notice, and provide Retry. If no safe prior data exists, show a clear error and Retry rather than a false empty state.
 - **Safeguards:** Distinguish empty, loading, unauthorized, network, timeout, and server-error states. Clear cached requests on sign-out/account switch or access revocation. Never expose another user's support requests or present stale statuses as current.
 - **Still open:** Cache freshness window, whether status changes should force refresh, and whether support creation remains available during history API outages.
@@ -566,5 +564,15 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Acceptance coverage:** Test at 320px, 360px, 390px, tablet, and desktop widths; include long Russian translations, navigation labels, buttons, form fields, status labels, validation/error messages, browser zoom, text scaling, keyboard navigation, and screen readers. Verify both ordinary browser and installed PWA modes.
 - **Safeguards:** Do not truncate meaningful labels without an accessible full name and an appropriate visible alternative. Do not rely on fixed-width controls or English-only assumptions. Use approved translations rather than ad hoc abbreviations; preserve consistent terminology across registration, tickets, support, account, and role workspaces.
 - **Still open:** Translation owner/review workflow, terminology glossary, locale fallback behaviour, plural/date/number formatting rules, and the final supported language list.
+- **Implementation gate:** No implementation or production changes are authorized by this proposed decision.
+
+### V14 — Role-aware workspace navigation
+- **Owner choice:** C — Enterprise role-aware navigation with distinct workspaces.
+- **Status:** Proposed; not approved for implementation.
+- **Decision:** Keep Personal navigation immediately accessible and organize Volunteer and Administrator destinations into separate, clearly labelled expandable workspaces. Display only workspaces and destinations the signed-in user is authorized to access. Automatically expand the workspace containing the active route, preserve the user's workspace preference where appropriate, and adapt the navigation layout for mobile, tablet, and desktop. Provide prominent QR Scanner access only where the user's scanner permission allows it.
+- **Expected behaviour:** Personal, Volunteer, and Administrator must be visually and semantically distinct; avoid mixing destinations into one ambiguous tab strip. On mobile, use compact expandable workspace sections to conserve vertical space. On wider screens, use a fuller grouped layout where appropriate. Deep links and browser back/forward navigation must continue to work. Active-route indication and focus/scroll positioning must remain clear.
+- **Safeguards:** The server remains the sole authority for roles and permissions. Client-side visibility, saved expansion state, and navigation preferences are presentation only and must never grant access. Do not assume every Volunteer or Administrator has QR Scanner permission. Preserve existing routes, role checks, Super Admin protections, MFA, and audit/security controls. Never silently remove an authorized destination.
+- **Acceptance coverage:** Test Personal-only, Volunteer-only, Administrator-only, Super Admin, and multi-role accounts; unauthorized direct-route attempts; active-route auto-expansion; saved preference behaviour; narrow mobile, tablet, desktop, English and Russian; keyboard and screen-reader operation; PWA mode; and browser back/forward.
+- **Still open:** Authoritative route/destination inventory for each role, exact workspace ordering, desktop grouping details, preference storage and reset rules, and the precise scanner-permission mapping.
 - **Implementation gate:** No implementation or production changes are authorized by this proposed decision.
 
