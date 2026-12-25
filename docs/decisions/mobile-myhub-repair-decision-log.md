@@ -368,6 +368,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Keep the same route definitions, role/permission checks, active-state semantics, localization support, and keyboard accessibility across layouts. Do not hide authorized destinations solely due to responsive layout.
 - **Still open:** Exact desktop row placement, grouping labels, breakpoint threshold, tablet intermediate layout, and treatment of accounts with multiple roles or no Administrator access.
 
+
+### D2e — Tablet navigation layout
+- **Owner choice:** C — adapt to available width: use separate Personal and Administrator rows when both fit; use the expandable Administrator section when space is constrained.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** The tablet layout transitions based on actual available content width, not device labels alone. When the two grouped rows fit comfortably, show both. When they would wrap, clip, or crowd controls, use the compact expandable pattern.
+- **Safeguards:** Avoid layout flicker around breakpoints; preserve active destination visibility, keyboard focus, touch targets, and all authorized links. Test portrait and landscape tablet sizes and browser zoom.
+- **Still open:** Exact CSS/container breakpoints, hysteresis or transition rules, and whether the breakpoint is based on viewport width or navigation container width (preferred: container width).
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
