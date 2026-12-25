@@ -595,7 +595,7 @@ async function handleOwnerMfaGate(payload){
 async function apiRequest(path,options={},stepUpRetry=false){
  const isFormData=typeof FormData!=="undefined"&&options.body instanceof FormData;
  const headers={"Accept":"application/json",...(options.body&&!isFormData?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
- const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:isFormData?options.body:JSON.stringify(options.body)}:{}),cache:"no-store"});
+ const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:isFormData?options.body:JSON.stringify(options.body)}:{}),cache:"no-store",...(options.signal?{signal:options.signal}:{})});
  const payload=await response.json().catch(()=>({ok:false,message:"The server returned an invalid response."}));
  if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!stepUpRetry){
   const challenge=await apiRequest("/auth/mfa/step-up/start",{method:"POST",body:{}});
