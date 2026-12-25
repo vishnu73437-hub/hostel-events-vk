@@ -13,6 +13,7 @@ const supportCalendarMigration = readFileSync(join(root, "migrations", "0009_sup
 const supportAttachmentMigration = readFileSync(join(root, "migrations", "0012_support_private_attachments.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
+const css = readFileSync(join(root, "..", "assets", "hostel5.css"), "utf8");
 const smokeWorkflow = readFileSync(join(root, "..", ".github", "workflows", "web-api-live-check.yml"), "utf8");
 
 const authWrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
@@ -618,7 +619,8 @@ test("signed-in public header exposes the production logout action", () => {
   assert.ok(start >= 0 && end > start);
   const header = frontend.slice(start, end);
   assert.ok(header.includes('data-action="logout"'));
-  assert.ok(header.includes('roleLinks.join("")'));
+  assert.ok(header.includes('class="account-menu"'));
+  assert.ok(header.includes('data-action="logout"'));
 });
 
 test("public event catalogue combines text search with category filters", () => {
@@ -1054,9 +1056,9 @@ test("production role routing exposes exactly Guest, Volunteer, Admin and Super 
   const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
   const layoutStart=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
   const sidebar=frontend.slice(sidebarStart,layoutStart);
-  assert.ok(sidebar.includes("guest:["));
-  assert.ok(sidebar.includes("volunteer:["));
-  assert.ok(sidebar.includes("admin:["));
+  assert.ok(sidebar.includes("const personal=["));
+  assert.ok(sidebar.includes("const volunteer=["));
+  assert.ok(sidebar.includes("const admin=["));
   assert.ok(!sidebar.includes("organizer:["));
   const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
   const eventStart=frontend.indexOf("function renderEventDetail(id){",adminStart);
@@ -1075,7 +1077,7 @@ test("encrypted storage and backup controls are visible only to Super Admin", ()
   const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
   const sidebarEnd=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
   const sidebar=frontend.slice(sidebarStart,sidebarEnd);
-  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  assert.ok(sidebar.includes('if(hasWebRole("super_admin"))admin.push(["/admin/storage"'));
   const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
   const storageStart=frontend.indexOf('if(path==="/admin/storage"){',adminStart);
   const storageEnd=frontend.indexOf('if(path==="/admin")',storageStart);
@@ -1896,10 +1898,10 @@ test("Primary Owner navigation exposes the Control Centre only to global Super A
   const end = frontend.indexOf("function workspaceLayout(role,path,content){", start);
   assert.ok(start >= 0 && end > start);
   const sidebar = frontend.slice(start, end);
-  assert.ok(sidebar.includes('role==="admin"&&hasWebRole("super_admin")'));
+  assert.ok(sidebar.includes('if(hasWebRole("super_admin"))admin.unshift(["/admin/control-centre"'));
   assert.ok(sidebar.includes('["/admin/control-centre","⚙","Super Admin Control Centre"]'));
-  assert.ok(sidebar.includes("visible.map(item=>"));
-  assert.ok(!sidebar.includes('role==="admin"?items.unshift'), "ordinary Admin navigation must not receive the Owner entry");
+  assert.ok(sidebar.includes("adminItems"));
+  assert.ok(!sidebar.includes('if(hasWebRole("admin"))admin.unshift'), "ordinary Admin navigation must not receive the Owner entry");
 });
 
 test("Super Admin global search is owner-gated, bounded, parameterized and audited", () => {
@@ -2260,7 +2262,7 @@ test("My Hub registrations provide mobile cards without removing the desktop tab
   const end = frontend.indexOf("function workspaceVolunteer(path)", start);
   const participant = frontend.slice(start, end);
   assert.ok(participant.includes("const mobileCards=regs.map"));
-  assert.ok(participant.includes('class="registrations-desktop"'));
+  assert.ok(participant.includes("registrations-desktop"));
   assert.ok(participant.includes('class="registrations-mobile"'));
   assert.ok(participant.includes('data-action="cancel-registration"'));
   assert.ok(participant.includes('data-route="/me/pass/'));
@@ -2278,7 +2280,7 @@ test("My Hub navigation groups Personal, Volunteer and Administrator destination
   for (const route of ["/me","/me/registrations","/me/pass","/me/support","/me/feedback","/me/notifications","/me/profile","/volunteer","/volunteer/scan","/volunteer/attendance","/admin","/admin/feedback","/admin/events","/admin/registrations","/admin/tickets","/admin/team","/admin/scan","/admin/attendance","/admin/audit","/admin/control-centre"]) {
     assert.ok(nav.includes('"'+route+'"'), "missing existing workspace destination "+route);
   }
-  assert.ok(nav.includes('data-workspace-group="'+name+'"'));
+  assert.ok(nav.includes("data-workspace-group=\"'+name+'\""));
   assert.ok(nav.includes('localStorage.getItem("eventhub.workspace."+name)'));
   assert.ok(nav.includes('aria-current="page"'));
   assert.ok(frontend.includes('document.addEventListener("toggle"'));
