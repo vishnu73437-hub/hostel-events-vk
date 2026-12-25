@@ -1549,6 +1549,10 @@ function dataError(key){
  const message=state.workspaceErrors?.[key];
  return message?'<div class="notice error">'+safeText(message)+'</div>':"";
 }
+function workspaceErrorPanel(key){
+ const en=state.lang!=="ru",message=state.workspaceErrors?.[key]||"";
+ return '<section class="glass panel workspace-error" role="alert"><div class="empty-icon" aria-hidden="true">!</div><h3>'+(en?"This section could not be loaded":"Не удалось загрузить раздел") +'</h3><p>'+safeText(message|| (en?"The request failed. Please try again.":"Запрос не выполнен. Попробуйте ещё раз."))+'</p><button class="btn btn-primary" type="button" data-action="retry-workspace" data-key="'+safeText(key)+'">'+(en?"Try again":"Повторить") +'</button></section>';
+}
 function roleSidebar(role,path){
  const groups={
   guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
@@ -1595,7 +1599,8 @@ function loadWorkspaceData(path){
   job=async()=>{
    const passPath=path==="/me/pass"||path.startsWith("/me/pass/");
    if(passPath)state.passesError="";
-   const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];
+   const needsRegistrations=path==="/me"||path==="/me/registrations"||path==="/me/pass"||path.startsWith("/me/pass/");
+   if(needsRegistrations){const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];}
    if(path==="/me/certificates"){const c=await apiRequest("/api/me/certificates");state.certificates=c.certificates||[];}
    if(path==="/me/notifications"){
     const [inbox,prefs]=await Promise.all([apiRequest("/api/me/inbox"),apiRequest("/api/me/notification-preferences")]);
@@ -1795,7 +1800,8 @@ function renderWorkspace(path,role){
  loadWorkspaceData(path);
  const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:role==="volunteer"?"volunteer":path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/pass-templates"?"adminPassTemplates":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
- const content=loading?loadingPanel():dataError(key)+(path==="/admin/control-centre"?renderSuperAdminControlCentre():role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
+ const failed=!!(key&&state.workspaceErrors[key]);
+ const content=loading?loadingPanel():failed&&!path.startsWith("/me/support")?workspaceErrorPanel(key):(path==="/admin/control-centre"?renderSuperAdminControlCentre():role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
 }
 
@@ -2476,6 +2482,7 @@ document.addEventListener("click",async ev=>{
  }
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
  if(action==="retry-support"){ev.preventDefault();const key="guestSupport:/me/support";delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData("/me/support");render();return;}
+ if(action==="retry-workspace"){ev.preventDefault();const key=String(b.dataset.key||"");if(!key)return;delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData(currentRoute());render();return;}
  if(action==="community-retry"){delete state.communityCache[String(id)];render();return;}
  if(action==="certificate-retry"){delete state.certificateLookups[String(id)];render();return;}
  if(action==="system-retry"){location.reload();return;}
