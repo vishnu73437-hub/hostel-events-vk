@@ -217,8 +217,7 @@ No design choice in this section is approved yet. Each decision will be marked P
 
 ## 8. Proposed decisions — Phase 1: Global header and My Hub navigation
 
-**Recorded:** 2026-12-25  **Status:** Proposed by owner; not approved for implementation.
-| ID | Choice | Proposed decision | Rationale / constraints |
+**Recorded:** 2026-12-25  **Status:** Proposed by owner; not approved for implementation.| ID | Choice | Proposed decision | Rationale / constraints |
 |---|---|---|---|
 | D1 | Compact global header | Use a compact header with language/theme controls and an account menu. Move Sign out into the account menu rather than keeping it permanently visible. | Reduce mobile header height and avoid duplicated sign-out controls. Preserve all account actions and existing session behaviour. |
 | D2 | Grouped My Hub navigation | Visually separate Personal destinations from Administrator destinations rather than mixing them in one undifferentiated strip. | Improve navigation hierarchy while preserving all existing authorized routes and role checks. Exact grouping, desktop/mobile treatment, tab order, and interaction remain open. |
@@ -437,8 +436,7 @@ No design choice in this section is approved yet. Each decision will be marked P
 
 ### D8b — Support request history loading and failure states
 - **Owner choice:** C — retain safe previously loaded data when available; otherwise show a clear error with Retry.- **Status:** Proposed; not approved for implementation.
-- **Expected behaviour:** While loading, show a skeleton. On refresh failure, retain previously loaded requests if still authorized and within the safe freshness window, display their last-updated time and a stale-data notice, and provide Retry. If no safe prior data exists, show a clear error and Retry rather than a false empty state.
-- **Safeguards:** Distinguish empty, loading, unauthorized, network, timeout, and server-error states. Clear cached requests on sign-out/account switch or access revocation. Never expose another user's support requests or present stale statuses as current.
+- **Expected behaviour:** While loading, show a skeleton. On refresh failure, retain previously loaded requests if still authorized and within the safe freshness window, display their last-updated time and a stale-data notice, and provide Retry. If no safe prior data exists, show a clear error and Retry rather than a false empty state.- **Safeguards:** Distinguish empty, loading, unauthorized, network, timeout, and server-error states. Clear cached requests on sign-out/account switch or access revocation. Never expose another user's support requests or present stale statuses as current.
 - **Still open:** Cache freshness window, whether status changes should force refresh, and whether support creation remains available during history API outages.
 
 
@@ -574,5 +572,15 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** The server remains the sole authority for roles and permissions. Client-side visibility, saved expansion state, and navigation preferences are presentation only and must never grant access. Do not assume every Volunteer or Administrator has QR Scanner permission. Preserve existing routes, role checks, Super Admin protections, MFA, and audit/security controls. Never silently remove an authorized destination.
 - **Acceptance coverage:** Test Personal-only, Volunteer-only, Administrator-only, Super Admin, and multi-role accounts; unauthorized direct-route attempts; active-route auto-expansion; saved preference behaviour; narrow mobile, tablet, desktop, English and Russian; keyboard and screen-reader operation; PWA mode; and browser back/forward.
 - **Still open:** Authoritative route/destination inventory for each role, exact workspace ordering, desktop grouping details, preference storage and reset rules, and the precise scanner-permission mapping.
+- **Implementation gate:** No implementation or production changes are authorized by this proposed decision.
+
+### D13c — Accessibility issue severity and remediation
+- **Owner choice:** C — Enterprise severity governance and remediation.
+- **Status:** Proposed; not approved for implementation.
+- **Decision:** Establish a formal accessibility defect severity matrix with named remediation owners, target remediation SLAs, escalation for overdue findings, documented exceptions with an expiry/review date, and release-blocking rules for critical and high-impact defects. Track each finding from discovery through remediation, retesting, and closure.
+- **Severity framework:** Critical — a core journey or essential function is unavailable to users with disabilities, with no reasonable accessible workaround; block release and escalate immediately. High — a substantial barrier affects a major task or user group; block release by default, with only a formally approved, time-limited exception. Medium — a meaningful but narrower barrier with a viable workaround; assign a remediation deadline and track to closure. Low — a minor usability or clarity issue; prioritize in the backlog with an owner and target date. Severity must be assigned based on user impact, affected journey, scope, and availability of an accessible workaround, not solely on automated scanner scores.
+- **Governance:** Every finding records affected criterion/user impact, reproduction steps, browser/device/assistive technology, severity, owner, due date, remediation, retest evidence, and exception details if applicable. Overdue critical/high findings escalate to the designated release owner. Exceptions require a documented rationale, risk/impact assessment, compensating accessible alternative where possible, accountable approver, expiry date, and follow-up plan. An exception must never silently become permanent.
+- **Safeguards:** Automated scan results support but do not determine severity or prove conformance. Do not waive legal or contractual obligations through an internal exception. Re-test fixes with the affected assistive technology and relevant manual checks. Preserve the WCAG 2.2 AA target and do not claim conformance without sufficient evidence.
+- **Still open:** Named accessibility owner and release approver, exact SLA durations by severity, exception approval authority, and escalation timetable.
 - **Implementation gate:** No implementation or production changes are authorized by this proposed decision.
 
