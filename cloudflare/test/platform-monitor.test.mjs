@@ -37,4 +37,10 @@ test("Active alert notifications are retried idempotently and recovery resolves 
 test("Owner alert email outbox is dispatched every minute by the existing Web API Cron",()=>{
  assert.match(apiConfig,/crons = \["\* \* \* \* \*"\]/);
  assert.match(apiWorker,/processOwnerAlertEmailOutbox\(env,25\)/);
+ assert.match(source,/eventhub_ops_alert_email_outbox/);
+ assert.match(apiWorker,/eventhub_ops_alert_email_outbox/);
+ assert.doesNotMatch(source,/eventhub_ai_alert_email_outbox|ai-platform-alert/);
+ assert.doesNotMatch(apiWorker,/processAiAlertEmailOutbox|eventhub_ai_alert_email_outbox/);
+ assert.match(retirementMigration,/ALTER TABLE eventhub_ai_alert_email_outbox[\\s\\S]*RENAME TO eventhub_ops_alert_email_outbox/);
+ assert.match(retirementMigration,/DROP INDEX IF EXISTS idx_eventhub_ai_alert_email_outbox_due/);
 });
