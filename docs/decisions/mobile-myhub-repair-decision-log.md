@@ -328,6 +328,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Respect device/browser capability and user preference. If vibration is unsupported, visual feedback remains sufficient. Do not trigger audio before explicit enablement/user interaction.
 - **Still open:** Whether preferences persist per device or per EventHub account, and whether event/venue administrators can set an organization default without overriding an operator's personal choice.
 
+
+### D3k — QR feedback preference persistence
+- **Owner choice:** C — use device preferences by default, with an option to sync through the EventHub account.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Sound/vibration choices are local to the device by default. An operator may explicitly opt into account sync so preferences can follow them across devices.
+- **Safeguards:** Do not sync without explicit opt-in. Do not store camera permission grants as account preferences; browser/device permission remains device-specific. Account sync must not override a device's lack of vibration/audio capability or browser restrictions. On shared event devices, provide a clear way to reset local preferences and sign out.
+- **Still open:** Exact opt-in UI, whether account sync is available to all scanner operators, preference conflict resolution, and whether an admin can suggest defaults without overriding personal settings.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
