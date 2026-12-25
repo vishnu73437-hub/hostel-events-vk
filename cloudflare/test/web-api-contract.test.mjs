@@ -2304,3 +2304,19 @@ test("Global header consolidates account, role links and sign-out into one respo
   assert.ok(css.includes(".account-menu[open] .account-menu-panel{position:fixed;inset:0"));
   assert.ok(frontend.includes('if(action==="close-account-menu")'));
 });
+
+
+test("My passes keep cancelled events out of upcoming passes and show separate history", () => {
+  const start = frontend.lastIndexOf("function passValidity(pass)");
+  const end = frontend.indexOf("function passQrSource(pass)", start);
+  const validity = frontend.slice(start, end);
+  assert.ok(validity.includes('const cancelled=pass.eventState==="cancelled"'));
+  assert.ok(validity.includes('valid:key==="valid"'));
+  const participantStart = frontend.lastIndexOf("function workspaceParticipant(path)");
+  const participantEnd = frontend.indexOf("function workspaceVolunteer(path)", participantStart);
+  const participant = frontend.slice(participantStart, participantEnd);
+  assert.ok(participant.includes("!v.ended&&!v.archived&&!v.cancelled"));
+  assert.ok(participant.includes("const cancelled=passes.filter(pass=>passValidity(pass).cancelled)"));
+  assert.ok(participant.includes('en?"Cancelled passes":"Отменённые пропуска"'));
+  assert.ok(participant.includes('en?"Past passes":"Прошедшие пропуска"'));
+});
