@@ -35,5 +35,5 @@ test("Active alert notifications are retried idempotently and recovery resolves 
 
 test("Owner alert email outbox is dispatched every minute by the existing Web API Cron",()=>{
  assert.match(apiConfig,/crons = \["\* \* \* \* \*"\]/);
- assert.match(apiWorker,/processAiAlertEmailOutbox\(env,25\)/);
+ assert.match(apiWorker,/processOwnerAlertEmailOutbox\(env,25\)/);
 });
