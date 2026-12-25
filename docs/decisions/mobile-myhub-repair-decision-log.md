@@ -241,6 +241,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** This is a presentation preference only. It must not be used to grant access, infer roles, or replace server-side authorization. Users without the relevant role must not see or access protected destinations even if a stale preference says the section was expanded.
 - **Still open:** storage mechanism (account preference vs local device preference), cross-device expectations, behaviour after sign-out/account switch, and whether active Administrator routes temporarily force the section open.
 
+
+### D2c — Active Administrator destination visibility
+- **Owner choice:** A — automatically expand Administrator navigation and bring the active destination fully into view when an Administrator page is opened.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** When the current route is an authorized Administrator destination, the Administrator group opens automatically and the active tab is scrolled into the visible area. The active indicator remains aligned with the selected tab.
+- **Safeguards:** Route authorization remains server-side. Auto-expansion and scrolling are presentation behaviour only. The UI must not expose protected labels or links to users lacking the required role.
+- **Interaction detail still open:** Whether route-driven auto-expansion overrides a user's saved collapsed preference only while on an Administrator route, then restores the saved preference after leaving that route. Proposed default: temporarily open while on an Administrator route, restore the saved preference after leaving.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
