@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const source=await readFile(new URL("../monitor/worker.js",import.meta.url),"utf8");
 const config=await readFile(new URL("../monitor/wrangler.toml",import.meta.url),"utf8");
+const authConfig=await readFile(new URL("../wrangler.toml",import.meta.url),"utf8");
 const apiConfig=await readFile(new URL("../web-api/wrangler.toml",import.meta.url),"utf8");
 const apiWorker=await readFile(new URL("../web-api/worker.js",import.meta.url),"utf8");
 const retirementMigration=await readFile(new URL("../migrations/0033_retire_super_admin_ai.sql",import.meta.url),"utf8");
@@ -12,6 +13,7 @@ test("Independent monitor runs every minute using D1 and the Web API service bin
  assert.match(config,/binding = "WEB_API"[\s\S]*service = "eventhub-web-api"/);
  assert.match(source,/env\.WEB_API\?\.fetch/);
  assert.doesNotMatch(source,/env\.AI|Workers AI|\.run\(MODEL/);
+ assert.doesNotMatch(authConfig,/^\[ai\]/m);
 });
 test("Monitor checks frontend, Web API, D1, backup freshness and security monitor heartbeat",()=>{
  for(const term of ["SITE_URL","API_HEALTH_URL","SELECT 1 AS ok","eventhub_web_backup_jobs","security-anomaly-monitor"])assert.ok(source.includes(term));
