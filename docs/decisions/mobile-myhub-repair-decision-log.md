@@ -226,6 +226,13 @@ No design choice in this section is approved yet. Each decision will be marked P
 | D2 | Grouped My Hub navigation | Visually separate Personal destinations from Administrator destinations rather than mixing them in one undifferentiated strip. | Improve navigation hierarchy while preserving all existing authorized routes and role checks. Exact grouping, desktop/mobile treatment, tab order, and interaction remain open. |
 | D3 | Prominent QR Scanner | Provide a prominent, easy-to-reach QR Scanner shortcut for users who are authorized to use it. | Improve discoverability without exposing the scanner to unauthorized users or changing server-side scanner authorization. |
 
+
+### D2a — Administrator section expansion behaviour
+- **Owner choice:** A — expand inline below the Personal navigation row.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Tapping the Administrator workspace heading expands/collapses its navigation items in place, directly below Personal navigation. The page context remains visible; no overlay or route change is implied by expanding the section.
+- **Still open:** default expanded/collapsed state, animation, focus handling, active-tab auto-scroll, persistence across navigation/reload, and desktop behaviour.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
