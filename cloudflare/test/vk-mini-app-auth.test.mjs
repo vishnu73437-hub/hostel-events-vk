@@ -9,7 +9,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
-const migration = readFileSync(join(root, "migrations", "0031_vk_mini_app_auth.sql"), "utf8");
+const migration = readFileSync(join(root, "migrations", "0032_vk_mini_app_auth.sql"), "utf8");
 const cryptoApi = globalThis.crypto || webcrypto;
 const encoder = new TextEncoder();
 const toBase64Url = bytes => Buffer.from(bytes).toString("base64url");
