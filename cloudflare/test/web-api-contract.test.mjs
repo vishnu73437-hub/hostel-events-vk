@@ -2253,3 +2253,19 @@ test("My Hub data failures never masquerade as empty states and can be retried",
   assert.ok(frontend.includes('delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData(currentRoute())'));
   assert.ok(frontend.includes('data-action="retry-support"'), "support history retains its dedicated retry action");
 });
+
+
+test("My Hub registrations provide mobile cards without removing the desktop table", () => {
+  const start = frontend.lastIndexOf("function workspaceParticipant(path)");
+  const end = frontend.indexOf("function workspaceVolunteer(path)", start);
+  const participant = frontend.slice(start, end);
+  assert.ok(participant.includes("const mobileCards=regs.map"));
+  assert.ok(participant.includes('class="registrations-desktop"'));
+  assert.ok(participant.includes('class="registrations-mobile"'));
+  assert.ok(participant.includes('data-action="cancel-registration"'));
+  assert.ok(participant.includes('data-route="/me/pass/'));
+  assert.ok(css.includes(".registrations-mobile{display:none}"));
+  assert.ok(css.includes("@media(max-width:700px){"));
+  assert.ok(css.includes(".registrations-desktop{display:none}"));
+  assert.ok(css.includes(".registrations-mobile{display:grid;gap:12px}"));
+});
