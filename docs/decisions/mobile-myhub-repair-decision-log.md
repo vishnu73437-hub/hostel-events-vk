@@ -336,6 +336,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not sync without explicit opt-in. Do not store camera permission grants as account preferences; browser/device permission remains device-specific. Account sync must not override a device's lack of vibration/audio capability or browser restrictions. On shared event devices, provide a clear way to reset local preferences and sign out.
 - **Still open:** Exact opt-in UI, whether account sync is available to all scanner operators, preference conflict resolution, and whether an admin can suggest defaults without overriding personal settings.
 
+
+### D4a — Active tab indicator and visibility
+- **Owner choice:** C — combine a highlighted active-tab background with an underline, and automatically scroll the active tab fully into view.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** The selected destination is identified through both a distinct background and an underline. When a tab becomes active, the navigation strip scrolls it into the visible region without clipping its label or focus outline.
+- **Safeguards:** Maintain sufficient contrast in light/dark themes and English/Russian. Do not rely on colour alone; expose current-page state semantically (e.g. aria-current). Auto-scrolling must not steal keyboard focus or cause unexpected page-level scrolling.
+- **Still open:** Exact style, animation/reduced-motion behaviour, scroll alignment (nearest vs centered), and how the indicator behaves when tabs are grouped/collapsed.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
