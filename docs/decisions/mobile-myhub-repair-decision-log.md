@@ -520,6 +520,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Preserve backend ticket state and scan validation as authoritative. Never reactivate, invalidate, or modify tickets merely to change their display. Keep counts consistent with the agreed category rules and distinguish cancelled, refunded, used, and expired where supported by the schema.
 - **Still open:** Exact existing status enums and precedence, event timezone rules, check-in window rules, and user-facing labels. Audit production schema/API before finalizing mapping.
 
+
+### D12a — Home hero image loading and fallback
+- **Owner choice:** C — use an optimized responsive image, reserved layout space, blurred placeholder, and graceful fallback if loading fails.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Reserve the hero image's aspect ratio/dimensions before loading to prevent layout shift. Serve appropriately sized responsive assets and modern formats where supported. Display a lightweight blurred placeholder, then reveal the final image smoothly. If loading fails, show a designed fallback that preserves layout and text contrast.
+- **Safeguards:** Avoid loading oversized assets on mobile or slow connections. Preserve meaningful alt text and decorative-image semantics. Respect reduced-motion preferences. Ensure hero text/controls remain readable over both image and fallback. Do not lazy-load the primary above-the-fold hero in a way that delays Largest Contentful Paint; prioritize/preload it where measurements justify.
+- **Still open:** Exact responsive breakpoints/srcset strategy, image format/quality, placeholder source, cache headers, fallback artwork, and whether hero assets vary by locale/theme.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
