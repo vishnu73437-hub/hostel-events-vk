@@ -25,14 +25,14 @@
 
 ### Current mobile My Hub repair workstream
 
-The mobile review is tracked as issues **V01–V14**. The engineering audit and backlog update are being prepared in [draft PR #93](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93), on branch `implementation/mobile-myhub-repair-audit`.
+The mobile review is tracked as issues **V01–V14**. The engineering audit and backlog update were merged in [PR #93](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93) on 25 December 2026. The audit is a source/configuration assessment and implementation plan, not a shipped UI repair.
 
 - The audit covers the global header, My Hub navigation and active state, account-role display, Feedback & surveys, support history, registrations, bottom navigation, account controls, passes, hero loading, responsive height, localization and role navigation.
 - E12 currently contains 16 trackable planning tasks, E12.1–E12.16.
 - The [mobile decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md) is maintained on its own branch. Its D-series choices are proposed owner decisions and are not, by themselves, authorization to implement or deploy.
 - V01–V14 are audit issue IDs; D1–D14 and their lettered entries are decision-log IDs. These are separate identifier systems.
 
-**PR #93 is documentation/planning only.** It does not contain application fixes, change production configuration or data, or deploy the website or Workers. Do not mark any V-issue resolved until the corresponding acceptance evidence is recorded.
+**PR #93 delivered documentation/planning only.** It did not contain application fixes or change production configuration or data. The Pages workflow ran successfully for the merge, but that deployment published documentation—not the planned V01–V14 repairs. Do not mark any V-issue resolved until the corresponding implementation and acceptance evidence is recorded.
 
 ## Architecture
 
