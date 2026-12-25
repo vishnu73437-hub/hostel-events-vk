@@ -1,125 +1,211 @@
-# KSMU EventHub — Production website
+# KSMU EventHub
 
-EventHub is the public event-registration platform for KSMU Hostel 5. The frontend source and production hosting are GitHub and GitHub Pages. Backend services, account authentication and persistence run on Cloudflare Workers and D1.
+**EventHub** is the event discovery, registration and community platform for KSMU Hostel 5. It provides a bilingual public website and PWA, authenticated participant workspaces, volunteer operations and administrator tools.
 
-## Current project authority and production handover — 20 December 2026
-
-The owner-approved 30-decision baseline is documented in [MASTER_DECISION_HANDOVER_2026-12-20.md](docs/MASTER_DECISION_HANDOVER_2026-12-20.md). The latest production reconciliation is [PRODUCTION_RECONCILIATION_CHECKPOINT_2026-12-20.md](docs/PRODUCTION_RECONCILIATION_CHECKPOINT_2026-12-20.md), and the detailed implementation ledger is [MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md). The handover is the authority for the owner's 30 approved decisions; older discovery notes are historical where they conflict.
-
-**Current audit note (20 December):** GitHub Pages and both primary Cloudflare Workers have successful production deployment evidence. A live read-only D1 inventory observed 80 user tables, 2 accounts, 1 registration, 0 verified attendance rows and 0 scheduled backup-job rows. Active role grants observed: one Super Admin and one event-scoped Volunteer. EventHub is deployed but not fully accepted against the approved scope. See the handover for exact evidence and remaining acceptance work. **Super Admin identity security was further approved:** authenticator-app TOTP is mandatory for the Primary Owner; passkeys, recovery, session management and owner-only security controls are specified in the handover. The current auth source does not yet implement TOTP/passkeys.
-
-## Historical production snapshot — 19 December 2026 (superseded by the 20 December checkpoint)
-
-The latest verified release baseline is recorded in the [production checkpoint](docs/PRODUCTION_IMPLEMENTATION_CHECKPOINT_2026-12-19.md) and [master traceability ledger](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md). The older v42/v142 notes later in this file are historical and are superseded by this current section.
-
-- Frontend: GitHub Pages, custom domain [ksmuhostel5.cc.cd](https://ksmuhostel5.cc.cd/). Pages run [#251](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839815) succeeded. Responsive Chromium/WebKit run [#192](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50530839800) passed phone/tablet/desktop layouts.
-- Web API: Cloudflare Worker `eventhub-web-api` v47, ID `fb3e877a-1248-4bec-831a-b824e5388870`, 100% traffic.
-- Auth: Cloudflare Worker `eventhub-vk` v143, ID `1f2b3f0e-8b3f-4b65-8a53-9e203dcafe83`, 100% traffic.
-- Worker CI [#426](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50531069270) passed; post-v47 live smoke [#98](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50531230284) passed, including anonymous rejection for Support and private-attachment routes.
-- Production D1: `eventhub-db`, ID `87928d1e-9bf6-49ee-9082-0631f9933333`; isolated restore D1 `5edd6b2e-158b-4758-97df-b4ea06b76a44`. Existing DB, AUTH service, B2, and secret binding names were retained during deployment.
-- Event 3 has one free, unlimited General Admission ticket type and one matching line item on the existing approved registration. The registration status, pass code and QR-token hash were preserved. New registrations without a valid ticket selection are rejected.
-- A dedicated Support Inbox is deployed for Guest requests and Admin operations. It includes audited replies/private notes, assignment, configurable business-hour SLAs, deduplicated alerts, a signed Maileroo outbox and private B2 file attachments. Allowed files are PDF/JPEG/PNG/WebP/plain text, 10 MB max each, 20 per thread. Files are **not antivirus-scanned**. Inbound email/Telegram bot and managed KB editor are not yet connected.
-- Current production Support counts are zero threads, messages, attachments and queued Support emails; no real user conversation or email has been sent during implementation. Live smoke proves anonymous access is denied, not end-to-end authenticated file delivery.
-- Production currently has one active Super Admin grant only; Admin, Volunteer and Guest full role journeys still need controlled acceptance. Scheduled backup job records remain at zero. Physical QR/offline, provider receipts/DNS, accessibility, localization, performance, SEO, legal and complete control-inventory testing remain open.
-
-**Release decision:** deployed and automated checks passed, but EventHub is not yet fully accepted against the master specification. Do not describe the website as fully complete until the open acceptance evidence is recorded.
-
-## Production addresses and services
-
-| Layer | Production service |
+| Environment | Canonical service |
 |---|---|
 | Public website | [https://ksmuhostel5.cc.cd](https://ksmuhostel5.cc.cd) |
-| Frontend source | [GitHub repository](https://github.com/vishnu73437-hub/hostel-events-vk), `main` |
-| Static hosting | GitHub Pages |
-| Website API | `eventhub-web-api` — https://api.ksmuhostel5.cc.cd |
-| Account-auth service | `eventhub-vk` — https://eventhub-vk.ksmu.workers.dev |
-| Auth service binding | `eventhub-web-api` → `AUTH` → `eventhub-vk` |
-| Production database | Cloudflare D1 `eventhub-db` — `87928d1e-9bf6-49ee-9082-0631f9933333` |
-| Restore rehearsal database | Separate D1 `DB_RESTORE_TEST` — `5edd6b2e-158b-4758-97df-b4ea06b76a44` |
-| Private object storage | Backblaze B2 bucket `eventhub-private`, EU region `eu-central-003` |
+| Repository | [vishnu73437-hub/hostel-events-vk](https://github.com/vishnu73437-hub/hostel-events-vk) |
+| Frontend hosting | GitHub Pages |
+| Public Web API | [https://api.ksmuhostel5.cc.cd](https://api.ksmuhostel5.cc.cd) |
+| Authentication Worker | [https://eventhub-vk.ksmu.workers.dev](https://eventhub-vk.ksmu.workers.dev) |
+| Backend platform | Cloudflare Workers + D1 |
+| Private object storage | Backblaze B2, EU Central |
 
-Vercel is not the frontend host and is not part of the current OAuth request path. Cloudflare R2 is intentionally disabled.
+> **Architecture rule:** GitHub Pages is the frontend host. Cloudflare Workers and D1 are the backend. Vercel, Netlify and Render are not production hosting targets for this application.
 
-## Current production state — 19 December 2026
+## Project status and source of truth
 
-- Four-role RBAC release merged to `main` via PR #18 (merge commit `a0fb01ae048bfee21282a327dadeae613533b6d6`).
-- Cloudflare Web API Worker `eventhub-web-api` deployed at 100% traffic: version `dea8335e-4226-47bc-9eb0-4e00be277572`, deployment `f7296554-0890-4641-8f48-309a9b23d3a8`.
-- Production D1 migration `0007_four_role_rbac.sql` applied after a successful isolated rehearsal. Post-migration `PRAGMA foreign_key_check` returned no violations; one active Super Admin and all three existing event records remain.
-- Latest production encrypted backup `f9c5ce04-f76b-4a2d-bd85-7e50ba9b797f` passed isolated restore verification: 64 tables and 602 rows.
-- GitHub Pages deployment and custom-domain verification passed in Actions run [#227](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520799). The build, deployment, and post-deploy production verification jobs all succeeded.
-- Live Web API smoke tests passed in Actions run [#80](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520925): health, public event catalogue/CORS, Google and Telegram OAuth starts/callback relay, protected endpoint rejection, internal notification signature gate, private storage/backup authorization and storage preflight.
-- Responsive Chromium and WebKit tests passed for the merged main commit in Actions run [#174](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503520904). Worker syntax/contracts also passed in run [#397](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50503521068).
-- Production has one active published event (Christmas party, scheduled 3 January 2027 at 19:00) and two archived events. A controlled real Guest acceptance account completed email verification and an approved registration for the Christmas party; its server-generated pass and signed QR credential are present. This is a genuine test registration, not fabricated demo data. The test pass has not yet been physically scanned at the venue.
+**Documentation review: 25 December 2026.** The most recent consolidated production reconciliation linked below is dated 20 December 2026. It is the reference for production release evidence, not a guarantee that every feature has passed end-to-end acceptance today. Verify current GitHub Actions and Cloudflare deployment state before quoting live versions or declaring an operational feature healthy.
 
-Deployment and automated smoke acceptance are complete for the mobile pass fix (Pages run #233). A real Guest account has completed email verification and an approved registration/pass journey; three email notifications are recorded as sent, but provider-level delivery receipts are not yet verified. Remaining acceptance includes ticket line-item issuance, Google/Telegram account linking, physical-device QR/offline reconciliation, complete Support Inbox workflows, and scheduled backup job evidence. Online payments remain disabled until a provider is configured and tested.
-## Application capabilities
+- [Master decision and production handover](docs/MASTER_DECISION_HANDOVER_2026-12-20.md) — the owner's 30 approved platform decisions and canonical architecture.
+- [Production reconciliation checkpoint](docs/PRODUCTION_RECONCILIATION_CHECKPOINT_2026-12-20.md) — dated deployment evidence, database inventory, completed changes and remaining acceptance.
+- [Master requirements traceability](docs/MASTER_REQUIREMENTS_TRACEABILITY_2026-12-19.md) — requirement-by-requirement implementation and acceptance ledger.
+- [Implementation backlog](docs/IMPLEMENTATION_BACKLOG.md) — engineering work packages and delivery status.
 
-The production website and Worker source include the following account and event workflows:
+### Current mobile My Hub repair workstream
 
-- Public event catalogue, event detail pages, search/category filters, calendar links and announcements.
-- Email/password account flows, email verification, password recovery, Google and Telegram OAuth routing.
-- Guest profiles, registrations, registration status, cancellation, notification inbox and preferences.
-- Event sessions and ticket types, capacity checks, waitlist handling, participant ticket ownership. Ticket transfers are disabled; existing transfer records are preserved.
-- Admin event creation/editing/publishing/archival, role assignment, registration decisions, audit history and exports.
-- Guest, Admin and volunteer workspaces with server-side permissions and server-verified QR/attendance APIs.
-- Private B2 object storage with owner/event authorization and encrypted database backup/restore-test tooling.
+The mobile review is tracked as issues **V01–V14**. The engineering audit and backlog update are being prepared in [draft PR #93](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93), on branch `implementation/mobile-myhub-repair-audit`.
 
-Implementation and source-contract coverage does not mean every external integration has completed a real user journey. The exact acceptance boundaries are listed below.
+- The audit covers the global header, My Hub navigation and active state, account-role display, Feedback & surveys, support history, registrations, bottom navigation, account controls, passes, hero loading, responsive height, localization and role navigation.
+- E12 currently contains 16 trackable planning tasks, E12.1–E12.16.
+- The [mobile decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md) is maintained on its own branch. Its D-series choices are proposed owner decisions and are not, by themselves, authorization to implement or deploy.
+- V01–V14 are audit issue IDs; D1–D14 and their lettered entries are decision-log IDs. These are separate identifier systems.
 
-## Production limitations and safety boundaries
+**PR #93 is documentation/planning only.** It does not contain application fixes, change production configuration or data, or deploy the website or Workers. Do not mark any V-issue resolved until the corresponding acceptance evidence is recorded.
 
-- **No published events yet.** The current catalogue is empty because existing production events are archived. The administrator must create and publish accurate event information before participants can register.
-- **Payments are not configured.** Do not imply that online payment or refunds are available.
-- **OAuth:** the live Google and Telegram authorization starts, callback routing, PKCE and provider error checks pass. Real user consent, token exchange and account/session creation have not been completed as part of this release.
-- **Auth source parity:** the deployed production `eventhub-vk/auth.js` module was fetched and SHA-256 compared with GitHub `cloudflare/auth.js`; the complete files match byte-for-byte. The Wrangler entrypoint is now also aligned to `auth.js`.
-- **Email:** Maileroo configuration/secret bindings exist and signed notification delivery is implemented; a real message to a safe test recipient has not been verified in this release.
-- **Camera acceptance:** real QR scanning still needs physical Android/iOS device testing. Offline captures remain pending until the server verifies them; they are not attendance records when first captured offline.
-- **Legacy VK announcements:** the older VK group announcement path requires the `VK_GROUP_TOKEN` secret, which is not present in the current production binding inventory.
-- Optional payments, certificates, media, surveys and advanced reporting must be enabled and acceptance-tested separately before they are advertised as production-ready.
+## Architecture
 
-## Deployment source map and critical safeguards
+```text
+Visitor / Guest / Volunteer / Admin / Super Admin
+                    |
+                    v
+        GitHub Pages: static website + PWA
+          index.html / assets / service worker
+                    |
+                    | HTTPS API requests
+                    v
+       Cloudflare Worker: eventhub-web-api
+             |             |
+             | AUTH        | DB / storage
+             v             v
+       Cloudflare       Cloudflare D1
+       Worker           eventhub-db
+       eventhub-vk           |
+                             v
+                    Backblaze B2 private
+                    object storage
+```
 
-- `index.html`, `assets/hostel5.js`, `assets/hostel5.css` — GitHub Pages frontend.
-- `cloudflare/web-api/worker.js` — public website API Worker.
-- `cloudflare/web-api/wrangler.toml` — actual Web API config; includes production `DB`, isolated `DB_RESTORE_TEST` and `AUTH` service binding.
-- `cloudflare/auth.js` — account-auth Worker source.
-- `cloudflare/wrangler.toml` — account-auth Worker config with `main = "auth.js"`.
-- `cloudflare/wrangler-web-api.toml` — alternate Web API config; keep aligned with `cloudflare/web-api/wrangler.toml`.
-- `cloudflare/worker.js` and `cloudflare/qrcode.mjs` — legacy VK Mini App Worker source. Do **not** deploy `cloudflare/worker.js` over the auth-only production Worker `eventhub-vk`.
-- `cloudflare/test/` — Node-based syntax/contract tests.
-- `.github/workflows/deploy-github-pages.yml` — GitHub Pages production workflow.
-- `.github/workflows/eventhub-browser-smoke.yml` — responsive browser smoke tests.
-- `.github/workflows/web-api-live-check.yml` — live Cloudflare API/auth/CORS/security checks.
-- `.github/workflows/eventhub-worker-ci.yml` — Worker syntax and source-contract CI.
+- **Frontend:** static HTML, CSS and JavaScript. GitHub Pages serves the production website on the custom domain.
+- **PWA:** the repository includes a web manifest, service worker, offline page and install assets. Browser/PWA functionality must be tested separately from native-device camera behaviour.
+- **Web API:** `eventhub-web-api` handles public catalogue and authenticated application APIs.
+- **Authentication:** `eventhub-vk` is the account-authentication Worker. The Web API calls it through the `AUTH` service binding.
+- **Database:** `eventhub-db` is the production D1 database. `DB_RESTORE_TEST` is a separate rehearsal database and must never be confused with production.
+- **Private files and backups:** the configured private object-storage integration uses the `eventhub-private` Backblaze B2 bucket in `eu-central-003`.
+- **AI provider boundary:** the approved provider is Cloudflare AI only. Do not add paid OpenAI, Gemini or Claude API dependencies without an explicit change to the project decision authority.
 
-**Never** reset or seed production D1, restore a rehearsal archive to production `DB`, commit Cloudflare secrets, or deploy the legacy `worker.js` over the live auth service. Keep the B2 encryption recovery key stored offline and separately from Cloudflare.
+## Application areas
 
-## Local validation
+The repository contains source for these platform areas. Source or API presence is not equivalent to full production acceptance; consult the dated checkpoints for the evidence and gaps.
 
-From the `cloudflare/` directory, with Node.js 22 or newer:
+- **Public experience:** home page, event catalogue, event details, announcements, About, Help and legal pages.
+- **Language and presentation:** English and Russian content, responsive layouts, theme and PWA assets. Verify translation completeness and accessibility across actual routes.
+- **Identity:** account registration/login and provider-authentication paths, email verification, account/profile and session-related controls.
+- **Participant (Guest) workspace:** own registrations and status, passes, notifications, profile, support and eligible feedback.
+- **Volunteer workspace:** assigned event operations, authorized QR scanning and attendance workflows. Offline captures remain pending until accepted by the server.
+- **Admin workspace:** event and registration management, role/permission operations, communications, feedback moderation, support operations and audit/reporting features.
+- **Super Admin:** protected platform and infrastructure operations, owner security, monitoring, backup and recovery controls.
+- **Feedback and communications:** verified-attendee review/survey paths and targeted announcement workflows have implementation and release history documented in the production checkpoint.
+- **Storage and recovery:** private object storage and encrypted backup/restore tooling exist in source. A configured scheduler or an outbox status alone is not proof of a completed backup or inbox delivery.
+
+### Role model
+
+The approved application roles are:
+
+1. **Super Admin** — protected platform-wide authority reserved for the Primary Owner and explicitly controlled owner-level operations.
+2. **Admin** — event and operational administration within granted permissions.
+3. **Volunteer** — limited, event-scoped operational permissions.
+4. **Guest** — an authenticated participant account with access only to its own private records and permitted public content.
+
+The legacy Organizer role is retired from the active model. Preserve historical records and compatibility structures unless a separately reviewed retention/migration plan authorizes a change. The backend is the authorization authority; hiding or showing a frontend link never grants permission.
+
+## Repository map
+
+| Path | Purpose |
+|---|---|
+| `index.html` | GitHub Pages entry point and document metadata |
+| `assets/hostel5.js` | Main frontend router, views and client-side application logic |
+| `assets/hostel5.css` | Frontend styles and responsive layouts |
+| `assets/hostel5-boot.js`, other `assets/` modules | Frontend boot, PWA/VK integration and supporting assets |
+| `service-worker.js`, `site.webmanifest`, `offline.html` | PWA lifecycle, install metadata and offline shell |
+| `cloudflare/web-api/worker.js` | Web API Worker entry point |
+| `cloudflare/web-api/wrangler.toml` | Path-scoped Web API Worker configuration |
+| `cloudflare/auth.js` | Account authentication Worker source |
+| `cloudflare/wrangler.toml` | Account-auth Worker configuration; its entry point is `auth.js` |
+| `cloudflare/worker.js` | Legacy VK Mini App Worker source; not the production account-auth entry point |
+| `cloudflare/migrations/` | Ordered D1 SQL migrations |
+| `cloudflare/test/` | Node.js Worker/API/security contract tests |
+| `cloudflare/loadtest/` | Browser and service smoke-test scripts |
+| `docs/` | Decisions, handovers, checkpoints, audit and implementation records |
+| `.github/workflows/` | CI, Pages build/deploy, browser checks, live checks and monitoring workflows |
+
+## Production service configuration
+
+The primary configuration files describe these service bindings:
+
+| Worker | Repository config | Main entry point | Key bindings |
+|---|---|---|---|
+| `eventhub-web-api` | `cloudflare/web-api/wrangler.toml` | `worker.js` | `DB`, `DB_RESTORE_TEST`, `AUTH` service binding |
+| `eventhub-vk` | `cloudflare/wrangler.toml` | `auth.js` | `DB`, Cloudflare AI binding and configured runtime variables |
+
+The Web API also has a root-level alternate config at `cloudflare/wrangler-web-api.toml`. **These two Web API config files are not identical**: they specify different relative `main` paths and different cron expressions. Do not switch between them or deploy from the alternate file until the intended entry point, schedule, bindings and live Worker configuration have been reconciled. Treat `cloudflare/web-api/wrangler.toml` as the path-scoped configuration associated with the Web API source directory; verify it against the deployed Worker before any release.
+
+The legacy `cloudflare/worker.js` must not be deployed over `eventhub-vk`. The production account-auth Worker is configured with `main = "auth.js"`.
+
+## CI, validation and release
+
+Important workflows include:
+
+| Workflow | Purpose |
+|---|---|
+| `.github/workflows/deploy-github-pages.yml` | Worker syntax/contracts, static-site build, Chromium/WebKit browser validation, GitHub Pages deployment on eligible `main` pushes, then production verification |
+| `.github/workflows/eventhub-browser-smoke.yml` | Responsive Chromium/WebKit browser tests and authenticated workspace route smoke tests |
+| `.github/workflows/eventhub-worker-ci.yml` | Cloudflare Worker syntax and source-contract CI |
+| `.github/workflows/eventhub-cloudflare-contracts.yml` | Cloudflare contract validation |
+| `.github/workflows/web-api-live-check.yml` | Live Web API, authentication boundary, CORS and related checks |
+| `.github/workflows/hostel5-preview-validation.yml` | Preview validation |
+| `.github/workflows/eventhub-external-uptime.yml` | External availability checks |
+| `.github/workflows/eventhub-load-test.yml` | Read-only load/edge checks |
+| `.github/workflows/codeql.yml` | Code security analysis |
+
+### Pull requests versus production
+
+- Pull requests to `main` run applicable validation/build/browser checks.
+- The GitHub Pages deploy job is guarded so a pull-request run does **not** publish the site.
+- GitHub Pages production publishing is tied to eligible pushes to `main` after required workflow dependencies succeed.
+- Cloudflare Worker CI validates code; it is not a substitute for a reviewed Worker deployment and post-deployment check. Worker deployment is a separate controlled release operation.
+- A green build does not prove OAuth provider consent, email inbox delivery, real-device camera access, offline reconciliation, backup restore or all role journeys.
+
+### Local validation
+
+Use **Node.js 22 or newer**.
+
+Worker syntax checks and contract tests:
 
 ```sh
+cd cloudflare
 npm run check
 npm test
 ```
 
-GitHub Pages is the frontend production target. Cloudflare Workers are the backend. Do not use the legacy Render/FastAPI files or Vercel configuration as production deployment targets.
+To serve the static frontend shell locally from the repository root:
 
+```sh
+python3 -m http.server 4173
+```
 
-## Release history and current acceptance boundary
+Then open `http://localhost:4173/`. This serves static files only; it does not create local Cloudflare bindings, authentication credentials, production database access or a local API. Use isolated fixtures and the repository's documented test harness for integration/browser validation.
 
-Older notes in this file describe earlier releases and are retained as historical context. The current verified release is the v47/v143 baseline above. See the production checkpoint and traceability ledger for the latest evidence, migrations, Support feature details and outstanding acceptance requirements.
+Follow the workflow definitions for the complete reproducible Pages build and Playwright setup rather than inventing a separate build process.
 
-EventHub is deployed, but not fully accepted against the master specification. Do not remove historical database records or claim full completion based only on deployment checks.
+## Production acceptance boundaries
 
+The production checkpoint records successful deployments and automated checks, alongside important end-to-end gaps. Re-check the dated evidence before making claims; do not infer acceptance from UI availability or source code alone.
 
-### Volunteer and offline scan release — 19 December 2026
+- **Payments:** no online payment provider is considered active until integration, signed callbacks, reconciliation and real test transactions are verified. Free-event registration must remain usable without a payment provider.
+- **OAuth:** an OAuth start redirect or callback relay is not proof of a real user consent, token exchange, account linking and session-creation journey.
+- **Email:** an application/provider `sent` status is not proof of mailbox delivery. Verify provider receipts, sender authentication, bounce/suppression handling and retries.
+- **QR and offline attendance:** a locally queued scan is not attendance. Only server-accepted scan records count. Test camera permissions and scanning on physical Android and iOS devices.
+- **Backups:** verify an encrypted backup object, checksum/integrity and an isolated restore rehearsal. A cron expression or configured secret alone is not evidence of recovery.
+- **Support attachments:** private access controls do not imply antivirus/malware scanning. The production checkpoint records that uploaded attachment content is not antivirus-scanned.
+- **Owner security:** Primary Owner TOTP, passkeys, recovery, session revocation and owner-only step-up controls are security requirements in the master handover. Do not infer completion from a schema migration; require implementation, automated tests and authenticated acceptance evidence.
+- **Accessibility, localization and performance:** validate real user flows, English/Russian layouts, keyboard and screen-reader operation, text scaling, mobile safe areas, browser/PWA differences and measured loading performance.
+- **Role authorization:** test each role with controlled accounts. Server-side checks must protect every API and mutation regardless of frontend visibility.
 
-The active Volunteer dashboard displays real account-owned event assignments rather than sample assignments/statistics. The QR scanner and attendance log use the live APIs. Volunteers, Admins and Super Admins have the QR scanner; Guests do not. An Admin can scan any active event. Volunteer shift pages and shift APIs were removed. Offline scan records are tagged with the capturing account ID; only that owner’s records are sent on reconnection or when the signed-in Volunteer opens their workspace. Ownerless/other-account records are retained locally and never sent; only server-accepted scan IDs are deleted. A queued scan is not attendance until Cloudflare confirms it.
+## Non-negotiable safety rules
 
-Worker CI [#431](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532239100), Pages [#256](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532037776), and responsive browser [#196](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/50532037833) all passed. Real authenticated Volunteer and physical-device offline/camera acceptance remains open because production currently has no Volunteer test identity and no synthetic check-in was created.
+1. Never commit Cloudflare secrets, API keys, session tokens, OTPs, QR credentials or encryption recovery keys.
+2. Never reset, reseed, overwrite or destructively restore production D1.
+3. Keep `DB_RESTORE_TEST` isolated from production `DB`; rehearse migrations and restores against the isolated database first.
+4. Before a production D1 migration: review the SQL, verify a current backup, rehearse on the isolated database, record the result and obtain the required release approval.
+5. Preserve accounts, registrations, tickets, attendance, support threads, audit history and historical compatibility data.
+6. Do not weaken MFA, session validation, role checks, QR validation, replay protection or server-side authorization to solve a UI problem.
+7. Do not deploy the legacy `cloudflare/worker.js` over the `eventhub-vk` auth Worker.
+8. Do not treat a PR, a proposed decision, a passing unit test or a documentation update as production approval.
+9. Keep logs free of secrets, raw tokens and unnecessary personal data.
+10. Describe deployments, email delivery, backups and recovery as successful only when their evidence is available.
 
+## Release and support documentation
 
-## Owner-approved Platform & Infrastructure Control Centre — 20 December 2026
+Use the [production reconciliation checkpoint](docs/PRODUCTION_RECONCILIATION_CHECKPOINT_2026-12-20.md) for the latest consolidated production evidence, then inspect current Actions runs and Cloudflare deployment state for anything newer.
 
-The Primary Owner's approved infrastructure-control requirements cover GitHub/CI, GitHub Pages releases, Cloudflare Workers and D1, secret lifecycle, Cloudflare AI, backups/restore, monitoring and emergency operations. The full scope and safety/acceptance gates are in [the master handover, section 9](docs/MASTER_DECISION_HANDOVER_2026-12-20.md). These are approved requirements, not a claim that the controls are implemented. GitHub Pages remains the frontend host; Cloudflare Workers/D1 remain the backend; Cloudflare AI remains the only AI provider.
+For the mobile My Hub workstream, see:
+- [Draft PR #93 — V01–V14 mobile My Hub audit and plan](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93)
+- [Mobile My Hub engineering audit](docs/audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md) (on the PR branch until merged)
+- [Implementation backlog E12](docs/IMPLEMENTATION_BACKLOG.md)
+- [Original mobile decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md)
+
+---
+
+This README documents repository structure, intended architecture and evidence boundaries. It is not a live monitoring dashboard and must not be used as proof that every listed service, feature or integration is currently healthy or fully accepted.
