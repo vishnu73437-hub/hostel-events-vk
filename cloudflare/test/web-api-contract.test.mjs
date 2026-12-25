@@ -13,6 +13,7 @@ const supportCalendarMigration = readFileSync(join(root, "migrations", "0009_sup
 const supportAttachmentMigration = readFileSync(join(root, "migrations", "0012_support_private_attachments.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
+const css = readFileSync(join(root, "..", "assets", "hostel5.css"), "utf8");
 const smokeWorkflow = readFileSync(join(root, "..", ".github", "workflows", "web-api-live-check.yml"), "utf8");
 
 const authWrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
@@ -260,8 +261,8 @@ test("Organizer endpoints cannot authorize Organizer users and legacy invitation
 test("Admins and Super Admins can open the QR scanner for any active event", () => {
   assert.ok(frontend.includes('["/admin/scan","▣","scanner"]'));
   assert.ok(frontend.includes('if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");'));
-  assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(state.volunteerEvents||[],"No active assigned event is available for check-in.");'));
-  assert.ok(frontend.includes('adminScan:async()=>{try{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}'));
+  assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(scannable,"No active event with QR-scanning permission is available for check-in.");'));
+  assert.ok(frontend.includes('adminScan:async()=>{try{const p=await workspaceRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}'));
   assert.ok(!frontend.includes('"/me/scan"'));
   const eventsStart=api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
   const eventsEnd=api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")',eventsStart);
@@ -578,7 +579,7 @@ test("audit and attendance export are connected to the active administrator work
   const admin = frontend.lastIndexOf("function workspaceAdmin(path)");
   assert.ok(frontend.slice(sidebar).includes('["/admin/audit","◷","auditLog"]'));
   assert.ok(frontend.slice(loader).includes('path==="/admin/audit"?"adminAudit"'));
-  assert.ok(frontend.slice(loader).includes('apiRequest("/api/admin/audit"'));
+  assert.ok(frontend.slice(loader).includes('workspaceRequest("/api/admin/audit"'));
   assert.ok(frontend.slice(admin).includes('if(path==="/admin/audit")'));
   assert.ok(frontend.slice(admin).includes('data-action="export-attendance"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/export/attendance.csv"') || frontend.includes('"/api/admin/export/attendance.csv"'));
@@ -618,7 +619,8 @@ test("signed-in public header exposes the production logout action", () => {
   assert.ok(start >= 0 && end > start);
   const header = frontend.slice(start, end);
   assert.ok(header.includes('data-action="logout"'));
-  assert.ok(header.includes('roleLinks.join("")'));
+  assert.ok(header.includes('class="account-menu"'));
+  assert.ok(header.includes('data-action="logout"'));
 });
 
 test("public event catalogue combines text search with category filters", () => {
@@ -699,7 +701,7 @@ test("guest workspace cache keys follow the active My Hub tab and My passes uses
   const renderBlock=frontend.slice(renderStart,frontend.indexOf("function renderGuestSupport(path){",renderStart));
   assert.ok(guestLoader.includes('key=(path.startsWith("/me/support")?"guestSupport:":"guest:")+path;'));
   assert.ok(renderBlock.includes('role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:'));
-  assert.ok(guestLoader.includes('apiRequest("/api/me/passes")'));
+  assert.ok(guestLoader.includes('workspaceRequest("/api/me/passes")'));
   assert.ok(guestLoader.includes('state.passesError=error.message||"The pass request failed."'));
   assert.ok(!guestLoader.includes('Promise.allSettled(approved.map(reg=>apiRequest("/api/me/pass/"'));
   assert.ok(frontend.includes('data-action="refresh-passes"'));
@@ -875,7 +877,7 @@ test("staff invitations, shifts and certificate controls call live API routes", 
 });
 
 test("analytics dashboard and exports use aggregate API data rather than sample metrics", () => {
-  assert.ok(frontend.includes('apiRequest("/api/admin/analytics")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/admin/analytics")'));
   assert.ok(frontend.includes('data-action="export-analytics"'));
   assert.ok(frontend.includes('data-action="print-analytics"'));
   assert.ok(frontend.includes("state.adminAnalytics"));
@@ -1054,9 +1056,9 @@ test("production role routing exposes exactly Guest, Volunteer, Admin and Super 
   const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
   const layoutStart=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
   const sidebar=frontend.slice(sidebarStart,layoutStart);
-  assert.ok(sidebar.includes("guest:["));
-  assert.ok(sidebar.includes("volunteer:["));
-  assert.ok(sidebar.includes("admin:["));
+  assert.ok(sidebar.includes("const personal=["));
+  assert.ok(sidebar.includes("const volunteer=["));
+  assert.ok(sidebar.includes("const admin=["));
   assert.ok(!sidebar.includes("organizer:["));
   const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
   const eventStart=frontend.indexOf("function renderEventDetail(id){",adminStart);
@@ -1075,7 +1077,7 @@ test("encrypted storage and backup controls are visible only to Super Admin", ()
   const sidebarStart=frontend.lastIndexOf("function roleSidebar(role,path){");
   const sidebarEnd=frontend.indexOf("function workspaceLayout(role,path,content){",sidebarStart);
   const sidebar=frontend.slice(sidebarStart,sidebarEnd);
-  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  assert.ok(sidebar.includes('if(hasWebRole("super_admin"))admin.push(["/admin/storage"'));
   const adminStart=frontend.lastIndexOf("function workspaceAdmin(path){");
   const storageStart=frontend.indexOf('if(path==="/admin/storage"){',adminStart);
   const storageEnd=frontend.indexOf('if(path==="/admin")',storageStart);
@@ -1234,8 +1236,8 @@ test("Support Inbox is wired to Guest and Admin routes and real API form handler
     assert.ok(frontend.includes('data-form="'+form+'"'));
     assert.ok(frontend.includes('kind==="'+form+'"'));
   }
-  assert.ok(frontend.includes('apiRequest("/api/me/support"'));
-  assert.ok(frontend.includes('apiRequest("/api/admin/support"'));
+  assert.ok(frontend.includes('workspaceRequest("/api/me/support"'));
+  assert.ok(frontend.includes('workspaceRequest("/api/admin/support"'));
   assert.ok(frontend.includes('internalOnly:fd.has("internalOnly")'));
 });
 
@@ -1523,7 +1525,7 @@ test("Volunteer dashboard uses live assignment APIs and keeps the QR scanner, no
   const end=frontend.indexOf("function workspaceOrganizer(path)",start);
   assert.ok(start>=0&&end>start);
   const volunteer=frontend.slice(start,end);
-  assert.ok(frontend.includes('apiRequest("/api/volunteer/events")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/volunteer/events")'));
   assert.ok(volunteer.includes("state.volunteerEvents||[]"));
   assert.ok(!volunteer.includes("state.volunteerShifts"));
   assert.ok(!volunteer.includes("shifts.length"));
@@ -1595,20 +1597,20 @@ test("Guest feedback screens, Admin moderation and public event reviews use the 
   assert.ok(feedbackForm.includes('value="public"'));
   assert.ok(frontend.includes('method:"PUT"'));
   assert.ok(frontend.includes('method:"DELETE"'));
-  assert.ok(frontend.includes('apiRequest("/api/me/feedback")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/me/feedback")'));
   const sidebarStart = frontend.lastIndexOf("function roleSidebar(role,path){");
   const sidebarEnd = frontend.indexOf("function workspaceLayout(role,path,content){", sidebarStart);
   const sidebar = frontend.slice(sidebarStart, sidebarEnd);
   assert.ok(sidebar.includes('["/me/feedback","✧","feedback"]'));
   assert.ok(sidebar.includes('["/admin/feedback","✧","feedback"]'));
-  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  assert.ok(sidebar.includes('if(hasWebRole("super_admin"))admin.push(["/admin/storage"'));
   const adminStart = frontend.lastIndexOf("function workspaceAdmin(path){");
   const adminEnd = frontend.indexOf("function renderEventDetail(id){", adminStart);
   const admin = frontend.slice(adminStart, adminEnd);
   assert.ok(admin.includes('if(path==="/admin/feedback"){'));
   assert.ok(admin.includes('data-action="feedback-moderate"'));
   assert.ok(admin.includes("Private — not publishable"));
-  assert.ok(frontend.includes('apiRequest("/api/admin/feedback")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/admin/feedback")'));
   assert.ok(frontend.includes('apiRequest("/api/admin/feedback/moderate"'));
   assert.ok(frontend.includes('data-form==="event-feedback"') || frontend.includes('kind==="event-feedback"'));
   assert.ok(frontend.includes('publicFeedbackSection(e.id)'));
@@ -1896,10 +1898,10 @@ test("Primary Owner navigation exposes the Control Centre only to global Super A
   const end = frontend.indexOf("function workspaceLayout(role,path,content){", start);
   assert.ok(start >= 0 && end > start);
   const sidebar = frontend.slice(start, end);
-  assert.ok(sidebar.includes('role==="admin"&&hasWebRole("super_admin")'));
+  assert.ok(sidebar.includes('if(hasWebRole("super_admin"))admin.unshift(["/admin/control-centre"'));
   assert.ok(sidebar.includes('["/admin/control-centre","⚙","Super Admin Control Centre"]'));
-  assert.ok(sidebar.includes("visible.map(item=>"));
-  assert.ok(!sidebar.includes('role==="admin"?items.unshift'), "ordinary Admin navigation must not receive the Owner entry");
+  assert.ok(sidebar.includes("adminItems"));
+  assert.ok(!sidebar.includes('if(hasWebRole("admin"))admin.unshift'), "ordinary Admin navigation must not receive the Owner entry");
 });
 
 test("Super Admin global search is owner-gated, bounded, parameterized and audited", () => {
@@ -2237,4 +2239,213 @@ test("Live API smoke treats the retired Organizer shifts route as absent while r
  assert.ok(!smokeWorkflow.includes("check_unauthorized GET /api/volunteer/shifts"));
  assert.ok(!smokeWorkflow.includes("check_unauthorized POST /api/volunteer/shifts/respond"));
  assert.ok(smokeWorkflow.includes('case "$code" in 401|403)'));
+});
+
+
+test("My Hub data failures never masquerade as empty states and can be retried", () => {
+  const loaderStart = frontend.lastIndexOf("function loadWorkspaceData(path)");
+  const loaderEnd = frontend.indexOf("function renderSuperAdminControlCentre()", loaderStart);
+  const loader = frontend.slice(loaderStart, loaderEnd);
+  assert.ok(loader.includes('const needsRegistrations=path==="/me"||path==="/me/registrations"||path==="/me/pass"||path.startsWith("/me/pass/")'));
+  assert.ok(loader.includes('if(needsRegistrations){const p=await workspaceRequest("/api/me/registrations")'));
+  assert.ok(frontend.includes("function workspaceErrorPanel(key)"));
+  assert.ok(frontend.includes('data-action="retry-workspace"'));
+  assert.ok(frontend.includes('failed&&!path.startsWith("/me/support")?workspaceErrorPanel(key)'));
+  assert.ok(frontend.includes('if(action==="retry-workspace")'));
+  assert.ok(frontend.includes('delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData(currentRoute())'));
+  assert.ok(frontend.includes('data-action="retry-support"'), "support history retains its dedicated retry action");
+});
+
+
+test("My Hub registrations provide mobile cards without removing the desktop table", () => {
+  const start = frontend.lastIndexOf("function workspaceParticipant(path)");
+  const end = frontend.indexOf("function workspaceVolunteer(path)", start);
+  const participant = frontend.slice(start, end);
+  assert.ok(participant.includes("const mobileCards=regs.map"));
+  assert.ok(participant.includes("registrations-desktop"));
+  assert.ok(participant.includes('class="registrations-mobile"'));
+  assert.ok(participant.includes('data-action="cancel-registration"'));
+  assert.ok(participant.includes('data-route="/me/pass/'));
+  assert.ok(css.includes(".registrations-mobile{display:none}"));
+  assert.ok(css.includes("@media(max-width:700px){"));
+  assert.ok(css.includes(".registrations-desktop{display:none}"));
+  assert.ok(css.includes(".registrations-mobile{display:grid;gap:12px}"));
+});
+
+
+test("My Hub navigation groups Personal, Volunteer and Administrator destinations without changing routes", () => {
+  const start = frontend.lastIndexOf("function roleSidebar(role,path)");
+  const end = frontend.indexOf("function accountRoleIdentity(accountEmail)", start);
+  const nav = frontend.slice(start, end);
+  for (const route of ["/me","/me/registrations","/me/pass","/me/support","/me/feedback","/me/notifications","/me/profile","/volunteer","/volunteer/scan","/volunteer/attendance","/admin","/admin/feedback","/admin/events","/admin/registrations","/admin/tickets","/admin/team","/admin/scan","/admin/attendance","/admin/audit","/admin/control-centre"]) {
+    assert.ok(nav.includes('"'+route+'"'), "missing existing workspace destination "+route);
+  }
+  assert.ok(nav.includes("data-workspace-group=\"'+name+'\""));
+  assert.ok(nav.includes('localStorage.getItem("eventhub.workspace."+name)'));
+  assert.ok(nav.includes('aria-current="page"'));
+  assert.ok(frontend.includes('document.addEventListener("toggle"'));
+  assert.ok(frontend.includes('closest(".workspace-nav-links")'));
+  assert.ok(css.includes(".workspace-nav-links{display:flex;flex-direction:column"));
+  assert.ok(css.includes(".workspace .sidebar.workspace-nav{display:flex;flex-direction:column"));
+});
+
+
+test("Global header consolidates account, role links and sign-out into one responsive account menu", () => {
+  const start = frontend.lastIndexOf("function header(){");
+  const end = frontend.indexOf('document.addEventListener("click",async ev=>{', start);
+  const header = frontend.slice(start, end);
+  assert.ok(header.includes('class="account-menu"'));
+  assert.ok(header.includes('data-action="logout"'));
+  assert.ok(header.includes('data-action="close-account-menu"'));
+  assert.ok(header.includes('href="#/me/profile"'));
+  assert.ok(header.includes('href="#/me/sessions"'));
+  assert.ok(header.includes('hasWebRole("volunteer")'));
+  assert.ok(header.includes('hasWebRole("admin")'));
+  assert.ok(!header.includes('roleLinks.join'));
+  assert.ok(css.includes(".account-menu-panel{position:absolute"));
+  assert.ok(css.includes(".account-menu[open] .account-menu-panel{position:fixed;inset:0"));
+  assert.ok(frontend.includes('if(action==="close-account-menu")'));
+});
+
+
+test("My passes keep cancelled events out of upcoming passes and show separate history", () => {
+  const start = frontend.lastIndexOf("function passValidity(pass)");
+  const end = frontend.indexOf("function passQrSource(pass)", start);
+  const validity = frontend.slice(start, end);
+  assert.ok(validity.includes('const cancelled=pass.eventState==="cancelled"'));
+  assert.ok(validity.includes('valid:key==="valid"'));
+  const participantStart = frontend.lastIndexOf("function workspaceParticipant(path)");
+  const participantEnd = frontend.indexOf("function workspaceVolunteer(path)", participantStart);
+  const participant = frontend.slice(participantStart, participantEnd);
+  assert.ok(participant.includes("!v.ended&&!v.archived&&!v.cancelled"));
+  assert.ok(participant.includes("const cancelled=passes.filter(pass=>passValidity(pass).cancelled)"));
+  assert.ok(participant.includes('en?"Cancelled passes":"Отменённые пропуска"'));
+  assert.ok(participant.includes('en?"Past passes":"Прошедшие пропуска"'));
+});
+
+
+test("My Hub support conversation distinguishes loading, failure and missing records", () => {
+  const start = frontend.lastIndexOf("function renderGuestSupport(path)");
+  const end = frontend.indexOf("function workspaceVolunteer(path)", start);
+  const support = frontend.slice(start, end);
+  assert.ok(support.includes('const supportDetailKey="guestSupport:"+path'));
+  assert.ok(support.includes("supportDetailError)return pageHead"));
+  assert.ok(support.includes("workspaceErrorPanel(supportDetailKey)"));
+  assert.ok(support.includes("state.workspaceLoading?.[supportDetailKey]"));
+  assert.ok(support.includes("loadingPanel()"));
+  assert.ok(support.includes('data-action="retry-support"'));
+});
+
+
+test("Participant workspace label is distinct from account roles and never implies Guest authorization", () => {
+  const start = frontend.lastIndexOf("function workspaceLayout(role,path,content)");
+  const end = frontend.indexOf("function loadWorkspaceData(path)", start);
+  const layout = frontend.slice(start, end);
+  assert.ok(layout.includes('const workspaceLabel=role==="guest"?(state.lang==="ru"?"Личное":"Personal"):t(role)'));
+  assert.ok(layout.includes("safeText(workspaceLabel)"));
+  const identityStart = frontend.lastIndexOf("function accountRoleIdentity(accountEmail)");
+  const identityEnd = frontend.indexOf("function workspaceLayout(role,path,content)", identityStart);
+  const identity = frontend.slice(identityStart, identityEnd);
+  assert.ok(identity.includes('visibleRoles.push("Super Admin")'));
+  assert.ok(identity.includes('visibleRoles.push("Admin")'));
+  assert.ok(identity.includes('visibleRoles.push("Volunteer")'));
+  assert.ok(identity.includes('visibleRoles.push("Participant")'));
+});
+
+
+test("My Hub live data requests have a bounded timeout and abort the underlying fetch", () => {
+  const requestStart = frontend.lastIndexOf("async function apiRequest(path,options={},stepUpRetry=false)");
+  const requestEnd = frontend.indexOf("function hasWebRole(role)", requestStart);
+  const request = frontend.slice(requestStart, requestEnd);
+  assert.ok(request.includes("options.signal?{signal:options.signal}"));
+  const workspaceStart = frontend.lastIndexOf("async function workspaceRequest(path,timeoutMs=25000)");
+  const workspaceEnd = frontend.indexOf("function refreshWorkspaceCache()", workspaceStart);
+  const workspace = frontend.slice(workspaceStart, workspaceEnd);
+  assert.ok(workspace.includes("new AbortController()"));
+  assert.ok(workspace.includes("Math.min(30000"));
+  assert.ok(workspace.includes("controller.abort()"));
+  assert.ok(workspace.includes("window.clearTimeout(timer)"));
+  const loaderStart = frontend.lastIndexOf("function loadWorkspaceData(path)");
+  const loaderEnd = frontend.indexOf("function renderSuperAdminControlCentre()", loaderStart);
+  assert.ok(frontend.slice(loaderStart, loaderEnd).includes('workspaceRequest("/api/me/feedback")'));
+  assert.ok(frontend.slice(loaderStart, loaderEnd).includes('workspaceRequest("/api/me/support")'));
+});
+
+
+test("QR scanner navigation and floating shortcut require an active scanner-capable workspace", () => {
+  const eventsStart = api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
+  const eventsEnd = api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")', eventsStart);
+  const eventsRoute = api.slice(eventsStart, eventsEnd);
+  assert.ok(eventsRoute.includes("1 AS scanner_enabled"));
+  assert.ok(eventsRoute.includes("json_each(s.permissions_json)"));
+  assert.ok(eventsRoute.includes("'qr.entry','qr.proof','qr.exit'"));
+  const navStart = frontend.lastIndexOf("function roleSidebar(role,path)");
+  const navEnd = frontend.indexOf("function accountRoleIdentity(accountEmail)", navStart);
+  const nav = frontend.slice(navStart, navEnd);
+  assert.ok(nav.includes("hasVolunteerScanner"));
+  assert.ok(nav.includes('item[0]!=="/volunteer/scan"||hasWebRole("admin")||hasVolunteerScanner'));
+  const volunteerStart = frontend.lastIndexOf("function workspaceVolunteer(path)");
+  const volunteerEnd = frontend.indexOf("function workspaceOrganizer(path)", volunteerStart);
+  const volunteer = frontend.slice(volunteerStart, volunteerEnd);
+  assert.ok(volunteer.includes("Number(e.scanner_enabled)===1"));
+  assert.ok(volunteer.includes("scannerPage(scannable"));
+  const shortcutStart = frontend.lastIndexOf("function workspaceScannerShortcut(role,path)");
+  const shortcutEnd = frontend.indexOf("function workspaceLayout(role,path,content)", shortcutStart);
+  const shortcut = frontend.slice(shortcutStart, shortcutEnd);
+  assert.ok(shortcut.includes('role==="admin"&&path==="/admin"'));
+  assert.ok(shortcut.includes('role==="volunteer"&&path==="/volunteer"'));
+  assert.ok(shortcut.includes("data-route=\"'+target+'\""));
+  assert.ok(css.includes(".scanner-fab{position:fixed"));
+  assert.ok(css.includes("bottom:calc(var(--eventhub-mobile-nav-height, 80px) + 16px)"));
+});
+
+
+test("Workspace navigation uses compact English and Russian labels with full accessible names", () => {
+  const helperStart = frontend.lastIndexOf("function workspaceNavCompactLabel(key)");
+  const navStart = frontend.lastIndexOf("function roleSidebar(role,path)");
+  const navEnd = frontend.indexOf("function accountRoleIdentity(accountEmail)", navStart);
+  const helper = frontend.slice(helperStart, navStart);
+  const nav = frontend.slice(navStart, navEnd);
+  for (const key of ["dashboard","registrations","myPass","support","feedback","notifications","profile","volunteerHome","scanner","attendance","adminHome","manageEvents","adminRegistrations","tickets","team","media","analytics","auditLog","communications"]) {
+    assert.ok(helper.includes(key+":"), "missing compact label for "+key);
+  }
+  assert.ok(nav.includes("workspaceNavCompactLabel(item[2])"));
+  assert.ok(nav.includes("workspace-nav-label-full"));
+  assert.ok(nav.includes("workspace-nav-label-compact"));
+  assert.ok(nav.includes("aria-label=\"'+safeText(full)+'\""));
+  assert.ok(nav.includes("title=\"'+safeText(full)+'\""));
+  assert.ok(css.includes(".workspace-nav-label-compact{display:none}"));
+  assert.ok(css.includes(".workspace-nav-label-full{display:none}"));
+});
+
+
+test("Mobile bottom navigation clearance follows its rendered height and safe-area layout", () => {
+  const renderStart = frontend.lastIndexOf("function render(){");
+  const renderEnd = frontend.indexOf("function publicStatus(status)", renderStart);
+  const render = frontend.slice(renderStart, renderEnd);
+  assert.ok(render.includes('getBoundingClientRect().height'));
+  assert.ok(render.includes('new ResizeObserver(syncMobileNavHeight)'));
+  assert.ok(render.includes('setProperty("--eventhub-mobile-nav-height"'));
+  assert.ok(css.includes(".page{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}"));
+  assert.ok(css.includes(".footer{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}"));
+});
+
+test("Hero image is preloaded from the exact same-origin asset used by the home hero", () => {
+  const index = readFileSync(join(root, "..", "index.html"), "utf8");
+  assert.ok(index.includes('<link rel="preload" as="image" href="/assets/hostel5-building.webp" fetchpriority="high">'));
+  assert.ok(frontend.includes('src="/assets/hostel5-building.webp"'));
+  assert.ok(frontend.includes('fetchpriority="high"'));
+  assert.ok(frontend.includes('width="320" height="320"'));
+});
+
+test("Account sign-out has one canonical control across public header and Owner workspace", () => {
+  const headerStart = frontend.lastIndexOf("function header(){");
+  const headerEnd = frontend.indexOf("\n}", headerStart);
+  const header = frontend.slice(headerStart, headerEnd);
+  assert.equal((header.match(/data-action="logout"/g)||[]).length,1);
+  const ownerStart = frontend.lastIndexOf("function renderSuperAdminControlCentre()");
+  const ownerEnd = frontend.indexOf("function workspaceParticipant(path)", ownerStart);
+  const owner = frontend.slice(ownerStart, ownerEnd);
+  assert.ok(!owner.includes('data-action="logout"'));
+  assert.ok(frontend.includes('data-action="close-account-menu"'));
 });

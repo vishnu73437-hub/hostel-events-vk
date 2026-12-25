@@ -595,7 +595,7 @@ async function handleOwnerMfaGate(payload){
 async function apiRequest(path,options={},stepUpRetry=false){
  const isFormData=typeof FormData!=="undefined"&&options.body instanceof FormData;
  const headers={"Accept":"application/json",...(options.body&&!isFormData?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
- const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:isFormData?options.body:JSON.stringify(options.body)}:{}),cache:"no-store"});
+ const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:isFormData?options.body:JSON.stringify(options.body)}:{}),cache:"no-store",...(options.signal?{signal:options.signal}:{})});
  const payload=await response.json().catch(()=>({ok:false,message:"The server returned an invalid response."}));
  if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!stepUpRetry){
   const challenge=await apiRequest("/auth/mfa/step-up/start",{method:"POST",body:{}});
@@ -737,8 +737,9 @@ function render(){
  document.body.classList.toggle("season-winter",winterSeasonActive());
  const themeMeta=document.querySelector('meta[name="theme-color"]');if(themeMeta)themeMeta.setAttribute("content",useLight?"#f5f4ef":"#101015");
  $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
+ const mobileNavElement=$("#mobile-bottom");if(mobileNavElement){const syncMobileNavHeight=()=>{const height=Math.ceil(mobileNavElement.getBoundingClientRect().height);if(height>0)document.documentElement.style.setProperty("--eventhub-mobile-nav-height",height+"px");};syncMobileNavHeight();if(!mobileNavElement.dataset.resizeObserverAttached&&"ResizeObserver" in window){const observer=new ResizeObserver(syncMobileNavHeight);observer.observe(mobileNavElement);mobileNavElement.dataset.resizeObserverAttached="true";}}
  document.body.classList.toggle("season-no-snow",!winterSnowAllowed(path)||!!document.querySelector("#app form")||!!document.querySelector(".scanner-layout"));
- const activeWorkspaceLink=$("#app .sidebar .side-link.active");const workspaceNav=activeWorkspaceLink?.closest(".sidebar");if(workspaceNav&&window.matchMedia("(max-width: 820px)").matches){const navRect=workspaceNav.getBoundingClientRect();const activeRect=activeWorkspaceLink.getBoundingClientRect();workspaceNav.scrollTo({left:Math.max(0,workspaceNav.scrollLeft+activeRect.left-navRect.left-(workspaceNav.clientWidth-activeRect.width)/2),behavior:"auto"});}
+ const activeWorkspaceLink=$("#app .sidebar .side-link.active");const workspaceNav=activeWorkspaceLink?.closest(".workspace-nav-links");if(workspaceNav&&window.matchMedia("(max-width: 820px)").matches){const navRect=workspaceNav.getBoundingClientRect();const activeRect=activeWorkspaceLink.getBoundingClientRect();workspaceNav.scrollTo({left:Math.max(0,workspaceNav.scrollLeft+activeRect.left-navRect.left-(workspaceNav.clientWidth-activeRect.width)/2),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
  document.documentElement.lang=state.lang;
  document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
  if(state.account&&(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/admin")))loadWorkspaceData(path);
@@ -1024,6 +1025,12 @@ function renderCertificate(verificationCode){
  }
  const certificate=lookup.certificate;
  return pageShell('<div class="glass panel" style="max-width:760px;margin:30px auto;padding:32px;text-align:center"><span class="badge success">'+(en?"VALID CERTIFICATE":"ПОДЛИННЫЙ СЕРТИФИКАТ")+'</span><div class="eyebrow" style="justify-content:center;margin-top:18px">KSMU HOSTEL 5 · EVENTHUB</div><h1 style="margin:18px 0">'+(en?"Certificate verified":"Сертификат подтверждён")+'</h1><p class="lead">'+(en?"This certificate was issued by EventHub and has not been revoked.":"Этот сертификат выдан EventHub и не был отозван.")+'</p><div class="stack" style="max-width:520px;margin:24px auto;text-align:left"><div class="list-item"><div class="list-main"><span>'+(en?"Participant":"Участник")+'</span><b>'+safeText(certificate.participant||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Event":"Мероприятие")+'</span><b>'+safeText(certificate.event||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Issued":"Дата выдачи")+'</span><b>'+safeText(displayDateTime(certificate.issuedAt))+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Verification code":"Код проверки")+'</span><b>'+safeText(certificate.verificationCode||code)+'</b></div></div></div><a class="btn btn-ghost" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
+}
+async function workspaceRequest(path,timeoutMs=25000){
+ const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),Math.max(5000,Math.min(30000,Number(timeoutMs)||25000)));
+ try{return await apiRequest(path,{signal:controller.signal});}
+ catch(error){if(controller.signal.aborted)throw new Error(state.lang==="ru"?"Запрос занял слишком много времени. Проверьте подключение и повторите попытку.":"This request took too long. Check your connection and try again.");throw error;}
+ finally{window.clearTimeout(timer);}
 }
 function refreshWorkspaceCache(){state.passesError="";state.workspaceLoaded={};state.workspaceLoading={};state.workspaceErrors={};}
 let passesRefreshBusy=false,passWakeLock=null;
@@ -1549,17 +1556,64 @@ function dataError(key){
  const message=state.workspaceErrors?.[key];
  return message?'<div class="notice error">'+safeText(message)+'</div>':"";
 }
-function roleSidebar(role,path){
- const groups={
-  guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
-  volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/pass-templates","▦","Pass templates"],["/admin/email-templates","✉","Email templates"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],]
- };
- const items=[...(groups[role]||groups.guest)];
- if(role==="admin"&&hasWebRole("super_admin"))items.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
- const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
- return '<aside class="sidebar glass" aria-label="Workspace navigation"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+((path===item[0]||item[0]==="/me/pass"&&path.startsWith("/me/pass/"))?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
+function workspaceErrorPanel(key){
+ const en=state.lang!=="ru",message=state.workspaceErrors?.[key]||"";
+ return '<section class="glass panel workspace-error" role="alert"><div class="empty-icon" aria-hidden="true">!</div><h3>'+(en?"This section could not be loaded":"Не удалось загрузить раздел") +'</h3><p>'+safeText(message|| (en?"The request failed. Please try again.":"Запрос не выполнен. Попробуйте ещё раз."))+'</p><button class="btn btn-primary" type="button" data-action="retry-workspace" data-key="'+safeText(key)+'">'+(en?"Try again":"Повторить") +'</button></section>';
 }
+function workspaceNavCompactLabel(key){
+ const labels={
+  dashboard:["Home","Главная"],registrations:["My regs","Заявки"],myPass:["Passes","Пропуска"],
+  support:["Help","Поддержка"],feedback:["Reviews","Отзывы"],notifications:["Inbox","Уведомления"],profile:["Profile","Профиль"],
+  volunteerHome:["Overview","Обзор"],scanner:["Scan QR","Сканер QR"],attendance:["Attendance","Посещения"],
+  adminHome:["Overview","Обзор"],manageEvents:["Events","События"],adminRegistrations:["Entries","Заявки"],
+  tickets:["Tickets","Билеты"],team:["Team","Команда"],media:["Media","Медиа"],analytics:["Reports","Отчёты"],
+  auditLog:["Audit","Аудит"],communications:["Updates","Новости"],
+  "Pass templates":["Passes","Шаблоны"],"Email templates":["Email","Письма"],
+  "Super Admin Control Centre":["Owner","Владелец"],"Storage & backups":["Storage","Хранилище"]
+ };
+ const pair=labels[key];return pair?pair[state.lang==="ru"?1:0]:t(key);
+}
+function roleSidebar(role,path){
+ const personal=[
+  ["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],
+  ["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]
+ ];
+ const volunteer=[
+  ["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]
+ ];
+ const admin=[
+  ["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],
+  ["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],
+  ["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/pass-templates","▦","Pass templates"],
+  ["/admin/email-templates","✉","Email templates"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],
+  ["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"]
+ ];
+ if(hasWebRole("super_admin"))admin.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
+ if(hasWebRole("super_admin"))admin.push(["/admin/storage","▣","Storage & backups"]);
+ const active=item=>path===item[0]||(item[0]==="/me/pass"&&path.startsWith("/me/pass/"));
+ const link=item=>{const full=t(item[2]),compact=workspaceNavCompactLabel(item[2]);return '<a class="side-link '+(active(item)?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'" aria-label="'+safeText(full)+'" title="'+safeText(full)+'"'+(active(item)?' aria-current="page"':'')+'><span class="side-ico" aria-hidden="true">'+item[1]+'</span><span class="workspace-nav-label-full">'+safeText(full)+'</span><span class="workspace-nav-label-compact" aria-hidden="true">'+safeText(compact)+'</span></a>';};
+ const group=(name,label,items)=>{
+  if(!items.length)return "";
+  const current=items.some(active);
+  let saved=false;try{saved=localStorage.getItem("eventhub.workspace."+name)==="1";}catch{}
+  const wide=!!(window.matchMedia&&window.matchMedia("(min-width: 1051px)").matches);
+  return '<details class="workspace-nav-group" data-workspace-group="'+name+'" '+(current||saved||wide?"open":"")+'><summary class="workspace-nav-heading"><span>'+label+'</span><span class="workspace-nav-chevron" aria-hidden="true">⌄</span></summary><nav class="workspace-nav-links" aria-label="'+label+'">'+items.map(link).join("")+'</nav></details>';
+ };
+ const hasVolunteerScanner=(state.volunteerEvents||[]).some(e=>Number(e.scanner_enabled)===1&&e.status==="active"&&e.active!==0&&!e.archived_at);
+ const volunteerItems=hasWebRole("volunteer")||hasWebRole("admin")?volunteer.filter(item=>item[0]!=="/volunteer/scan"||hasWebRole("admin")||hasVolunteerScanner):[];
+ const adminItems=hasWebRole("admin")?admin:[];
+ const en=state.lang!=="ru";
+ return '<aside class="sidebar glass workspace-nav" aria-label="'+(en?"Workspace navigation":"Навигация по разделам")+'"><div class="side-label">'+(en?"Workspaces":"Разделы")+'</div>'+
+  '<section class="workspace-nav-group workspace-nav-personal"><div class="workspace-nav-heading">'+(en?"Personal":"Личное")+'</div><nav class="workspace-nav-links" aria-label="'+(en?"Personal":"Личное")+'">'+personal.map(link).join("")+'</nav></section>'+
+  group("volunteer",en?"Volunteer":"Волонтёр",volunteerItems)+
+  group("admin",en?"Administrator":"Администратор",adminItems)+
+ '</aside>';
+}
+document.addEventListener("toggle",ev=>{
+ const group=ev.target?.closest?.("details[data-workspace-group]");
+ if(!group)return;
+ try{localStorage.setItem("eventhub.workspace."+group.dataset.workspaceGroup,group.open?"1":"0");}catch{}
+},true);
 function accountRoleIdentity(accountEmail){
  if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
  const labels={super_admin:"Super Admin",admin:"Admin",volunteer:"Volunteer",participant:"Participant"};
@@ -1581,12 +1635,21 @@ function accountRoleIdentity(accountEmail){
  if(!visibleRoles.length)visibleRoles.push("Participant");
  return '<div class="account-identity"><span class="tiny">'+(state.lang==="ru"?"ВЫ ВОШЛИ":"SIGNED IN")+'</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
 }
+function workspaceScannerShortcut(role,path){
+ let target="";
+ if(role==="admin"&&path==="/admin"&&hasWebRole("admin"))target="/admin/scan";
+ if(role==="volunteer"&&path==="/volunteer"&&(state.volunteerEvents||[]).some(e=>Number(e.scanner_enabled)===1&&e.status==="active"&&e.active!==0&&!e.archived_at))target="/volunteer/scan";
+ if(!target||document.querySelector("#modal-root .modal"))return "";
+ const en=state.lang!=="ru";
+ return '<a class="scanner-fab" href="#'+target+'" data-route="'+target+'" aria-label="'+(en?"Open QR scanner":"Открыть QR-сканер")+'"><span aria-hidden="true">▣</span><span>'+(en?"Scan QR":"Сканировать QR")+'</span></a>';
+}
 function workspaceLayout(role,path,content){
  const accountEmail=state.account?.email||"";
  const desc=state.lang==="ru"?(role==="guest"?"Ваши регистрации, пропуска и данные аккаунта.":role==="volunteer"?"Назначенные задачи, QR-отметка и посещение.":"Управление мероприятиями, регистрациями, билетами, волонтёрами и операциями платформы."):(role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.");
  const isOwnerControlCentre=role==="admin"&&path==="/admin/control-centre";
- const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'</div></div>';
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+footer();
+ const workspaceLabel=role==="guest"?(state.lang==="ru"?"Личное":"Personal"):t(role);
+ const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(workspaceLabel)+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'</div></div>';
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+workspaceScannerShortcut(role,path)+footer();
 }
 function loadWorkspaceData(path){
  let key="",job=null;
@@ -1595,38 +1658,39 @@ function loadWorkspaceData(path){
   job=async()=>{
    const passPath=path==="/me/pass"||path.startsWith("/me/pass/");
    if(passPath)state.passesError="";
-   const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];
-   if(path==="/me/certificates"){const c=await apiRequest("/api/me/certificates");state.certificates=c.certificates||[];}
+   const needsRegistrations=path==="/me"||path==="/me/registrations"||path==="/me/pass"||path.startsWith("/me/pass/");
+   if(needsRegistrations){const p=await workspaceRequest("/api/me/registrations");state.registrations=p.registrations||[];}
+   if(path==="/me/certificates"){const c=await workspaceRequest("/api/me/certificates");state.certificates=c.certificates||[];}
    if(path==="/me/notifications"){
-    const [inbox,prefs]=await Promise.all([apiRequest("/api/me/inbox"),apiRequest("/api/me/notification-preferences")]);
+    const [inbox,prefs]=await Promise.all([workspaceRequest("/api/me/inbox"),workspaceRequest("/api/me/notification-preferences")]);
     state.inbox=inbox.notifications||[];state.notificationPreferences=prefs.preferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
    }
    if(path==="/me/sessions"){
-    const sess=await apiRequest("/api/me/sessions");state.sessions=sess.sessions||[];
+    const sess=await workspaceRequest("/api/me/sessions");state.sessions=sess.sessions||[];
    }
    if(path==="/me/feedback"){
-    const feedback=await apiRequest("/api/me/feedback");state.feedbackEvents=feedback.events||[];
+    const feedback=await workspaceRequest("/api/me/feedback");state.feedbackEvents=feedback.events||[];
    }
    if(path.startsWith("/me/support")){
-    const p=await apiRequest("/api/me/support");state.supportThreads=p.threads||[];
+    const p=await workspaceRequest("/api/me/support");state.supportThreads=p.threads||[];
     const parts=path.split("/").filter(Boolean);state.supportThread=null;state.supportMessages=[];state.supportAttachments=[];
-    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];state.supportAttachments=d.attachments||[];}
+    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await workspaceRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];state.supportAttachments=d.attachments||[];}
    }
    if(passPath){
-    try{const passes=await apiRequest("/api/me/passes");state.passes=passes.passes||[];state.passesError="";}
+    try{const passes=await workspaceRequest("/api/me/passes");state.passes=passes.passes||[];state.passesError="";}
     catch(error){state.passes=state.passes||[];state.passesError=error.message||"The pass request failed.";}
    }
   };
  }else if(path.startsWith("/volunteer")){
   key="volunteer";
   job=async()=>{
-   try{const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];saveScanEventsCache("volunteer",state.volunteerEvents);}catch(error){if(navigator.onLine)throw error;state.volunteerEvents=loadScanEventsCache("volunteer");}
+   try{const p=await workspaceRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];saveScanEventsCache("volunteer",state.volunteerEvents);}catch(error){if(navigator.onLine)throw error;state.volunteerEvents=loadScanEventsCache("volunteer");}
    await refreshRejectedScans();
    if(navigator.onLine)await flushOfflineScans();
    if(path==="/volunteer/attendance"&&state.volunteerEvents.length){
     const params=new URLSearchParams(location.hash.split("?")[1]||"");
     const eventId=params.get("eventId")||state.volunteerEvents[0].id;
-    const a=await apiRequest("/api/volunteer/attendance?eventId="+encodeURIComponent(eventId));
+    const a=await workspaceRequest("/api/volunteer/attendance?eventId="+encodeURIComponent(eventId));
     state.volunteerAttendance=a.attendance||[];state.volunteerAttendanceEventId=String(eventId);
    }
   };
@@ -1675,20 +1739,20 @@ function loadWorkspaceData(path){
     state.superAdminSettings=settings.settings||[];
     state.superAdminReviews=reviews.reviews||[];
    },   adminSummary:async()=>{
-    const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
+    const [a,e,r]=await Promise.all([workspaceRequest("/api/admin/summary"),workspaceRequest("/api/admin/events"),workspaceRequest("/api/admin/registrations")]);
     state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];
    },
    adminFeedback:async()=>{
-    const [f,e]=await Promise.all([apiRequest("/api/admin/feedback"),apiRequest("/api/admin/events")]);
+    const [f,e]=await Promise.all([workspaceRequest("/api/admin/feedback"),workspaceRequest("/api/admin/events")]);
     state.adminFeedback=f.feedback||[];state.adminFeedbackSummaries=f.summaries||[];state.adminEvents=e.events||[];
    },
-   adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
-   adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
-   adminTickets:async()=>{const [e]=await Promise.all([apiRequest("/api/admin/events")]);state.adminEvents=e.events||[];const eventId=state.ticketEventId||String(state.adminEvents[0]?.id||"");state.ticketEventId=eventId;state.adminTicketTypes=eventId?(await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[]:[];},
-   adminRoles:async()=>{const [r,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
-   adminScan:async()=>{try{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}catch(error){if(navigator.onLine)throw error;state.adminScanEvents=loadScanEventsCache("admin");}await refreshRejectedScans();if(navigator.onLine)await flushOfflineScans();},
-   adminAnalytics:async()=>{const p=await apiRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
-   announcements:async()=>{const [p,t]=await Promise.all([apiRequest("/api/admin/announcements"),apiRequest("/api/admin/announcements/targeted")]);state.adminAnnouncements=p.announcements||[];state.targetedAnnouncements=t.announcements||[];},
+   adminEvents:async()=>{const p=await workspaceRequest("/api/admin/events");state.adminEvents=p.events||[];},
+   adminRegistrations:async()=>{const p=await workspaceRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
+   adminTickets:async()=>{const [e]=await Promise.all([workspaceRequest("/api/admin/events")]);state.adminEvents=e.events||[];const eventId=state.ticketEventId||String(state.adminEvents[0]?.id||"");state.ticketEventId=eventId;state.adminTicketTypes=eventId?(await workspaceRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[]:[];},
+   adminRoles:async()=>{const [r,e]=await Promise.all([workspaceRequest("/api/admin/roles"),workspaceRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
+   adminScan:async()=>{try{const p=await workspaceRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}catch(error){if(navigator.onLine)throw error;state.adminScanEvents=loadScanEventsCache("admin");}await refreshRejectedScans();if(navigator.onLine)await flushOfflineScans();},
+   adminAnalytics:async()=>{const p=await workspaceRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
+   announcements:async()=>{const [p,t]=await Promise.all([workspaceRequest("/api/admin/announcements"),workspaceRequest("/api/admin/announcements/targeted")]);state.adminAnnouncements=p.announcements||[];state.targetedAnnouncements=t.announcements||[];},
    adminAttendance:async()=>{
     const q=new URLSearchParams(location.hash.split("?")[1]||"");
     if(q.get("eventId")&&!state.adminAttendanceEventId)state.adminAttendanceEventId=q.get("eventId");
@@ -1696,35 +1760,35 @@ function loadWorkspaceData(path){
     if(state.adminAttendanceEventId)params.set("eventId",state.adminAttendanceEventId);
     if(state.adminAttendanceCheckpoint)params.set("checkpoint",state.adminAttendanceCheckpoint);
     if(state.adminAttendanceQuery)params.set("q",state.adminAttendanceQuery);
-    const [p,e]=await Promise.all([apiRequest("/api/admin/attendance"+(params.toString()?"?"+params.toString():"")),apiRequest("/api/admin/events")]);
+    const [p,e]=await Promise.all([workspaceRequest("/api/admin/attendance"+(params.toString()?"?"+params.toString():"")),workspaceRequest("/api/admin/events")]);
     state.adminAttendance=p.attendance||[];state.adminAttendanceSummary=p.summary||null;state.adminEvents=e.events||[];
    },
-   adminAudit:async()=>{const params=new URLSearchParams();if(state.adminAuditQuery)params.set("q",state.adminAuditQuery);if(state.adminAuditAction)params.set("action",state.adminAuditAction);const p=await apiRequest("/api/admin/audit"+(params.toString()?"?"+params.toString():""));state.adminAudit=p.audit||[];},
-   emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
+   adminAudit:async()=>{const params=new URLSearchParams();if(state.adminAuditQuery)params.set("q",state.adminAuditQuery);if(state.adminAuditAction)params.set("action",state.adminAuditAction);const p=await workspaceRequest("/api/admin/audit"+(params.toString()?"?"+params.toString():""));state.adminAudit=p.audit||[];},
+   emailTemplates:async()=>{const p=await workspaceRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
    adminPassTemplates:async()=>{
-    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const p=await workspaceRequest("/api/admin/events");state.adminEvents=p.events||[];
     const isSuper=hasWebRole("super_admin"),available=state.adminEvents.filter(e=>e.status!=="archived");
     let scope=state.passTemplateScope||"";
     if(!scope){const first=available[0]||state.adminEvents[0];scope=isSuper&&!first?"global":(first?String(first.id):"");}
     state.passTemplateScope=scope;
     state.passTemplatePreviewBg="";state.passTemplatePreviewLogo="";state.passTemplatePreviewBgFile=null;state.passTemplatePreviewLogoFile=null;
     if(!scope){state.passTemplateData=null;return;}
-    const data=await apiRequest("/api/admin/pass-templates"+(scope==="global"?"":"?eventId="+encodeURIComponent(scope)));
+    const data=await workspaceRequest("/api/admin/pass-templates"+(scope==="global"?"":"?eventId="+encodeURIComponent(scope)));
     state.passTemplateData=data;
    },
    adminMedia:async()=>{
-    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const p=await workspaceRequest("/api/admin/events");state.adminEvents=p.events||[];
     const eventId=state.eventMediaEventId||String(state.adminEvents.find(e=>e.status!=="archived")?.id||"");state.eventMediaEventId=eventId;
     state.adminEventMedia=[];
-    if(eventId){const media=await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];
+    if(eventId){const media=await workspaceRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];
      await Promise.all(state.adminEventMedia.map(async item=>{try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/event-media/"+encodeURIComponent(item.id)+"/file",{headers:{"Authorization":"Bearer "+sessionToken()}});if(response.ok)item.previewUrl=URL.createObjectURL(await response.blob());}catch{}}));
     }
    },
    adminSupport:async()=>{
-    const [queue,roles,settings,guestRequests]=await Promise.all([apiRequest("/api/admin/support"),apiRequest("/api/admin/roles"),hasWebRole("super_admin")?apiRequest("/api/admin/support/settings"):Promise.resolve({settings:null}),apiRequest("/api/admin/support/guest-requests")]);
+    const [queue,roles,settings,guestRequests]=await Promise.all([workspaceRequest("/api/admin/support"),workspaceRequest("/api/admin/roles"),hasWebRole("super_admin")?workspaceRequest("/api/admin/support/settings"):Promise.resolve({settings:null}),workspaceRequest("/api/admin/support/guest-requests")]);
     state.adminSupportThreads=queue.threads||[];state.adminRoles=roles.roles||[];state.adminSupportSettings=settings.settings||null;state.adminGuestSupportRequests=guestRequests.requests||[];
     const parts=path.split("/").filter(Boolean);state.adminSupportThread=null;state.adminSupportMessages=[];state.adminSupportAssignmentHistory=[];state.adminSupportAttachments=[];
-    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/admin/support/"+encodeURIComponent(parts[2]));state.adminSupportThread=d.thread;state.adminSupportMessages=d.messages||[];state.adminSupportAssignmentHistory=d.assignmentHistory||[];state.adminSupportAttachments=d.attachments||[];}
+    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await workspaceRequest("/api/admin/support/"+encodeURIComponent(parts[2]));state.adminSupportThread=d.thread;state.adminSupportMessages=d.messages||[];state.adminSupportAssignmentHistory=d.assignmentHistory||[];state.adminSupportAttachments=d.attachments||[];}
    }
   };
   job=jobs[key];
@@ -1758,7 +1822,7 @@ function renderSuperAdminControlCentre(){
   const action=status==="Pending"?'<form data-form="super-admin-invitation-revoke" class="toolbar"><input type="hidden" name="invitationId" value="'+safeText(inv.id)+'"><button class="btn btn-ghost btn-small" type="submit">Revoke</button></form>':"—";
   return [safeText(inv.email),safeText(inv.role),safeText(inv.event_name||"All events"),safeText(status),displayDateTime(inv.created_at),displayDateTime(inv.expires_at),action];
  });
- return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.",accountRoleIdentity(state.account?.email||"")+'<button class="btn btn-ghost btn-small" data-action="logout">'+t("logout")+'</button>')+(state.superAdminLoadErrors?.length?'<div class="notice error"><b>Some sections could not load.</b><ul>'+state.superAdminLoadErrors.map(x=>'<li>'+safeText(x.section)+': '+safeText(x.message)+'</li>').join('')+'</ul></div>':'')+
+ return pageHead("PRIMARY OWNER","Super Admin Control Centre","One secure workspace for identity, access reviews, security incidents, platform operations and global settings.",accountRoleIdentity(state.account?.email||""))+(state.superAdminLoadErrors?.length?'<div class="notice error"><b>Some sections could not load.</b><ul>'+state.superAdminLoadErrors.map(x=>'<li>'+safeText(x.section)+': '+safeText(x.message)+'</li>').join('')+'</ul></div>':'')+
  '<div class="stats">'+statCard("Accounts",formatNumber(o.accounts||0),"Registered identities","♙")+statCard("Assigned users",formatNumber(o.assignedUsers||0),"Users with roles","◎")+statCard("Open incidents",formatNumber(o.openIncidents||0),"Security cases","⚑")+statCard("Open alerts",formatNumber(o.openAlerts||0),"Operations alerts","◷")+'</div>'+
 
  '<section class="glass panel"><div class="panel-head"><h3>Global search</h3><span class="badge">Primary Owner only</span></div>'+
@@ -1795,7 +1859,8 @@ function renderWorkspace(path,role){
  loadWorkspaceData(path);
  const key=role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:role==="volunteer"?"volunteer":path==="/admin/scan"?"adminScan":path==="/admin/control-centre"?"superAdmin":path.startsWith("/admin/support")?"adminSupport":path==="/admin/feedback"?"adminFeedback":path==="/admin"?"adminSummary":path.startsWith("/admin/events")?"adminEvents":path==="/admin/registrations"?"adminRegistrations":path==="/admin/tickets"?"adminTickets":path==="/admin/team"?"adminRoles":path==="/admin/shifts"?"adminShifts":path==="/admin/analytics"?"adminAnalytics":path==="/admin/communications"?"announcements":path==="/admin/media"?"adminMedia":path==="/admin/pass-templates"?"adminPassTemplates":path==="/admin/email-templates"?"emailTemplates":path==="/admin/attendance"?"adminAttendance":path==="/admin/audit"?"adminAudit":"";
  const loading=key&&!state.workspaceLoaded[key]&&!state.workspaceErrors[key];
- const content=loading?loadingPanel():dataError(key)+(path==="/admin/control-centre"?renderSuperAdminControlCentre():role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
+ const failed=!!(key&&state.workspaceErrors[key]);
+ const content=loading?loadingPanel():failed&&!path.startsWith("/me/support")?workspaceErrorPanel(key):(path==="/admin/control-centre"?renderSuperAdminControlCentre():role==="guest"?workspaceParticipant(path):role==="volunteer"?workspaceVolunteer(path):workspaceAdmin(path));
  return workspaceLayout(role,path,content);
 }
 
@@ -1811,7 +1876,10 @@ function renderGuestSupport(path){
    (en?'<option value="other">General</option><option value="account">Account</option><option value="registration">Registration</option><option value="ticket">Tickets</option><option value="attendance">Attendance</option><option value="event">Event</option><option value="privacy">Privacy</option><option value="technical">Technical issue</option>':'<option value="other">Общий вопрос</option><option value="account">Аккаунт</option><option value="registration">Регистрация</option><option value="ticket">Билеты</option><option value="attendance">Посещение</option><option value="event">Событие</option><option value="privacy">Конфиденциальность</option><option value="technical">Техническая проблема</option>')+'</select></div><div class="field"><label>'+(en?"Priority":"Приоритет")+'</label><select class="select" name="priority"><option value="normal">'+(en?"Normal":"Обычный")+'</option><option value="important">'+(en?"Important":"Важный")+'</option><option value="urgent">'+(en?"Urgent":"Срочный")+'</option></select></div></div><div class="field"><label>'+(en?"Message":"Сообщение")+'</label><textarea class="textarea" name="message" minlength="10" maxlength="5000" rows="5" required></textarea></div><p class="tiny">'+(en?"Response targets: Normal 24h · Important 8h · Urgent 1h.":"Целевые сроки ответа: обычный — 24 ч · важный — 8 ч · срочный — 1 ч.")+turnstileWidget()+'<p class="tiny">'+(en?"PDF, JPEG, PNG, WebP or UTF-8 text up to 10 MB. Attachments are private but are not virus-scanned.":"PDF, JPEG, PNG, WebP или текст UTF-8 до 10 МБ. Вложения приватные, но не проверяются антивирусом.")+'</p><button class="btn btn-primary" type="submit">'+(en?"Submit request":"Отправить")+'</button></form>';
   return pageHead(en?"SUPPORT":"ПОДДЕРЖКА",en?"My support requests":"Мои обращения",en?"Track requests and continue a private conversation with support.":"Отслеживайте обращения и продолжайте личный диалог со службой поддержки.")+'<div class="split"><section class="glass panel"><h3>'+(en?"Request history":"История обращений")+'</h3>'+(supportLoading?'<div class="empty glass panel"><div class="empty-icon">◷</div><b>'+(en?"Loading support requests…":"Загрузка обращений…")+'</b></div>':supportError?'<div class="notice error"><b>'+(en?"Support requests could not be loaded.":"Не удалось загрузить обращения.")+'</b><p class="tiny">'+safeText(supportError)+'</p><button class="btn btn-ghost btn-small" type="button" data-action="retry-support">'+(en?"Retry":"Повторить")+'</button></div>':(rows.length?table([en?"Reference":"Номер",en?"Subject":"Тема",en?"Priority":"Приоритет",en?"Status":"Статус",en?"Updated":"Обновлено",""],rows):emptyPanel(en?"No support requests yet.":"Обращений пока нет.")))+'<p class="tiny">'+(en?"Only you and authorized administrators can see these conversations.":"Переписку видите только вы и уполномоченные администраторы.")+'</p></section><div>'+form+'</div></div>';
  }
+ const supportDetailKey="guestSupport:"+path,supportDetailError=state.workspaceErrors?.[supportDetailKey];
  const parts=path.split("/").filter(Boolean),thread=state.supportThread;
+ if(supportDetailError)return pageHead(en?"SUPPORT":"ПОДДЕРЖКА",en?"Support request":"Обращение",en?"The conversation could not be loaded.":"Не удалось загрузить переписку.")+workspaceErrorPanel(supportDetailKey);
+ if(state.workspaceLoading?.[supportDetailKey])return pageHead(en?"SUPPORT":"ПОДДЕРЖКА",en?"Support request":"Обращение",en?"Loading your private conversation…":"Загрузка переписки…")+loadingPanel();
  if(parts.length!==3||!thread)return emptyPanel(en?"Support request not found. Return to My Support and refresh.":"Обращение не найдено. Вернитесь в поддержку.");
  const messages=(state.supportMessages||[]).map(m=>'<article class="glass panel"><div class="panel-head"><b>'+safeText(m.sender_name||(m.sender_kind==="admin"?(en?"KSMU Hostel 5 Support":"Поддержка КГМУ"):(en?"You":"Вы")))+'</b><span class="tiny">'+displayDateTime(m.created_at)+'</span></div><p style="white-space:pre-wrap">'+safeText(m.body)+'</p></article>').join("");
  const attachments=(state.supportAttachments||[]).map(x=>'<div class="list-item"><div class="list-main"><b>'+safeText(x.file_name)+'</b><span class="tiny">'+Math.max(1,Math.ceil(Number(x.size_bytes||0)/1024))+' KB · '+safeText(x.mime_type)+'</span><span class="badge warning">NOT VIRUS-SCANNED</span><span class="tiny">'+(en?"Open only if you trust the sender.":"Открывайте, только если доверяете отправителю.")+'</span></div><button class="btn btn-ghost btn-small" type="button" data-action="support-attachment-download" data-audience="guest" data-thread-id="'+safeText(thread.id)+'" data-attachment-id="'+safeText(x.id)+'" data-file-name="'+safeText(x.file_name)+'">'+(en?"Download":"Скачать")+'</button></div>').join("");
@@ -1916,7 +1984,8 @@ function workspaceParticipant(path){
  }
  if(path==="/me/registrations"){
   const rows=regs.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),safeText(registrationName(r)),liveStatus(r.status),(["pending","waitlisted","approved"].includes(r.status)?'<button class="action-link" data-action="cancel-registration" data-id="'+safeText(r.id)+'">Cancel</button>':"—")+(r.status==="approved"?' <a class="text-link" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">Pass</a>':"")]);
-  return pageHead(t("registrations").toUpperCase(),t("registrations"),"Real registration records associated with your account.")+'<div class="glass panel">'+(rows.length?table([t("event"),t("tableDate"),t("tableName"),t("status"),t("action")],rows):emptyPanel("No registrations yet. Discover an event to get started."))+'</div>';
+  const mobileCards=regs.map(r=>'<article class="registration-card glass"><div class="registration-card-head"><b>'+safeText(registrationEventName(r))+'</b><span class="badge">'+safeText(String(r.status||"").replace(/_/g," "))+'</span></div><dl><div><dt>'+t("tableDate")+'</dt><dd>'+safeText(displayDate(r.event_date))+'</dd></div><div><dt>'+t("tableName")+'</dt><dd>'+safeText(registrationName(r))+'</dd></div></dl><div class="toolbar">'+(["pending","waitlisted","approved"].includes(r.status)?'<button class="btn btn-ghost btn-small" data-action="cancel-registration" data-id="'+safeText(r.id)+'">'+(state.lang==="ru"?"Отменить":"Cancel")+'</button>':"")+(r.status==="approved"?'<a class="btn btn-primary btn-small" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">'+(state.lang==="ru"?"Пропуск":"View pass")+'</a>':"")+'</div></article>').join("");
+  return pageHead(t("registrations").toUpperCase(),t("registrations"),"Real registration records associated with your account.")+'<div class="glass panel registrations-desktop">'+(rows.length?table([t("event"),t("tableDate"),t("tableName"),t("status"),t("action")],rows):emptyPanel("No registrations yet. Discover an event to get started."))+'</div><div class="registrations-mobile">'+(mobileCards||emptyPanel(state.lang==="ru"?"Регистраций пока нет. Выберите мероприятие, чтобы начать.":"No registrations yet. Discover an event to get started."))+'</div>';
  }
  if(path==="/me/pass"||path.startsWith("/me/pass/")){
   const en=state.lang!=="ru",passes=state.passes||[],regs=state.registrations||[];
@@ -1933,8 +2002,9 @@ function workspaceParticipant(path){
    const validity=passValidity(pass),overlay=state.passQrId===pass.id?renderPassQrOverlay(pass,validity,en):"";
    return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,refreshBtn)+back+passCardHtml(pass)+overlay;
   }
-  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
-  const past=passes.filter(pass=>{const v=passValidity(pass);return v.ended||v.archived;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
+  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived&&!v.cancelled;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
+  const past=passes.filter(pass=>{const v=passValidity(pass);return v.ended&&!v.cancelled;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
+  const cancelled=passes.filter(pass=>passValidity(pass).cancelled).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
   const pendingCount=regs.filter(r=>["pending","waitlisted"].includes(r.status)).length;
   let body="";
   if(!passes.length){
@@ -1945,8 +2015,9 @@ function workspaceParticipant(path){
   }else{
    const parts=[passError];
    if(upcoming.length)parts.push('<div class="pass-section-head"><h3>'+safeText(en?"Upcoming passes":"Предстоящие пропуска")+'</h3><span class="badge">'+upcoming.length+'</span></div><div class="stack pass-list">'+upcoming.map(passCardHtml).join("")+'</div>');
-   else if(past.length)parts.push('<div class="notice">'+safeText(en?"All your passes have ended.":"Все ваши пропуска завершились.")+' '+regLink+'</div>');
+   else if(past.length&&!cancelled.length)parts.push('<div class="notice">'+safeText(en?"All your passes have ended.":"Все ваши пропуска завершились.")+' '+regLink+'</div>');
    if(past.length)parts.push('<details class="glass panel pass-past"><summary>'+safeText(en?"Past passes":"Прошедшие пропуска")+' · '+past.length+'</summary><div class="stack">'+past.map(passCardHtml).join("")+'</div></details>');
+   if(cancelled.length)parts.push('<details class="glass panel pass-cancelled"><summary>'+safeText(en?"Cancelled passes":"Отменённые пропуска")+' · '+cancelled.length+'</summary><div class="stack">'+cancelled.map(passCardHtml).join("")+'</div></details>');
    body=parts.join("");
   }
   const activePass=state.passQrId?passes.find(item=>String(item.id)===String(state.passQrId)):null;
@@ -2003,14 +2074,14 @@ function scannerPage(events,emptyText){
 }
 function workspaceVolunteer(path){
  const assigned=state.volunteerEvents||[];
- const scannable=assigned.filter(e=>e.status==="active"&&e.active!==0&&!e.archived_at);
+ const scannable=assigned.filter(e=>Number(e.scanner_enabled)===1&&e.status==="active"&&e.active!==0&&!e.archived_at);
  const selectedId=new URLSearchParams(location.hash.split("?")[1]||"").get("eventId")||String(scannable[0]?.id||"");
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(path==="/volunteer"){
   const rows=assigned.map(e=>[safeText(state.lang==="ru"?(e.title_ru||e.title_en||e.name):(e.title_en||e.name)),displayDate(e.event_date),safeText(e.event_time||""),safeText(e.venue||"")]);
-  return '<div class="stack"><section class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px"><a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a><a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></section></div>';
+  return '<div class="stack"><section class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px">'+(scannable.length?'<a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a>':"")+'<a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></section></div>';
  }
- if(path==="/volunteer/scan")return scannerPage(state.volunteerEvents||[],"No active assigned event is available for check-in.");
+ if(path==="/volunteer/scan")return scannerPage(scannable,"No active event with QR-scanning permission is available for check-in.");
  if(path==="/volunteer/attendance"){
   const rows=(state.volunteerAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.pass_code||"—"),safeText(a.checkpoint||"entry"),displayDateTime(a.scanned_at)]);
   const opts=assigned.map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===String(selectedId)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
@@ -2418,13 +2489,9 @@ function renderLegal(path){
  return pageShell(head(L("Contacts","Контакты"))+'<div class="glass panel"><h3>'+L("Hostel 5 student council","Студенческий совет общежития № 5")+'</h3><p class="muted">'+L("EventHub is run by the Hostel 5 student council at KSMU in Kazan. Events take place at Hostel 5. The venue of each event is shown on its event page.","EventHub ведёт студенческий совет общежития № 5 КГМУ в Казани. Мероприятия проходят в общежитии № 5. Место каждого события указано на его странице.")+'</p><h3>'+L("Questions and help","Вопросы и помощь")+'</h3><p class="muted">'+L("Use the support form. Signed-in users can open their requests in My hub. Guests can send a request from the help page.","Напишите через форму поддержки. Авторизованные пользователи видят свои обращения в личном кабинете. Гости могут отправить запрос со страницы помощи.")+'</p><p class="muted">'+L("The support form is the official contact channel of the Hostel 5 student council. All requests go to the student council.","Форма поддержки — официальный канал связи со студенческим советом общежития № 5. Все обращения получает студенческий совет.")+'</p><div class="toolbar"><a class="btn btn-primary" href="#/help" data-route="/help">'+L("Open help and support","Открыть помощь и поддержку")+'</a></div></div>');
 }function header(){
  const path=currentRoute(),items=[["/","home"],["/events","events"],["/announcements","news"],["/about","about"],["/help","help"]];
- const roleLinks=[];
- if(state.account){
-  roleLinks.push('<a class="btn btn-ghost btn-small" href="#/me" data-route="/me">'+t("myHub")+'</a>');
-  if(hasWebRole("volunteer"))roleLinks.push('<a class="btn btn-ghost btn-small" href="#/volunteer" data-route="/volunteer">'+t("volunteer")+'</a>');
-  if(hasWebRole("admin"))roleLinks.push('<a class="btn btn-ghost btn-small" href="#/admin" data-route="/admin">'+t("admin")+'</a>');
- }
- return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#/" data-route="/" aria-label="KSMU Hostel 5"><span class="brand-mark"><img src="/assets/hostel5-brand.webp" alt="" aria-hidden="true" loading="eager"></span><span class="brand-copy"><span class="brand-title">KSMU HOSTEL 5</span><span class="brand-sub">'+(state.lang==="en"?"EVENTS & COMMUNITY":"СОБЫТИЯ И СООБЩЕСТВО")+'</span></span></a><nav class="topnav" aria-label="Main navigation">'+items.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(path===x[0]?"active":"")+'"'+(x[0]==="/announcements"?' title="'+t("news")+'"':'')+'>'+(x[0]==="/announcements"&&state.lang==="en"?"News":t(x[1]))+'</a>').join("")+'</nav><div class="header-actions"><button class="lang-btn" data-action="language" aria-label="Change language">'+(state.lang==="en"?"EN":"RU")+'</button><button class="theme-btn" data-action="theme" aria-label="Change theme">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button>'+(state.account?roleLinks.join("")+'<button class="btn btn-quiet btn-small" data-action="logout">'+(state.lang==="en"?"Sign out":"Выйти")+'</button>':'<a class="btn btn-primary btn-small" href="#/signup" data-route="/signup">'+(state.lang==="en"?"Join the Community":"Присоединиться")+'</a><a class="btn btn-ghost btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a>')+'</div></div></header>';
+ const en=state.lang==="en";
+ const accountMenu=state.account?'<details class="account-menu"><summary class="account-menu-trigger" aria-label="'+(en?"Open account menu":"Открыть меню аккаунта")+'"><span class="account-menu-avatar" aria-hidden="true">'+safeText(String(state.account.full_name||state.account.email||"A").trim().charAt(0).toUpperCase())+'</span><span class="account-menu-label">'+(en?"Account":"Аккаунт")+'</span><span aria-hidden="true">⌄</span></summary><div class="account-menu-panel"><div class="account-menu-head"><b>'+(en?"Your account":"Ваш аккаунт")+'</b><button type="button" class="btn btn-ghost btn-small" data-action="close-account-menu">'+(en?"Close":"Закрыть")+'</button></div>'+accountRoleIdentity(state.account.email||"")+'<nav class="account-menu-links" aria-label="'+(en?"Account destinations":"Разделы аккаунта")+'"><a href="#/me" data-route="/me">'+(en?"Personal workspace":"Личный кабинет")+'</a><a href="#/me/profile" data-route="/me/profile">'+(en?"Profile and settings":"Профиль и настройки")+'</a><a href="#/me/sessions" data-route="/me/sessions">'+(en?"Security and sessions":"Безопасность и сеансы")+'</a>'+(hasWebRole("volunteer")||hasWebRole("admin")?'<a href="#/volunteer" data-route="/volunteer">'+t("volunteer")+'</a>':"")+(hasWebRole("admin")?'<a href="#/admin" data-route="/admin">'+t("admin")+'</a>':"")+'</nav><button class="btn btn-quiet account-menu-logout" type="button" data-action="logout">'+(en?"Sign out":"Выйти")+'</button></div></details>':'<a class="btn btn-primary btn-small" href="#/signup" data-route="/signup">'+(en?"Join the Community":"Присоединиться")+'</a><a class="btn btn-ghost btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a>';
+ return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#/" data-route="/" aria-label="KSMU Hostel 5"><span class="brand-mark"><img src="/assets/hostel5-brand.webp" alt="" aria-hidden="true" loading="eager"></span><span class="brand-copy"><span class="brand-title">KSMU HOSTEL 5</span><span class="brand-sub">'+(en?"EVENTS & COMMUNITY":"СОБЫТИЯ И СООБЩЕСТВО")+'</span></span></a><nav class="topnav" aria-label="Main navigation">'+items.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(path===x[0]?"active":"")+'"'+(x[0]==="/announcements"?' title="'+t("news")+'"':'')+'>'+(x[0]==="/announcements"&&en?"News":t(x[1]))+'</a>').join("")+'</nav><div class="header-actions"><button class="lang-btn" data-action="language" aria-label="Change language">'+(en?"EN":"RU")+'</button><button class="theme-btn" data-action="theme" aria-label="Change theme">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button>'+accountMenu+'</div></div></header>';
 }
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
@@ -2476,6 +2543,8 @@ document.addEventListener("click",async ev=>{
  }
  if(action==="retry-registration-catalog"){delete state.registrationCatalogs[String(id)];render();return;}
  if(action==="retry-support"){ev.preventDefault();const key="guestSupport:/me/support";delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData("/me/support");render();return;}
+ if(action==="close-account-menu"){ev.preventDefault();const menu=b.closest(".account-menu");if(menu){menu.removeAttribute("open");menu.querySelector("summary")?.focus();}return;}
+ if(action==="retry-workspace"){ev.preventDefault();const key=String(b.dataset.key||"");if(!key)return;delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData(currentRoute());render();return;}
  if(action==="community-retry"){delete state.communityCache[String(id)];render();return;}
  if(action==="certificate-retry"){delete state.certificateLookups[String(id)];render();return;}
  if(action==="system-retry"){location.reload();return;}
