@@ -2713,7 +2713,8 @@ async function bootEventHub(){
  if(cachedSession){state.account=cachedSession.account;state.roles=cachedSession.roles||[];}
  await refreshSession();
  const vkRestored=await restoreVKLaunch();
- if(oauthRestored&&state.account)await completePendingVkLink();
+ let vkLinkFailed=false;
+ if(oauthRestored&&state.account&&state.vkLinkAfterLogin)vkLinkFailed=!(await completePendingVkLink());
  startSessionKeepAlive();
  if((oauthRestored||vkRestored)&&state.account)go(consumeReturnTo());
  try{const cfg=await apiRequest("/api/public/config");state.publicConfig={turnstileSiteKey:String(cfg.turnstileSiteKey||"")};if(state.publicConfig.turnstileSiteKey)loadTurnstileScript();}catch{}
@@ -2724,7 +2725,12 @@ async function bootEventHub(){
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
  render();
  ensurePwaBanners();updatePwaBanners();refreshOfflineBanner();
- if(state.oauthError)authNotice(state.oauthError,"error");
+ if(state.oauthError){
+  if(document.querySelector(".auth-card"))authNotice(state.oauthError,"error");
+  else toast(state.oauthError);
+  state.oauthError="";
+ }
+ if(vkLinkFailed)toast(state.lang==="en"?"Signed in, but VK linking could not be completed. Reopen EventHub from VK and try linking again.":"Вход выполнен, но привязать VK не удалось. Откройте EventHub из VK и повторите привязку.");
 }
 bootEventHub();
 
