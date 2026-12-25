@@ -48,6 +48,39 @@ This is distinct from the top-level header and must be audited separately.
 - Header and repeated sign-out controls consumed substantial vertical space.
 - The home hero image appeared delayed; verify whether this is loading behaviour, caching, network performance, or an asset issue.
 
+
+
+## 2A. Consolidated issue register from the supplied video
+
+These are the visible issues to discuss individually before implementation. They are observations, not confirmed root causes. Time references are approximate and must be rechecked against the recording/source where useful.
+
+| ID | Area | Visible symptom in video | What we need to establish |
+|---|---|---|---|
+| V01 | Global top header | Header controls and role destinations are squeezed on mobile; My Hub label wraps; sign-out takes a separate row | Exact responsive breakpoints, control priority, and account-menu behaviour |
+| V02 | My Hub horizontal tab strip | Tabs such as My, Admin Overview and QR Scanner are in a horizontally scrollable strip; items can be clipped or not obviously discoverable | Full tab inventory, clipping, scroll cues, active-tab alignment, auto-scroll, and QR Scanner prominence |
+| V03 | Navigation state | Active tab underline/indicator appears potentially detached or misaligned from the selected tab | Whether selection state, indicator geometry, or horizontal scroll offset causes it |
+| V04 | Role/account label | GUEST appears despite Super Admin and Volunteer context being visible | Actual session role payload, guest-mode state, cached state and label precedence |
+| V05 | Feedback & surveys | “Loading live data…” appears to persist | Network request, response, loading-state lifecycle, timeout and error handling |
+| V06 | Support history | Request history area appears blank | Empty result vs failed request vs permission issue vs loading failure |
+| V07 | Registrations table | Columns extend beyond mobile viewport and event/name values are cut off | Table layout strategy, priority fields and horizontal-scroll affordance |
+| V08 | Bottom navigation | Fixed bottom bar appears to overlap content/actions | Fixed positioning, safe-area inset and content bottom padding |
+| V09 | Account controls | Sign-out appears in more than one place and uses valuable screen space | One canonical sign-out location and whether page-level copy is needed |
+| V10 | My passes | Pass count is shown alongside a message that all passes have ended | Meaning of count; active/upcoming/expired/cancelled definitions and filters |
+| V11 | Home hero image | Hero area appears as a dark/empty placeholder before the image appears later | Asset loading, cache, image dimensions, lazy loading and layout shift |
+| V12 | My Hub mobile layout | Header and tab navigation consume a large portion of the available vertical viewport | Compact layout, sticky behaviour and scroll ownership |
+| V13 | Localization | Navigation labels and content may wrap or clip at narrow widths | Russian translations, longest labels, text scaling and 320px layout |
+| V14 | Role destination discoverability | Volunteer and Administrator destinations compete with personal tabs and global controls | Information architecture that preserves access for every authorized role |
+
+### Video review rules
+
+- Discuss all V01–V14; do not limit the repair discussion to the horizontal tab bar.
+- The horizontal My Hub/Admin strip (V02–V03) is distinct from the global top header (V01).
+- Do not assume the visible GUEST label proves an authorization defect; verify the server session and UI state.
+- Do not assume blank/loading pages are backend failures until request/response and state transitions are inspected.
+- Record each agreed behaviour, rejected alternative, rationale, and acceptance test in the decision register.
+- Keep this issue register open until every item is either accepted for repair, explicitly deferred, or confirmed not to be a defect.
+
+
 ## 3. Workstreams to discuss
 
 ### Workstream 1 — Navigation architecture
