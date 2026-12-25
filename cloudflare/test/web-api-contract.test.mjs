@@ -262,7 +262,7 @@ test("Admins and Super Admins can open the QR scanner for any active event", () 
   assert.ok(frontend.includes('["/admin/scan","▣","scanner"]'));
   assert.ok(frontend.includes('if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");'));
   assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(scannable,"No active event with QR-scanning permission is available for check-in.");'));
-  assert.ok(frontend.includes('adminScan:async()=>{try{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}'));
+  assert.ok(frontend.includes('adminScan:async()=>{try{const p=await workspaceRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}'));
   assert.ok(!frontend.includes('"/me/scan"'));
   const eventsStart=api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
   const eventsEnd=api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")',eventsStart);
@@ -1597,7 +1597,7 @@ test("Guest feedback screens, Admin moderation and public event reviews use the 
   assert.ok(feedbackForm.includes('value="public"'));
   assert.ok(frontend.includes('method:"PUT"'));
   assert.ok(frontend.includes('method:"DELETE"'));
-  assert.ok(frontend.includes('apiRequest("/api/me/feedback")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/me/feedback")'));
   const sidebarStart = frontend.lastIndexOf("function roleSidebar(role,path){");
   const sidebarEnd = frontend.indexOf("function workspaceLayout(role,path,content){", sidebarStart);
   const sidebar = frontend.slice(sidebarStart, sidebarEnd);
