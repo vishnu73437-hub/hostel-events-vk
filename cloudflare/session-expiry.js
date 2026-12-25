@@ -15,9 +15,9 @@ export function computeSessionExpiry(createdSeconds, expiresSeconds, currentSeco
 }
 
 // Throttle last_seen_at writes so a session row is touched at most once per
-// interval (10 minutes) instead of on every authenticated request. Accepts the
+// interval (60 minutes) instead of on every authenticated request. Accepts the
 // stored value as an ISO string or as epoch seconds/milliseconds.
-export const SESSION_TOUCH_INTERVAL_MS = 10 * 60 * 1000;
+export const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000;
 export function shouldTouchSession(lastSeenAt, currentMs = Date.now(), intervalMs = SESSION_TOUCH_INTERVAL_MS) {
   if (lastSeenAt == null || lastSeenAt === "") return true;
   let seenMs;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeSessionExpiry } from "../session-expiry.js";
+import { computeSessionExpiry, SESSION_TOUCH_INTERVAL_MS, shouldTouchSession } from "../session-expiry.js";
 
 test("sliding expiry: does not slide when more than half the TTL remains", () => {
   const created = 1000;
@@ -62,4 +62,12 @@ test("sliding expiry: expired session (remaining negative) slides", () => {
   const r = computeSessionExpiry(created, expires, now);
   assert.equal(r.shouldSlide, true);
   assert.equal(r.remaining, -1000);
+});
+
+test("session touch throttle: last_seen_at is written at most once per 60 minutes", () => {
+  assert.equal(SESSION_TOUCH_INTERVAL_MS, 60 * 60 * 1000);
+  const now = 10 * 60 * 60 * 1000;
+  assert.equal(shouldTouchSession(null, now), true);
+  assert.equal(shouldTouchSession(new Date(now - 59 * 60 * 1000).toISOString(), now), false);
+  assert.equal(shouldTouchSession(new Date(now - 60 * 60 * 1000).toISOString(), now), true);
 });
