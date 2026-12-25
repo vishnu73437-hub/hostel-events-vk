@@ -8,6 +8,14 @@ const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
 const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
+function isD1QuotaExceeded(error){
+  const message=String(error?.message||error||"");
+  return /\b7500\b|daily row read limit/i.test(message);
+}
+function d1QuotaUnavailable(){
+  return json({ok:false,code:"D1_QUOTA_EXCEEDED",message:"EventHub is temporarily unable to reach its database. Please try again shortly."},503,{"retry-after":"60"});
+}
+
 
 // Cache only anonymous, successful public catalogue responses at the edge.
 // Authenticated/cookie-bearing requests always bypass this cache. Browser
@@ -3191,7 +3199,14 @@ export default {async fetch(request,env){
  if(origin&&origin!==ORIGIN)return fail("Origin not allowed.",403);
  if(request.method==="OPTIONS"){if(origin!==ORIGIN)return fail("Origin not allowed.",403);return new Response(null,{status:204,headers:cors(request,{"Cache-Control":"no-store"})});}
  try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
- catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
+ catch(error){
+  if(isD1QuotaExceeded(error)){
+   console.error("EventHub web API temporarily unavailable: D1 daily row-read quota exceeded.");
+   return d1QuotaUnavailable();
+  }
+  console.error("EventHub web API error:",error?.message||"unknown");
+  return fail("The service could not complete this request.",500);
+ }
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
  const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
