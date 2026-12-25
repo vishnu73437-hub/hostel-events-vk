@@ -1038,6 +1038,23 @@ test("backup restore rehearsal writes only to an isolated D1 binding and verifie
   assert.ok(api.includes("archive.schemaObjects"));
 });
 
+test("restore rehearsal keeps history tables empty and verifies their rows from the backup manifest", () => {
+  const restoreStart = api.indexOf("async function restoreBackupToIsolatedDatabase");
+  const scheduledStart = api.indexOf("async function runScheduledRestoreRehearsal", restoreStart);
+  assert.ok(restoreStart >= 0 && scheduledStart > restoreStart);
+  const restore = api.slice(restoreStart, scheduledStart);
+  assert.ok(restore.includes('const historyTables=new Set(["eventhub_ops_runs","eventhub_security_events","account_auth_attempts","eventhub_web_audit"]);'));
+  assert.ok(restore.includes("if(historyTables.has(table.name)){historyRows+=records.length;continue;}"));
+  assert.ok(restore.includes("if(Number(count?.n)!==(history?0:manifestRows))throw new Error(\"Restore row-count verification failed for \"+table.name);"));
+  assert.ok(restore.includes("const manifestRows=verifiedRows+historyRows;"));
+  assert.ok(restore.includes("if(restoredRows!==verifiedRows||manifestRows!==Number(archive.rowCount))throw new Error(\"Restored database totals do not match backup manifest\");"));
+  // Schema and foreign-key checks must still cover every table.
+  assert.ok(restore.indexOf("create table schema") < restore.indexOf("const historyTables=new Set"));
+  assert.ok(restore.indexOf("const historyTables=new Set") < restore.indexOf("PRAGMA foreign_key_check"));
+  // Rows are counted in the manifest total, not in the copied total.
+  assert.ok(restore.includes("restoredRowCount:verifiedRows,historyRowCount:historyRows"));
+});
+
 test("B2 provider diagnostic is Super Admin-only and cleans up its temporary object", () => {
   const providerIndex=api.indexOf("provider-check");
   const handler=api.slice(providerIndex,providerIndex+700);

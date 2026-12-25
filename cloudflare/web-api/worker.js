@@ -998,10 +998,15 @@ async function restoreBackupToIsolatedDatabase(env,row){
     visiting.delete(table.name);visited.add(table.name);restoreOrder.push(table);
    };
    for(const table of archive.tables)await visitTable(table);
-   let restoredRows=0;
+   // Append-only history tables are restored as empty schema only. Their row
+   // counts are verified from the backup manifest instead. Copying them (and
+   // rebuilding their indexes) was the largest D1 row-write cost of a rehearsal.
+   const historyTables=new Set(["eventhub_ops_runs","eventhub_security_events","account_auth_attempts","eventhub_web_audit"]);
+   let restoredRows=0,historyRows=0;
    restoreStage="restore rows";
    for(const table of restoreOrder){
     const records=table.rows||[];
+    if(historyTables.has(table.name)){historyRows+=records.length;continue;}
     if(!records.length)continue;
     const columns=Object.keys(records[0]);
     if(!columns.length)continue;
@@ -1029,12 +1034,15 @@ async function restoreBackupToIsolatedDatabase(env,row){
    if((foreignKeyErrors.results||[]).length)throw new Error("Restore foreign-key verification failed ("+(foreignKeyErrors.results||[]).length+" violations)");
    let verifiedRows=0;
    for(const table of archive.tables){
+    const manifestRows=(table.rows||[]).length,history=historyTables.has(table.name);
     const count=await db.prepare('SELECT COUNT(*) AS n FROM "'+table.name+'"').first();
-    if(Number(count?.n)!==(table.rows||[]).length)throw new Error("Restore row-count verification failed for "+table.name);
-    verifiedRows+=Number(count.n);
+    // History tables must exist but stay empty; their rows come from the manifest.
+    if(Number(count?.n)!==(history?0:manifestRows))throw new Error("Restore row-count verification failed for "+table.name);
+    if(!history)verifiedRows+=Number(count.n);
    }
-   if(verifiedRows!==Number(archive.rowCount)||restoredRows!==verifiedRows)throw new Error("Restored database totals do not match backup manifest");
-   return {verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true};
+   const manifestRows=verifiedRows+historyRows;
+   if(restoredRows!==verifiedRows||manifestRows!==Number(archive.rowCount))throw new Error("Restored database totals do not match backup manifest");
+   return {verified:true,tableCount:archive.tables.length,rowCount:manifestRows,restoredRowCount:verifiedRows,historyRowCount:historyRows,historyTables:[...historyTables].filter(name=>archive.tables.some(table=>table.name===name)),isolated:true};
 
  }catch(error){
   console.error("EventHub isolated restore rehearsal failed",restoreStage,error?.message||"unknown");
