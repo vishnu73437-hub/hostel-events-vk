@@ -2286,3 +2286,21 @@ test("My Hub navigation groups Personal, Volunteer and Administrator destination
   assert.ok(css.includes(".workspace-nav-links{display:flex;flex-direction:column"));
   assert.ok(css.includes(".workspace .sidebar.workspace-nav{display:flex;flex-direction:column"));
 });
+
+
+test("Global header consolidates account, role links and sign-out into one responsive account menu", () => {
+  const start = frontend.lastIndexOf("function header(){");
+  const end = frontend.indexOf('document.addEventListener("click",async ev=>{', start);
+  const header = frontend.slice(start, end);
+  assert.ok(header.includes('class="account-menu"'));
+  assert.ok(header.includes('data-action="logout"'));
+  assert.ok(header.includes('data-action="close-account-menu"'));
+  assert.ok(header.includes('href="#/me/profile"'));
+  assert.ok(header.includes('href="#/me/sessions"'));
+  assert.ok(header.includes('hasWebRole("volunteer")'));
+  assert.ok(header.includes('hasWebRole("admin")'));
+  assert.ok(!header.includes('roleLinks.join'));
+  assert.ok(css.includes(".account-menu-panel{position:absolute"));
+  assert.ok(css.includes(".account-menu[open] .account-menu-panel{position:fixed;inset:0"));
+  assert.ok(frontend.includes('if(action==="close-account-menu")'));
+});
