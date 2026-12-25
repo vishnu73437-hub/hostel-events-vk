@@ -76,7 +76,7 @@ The deployed Web API Worker uses Smart Placement. Production D1 is EU-jurisdicti
 2. Inventory mobile workspace links per role; test horizontal scroll affordance, active styling, focus visibility and route-driven active-link visibility.
 3. Reproduce the reported GUEST/multi-role display using the affected authenticated account; compare server payload, role grants, frontend state and rendered labels before changing presentation.
 
-### Phase 2 — Data-state correctness (V05/V06/V10)
+### Phase 2 — Feedback, support and pass data-state correctness (V05/V06/V10)
 1. Trace participant feedback and administrator feedback/survey requests through network response, loading-state cleanup, timeout, empty/error and retry.
 2. Make Feedback & surveys and Support history states mutually exclusive: loading, success-empty, success-with-data, unauthorized, timeout/network and server failure.
 3. Add a real retry path that clears only the relevant in-memory error/loading state and re-runs the same account-scoped request.
@@ -85,19 +85,12 @@ The deployed Web API Worker uses Smart Placement. Production D1 is EU-jurisdicti
 6. Ensure cancelled/archived events cannot appear as usable upcoming passes; preserve server-side ticket authority and QR validation.
 
 ### Phase 3 — Mobile content (V07/V08)
-1. Make support states mutually exclusive: loading, success-empty, success-with-data, unauthorized, timeout/network and server failure.
-2. Add Retry that clears only the relevant in-memory error/loading state and re-runs the same account-scoped request.
-3. Never render “no requests” when the API failed.
-4. Define pass categories/counts from existing API/schema fields; no migration unless existing fields are proven insufficient.
-5. Ensure cancelled/archived events cannot appear as usable upcoming passes; preserve server-side ticket authority and QR validation.
-
-### Phase 3 — Mobile content (V07/V08)
 1. Replace mobile registration tables with summary cards and full detail views; retain authorized actions.
 2. Preserve desktop table semantics.
 3. Consolidate mobile navigation CSS.
 4. Derive content clearance from rendered navigation height plus safe-area inset; verify dialogs, forms, final rows, footer and floating actions.
 
-### Phase 4 — Header and workspace navigation (V01/V09/V12/V14)
+### Phase 4 — Header and workspace navigation (V01/V02/V03/V09/V12/V14)
 1. Consolidate sign-out into one account menu/panel.
 2. Keep Personal immediately accessible.
 3. Add separate expandable Volunteer and Administrator groups for authorized users.
