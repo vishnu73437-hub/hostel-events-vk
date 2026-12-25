@@ -1021,7 +1021,7 @@ test("Weekly restore rehearsal verifies the newest completed encrypted backup in
   assert.ok(api.includes('scheduledDate.getUTCDay()===0&&scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15'));
   assert.ok(api.includes('"weekly-isolated-restore-rehearsal"'));
   assert.ok(api.includes("Encrypted production backups remain on their existing daily schedule."));
-  assert.ok(api.includes('runTrackedOperation(env,"daily-isolated-restore-rehearsal"'));
+  assert.ok(api.includes('runTrackedOperation(env,"weekly-isolated-restore-rehearsal"'));
 });
 
 test("backup restore rehearsal writes only to an isolated D1 binding and verifies row counts", () => {
