@@ -81,11 +81,6 @@ try{
    else if(p==="/api/super-admin/operations")payload={ok:true,alerts:[],runs:[],backups:[]};
    else if(p==="/api/super-admin/settings")payload={ok:true,settings:[]};
    else if(p==="/api/super-admin/access-reviews")payload={ok:true,reviews:[]};
-   else if(p==="/api/super-admin/ai/status")payload={ok:true,status:{model:"@cf/zai-org/glm-4.7-flash",provider:"Cloudflare Workers AI",bindingAvailable:true,enabled:false,emergencyShutdown:false,retentionDays:90,dailyBudgetUsd:5,monthlyBudgetUsd:50,usage:{todayUsd:0,monthUsd:0},ready:false}};
-   else if(p==="/api/super-admin/ai/conversations")payload={ok:true,conversations:[]};
-   else if(p==="/api/super-admin/ai/approvals")payload={ok:true,approvals:[]};
-   else if(p==="/api/super-admin/ai/overview")payload={ok:true,platform:{source:"route-smoke",observedAt:new Date().toISOString(),facts:{accounts:{n:1},events:{n:0},registrations:{n:0}}},alerts:[],runs:[],securityEvents:[]};
-   else if(p==="/api/super-admin/ai/intelligence")payload={ok:true,kind:url.searchParams.get("kind"),source:"route-smoke",observedAt:new Date().toISOString(),data:{recentEvents:[]}};
    return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json"}});
   };
  });
@@ -105,8 +100,7 @@ try{
  }
  const runRoutes=async(items,role)=>{for(const [route,expected] of items){await page.evaluate(path=>{location.hash=path;},route);await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});await page.waitForTimeout(100);const text=await page.locator("#app").innerText();assert.ok(!text.includes("This workspace feature is not enabled for production data."),route+" fell through to disabled workspace");assert.ok(!text.includes("This feature is not connected to a production API."),route+" rendered unconnected placeholder");assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" missing expected content: "+text.slice(0,500));assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));}};
  await page.evaluate(()=>{location.hash="/admin/control-centre";});
- await page.waitForSelector(".eventhub-ai-panel",{timeout:10000});
- assert.ok((await page.locator(".eventhub-ai-panel").innerText()).includes("Super Admin AI"),"AI panel did not mount in owner Control Centre");
+ await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});
  await page.waitForTimeout(1500);
  await page.evaluate(()=>{document.querySelector('[data-ai-tab="security"]')?.click();});
  await page.waitForFunction(()=>document.querySelector("#eh-ai-content")?.innerText.includes("Security intelligence"),null,{timeout:10000});

@@ -1,6 +1,5 @@
 import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
 import { encryptBackup, decryptBackup } from "../backup-crypto.js";
-import { handleSuperAdminAiRequest, pruneSuperAdminAiData } from "./super-admin-ai.js";
 import { computeSessionExpiry } from "../session-expiry.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
@@ -1057,7 +1056,6 @@ async function runScheduledRestoreRehearsal(env,scheduledTime){
 
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
- const aiResponse=await handleSuperAdminAiRequest(request,env,url,path,method);if(aiResponse)return aiResponse;
  if(method!=="GET"&&method!=="HEAD"&&method!=="OPTIONS"&&!path.startsWith("/api/super-admin/")&&!path.startsWith("/auth/")&&path!=="/api/health"&&!/^\/api\/admin\/storage\/backups\/[0-9a-f-]{36}\/restore-test$/i.test(path)){
   const lockdown=await env.DB.prepare("SELECT value_json FROM eventhub_platform_settings WHERE setting_key='emergency_lockdown'").first().catch(()=>null);
   if(lockdown&&parseJson(lockdown.value_json,false)===true)return fail("EventHub is in emergency write lockdown. Owner recovery controls remain available.",423);
@@ -1204,26 +1202,9 @@ async function handle(request,env){
   const workerCi=latestRun("EventHub Cloudflare Worker CI"),pagesBuild=latestRun("Build and deploy EventHub to GitHub Pages"),browserRun=latestRun("EventHub responsive browser smoke tests"),apiSmoke=latestRun("EventHub web API live smoke test");
   const runState=run=>!run?"not_found":run.status!=="completed"?"running":run.conclusion==="success"?"success":"failure";
   const githubDetail=githubRepository?("Public repository · default branch "+String(githubRepository.default_branch||"unknown")+" · last push "+String(githubRepository.pushed_at||"unknown")):"GitHub public repository API is unreachable or rate limited";
-  let cloudflareAi={status:"missing",latencyMs:null,detail:"Workers AI binding is not available"};
-  if(typeof env.AI?.run==="function"){
-   const started=Date.now();
-   try{
-    const inference=await env.AI.run("@cf/zai-org/glm-4.7-flash",{
-     messages:[{role:"user",content:"Reply with exactly OK."}],
-     max_completion_tokens:4,
-     temperature:0,
-     stream:false
-    });
-    const output=typeof inference?.choices?.[0]?.message?.content==="string"?inference.choices[0].message.content:typeof inference?.response==="string"?inference.response:"";
-    cloudflareAi={status:output.trim()?"verified":"unexpected_response",latencyMs:Date.now()-started,detail:output.trim()?"Cloudflare-hosted model returned a response to a fixed health prompt; no EventHub user data was sent":"Workers AI returned an unexpected response shape"};
-   }catch{
-    cloudflareAi={status:"unavailable",latencyMs:Date.now()-started,detail:"Cloudflare Workers AI inference health check failed"};
-   }
-  }
   const providers=[
    {key:"production_d1",label:"Production D1",status:productionDb.status,detail:"Primary EventHub database · read-only connectivity check",latencyMs:productionDb.latencyMs},
    {key:"restore_d1",label:"Restore rehearsal D1",status:restoreDb.status,detail:"Isolated rehearsal database · reachability does not prove a fresh restore",latencyMs:restoreDb.latencyMs},
-   {key:"cloudflare_ai",label:"Cloudflare AI · GLM-4.7-Flash",status:cloudflareAi.status,detail:cloudflareAi.detail,latencyMs:cloudflareAi.latencyMs},
    {key:"auth_worker",label:"Authentication Worker",status:configured(env.AUTH?.fetch)?"configured":"missing",detail:"Internal service binding availability"},
    {key:"b2_storage",label:"Backblaze B2 storage",status:b2Health.status,detail:b2Health.detail,latencyMs:b2Health.latencyMs},
    {key:"backup_encryption",label:"Backup encryption",status:configured(env.BACKUP_ENCRYPTION_KEY)?"configured":"missing",detail:"Dedicated backup encryption key presence; key material is never returned"},
@@ -3200,7 +3181,6 @@ export default {async fetch(request,env){
  // at most 15 minutes, which is acceptable for background email jobs.
  if(monitorTick){
   try{await processAiAlertEmailOutbox(env,25);}catch(error){console.error("EventHub AI alert email outbox failed:",error?.message||"unknown");}
-  try{await pruneSuperAdminAiData(env,scheduledAt);}catch(error){console.error("EventHub AI retention job failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},true);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),true);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}

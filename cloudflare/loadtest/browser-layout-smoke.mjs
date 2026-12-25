@@ -115,15 +115,7 @@ for (const engine of [
           payload = { ok: true, overview: { accounts: 2, assignedUsers: 1, openIncidents: 0, openAlerts: 0 } };
         } else if (url.pathname === "/api/super-admin/users") {
           payload = { ok: true, users: [] };
-        } else if (url.pathname === "/api/super-admin/ai/status") {
-          payload = { ok: true, status: { model: "@cf/zai-org/glm-4.7-flash", provider: "Cloudflare Workers AI", bindingAvailable: true, enabled: false, emergencyShutdown: false, retentionDays: 90, dailyBudgetUsd: 5, monthlyBudgetUsd: 50, dailyNeuronLimit: 7000, freeAllowanceNeurons: 10000, usage: { todayUsd: 0, monthUsd: 0, todayNeurons: 0, monthNeurons: 0, reservedNeurons: 0 }, ready: false } };
-        } else if (url.pathname === "/api/super-admin/ai/conversations") {
-          payload = { ok: true, conversations: [] };
-        } else if (url.pathname === "/api/super-admin/ai/approvals") {
-          payload = { ok: true, approvals: [] };
-        } else if (url.pathname === "/api/super-admin/ai/overview") {
-          payload = { ok: true, platform: { source: "browser-smoke", observedAt: new Date().toISOString(), facts: {} }, alerts: [], runs: [], securityEvents: [] };
-        } else if (url.pathname === "/api/super-admin/providers") {
+ else if (url.pathname === "/api/super-admin/providers") {
           await new Promise(resolve => setTimeout(resolve, 6000));
           window.__providerProbeCompleted = true;
           payload = { ok: true, providers: [{ label: "Mock provider", status: "healthy", detail: "Delayed test response", latencyMs: 20 }] };
