@@ -304,6 +304,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not invent or promise a manual fallback until the current scanner implementation is audited. Do not weaken QR validation or accept unverified ticket identifiers. Clearly distinguish camera permission denial, no camera hardware, insecure context, and transient camera errors.
 - **Still open:** Exact browser-specific guidance, supported manual fallback, camera error taxonomy, and whether a second camera can be selected.
 
+
+### D3h — Behaviour after a successful scan
+- **Owner choice:** C — show the result, automatically prepare for the next scan, and let the operator pause or stop scanning.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Display a clear success result for the verified ticket, then return to a ready-to-scan state without requiring an extra navigation step. Provide explicit Pause and Stop controls.
+- **Safeguards:** Never mark a ticket successful until the server confirms the scan. Preserve duplicate-scan protection, event/organizer authorization, ticket status validation, attendance/audit logging, and clear handling of already-used, invalid, cancelled, or wrong-event tickets. Prevent rapid repeated camera detections from submitting duplicate requests. Make the result visible long enough to understand before the next scan is accepted.
+- **Still open:** Whether the next scan starts immediately or after a short result display, success/error display duration, vibration/audio feedback, and behaviour when the network is unavailable.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
