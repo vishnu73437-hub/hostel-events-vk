@@ -3188,8 +3188,11 @@ export default {async fetch(request,env){
   try{await runTrackedOperation(env,"support-email-outbox",()=>processSupportEmailOutbox(env,100),true);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"announcement-email-outbox",()=>processTargetedAnnouncementEmailOutbox(env,100),true);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
  }
- if(scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15){
-  try{await runTrackedOperation(env,"daily-isolated-restore-rehearsal",()=>runScheduledRestoreRehearsal(env,scheduledAt),true);}catch(error){console.error("EventHub scheduled isolated restore rehearsal failed:",error?.message||"unknown");}
+ // A full restore is intentionally weekly: it rewrites the isolated rehearsal
+ // database and must not consume the Free plan's daily D1 write allowance.
+ // Encrypted production backups remain on their existing daily schedule.
+ if(scheduledDate.getUTCDay()===0&&scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15){
+  try{await runTrackedOperation(env,"weekly-isolated-restore-rehearsal",()=>runScheduledRestoreRehearsal(env,scheduledAt),true);}catch(error){console.error("EventHub scheduled weekly isolated restore rehearsal failed:",error?.message||"unknown");}
  }
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
   try{await runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt),monitorTick);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}

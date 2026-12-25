@@ -996,7 +996,7 @@ test("global database backups cannot be accessed by event-scoped administrators"
   assert.ok(api.includes("if(row.owner_account_id===user.id||isGlobalAdmin(user))return true"));
 });
 
-test("Daily restore rehearsal verifies the newest completed encrypted backup in the isolated D1 only", () => {
+test("Weekly restore rehearsal verifies the newest completed encrypted backup in the isolated D1 only", () => {
   const restoreStart = api.indexOf("async function restoreBackupToIsolatedDatabase");
   const scheduledStart = api.indexOf("async function runScheduledRestoreRehearsal", restoreStart);
   const handleStart = api.indexOf("async function handle(request,env)", scheduledStart);
@@ -1018,8 +1018,10 @@ test("Daily restore rehearsal verifies the newest completed encrypted backup in 
   assert.ok(scheduled.includes("12*60*60*1000"));
   assert.ok(scheduled.includes("restoreBackupToIsolatedDatabase(env,row)"));
   assert.ok(scheduled.includes("scheduled_encrypted_database_restore_test_passed"));
-  assert.ok(api.includes('scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15'));
-  assert.ok(api.includes('runTrackedOperation(env,"daily-isolated-restore-rehearsal"'));
+  assert.ok(api.includes('scheduledDate.getUTCDay()===0&&scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15'));
+  assert.ok(api.includes('"weekly-isolated-restore-rehearsal"'));
+  assert.ok(api.includes("Encrypted production backups remain on their existing daily schedule."));
+  assert.ok(api.includes('runTrackedOperation(env,"weekly-isolated-restore-rehearsal"'));
 });
 
 test("backup restore rehearsal writes only to an isolated D1 binding and verifies row counts", () => {
