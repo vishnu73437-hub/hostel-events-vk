@@ -1554,16 +1554,45 @@ function workspaceErrorPanel(key){
  return '<section class="glass panel workspace-error" role="alert"><div class="empty-icon" aria-hidden="true">!</div><h3>'+(en?"This section could not be loaded":"Не удалось загрузить раздел") +'</h3><p>'+safeText(message|| (en?"The request failed. Please try again.":"Запрос не выполнен. Попробуйте ещё раз."))+'</p><button class="btn btn-primary" type="button" data-action="retry-workspace" data-key="'+safeText(key)+'">'+(en?"Try again":"Повторить") +'</button></section>';
 }
 function roleSidebar(role,path){
- const groups={
-  guest:[["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]],
-  volunteer:[["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]],
-  admin:[["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/pass-templates","▦","Pass templates"],["/admin/email-templates","✉","Email templates"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"],["/admin/storage","▣","Storage & backups"],]
+ const personal=[
+  ["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],
+  ["/me/support","✉","support"],["/me/feedback","✧","feedback"],["/me/notifications","♧","notifications"],["/me/profile","◎","profile"]
+ ];
+ const volunteer=[
+  ["/volunteer","⌂","volunteerHome"],["/volunteer/scan","▣","scanner"],["/volunteer/attendance","▤","attendance"]
+ ];
+ const admin=[
+  ["/admin","⌂","adminHome"],["/admin/support","✉","support"],["/admin/feedback","✧","feedback"],
+  ["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/tickets","▣","tickets"],
+  ["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/pass-templates","▦","Pass templates"],
+  ["/admin/email-templates","✉","Email templates"],["/admin/analytics","▥","analytics"],["/admin/scan","▣","scanner"],
+  ["/admin/attendance","✓","attendance"],["/admin/audit","◷","auditLog"],["/admin/communications","✉","communications"]
+ ];
+ if(hasWebRole("super_admin"))admin.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
+ if(hasWebRole("super_admin"))admin.push(["/admin/storage","▣","Storage & backups"]);
+ const active=item=>path===item[0]||(item[0]==="/me/pass"&&path.startsWith("/me/pass/"));
+ const link=item=>'<a class="side-link '+(active(item)?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"'+(active(item)?' aria-current="page"':'')+'><span class="side-ico" aria-hidden="true">'+item[1]+'</span><span>'+t(item[2])+'</span></a>';
+ const group=(name,label,items)=>{
+  if(!items.length)return "";
+  const current=items.some(active);
+  let saved=false;try{saved=localStorage.getItem("eventhub.workspace."+name)==="1";}catch{}
+  const wide=!!(window.matchMedia&&window.matchMedia("(min-width: 1051px)").matches);
+  return '<details class="workspace-nav-group" data-workspace-group="'+name+'" '+(current||saved||wide?"open":"")+'><summary class="workspace-nav-heading"><span>'+label+'</span><span class="workspace-nav-chevron" aria-hidden="true">⌄</span></summary><nav class="workspace-nav-links" aria-label="'+label+'">'+items.map(link).join("")+'</nav></details>';
  };
- const items=[...(groups[role]||groups.guest)];
- if(role==="admin"&&hasWebRole("super_admin"))items.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
- const visible=items.filter(item=>item[0]!=="/admin/storage"||hasWebRole("super_admin"));
- return '<aside class="sidebar glass" aria-label="Workspace navigation"><div class="side-label">'+t("workspace")+'</div>'+visible.map(item=>'<a class="side-link '+((path===item[0]||item[0]==="/me/pass"&&path.startsWith("/me/pass/"))?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"><span class="side-ico">'+item[1]+'</span>'+t(item[2])+'</a>').join("")+'</aside>';
+ const volunteerItems=hasWebRole("volunteer")||hasWebRole("admin")?volunteer:[];
+ const adminItems=hasWebRole("admin")?admin:[];
+ const en=state.lang!=="ru";
+ return '<aside class="sidebar glass workspace-nav" aria-label="'+(en?"Workspace navigation":"Навигация по разделам")+'"><div class="side-label">'+(en?"Workspaces":"Разделы")+'</div>'+
+  '<section class="workspace-nav-group workspace-nav-personal"><div class="workspace-nav-heading">'+(en?"Personal":"Личное")+'</div><nav class="workspace-nav-links" aria-label="'+(en?"Personal":"Личное")+'">'+personal.map(link).join("")+'</nav></section>'+
+  group("volunteer",en?"Volunteer":"Волонтёр",volunteerItems)+
+  group("admin",en?"Administrator":"Администратор",adminItems)+
+ '</aside>';
 }
+document.addEventListener("toggle",ev=>{
+ const group=ev.target?.closest?.("details[data-workspace-group]");
+ if(!group)return;
+ try{localStorage.setItem("eventhub.workspace."+group.dataset.workspaceGroup,group.open?"1":"0");}catch{}
+},true);
 function accountRoleIdentity(accountEmail){
  if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
  const labels={super_admin:"Super Admin",admin:"Admin",volunteer:"Volunteer",participant:"Participant"};
