@@ -1237,3 +1237,25 @@ body.season-winter:not(.season-no-snow) .hero-shimmer{display:block}
  .workspace-nav-group[open] .workspace-nav-links{display:flex}
 }
 @media(prefers-reduced-motion:reduce){.workspace-nav-chevron{transition:none}}
+
+
+/* Compact, keyboard-accessible account surface. */
+.topbar-inner{position:relative}
+.account-menu{position:relative;flex:0 0 auto}
+.account-menu-trigger{display:flex;align-items:center;gap:7px;min-height:40px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--text);font-size:11px;font-weight:750;cursor:pointer;list-style:none}
+.account-menu-trigger::-webkit-details-marker{display:none}
+.account-menu-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(109,227,236,.16);color:var(--cyan);font-weight:850}
+.account-menu-panel{position:absolute;z-index:120;top:calc(100% + 10px);right:0;width:min(360px,calc(100vw - 28px));max-height:min(75vh,620px);overflow:auto;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--panel, #171c27);box-shadow:0 20px 60px rgba(0,0,0,.32)}
+.account-menu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.account-menu-links{display:grid;gap:4px;margin:14px 0}
+.account-menu-links a{display:block;padding:11px 12px;border-radius:10px;color:var(--text);font-size:13px;font-weight:650}
+.account-menu-links a:hover,.account-menu-links a:focus-visible{background:rgba(109,227,236,.12);outline-offset:2px}
+.account-menu-logout{width:100%;min-height:44px}
+@media(max-width:700px){
+ .topbar-inner{flex-wrap:nowrap}
+ .brand{flex:1 1 auto;min-width:0}
+ .account-menu-label{display:none}
+ .account-menu-trigger{min-width:42px;justify-content:center;padding:4px}
+ .account-menu[open] .account-menu-panel{position:fixed;inset:0;width:auto;max-height:none;overflow-y:auto;border:0;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:var(--panel, #171c27);z-index:200}
+ .account-menu[open] .account-menu-panel .account-menu-head{position:sticky;top:0;padding:8px 0 14px;background:inherit}
+}
