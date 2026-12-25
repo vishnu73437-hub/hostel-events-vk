@@ -296,6 +296,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not bypass existing server-side scanner authorization, camera permission prompts, ticket validation, duplicate-scan protection, attendance recording, or audit logging. Camera denial/unavailability must produce a clear explanation and retry/manual fallback where currently supported. Never imply a scan succeeded until the server confirms it.
 - **Still open:** Whether auto-start applies to every scanner entry point or only the floating shortcut, camera selection, permission-denied UX, and return navigation after a scan.
 
+
+### D3g — Camera permission denial recovery
+- **Owner choice:** C — show browser/device permission instructions and a Retry action, with a manual fallback if the existing scanner workflow supports one.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** When camera permission is denied or unavailable, explain the state in plain language, provide device/browser-specific steps to restore access where possible, and offer Retry after the user changes settings. If a safe manual scanner fallback already exists, expose it as an alternative.
+- **Safeguards:** Do not invent or promise a manual fallback until the current scanner implementation is audited. Do not weaken QR validation or accept unverified ticket identifiers. Clearly distinguish camera permission denial, no camera hardware, insecure context, and transient camera errors.
+- **Still open:** Exact browser-specific guidance, supported manual fallback, camera error taxonomy, and whether a second camera can be selected.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
