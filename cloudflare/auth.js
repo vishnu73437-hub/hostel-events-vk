@@ -607,6 +607,7 @@ async function vkLaunch(data,request,env){
   const stepUp=await vkRequireRecentOwnerMfa(currentAccount,env);if(stepUp)return stepUp;
  }
  const stamp=Math.floor(Date.now()/1000),launchHash=await digest("eventhub-vk-launch:"+verified.canonical+":"+verified.signature);
+ await env.DB.prepare("DELETE FROM account_vk_registrations WHERE expires_at<?").bind(stamp).run();
  await env.DB.prepare("DELETE FROM account_vk_launch_replays WHERE expires_at<?").bind(stamp).run();
  const reserved=await env.DB.prepare("INSERT INTO account_vk_launch_replays(launch_hash,provider_subject,created_at,expires_at) VALUES(?,?,?,?) ON CONFLICT(launch_hash) DO NOTHING")
   .bind(launchHash,verified.subject,stamp,verified.issued+600).run();
@@ -614,7 +615,7 @@ async function vkLaunch(data,request,env){
  if(currentAccount){
   const linked=await vkLinkIdentity(currentAccount,verified.subject,env);
   if(linked instanceof Response)return linked;
-  await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=? WHERE provider_subject=? AND consumed_at IS NULL").bind(now(),verified.subject).run();
+  await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=?,suggested_name=NULL,email=NULL,full_name=NULL,phone=NULL,password_hash=NULL,code_hash=NULL,code_expires_at=NULL WHERE provider_subject=? AND consumed_at IS NULL").bind(now(),verified.subject).run();
   return json(linked);
  }
  const identity=await env.DB.prepare("SELECT a.id,a.email,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='vk' AND i.provider_subject=?").bind(verified.subject).first();
@@ -677,7 +678,8 @@ async function vkRegistrationVerify(data,request,env){
   env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'email',?,?,?)")
    .bind(crypto.randomUUID(),accountId,email,email,created),
   env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'vk',?,NULL,?)")
-   .bind(crypto.randomUUID(),accountId,pending.provider_subject,created)
+   .bind(crypto.randomUUID(),accountId,pending.provider_subject,created),
+  env.DB.prepare("UPDATE account_vk_registrations SET suggested_name=NULL,email=NULL,full_name=NULL,phone=NULL,password_hash=NULL,code_hash=NULL,code_expires_at=NULL WHERE token_hash=? AND consumed_at IS NOT NULL").bind(tokenHash)
  ]);
  return await createProviderSessionJson(accountId,email,request,env);
 }
@@ -693,7 +695,7 @@ async function vkLinkPendingRegistration(data,request,env){
  if(!pending)return fail("VK linking request expired. Reopen EventHub from VK and try again.",401);
  const linked=await vkLinkIdentity(account,pending.provider_subject,env);
  if(linked instanceof Response)return linked;
- await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?")
+ await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=?,suggested_name=NULL,email=NULL,full_name=NULL,phone=NULL,password_hash=NULL,code_hash=NULL,code_expires_at=NULL WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?")
   .bind(now(),tokenHash,stamp).run();
  return json({...linked,linked:true});
 }
