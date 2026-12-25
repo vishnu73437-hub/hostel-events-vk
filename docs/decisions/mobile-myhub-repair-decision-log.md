@@ -472,6 +472,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Keep all existing registration/ticket permissions and actions unchanged. Side panel and full-screen view must expose the same authorized information. Preserve focus management, screen-reader announcements, safe-area spacing, and unsaved-change handling.
 - **Still open:** Tablet transition, whether desktop panel is dismissible by Escape/outside click, deep-link URL shape, and how the detail view behaves if the registration is no longer available.
 
+
+### D10a — Fixed bottom navigation and content clearance
+- **Owner choice:** C — keep bottom navigation fixed, dynamically account for its height and device safe area, and ensure page content never sits underneath it.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Retain fixed bottom navigation where appropriate. Main content and scroll containers reserve sufficient clearance based on the actual rendered navigation height plus device safe-area inset. Floating actions (including QR Scanner) coordinate with the same layout measurements.
+- **Safeguards:** No buttons, table rows, form fields, dialogs, or final content may be obscured. Recalculate for orientation changes, viewport resizing, browser chrome changes, PWA standalone mode, keyboard display, and navigation visibility changes. Avoid hard-coded padding that becomes incorrect across devices.
+- **Still open:** Whether bottom navigation is present on every route, exact hide/show rules, keyboard-open behaviour, and whether desktop uses a different footer/navigation pattern.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
