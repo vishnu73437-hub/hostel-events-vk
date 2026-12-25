@@ -360,6 +360,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not use icon-only navigation where meaning is ambiguous. Tooltips must also be available on keyboard focus and must not be the sole source of essential information. Do not truncate labels so severely that destinations become indistinguishable. Test long Russian translations, 320px viewports, text scaling, and RTL layouts where applicable.
 - **Still open:** Exact icon inventory, visible short-label wording, whether labels can be abbreviated in Russian, tooltip timing/placement, and desktop behaviour.
 
+
+### D2d — Desktop navigation layout
+- **Owner choice:** B — on desktop, show separate Personal and Administrator navigation rows, with both groups visible.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Desktop has sufficient horizontal space to show Personal and Administrator destinations as distinct, simultaneously visible groups. Mobile retains the expandable Administrator section. Tablet breakpoint behaviour remains to be designed.
+- **Safeguards:** Keep the same route definitions, role/permission checks, active-state semantics, localization support, and keyboard accessibility across layouts. Do not hide authorized destinations solely due to responsive layout.
+- **Still open:** Exact desktop row placement, grouping labels, breakpoint threshold, tablet intermediate layout, and treatment of accounts with multiple roles or no Administrator access.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
