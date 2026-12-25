@@ -217,8 +217,7 @@ No design choice in this section is approved yet. Each decision will be marked P
 
 ## 8. Proposed decisions — Phase 1: Global header and My Hub navigation
 
-**Recorded:** 2026-12-25  
-**Status:** Proposed by owner; not approved for implementation.
+**Recorded:** 2026-12-25  **Status:** Proposed by owner; not approved for implementation.
 
 | ID | Choice | Proposed decision | Rationale / constraints |
 |---|---|---|---|
@@ -437,7 +436,6 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Distinguish a genuine empty response from loading, network failure, authorization failure, and server error. Never show the empty state as a substitute for a failed API request. Preserve existing support submission, ownership, visibility, and status-transition rules.
 - **Still open:** Empty-state copy, request lifecycle explanation, whether drafts are supported, and what happens for users who cannot create requests.
 
-
 ### D8b — Support request history loading and failure states
 - **Owner choice:** C — retain safe previously loaded data when available; otherwise show a clear error with Retry.
 - **Status:** Proposed; not approved for implementation.
@@ -559,5 +557,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Decision:** Establish a comprehensive accessibility verification programme combining automated scans, manual testing, screen-reader testing, and real-device validation. Include NVDA and VoiceOver, Android TalkBack, and a documented browser/device compatibility matrix. Add automated regression tests for critical user journeys and publish accessibility findings in each release report. Critical accessibility failures block release unless an explicitly documented, time-bound exception is approved by the designated owner.
 - **Safeguards:** Automated scans are supporting evidence, not proof of accessibility. Validate keyboard navigation, focus order and visibility, semantics and accessible names, contrast, zoom/reflow, forms and error handling, dialogs, reduced motion, and touch targets. Cover English and Russian, narrow mobile layouts, supported desktop/mobile browsers, and PWA installation/runtime. Test the registration, ticket, QR scanner, account, and role-based workflows. Record test environments, findings, severity, remediation owner, retest evidence, and any approved exception. Do not claim WCAG conformance or certification without sufficient documented evidence.
 - **Still open:** Final browser/OS version support matrix, named release approver, critical-failure definition, exception authority and expiry, remediation SLAs, and the exact release-report format.
+- **Implementation gate:** No implementation or production changes are authorized by this proposed decision.
+
+### V13 — Russian localization and mobile label handling
+- **Owner choice:** C — Enterprise localization and responsive label handling.
+- **Status:** Proposed; not approved for implementation.
+- **Decision:** Establish reviewed English and Russian UI terminology, with context-aware concise labels for narrow layouts and full accessible names for assistive technology. Navigation and page content must remain readable without clipping, unintended overlap, or loss of meaning. Design localization support so additional languages can be added without restructuring navigation.
+- **Acceptance coverage:** Test at 320px, 360px, 390px, tablet, and desktop widths; include long Russian translations, navigation labels, buttons, form fields, status labels, validation/error messages, browser zoom, text scaling, keyboard navigation, and screen readers. Verify both ordinary browser and installed PWA modes.
+- **Safeguards:** Do not truncate meaningful labels without an accessible full name and an appropriate visible alternative. Do not rely on fixed-width controls or English-only assumptions. Use approved translations rather than ad hoc abbreviations; preserve consistent terminology across registration, tickets, support, account, and role workspaces.
+- **Still open:** Translation owner/review workflow, terminology glossary, locale fallback behaviour, plural/date/number formatting rules, and the final supported language list.
 - **Implementation gate:** No implementation or production changes are authorized by this proposed decision.
 
