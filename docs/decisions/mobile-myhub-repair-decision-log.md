@@ -480,6 +480,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** No buttons, table rows, form fields, dialogs, or final content may be obscured. Recalculate for orientation changes, viewport resizing, browser chrome changes, PWA standalone mode, keyboard display, and navigation visibility changes. Avoid hard-coded padding that becomes incorrect across devices.
 - **Still open:** Whether bottom navigation is present on every route, exact hide/show rules, keyboard-open behaviour, and whether desktop uses a different footer/navigation pattern.
 
+
+### D10b — Bottom navigation visibility rules
+- **Owner choice:** C — hide bottom navigation only on dedicated full-screen experiences, such as QR Scanner and full-screen account/registration details.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Keep bottom navigation visible on normal pages. Hide it on explicitly designated focused full-screen routes where it would obstruct the task or consume critical space.
+- **Safeguards:** Define an explicit route-level allowlist for full-screen experiences; do not hide navigation based on fragile URL substring checks. Ensure clear Back/Close navigation and preserve browser history. The QR Scanner must retain its own Pause/Stop controls and safe exit. Recompute content viewport and floating-action placement when navigation is hidden/restored.
+- **Still open:** Exact route allowlist, tablet/desktop rules, transition animation, and whether immersive mode is ever appropriate for camera scanning.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
