@@ -63,7 +63,10 @@ Visitor / Guest / Volunteer / Admin / Super Admin
 - **Authentication:** `eventhub-vk` is the account-authentication Worker. The Web API calls it through the `AUTH` service binding.
 - **Database:** `eventhub-db` is the production D1 database. `DB_RESTORE_TEST` is a separate rehearsal database and must never be confused with production.
 - **Private files and backups:** the configured private object-storage integration uses the `eventhub-private` Backblaze B2 bucket in `eu-central-003`.
-- **AI provider boundary:** the approved provider is Cloudflare AI only. Do not add paid OpenAI, Gemini or Claude API dependencies without an explicit change to the project decision authority.
+
+## Retired product scope
+
+**Super Admin AI is retired and is not part of the active EventHub product scope.** Do not expose, re-enable, extend or deploy an AI assistant/dashboard as part of this project. The existing migration files `0023_super_admin_ai.sql` and `0024_super_admin_ai_free_neurons.sql` are historical migration records and must not be deleted or replayed. Legacy configuration, alert-outbox and documentation references are being handled as a separate cleanup; this README/PR does not claim that all repository or deployed remnants have already been removed.
 
 ## Application areas
 
@@ -117,7 +120,7 @@ The primary configuration files describe these service bindings:
 | Worker | Repository config | Main entry point | Key bindings |
 |---|---|---|---|
 | `eventhub-web-api` | `cloudflare/web-api/wrangler.toml` | `worker.js` | `DB`, `DB_RESTORE_TEST`, `AUTH` service binding |
-| `eventhub-vk` | `cloudflare/wrangler.toml` | `auth.js` | `DB`, Cloudflare AI binding and configured runtime variables |
+| `eventhub-vk` | `cloudflare/wrangler.toml` | `auth.js` | `DB` and configured runtime variables |
 
 The Web API also has a root-level alternate config at `cloudflare/wrangler-web-api.toml`. **These two Web API config files are not identical**: they specify different relative `main` paths and different cron expressions. Do not switch between them or deploy from the alternate file until the intended entry point, schedule, bindings and live Worker configuration have been reconciled. Treat `cloudflare/web-api/wrangler.toml` as the path-scoped configuration associated with the Web API source directory; verify it against the deployed Worker before any release.
 
