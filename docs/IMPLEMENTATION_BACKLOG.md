@@ -154,9 +154,9 @@ A backlog item is ready only when it has:
 
 ### E12 — Mobile My Hub repair and accessibility (P1)
 
-**Audit:** See [MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md](audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md). This workstream tracks engineering work for audit issues V06–V14 and is traceable to the separate [owner decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md). The D-series choices remain proposed, not approved for implementation; E12 is a planning backlog, not implementation authorization. Audit findings are source/configuration evidence; no issue is marked resolved until acceptance evidence exists.
+**Audit:** See [MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md](audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md). This workstream tracks engineering work for audit issues V01–V14 and is traceable to the separate [owner decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md). The D-series choices remain proposed, not approved for implementation; E12 is a planning backlog, not implementation authorization. Audit findings are source/configuration evidence; no issue is marked resolved until acceptance evidence exists.
 
-- [ ] E12.1 Add focused Playwright regression coverage for V06–V14 at 320/360/390/430px, tablet and desktop, in English and Russian.
+- [ ] E12.1 Add focused Playwright regression coverage for V01–V14 at 320/360/390/430px, tablet and desktop, in English and Russian.
 - [ ] E12.2 Fix Support history loading/empty/error/unauthorized states and add a real retry path; never show an empty state after a failed request.
 - [ ] E12.3 Replace mobile registration tables with accessible summary cards and full detail views; retain desktop table behaviour.
 - [ ] E12.4 Consolidate fixed bottom-navigation CSS and derive content clearance from rendered height plus device safe-area insets.
@@ -169,9 +169,14 @@ A backlog item is ready only when it has:
 - [ ] E12.11 Review Worker logs/traces configuration and enable safe observability only through a separately reviewed production configuration change.
 - [ ] E12.12 Enforce PR review/required CI checks and document release/rollback evidence before production deployment.
 
-**Delivery order:** regression harness → support/pass data-state correctness → mobile registration/bottom-nav layout → header/workspace navigation → hero/localization/accessibility → release acceptance.
+- [ ] E12.13 Audit and repair the responsive global header for V01: compact brand/actions, prevent role-link crowding, preserve public and authorized destinations, and coordinate sign-out placement with E12.5.
+- [ ] E12.14 Repair My Hub navigation discoverability for V02–V03: verify the complete per-role destination inventory, add an accessible horizontal-scroll cue, keep the active item visible after route changes, and validate active indicator/focus alignment.
+- [ ] E12.15 Reproduce and resolve the V04 account-role label discrepancy using the affected authenticated account's server role payload, grants, frontend initialization/cache and rendered badges; do not change permissions or infer authorization from labels.
+- [ ] E12.16 Trace V05 Feedback & surveys on participant and administrator routes; implement bounded loading, mutually exclusive loading/empty/data/unauthorized/error states, retry and safe stale-data behaviour based on verified API contracts.
 
-**Exit:** all V06–V14 acceptance tests pass; authenticated role/account coverage is recorded; no critical/high accessibility or security blocker remains; rollback target and owner approval are documented. No D1 migration is presumed necessary.
+**Delivery order:** regression harness for V01–V14 → header/navigation/identity verification → feedback/support/pass data-state correctness → mobile registration/bottom-nav layout → role-workspace navigation → hero/localization/accessibility → release acceptance.
+
+**Exit:** all V01–V14 acceptance tests pass; authenticated role/account coverage is recorded; no critical/high accessibility or security blocker remains; rollback target and owner approval are documented. No D1 migration is presumed necessary.
 
 
 #### E12 decision traceability
@@ -180,17 +185,21 @@ V-numbers below are video/audit issue identifiers; D-numbers are separate owner 
 
 | E12 item | Audit issue(s) | Related owner decisions |
 |---|---|---|
-| E12.1 | V06–V14 | D13a, D13b, D14 (test/release coverage) |
+| E12.1 | V01–V14 | D13a, D13b, D14 (test/release coverage) |
 | E12.2 | V06 | D8a, D8b |
 | E12.3 | V07 | D9a, D9b, D9c |
 | E12.4 | V08 | D10a, D10b |
-| E12.5 | V09 | D1, D5a, D5b, D5c |
+| E12.5 | V01, V09 | D1, D5a, D5b, D5c |
 | E12.6 | V10 | D11a, D11b, D11c |
 | E12.7 | V11 | D12a, D12b |
-| E12.8 | V12, V14 | D1, D2, D2a–D2e, D6a, D6b, V14 |
+| E12.8 | V02, V12, V14 | D1, D2, D2a–D2e, D6a, D6b, V14 |
 | E12.9 | V13 | V13, D4c, D13a, D13b |
 | E12.10 | V13 and all affected critical journeys | D13a, D13b, D13c |
 | E12.11 | Release/operations readiness | D14; separate configuration review required |
 | E12.12 | Release gates | D14 |
+| E12.13 | V01 | D1, D5a, D5b, D5c |
+| E12.14 | V02, V03 | D2, D2a–D2e, D4a, D4b, D4c |
+| E12.15 | V04 | D6a, D6b |
+| E12.16 | V05 | D7a, D7b, D7c |
 
 **Authorization boundary:** This update only corrects planning documentation. All linked owner choices remain proposed unless the source decision log says otherwise. No source-code implementation, production setting change, merge, or deployment is authorized by E12's presence in the backlog. See the [engineering audit and full traceability notes](audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md).
