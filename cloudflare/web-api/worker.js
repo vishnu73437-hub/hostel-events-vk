@@ -3176,13 +3176,18 @@ export default {async fetch(request,env){
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
- const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
+ const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0,hourlyTick=scheduledDate.getUTCMinutes()===0;
  // Run heavy database work only on the 15-minute tick so D1 row reads stay
  // well under the free-tier daily limit. Time-critical retries are delayed by
  // at most 15 minutes, which is acceptable for background email jobs.
  if(monitorTick){
   try{await processOwnerAlertEmailOutbox(env,25);}catch(error){console.error("EventHub owner alert email outbox failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
+ }
+ // Non-urgent retry and outbox jobs run hourly. Their tracking rows in
+ // eventhub_ops_runs are a large share of daily D1 writes, and a delay of up
+ // to one hour is acceptable for these background emails.
+ if(hourlyTick){
   try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},true);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),true);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"support-sla-monitor",()=>processSupportSlaAlerts(env),true);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
