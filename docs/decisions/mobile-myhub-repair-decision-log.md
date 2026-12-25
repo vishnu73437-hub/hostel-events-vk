@@ -416,6 +416,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not present stale data as live. Respect authorization and privacy when caching survey/feedback data. Distinguish empty results, permission denial, network failure, server failure, and timeout. Retry must be bounded/backoff-aware and must not create duplicate submissions.
 - **Still open:** Timeout threshold, skeleton layout, stale-data age limit, cache scope, and whether the page supports offline read-only mode.
 
+
+### D7b — Feedback & surveys loading timeout
+- **Owner choice:** D — use an adaptive timeout based on observed request/network conditions.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Use a bounded adaptive timeout informed by request type and measured latency/network signals where available. Always enforce a hard maximum so the interface cannot remain in an indefinite loading state. Provide a clear retry/error state when the deadline is reached.
+- **Safeguards:** Do not rely solely on unreliable browser network labels. Avoid overly aggressive timeouts on slower networks, including users in regions with variable connectivity. Use request cancellation where safe, prevent duplicate retries/submissions, and distinguish timeout from server-declared errors.
+- **Still open:** Initial timeout, adaptive calculation/window, hard maximum, retry backoff, and whether read-only requests and form submissions need different policies. Form submissions must avoid duplicate writes and use idempotency where supported.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
