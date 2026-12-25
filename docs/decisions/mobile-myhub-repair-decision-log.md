@@ -230,11 +230,13 @@ No design choice in this section is approved yet. Each decision will be marked P
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
 - Exact Personal and Administrator tab inventories and ordering.
-- Whether grouped navigation uses separate horizontal rows, collapsible sections, or another layout.
+- **Proposed direction (owner choice B):** On mobile, keep Personal navigation visible and place Administrator destinations inside an expandable Administrator workspace section. This is a proposed direction only; the expansion interaction, exact tab inventory/order, and responsive details remain open. On desktop, evaluate a fuller grouped layout.
 - How the active tab is indicated and automatically scrolled into view.
 - Scroll cues, edge fade, keyboard support, focus behaviour, and screen-reader labels.
 - QR Scanner placement, icon/label, and behaviour for accounts with multiple roles.
 - Russian translations, long-label handling, and 320px viewport behaviour.
 - Desktop/tablet behaviour and sticky-header interaction.
+
+**Owner's follow-up choice (2026-12-25):** Option B — Personal row remains visible; Administrator workspace is expandable on mobile. Status remains Proposed, not approved for implementation.
 
 **Implementation gate:** These three choices are recorded as proposals only. No code, routes, permissions, API, database, or production deployment changes are authorized by this entry.
