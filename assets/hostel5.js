@@ -16,8 +16,11 @@ const state = {
   selectedEvent: "winter-social",
   cameraStream: null,
   cameraLoop: false,
-  authEmail: "",
+  authEmail: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-email")||"";}catch{return "";}})(),
   telegramEmailRequested: false,
+  vkRegistrationToken: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-token")||"";}catch{return "";}})(),
+  vkRegistrationName: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-name")||"";}catch{return "";}})(),
+  vkLinkAfterLogin: (()=>{try{return sessionStorage.getItem("eventhub-vk-link-after-login")==="1";}catch{return false;}})(),
   mfaChallenge: null,
   mfaSetup: null,
   mfaRecoveryCodes: null,
@@ -565,7 +568,7 @@ async function accountRequest(path,data){
  const endpoint=EVENTHUB_WEB_API+"/auth/"+String(path||"").replace(/^\/+|\/+$/g,"");
  const response=await fetch(endpoint,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(data||{})});
  const payload=await response.json().catch(()=>({ok:false,message:"Invalid authentication response."}));
- if(!response.ok||payload.ok===false)throw new Error(payload.message||"Authentication could not be completed.");
+ if(!response.ok||payload.ok===false){const error=new Error(payload.message||"Authentication could not be completed.");error.code=payload.code||"";error.status=response.status;throw error;}
  if(payload.accessToken)saveSessionToken(payload.accessToken);
  return payload;
 }
@@ -601,7 +604,7 @@ async function apiRequest(path,options={},stepUpRetry=false){
   await apiRequest("/auth/mfa/step-up/verify",{method:"POST",body:{challengeToken:challenge.challengeToken,code:String(code).trim()}});
   return apiRequest(path,options,true);
  }
- if(response.status===401){saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();stopSessionKeepAlive();}
+ if(response.status===401&&!["/auth/vk/launch","/auth/vk/link"].includes(path)){saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();stopSessionKeepAlive();}
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
  return payload;
 }
@@ -1232,7 +1235,13 @@ if(form.id==="manual-scan"){
   if(kind==="mfa-challenge"){
    const result=await accountRequest("mfa/verify",{challengeToken:state.mfaChallenge?.token||"",code:String(fd.get("code")||"")});
    state.mfaChallenge=null;const ok=await refreshSession();if(!ok)throw new Error("The verified session could not be loaded.");
-   refreshWorkspaceCache();go(consumeReturnTo());render();toast(result.recoveryCodesRemaining<=3?"Signed in. Consider rotating your recovery codes.":(state.lang==="en"?"Signed in securely.":"Вход выполнен."));return;
+   const pendingVkLink=state.vkLinkAfterLogin;
+   const vkLinked=await completePendingVkLink();
+   refreshWorkspaceCache();go(consumeReturnTo());render();
+   toast(pendingVkLink&&!vkLinked
+    ?(state.lang==="en"?"Signed in, but VK linking could not be completed. Reopen EventHub from VK and try linking again.":"Вход выполнен, но привязать VK не удалось. Откройте EventHub из VK и повторите привязку.")
+    :(result.recoveryCodesRemaining<=3?"Signed in. Consider rotating your recovery codes.":(state.lang==="en"?"Signed in securely.":"Вход выполнен.")));
+   return;
   }
   if(kind==="mfa-enroll-confirm"){
    const result=await accountRequest("mfa/enroll/confirm",{setupToken:state.mfaSetup?.setupToken||"",code:String(fd.get("code")||"")});
@@ -1247,14 +1256,31 @@ if(form.id==="manual-scan"){
    const result=await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
    if(await handleOwnerMfaGate(result))return;
    const ok=await refreshSession();if(!ok)throw new Error("The session could not be verified.");
-   refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"Signed in securely.":"Вход выполнен.");return;
+   const pendingVkLink=state.vkLinkAfterLogin;
+   const vkLinked=await completePendingVkLink();
+   refreshWorkspaceCache();go(consumeReturnTo());render();
+   toast(pendingVkLink&&!vkLinked
+    ?(state.lang==="en"?"Signed in, but VK linking could not be completed. Reopen EventHub from VK and try linking again.":"Вход выполнен, но привязать VK не удалось. Откройте EventHub из VK и повторите привязку.")
+    :(state.lang==="en"?"Signed in securely.":"Вход выполнен."));
+   return;
   }
   if(kind==="signup"){
    if(fd.get("password")!==fd.get("confirm"))throw new Error(state.lang==="en"?"Passwords do not match.":"Пароли не совпадают.");
-   await accountRequest("register",{email,password:String(fd.get("password")),confirmPassword:String(fd.get("confirm")),fullName:String(fd.get("name")||""),phone:String(fd.get("phone")||"")});
-   state.authEmail=email;go("/verify-email");render();authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту.");return;
+   const profile={email,password:String(fd.get("password")),confirmPassword:String(fd.get("confirm")),fullName:String(fd.get("name")||""),phone:String(fd.get("phone")||"")};
+   if(state.vkRegistrationToken){
+    try{await accountRequest("vk/register",{...profile,pendingToken:state.vkRegistrationToken});}
+    catch(error){if(error.code==="EMAIL_EXISTS"){state.vkLinkAfterLogin=true;try{sessionStorage.setItem("eventhub-vk-link-after-login","1");}catch{}go("/login");render();authNotice(error.message,"error");return;}throw error;}
+   }else await accountRequest("register",profile);
+   state.authEmail=email;if(state.vkRegistrationToken){try{sessionStorage.setItem("eventhub-vk-registration-email",email);}catch{}}go("/verify-email");render();authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту.");return;
   }
   if(kind==="verify"){
+   if(state.vkRegistrationToken){
+    const authResult=await accountRequest("vk/verify",{pendingToken:state.vkRegistrationToken,email,code:String(fd.get("code")||"")});
+    clearVkRegistrationState();
+    if(await handleOwnerMfaGate(authResult))return;
+    const ok=await refreshSession();if(!ok)throw new Error("The VK session could not be verified.");
+    refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"VK sign-in complete.":"Вход через VK выполнен.");return;
+   }
    await accountRequest("verify-email",{email,code:String(fd.get("code")||"")});state.authEmail=email;go("/login");render();authNotice(state.lang==="en"?"Email verified. You can now sign in.":"Почта подтверждена. Теперь вы можете войти.");return;
   }
   if(kind==="telegram-email"){
@@ -2322,11 +2348,11 @@ function renderAuth(kind){
  const social='<div class="auth-social"><button class="provider-btn" data-action="google-login" type="button" aria-label="'+t("continueGoogle")+'" title="'+t("continueGoogle")+'"><span class="provider-ico google" aria-hidden="true">'+googleLogo+'</span></button><button class="provider-btn telegram-provider" data-action="telegram-login" type="button" aria-label="'+t("continueTelegram")+'" title="'+t("continueTelegram")+'"><span class="provider-ico" aria-hidden="true">'+telegramLogo+'</span></button></div>';
  let form="";
  if(isVerify)form='<form data-form="verify" class="auth-form"><div class="field"><label for="verify-email">'+t("email")+'</label><input id="verify-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><div class="field"><label for="verify-code">'+L("Six-digit verification code","Шестизначный код подтверждения")+'</label><input id="verify-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Verify email","Подтвердить почту")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
- else if(isSignup)form='<form data-form="signup" class="auth-form"><div class="field"><label for="signup-name">'+t("name")+'</label><input id="signup-name" class="input" name="name" required autocomplete="name" maxlength="100" placeholder="'+(en?"Anna Ivanova":"Анна Иванова")+'"></div><div class="field"><label for="signup-email">'+t("email")+'</label><input id="signup-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><div class="field"><label for="signup-phone">'+L("Phone (+country code)","Телефон (с кодом страны)")+'</label><input id="signup-phone" class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="auth-grid-2"><div class="field"><label for="signup-password">'+t("password")+'</label><div class="auth-pw"><input id="signup-password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="'+L("At least 8 characters","Не менее 8 символов")+'">'+pwToggle+'</div></div><div class="field"><label for="signup-confirm">'+t("confirmPassword")+'</label><input id="signup-confirm" class="input" type="password" name="confirm" minlength="8" required autocomplete="new-password"></div></div><label class="auth-check"><input type="checkbox" name="acceptTerms" required><span>'+L('I accept the <a href="#/terms" data-route="/terms">Terms</a> and the <a href="#/privacy" data-route="/privacy">Privacy notice</a>.','Я принимаю <a href="#/terms" data-route="/terms">Условия</a> и <a href="#/privacy" data-route="/privacy">Политику конфиденциальности</a>.')+'</span></label><button class="btn btn-primary auth-submit" type="submit">'+t("createAccount")+'</button></form><div class="auth-divider">'+L("or continue with","или войдите через")+'</div>'+social+'<p class="auth-switch">'+t("alreadyAccount")+' <a class="text-link" href="#/login" data-route="/login">'+t("signInLink")+'</a></p>';
+ else if(isSignup)form='<form data-form="signup" class="auth-form"><div class="field"><label for="signup-name">'+t("name")+'</label><input id="signup-name" class="input" name="name" required autocomplete="name" maxlength="100" value="'+safeText(state.vkRegistrationName||"")+'" placeholder="'+(en?"Anna Ivanova":"Анна Иванова")+'"></div><div class="field"><label for="signup-email">'+t("email")+'</label><input id="signup-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><div class="field"><label for="signup-phone">'+L("Phone (+country code)","Телефон (с кодом страны)")+'</label><input id="signup-phone" class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="auth-grid-2"><div class="field"><label for="signup-password">'+t("password")+'</label><div class="auth-pw"><input id="signup-password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="'+L("At least 8 characters","Не менее 8 символов")+'">'+pwToggle+'</div></div><div class="field"><label for="signup-confirm">'+t("confirmPassword")+'</label><input id="signup-confirm" class="input" type="password" name="confirm" minlength="8" required autocomplete="new-password"></div></div><label class="auth-check"><input type="checkbox" name="acceptTerms" required><span>'+L('I accept the <a href="#/terms" data-route="/terms">Terms</a> and the <a href="#/privacy" data-route="/privacy">Privacy notice</a>.','Я принимаю <a href="#/terms" data-route="/terms">Условия</a> и <a href="#/privacy" data-route="/privacy">Политику конфиденциальности</a>.')+'</span></label><button class="btn btn-primary auth-submit" type="submit">'+t("createAccount")+'</button></form><div class="auth-divider">'+L("or continue with","или войдите через")+'</div>'+(state.vkRegistrationToken?"":social)+'<p class="auth-switch">'+t("alreadyAccount")+' <a class="text-link" href="#/login" data-route="/login">'+t("signInLink")+'</a></p>';
  else if(isForgot)form='<form data-form="forgot" class="auth-form"><div class="field"><label for="forgot-email">'+t("email")+'</label><input id="forgot-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><button class="btn btn-ghost auth-submit" type="button" data-action="request-recovery">'+L("Send recovery code","Отправить код восстановления")+'</button><div class="field" style="margin-top:14px"><label for="forgot-code">'+L("Six-digit recovery code","Шестизначный код восстановления")+'</label><input id="forgot-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><div class="field"><label for="forgot-password">'+L("New password","Новый пароль")+'</label><div class="auth-pw"><input id="forgot-password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="'+L("At least 8 characters","Не менее 8 символов")+'">'+pwToggle+'</div></div><button class="btn btn-primary auth-submit" type="submit">'+L("Reset password","Сбросить пароль")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
  else form='<form data-form="login" class="auth-form"><div class="field"><label for="login-email">'+t("email")+'</label><input id="login-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><div class="field"><div class="auth-label-row"><label for="login-password">'+t("password")+'</label><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><div class="auth-pw"><input id="login-password" class="input" type="password" name="password" required autocomplete="current-password" placeholder="••••••••">'+pwToggle+'</div></div><button class="btn btn-primary auth-submit" type="submit">'+t("signIn")+'</button></form><div class="auth-divider">'+L("or continue with","или войдите через")+'</div>'+social+'<p class="auth-switch">'+t("noAccount")+' <a class="text-link" href="#/signup" data-route="/signup">'+t("createAccount")+'</a></p>';
  const visual='<aside class="auth-visual" aria-hidden="true"><img src="/assets/hostel5-building.webp" alt=""><div class="auth-visual-copy"><span class="eyebrow">'+(en?"KSMU HOSTEL 5":"КГМУ · ОБЩЕЖИТИЕ № 5")+'</span><div class="auth-visual-title">'+L("Your place at Hostel 5.","Ваше место в общежитии № 5.")+'</div><p>'+L("Events, QR passes and community updates in one account.","События, QR-пропуска и новости сообщества в одном аккаунте.")+'</p></div></aside>';
- return pageShell('<div class="auth-layout auth-v2">'+visual+'<section class="auth-card glass">'+tabs+'<div class="eyebrow">'+t("workspace")+'</div><h1 class="auth-heading">'+heading+'</h1><p class="auth-sub">'+desc+'</p><div data-auth-result></div>'+form+'</section></div>');
+ return pageShell('<div class="auth-layout auth-v2">'+visual+'<section class="auth-card glass">'+tabs+'<div class="eyebrow">'+t("workspace")+'</div><h1 class="auth-heading">'+heading+'</h1><p class="auth-sub">'+desc+'</p>'+(state.vkRegistrationToken&&isSignup?'<div class="notice">'+L("Your VK identity is verified. Complete your EventHub profile and verify your email to activate this account.","Личность VK подтверждена. Заполните профиль EventHub и подтвердите почту, чтобы активировать аккаунт.")+'</div>':state.vkLinkAfterLogin?'<div class="notice">'+L("Sign in to your existing EventHub account to link the verified VK identity. No accounts will be merged by email.","Войдите в существующий аккаунт EventHub, чтобы привязать подтверждённый VK. Аккаунты не объединяются по совпадению почты.")+'</div>':"")+'<div data-auth-result></div>'+form+'</section></div>');
 }
 function renderLegal(path){
  const en=state.lang==="en";
@@ -2616,6 +2642,65 @@ async function restoreOAuthSession(){
   return false;
  }
 }
+
+function clearVkRegistrationState(){
+ state.vkRegistrationToken="";state.vkRegistrationName="";state.vkLinkAfterLogin=false;
+ try{sessionStorage.removeItem("eventhub-vk-registration-token");sessionStorage.removeItem("eventhub-vk-registration-name");sessionStorage.removeItem("eventhub-vk-link-after-login");sessionStorage.removeItem("eventhub-vk-registration-email");}catch{}
+}
+async function completePendingVkLink(){
+ const pendingToken=state.vkRegistrationToken||(()=>{try{return sessionStorage.getItem("eventhub-vk-registration-token")||"";}catch{return "";}})();
+ const shouldLink=state.vkLinkAfterLogin||(()=>{try{return sessionStorage.getItem("eventhub-vk-link-after-login")==="1";}catch{return false;}})();
+ if(!shouldLink||!pendingToken||!state.account||!sessionToken())return false;
+ try{
+  await apiRequest("/auth/vk/link",{method:"POST",body:{pendingToken}});
+  clearVkRegistrationState();
+  authNotice(state.lang==="en"?"Your VK identity is now linked to this EventHub account.":"Ваш VK-аккаунт привязан к этой учётной записи EventHub.");
+  return true;
+ }catch(error){
+  authNotice(error.message||"VK linking could not be completed. Reopen EventHub from VK and try again.","error");
+  return false;
+ }
+}
+async function restoreVKLaunch(){
+ const vk=window.EventHubVK;
+ if(!vk?.isEmbedded||!vk.hasLaunchEnvelope||typeof vk.getLaunchParams!=="function")return false;
+ const launchParams=String(vk.getLaunchParams()||"");
+ if(!launchParams)return false;
+ try{
+  const result=await apiRequest("/auth/vk/launch",{method:"POST",body:{launchParams}});
+  history.replaceState(null,"",location.pathname+location.hash);
+  if(result.registrationRequired){
+   state.vkRegistrationToken=String(result.pendingToken||"");
+   state.vkRegistrationName=String(result.suggestedName||"");
+   state.vkLinkAfterLogin=true;
+   try{
+    sessionStorage.setItem("eventhub-vk-registration-token",state.vkRegistrationToken);
+    sessionStorage.setItem("eventhub-vk-registration-name",state.vkRegistrationName);
+    sessionStorage.setItem("eventhub-vk-link-after-login","1");
+   }catch{}
+   go("/signup");render();
+   authNotice(state.lang==="en"?"Your VK identity is verified. Create an EventHub account or sign in to link an existing one.":"Личность VK подтверждена. Создайте аккаунт EventHub или войдите, чтобы привязать существующий.");
+   return false;
+  }
+  if(await handleOwnerMfaGate(result))return false;
+  if(result.accessToken)saveSessionToken(result.accessToken);
+  if(result.linked){
+   clearVkRegistrationState();
+   toast(state.lang==="en"?"VK identity linked successfully.":"VK-аккаунт успешно привязан.");
+   return false;
+  }
+  if(result.accessToken){
+   const ok=await refreshSession();if(!ok)throw new Error("The VK session could not be verified.");
+   return true;
+  }
+  return !!state.account;
+ }catch(error){
+  history.replaceState(null,"",location.pathname+location.hash);
+  state.oauthError=error.message||"VK sign-in could not be completed. Reopen EventHub from VK and try again.";
+  return false;
+ }
+}
+
 window.addEventListener("beforeinstallprompt",(event)=>{event.preventDefault();state.pwaInstallPrompt=event;updatePwaBanners();});
 window.addEventListener("appinstalled",()=>{state.pwaInstallPrompt=null;updatePwaBanners();});
 window.addEventListener("online",()=>{updatePwaBanners();refreshOfflineBanner();});
@@ -2627,9 +2712,11 @@ async function bootEventHub(){
  const cachedSession=readSessionCache();
  if(cachedSession){state.account=cachedSession.account;state.roles=cachedSession.roles||[];}
  await refreshSession();
+ const vkRestored=await restoreVKLaunch();
+ let vkLinkFailed=false;
+ if(oauthRestored&&state.account&&state.vkLinkAfterLogin)vkLinkFailed=!(await completePendingVkLink());
  startSessionKeepAlive();
- if(oauthRestored&&state.account)go(consumeReturnTo());
- if(oauthRestored&&state.account)go(consumeReturnTo());
+ if((oauthRestored||vkRestored)&&state.account)go(consumeReturnTo());
  try{const cfg=await apiRequest("/api/public/config");state.publicConfig={turnstileSiteKey:String(cfg.turnstileSiteKey||"")};if(state.publicConfig.turnstileSiteKey)loadTurnstileScript();}catch{}
  if(window.Hostel5Door)state.recentScans=window.Hostel5Door.recentScans();
  if(state.account)await refreshRejectedScans();
@@ -2638,7 +2725,12 @@ async function bootEventHub(){
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
  render();
  ensurePwaBanners();updatePwaBanners();refreshOfflineBanner();
- if(state.oauthError)authNotice(state.oauthError,"error");
+ if(state.oauthError){
+  if(document.querySelector(".auth-card"))authNotice(state.oauthError,"error");
+  else toast(state.oauthError);
+  state.oauthError="";
+ }
+ if(vkLinkFailed)toast(state.lang==="en"?"Signed in, but VK linking could not be completed. Reopen EventHub from VK and try linking again.":"Вход выполнен, но привязать VK не удалось. Откройте EventHub из VK и повторите привязку.");
 }
 bootEventHub();
 
