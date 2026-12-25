@@ -2398,3 +2398,22 @@ test("QR scanner navigation and floating shortcut require an active scanner-capa
   assert.ok(css.includes(".scanner-fab{position:fixed"));
   assert.ok(css.includes("bottom:calc(var(--eventhub-mobile-nav-height, 80px) + 16px)"));
 });
+
+
+test("Workspace navigation uses compact English and Russian labels with full accessible names", () => {
+  const helperStart = frontend.lastIndexOf("function workspaceNavCompactLabel(key)");
+  const navStart = frontend.lastIndexOf("function roleSidebar(role,path)");
+  const navEnd = frontend.indexOf("function accountRoleIdentity(accountEmail)", navStart);
+  const helper = frontend.slice(helperStart, navStart);
+  const nav = frontend.slice(navStart, navEnd);
+  for (const key of ["dashboard","registrations","myPass","support","feedback","notifications","profile","volunteerHome","scanner","attendance","adminHome","manageEvents","adminRegistrations","tickets","team","media","analytics","auditLog","communications"]) {
+    assert.ok(helper.includes(key+":"), "missing compact label for "+key);
+  }
+  assert.ok(nav.includes("workspaceNavCompactLabel(item[2])"));
+  assert.ok(nav.includes("workspace-nav-label-full"));
+  assert.ok(nav.includes("workspace-nav-label-compact"));
+  assert.ok(nav.includes('aria-label="'+safeText(full)+'"'));
+  assert.ok(nav.includes('title="'+safeText(full)+'"'));
+  assert.ok(css.includes(".workspace-nav-label-compact{display:none}"));
+  assert.ok(css.includes(".workspace-nav-label-full{display:none}"));
+});
