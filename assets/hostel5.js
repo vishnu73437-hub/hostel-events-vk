@@ -1586,7 +1586,8 @@ function roleSidebar(role,path){
   const wide=!!(window.matchMedia&&window.matchMedia("(min-width: 1051px)").matches);
   return '<details class="workspace-nav-group" data-workspace-group="'+name+'" '+(current||saved||wide?"open":"")+'><summary class="workspace-nav-heading"><span>'+label+'</span><span class="workspace-nav-chevron" aria-hidden="true">⌄</span></summary><nav class="workspace-nav-links" aria-label="'+label+'">'+items.map(link).join("")+'</nav></details>';
  };
- const volunteerItems=hasWebRole("volunteer")||hasWebRole("admin")?volunteer:[];
+ const hasVolunteerScanner=(state.volunteerEvents||[]).some(e=>Number(e.scanner_enabled)===1&&e.status==="active"&&e.active!==0&&!e.archived_at);
+ const volunteerItems=hasWebRole("volunteer")||hasWebRole("admin")?volunteer.filter(item=>item[0]!=="/volunteer/scan"||hasWebRole("admin")||hasVolunteerScanner):[];
  const adminItems=hasWebRole("admin")?admin:[];
  const en=state.lang!=="ru";
  return '<aside class="sidebar glass workspace-nav" aria-label="'+(en?"Workspace navigation":"Навигация по разделам")+'"><div class="side-label">'+(en?"Workspaces":"Разделы")+'</div>'+
@@ -1621,13 +1622,21 @@ function accountRoleIdentity(accountEmail){
  if(!visibleRoles.length)visibleRoles.push("Participant");
  return '<div class="account-identity"><span class="tiny">'+(state.lang==="ru"?"ВЫ ВОШЛИ":"SIGNED IN")+'</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
 }
+function workspaceScannerShortcut(role,path){
+ let target="";
+ if(role==="admin"&&path==="/admin"&&hasWebRole("admin"))target="/admin/scan";
+ if(role==="volunteer"&&path==="/volunteer"&&(state.volunteerEvents||[]).some(e=>Number(e.scanner_enabled)===1&&e.status==="active"&&e.active!==0&&!e.archived_at))target="/volunteer/scan";
+ if(!target||document.querySelector("#modal-root .modal"))return "";
+ const en=state.lang!=="ru";
+ return '<a class="scanner-fab" href="#'+target+'" data-route="'+target+'" aria-label="'+(en?"Open QR scanner":"Открыть QR-сканер")+'"><span aria-hidden="true">▣</span><span>'+(en?"Scan QR":"Сканировать QR")+'</span></a>';
+}
 function workspaceLayout(role,path,content){
  const accountEmail=state.account?.email||"";
  const desc=state.lang==="ru"?(role==="guest"?"Ваши регистрации, пропуска и данные аккаунта.":role==="volunteer"?"Назначенные задачи, QR-отметка и посещение.":"Управление мероприятиями, регистрациями, билетами, волонтёрами и операциями платформы."):(role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.");
  const isOwnerControlCentre=role==="admin"&&path==="/admin/control-centre";
  const workspaceLabel=role==="guest"?(state.lang==="ru"?"Личное":"Personal"):t(role);
  const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(workspaceLabel)+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'</div></div>';
- return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+footer();
+ return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+workspaceScannerShortcut(role,path)+footer();
 }
 function loadWorkspaceData(path){
  let key="",job=null;
@@ -2052,12 +2061,12 @@ function scannerPage(events,emptyText){
 }
 function workspaceVolunteer(path){
  const assigned=state.volunteerEvents||[];
- const scannable=assigned.filter(e=>e.status==="active"&&e.active!==0&&!e.archived_at);
+ const scannable=assigned.filter(e=>Number(e.scanner_enabled)===1&&e.status==="active"&&e.active!==0&&!e.archived_at);
  const selectedId=new URLSearchParams(location.hash.split("?")[1]||"").get("eventId")||String(scannable[0]?.id||"");
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(path==="/volunteer"){
   const rows=assigned.map(e=>[safeText(state.lang==="ru"?(e.title_ru||e.title_en||e.name):(e.title_en||e.name)),displayDate(e.event_date),safeText(e.event_time||""),safeText(e.venue||"")]);
-  return '<div class="stack"><section class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px"><a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a><a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></section></div>';
+  return '<div class="stack"><section class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px">+(scannable.length?'<a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a>':"")+'<a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></section></div>';
  }
  if(path==="/volunteer/scan")return scannerPage(state.volunteerEvents||[],"No active assigned event is available for check-in.");
  if(path==="/volunteer/attendance"){
