@@ -233,6 +233,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Expected behaviour:** Tapping the Administrator workspace heading expands/collapses its navigation items in place, directly below Personal navigation. The page context remains visible; no overlay or route change is implied by expanding the section.
 - **Still open:** default expanded/collapsed state, animation, focus handling, active-tab auto-scroll, persistence across navigation/reload, and desktop behaviour.
 
+
+### D2b — Remember Administrator expansion state
+- **Owner choice:** C — remember the user's last expanded/collapsed state.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** When an authorized user expands or collapses the Administrator section, retain that preference and restore it on subsequent My Hub visits.
+- **Safeguards:** This is a presentation preference only. It must not be used to grant access, infer roles, or replace server-side authorization. Users without the relevant role must not see or access protected destinations even if a stale preference says the section was expanded.
+- **Still open:** storage mechanism (account preference vs local device preference), cross-device expectations, behaviour after sign-out/account switch, and whether active Administrator routes temporarily force the section open.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
