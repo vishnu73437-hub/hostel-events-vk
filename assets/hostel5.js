@@ -2632,6 +2632,64 @@ async function restoreOAuthSession(){
   return false;
  }
 }
+
+function clearVkRegistrationState(){
+ state.vkRegistrationToken="";state.vkRegistrationName="";state.vkLinkAfterLogin=false;
+ try{sessionStorage.removeItem("eventhub-vk-registration-token");sessionStorage.removeItem("eventhub-vk-registration-name");sessionStorage.removeItem("eventhub-vk-link-after-login");sessionStorage.removeItem("eventhub-vk-registration-email");}catch{}
+}
+async function completePendingVkLink(){
+ const pendingToken=state.vkRegistrationToken||(()=>{try{return sessionStorage.getItem("eventhub-vk-registration-token")||"";}catch{return "";}})();
+ const shouldLink=state.vkLinkAfterLogin||(()=>{try{return sessionStorage.getItem("eventhub-vk-link-after-login")==="1";}catch{return false;}})();
+ if(!shouldLink||!pendingToken||!state.account||!sessionToken())return false;
+ try{
+  await apiRequest("/auth/vk/link",{method:"POST",body:{pendingToken}});
+  clearVkRegistrationState();
+  authNotice(state.lang==="en"?"Your VK identity is now linked to this EventHub account.":"Ваш VK-аккаунт привязан к этой учётной записи EventHub.");
+  return true;
+ }catch(error){
+  authNotice(error.message||"VK linking could not be completed. Reopen EventHub from VK and try again.","error");
+  return false;
+ }
+}
+async function restoreVKLaunch(){
+ const vk=window.EventHubVK;
+ if(!vk?.isEmbedded||!vk.hasLaunchEnvelope||typeof vk.getLaunchParams!=="function")return false;
+ const launchParams=String(vk.getLaunchParams()||"");
+ if(!launchParams)return false;
+ try{
+  const result=await apiRequest("/auth/vk/launch",{method:"POST",body:{launchParams}});
+  history.replaceState(null,"",location.pathname+location.hash);
+  if(result.registrationRequired){
+   state.vkRegistrationToken=String(result.pendingToken||"");
+   state.vkRegistrationName=String(result.suggestedName||"");
+   state.vkLinkAfterLogin=true;
+   try{
+    sessionStorage.setItem("eventhub-vk-registration-token",state.vkRegistrationToken);
+    sessionStorage.setItem("eventhub-vk-registration-name",state.vkRegistrationName);
+    sessionStorage.setItem("eventhub-vk-link-after-login","1");
+   }catch{}
+   go("/signup");render();
+   authNotice(state.lang==="en"?"Your VK identity is verified. Create an EventHub account or sign in to link an existing one.":"Личность VK подтверждена. Создайте аккаунт EventHub или войдите, чтобы привязать существующий.");
+   return false;
+  }
+  if(await handleOwnerMfaGate(result))return false;
+  if(result.accessToken)saveSessionToken(result.accessToken);
+  if(result.linked){
+   clearVkRegistrationState();
+   toast(state.lang==="en"?"VK identity linked successfully.":"VK-аккаунт успешно привязан.");
+  }
+  if(result.accessToken){
+   const ok=await refreshSession();if(!ok)throw new Error("The VK session could not be verified.");
+   return true;
+  }
+  return !!state.account;
+ }catch(error){
+  history.replaceState(null,"",location.pathname+location.hash);
+  state.oauthError=error.message||"VK sign-in could not be completed. Reopen EventHub from VK and try again.";
+  return false;
+ }
+}
+
 window.addEventListener("beforeinstallprompt",(event)=>{event.preventDefault();state.pwaInstallPrompt=event;updatePwaBanners();});
 window.addEventListener("appinstalled",()=>{state.pwaInstallPrompt=null;updatePwaBanners();});
 window.addEventListener("online",()=>{updatePwaBanners();refreshOfflineBanner();});
@@ -2643,9 +2701,10 @@ async function bootEventHub(){
  const cachedSession=readSessionCache();
  if(cachedSession){state.account=cachedSession.account;state.roles=cachedSession.roles||[];}
  await refreshSession();
+ const vkRestored=await restoreVKLaunch();
+ if(oauthRestored&&state.account)await completePendingVkLink();
  startSessionKeepAlive();
- if(oauthRestored&&state.account)go(consumeReturnTo());
- if(oauthRestored&&state.account)go(consumeReturnTo());
+ if((oauthRestored||vkRestored)&&state.account)go(consumeReturnTo());
  try{const cfg=await apiRequest("/api/public/config");state.publicConfig={turnstileSiteKey:String(cfg.turnstileSiteKey||"")};if(state.publicConfig.turnstileSiteKey)loadTurnstileScript();}catch{}
  if(window.Hostel5Door)state.recentScans=window.Hostel5Door.recentScans();
  if(state.account)await refreshRejectedScans();
