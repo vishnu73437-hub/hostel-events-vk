@@ -249,6 +249,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Route authorization remains server-side. Auto-expansion and scrolling are presentation behaviour only. The UI must not expose protected labels or links to users lacking the required role.
 - **Interaction detail still open:** Whether route-driven auto-expansion overrides a user's saved collapsed preference only while on an Administrator route, then restores the saved preference after leaving that route. Proposed default: temporarily open while on an Administrator route, restore the saved preference after leaving.
 
+
+### D3a — QR Scanner placement
+- **Owner choice:** C — provide both a prominent shortcut and a normal tab inside Administrator navigation.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Authorized users can reach QR Scanner from a prominent shortcut and from the regular Administrator destination list. Both entry points open the same scanner route and share the same server-side authorization and scanner workflow.
+- **Safeguards:** Do not expose a working scanner entry to unauthorized users. Never treat hiding/showing the shortcut as access control. Preserve scanner validation, ticket status checks, attendance logging, audit events, and existing QR security controls.
+- **Still open:** Exact shortcut placement, label/icon, whether it appears on all My Hub pages or only the Administrator overview, and desktop/tablet presentation.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
