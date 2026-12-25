@@ -496,6 +496,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Use the existing secure logout/session-revocation flow. Confirm only if the current product flow requires it; do not introduce unnecessary friction. Clear account-scoped cached data and preferences as specified, and return to the appropriate public/login route. Do not change session expiry or MFA policy.
 - **Still open:** Whether to show a confirmation prompt, exact post-logout destination, and behaviour with unsaved form changes.
 
+
+### D11a — My passes organization and lifecycle
+- **Owner choice:** C — show Active and Upcoming passes first, with Expired/Cancelled passes in a separate expandable history section.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Prioritize currently usable and future-valid passes. Keep expired and cancelled passes accessible in a clearly labelled, expandable history section.
+- **Safeguards:** Derive pass status from authoritative ticket/pass state and event timing rules. Do not equate event-ended with ticket-invalid unless the business rules say so. Counts must reconcile with the records in each section. Preserve refund/cancellation distinctions and ticket/QR access rules.
+- **Still open:** Exact status definitions, timezone handling, sort order, treatment of refunded/voided passes, and whether history is expanded by default.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
