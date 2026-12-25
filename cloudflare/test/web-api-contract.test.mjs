@@ -2322,3 +2322,16 @@ test("My passes keep cancelled events out of upcoming passes and show separate h
   assert.ok(participant.includes('en?"Cancelled passes":"Отменённые пропуска"'));
   assert.ok(participant.includes('en?"Past passes":"Прошедшие пропуска"'));
 });
+
+
+test("My Hub support conversation distinguishes loading, failure and missing records", () => {
+  const start = frontend.lastIndexOf("function renderGuestSupport(path)");
+  const end = frontend.indexOf("function workspaceVolunteer(path)", start);
+  const support = frontend.slice(start, end);
+  assert.ok(support.includes('const supportDetailKey="guestSupport:"+path'));
+  assert.ok(support.includes("supportDetailError)return pageHead"));
+  assert.ok(support.includes("workspaceErrorPanel(supportDetailKey)"));
+  assert.ok(support.includes("state.workspaceLoading?.[supportDetailKey]"));
+  assert.ok(support.includes("loadingPanel()"));
+  assert.ok(support.includes('data-action="retry-support"'));
+});
