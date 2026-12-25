@@ -1266,3 +1266,12 @@ body.season-winter:not(.season-no-snow) .hero-shimmer{display:block}
  .page{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}
  .footer{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}
 }
+
+
+/* Contextual QR scanner shortcut: above mobile navigation and outside page content. */
+.scanner-fab{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:24px;z-index:61;display:inline-flex;align-items:center;gap:9px;min-height:50px;padding:0 18px;border:1px solid rgba(109,227,236,.45);border-radius:999px;background:#102b38;color:#eaffff;font-size:13px;font-weight:800;box-shadow:0 12px 32px rgba(0,0,0,.32);text-decoration:none}
+.scanner-fab>span:first-child{font-size:19px;color:#8cecf1}
+.scanner-fab:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+@media(max-width:820px){.scanner-fab{right:calc(14px + env(safe-area-inset-right));bottom:calc(var(--eventhub-mobile-nav-height, 80px) + 16px);min-height:48px;padding-inline:15px}}
+@media(max-width:560px){.scanner-fab{font-size:12px;min-height:46px}}
+@media(max-height:500px) and (orientation:landscape){.scanner-fab{display:none}}
