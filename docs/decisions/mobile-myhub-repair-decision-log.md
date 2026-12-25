@@ -392,6 +392,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Preserve browser back behaviour, keyboard focus management, screen-reader announcements, and safe-area spacing. Do not lose unsaved changes without warning. Sign out uses the existing secure logout flow. The presentation change must not alter account permissions or MFA requirements.
 - **Still open:** Tablet transition, whether mobile account surface is a route or modal, deep-link support, and exact close/back behaviour.
 
+
+### D6a — Multi-role account presentation
+- **Owner choice:** C — show the primary role prominently, with all other assigned roles underneath.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** The account surface identifies the primary role clearly and lists every other currently assigned role as secondary information.
+- **Safeguards:** Roles and primary-role designation must come from authoritative server-side account/session data. UI ordering and labels do not grant, remove, or elevate permissions. Do not infer a role from a page route, stale cache, or user-editable profile field. Handle accounts with no active role and with multiple equal-priority roles without inventing a hierarchy.
+- **Still open:** The source of truth for primary role, role priority rules (if any), how volunteer/event-scoped roles are shown, and how suspended/expired assignments are represented.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
