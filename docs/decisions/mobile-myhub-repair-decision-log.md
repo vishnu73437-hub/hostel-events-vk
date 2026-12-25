@@ -288,6 +288,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not hide or obstruct critical actions. If no safe position exists (e.g. keyboard open or constrained landscape viewport), temporarily hide the shortcut while keeping the normal QR Scanner navigation route available to authorized users.
 - **Still open:** Exact collision/visibility rules, animation, keyboard-open behaviour, landscape behaviour, and desktop positioning.
 
+
+### D3f — QR Scanner activation behaviour
+- **Owner choice:** C — navigate to the dedicated QR Scanner page and start the camera automatically when permission and camera access are available.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Tapping the floating shortcut navigates to the existing dedicated scanner route. After the route confirms the user's scanner authorization, it requests camera access and starts scanning automatically when the browser/device permits.
+- **Safeguards:** Do not bypass existing server-side scanner authorization, camera permission prompts, ticket validation, duplicate-scan protection, attendance recording, or audit logging. Camera denial/unavailability must produce a clear explanation and retry/manual fallback where currently supported. Never imply a scan succeeded until the server confirms it.
+- **Still open:** Whether auto-start applies to every scanner entry point or only the floating shortcut, camera selection, permission-denied UX, and return navigation after a scan.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
