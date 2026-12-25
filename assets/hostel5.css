@@ -1259,3 +1259,10 @@ body.season-winter:not(.season-no-snow) .hero-shimmer{display:block}
  .account-menu[open] .account-menu-panel{position:fixed;inset:0;width:auto;max-height:none;overflow-y:auto;border:0;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:var(--panel, #171c27);z-index:200}
  .account-menu[open] .account-menu-panel .account-menu-head{position:sticky;top:0;padding:8px 0 14px;background:inherit}
 }
+
+
+/* Bottom content clearance follows the actual rendered navigation height. */
+@media(max-width:820px){
+ .page{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}
+ .footer{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}
+}
