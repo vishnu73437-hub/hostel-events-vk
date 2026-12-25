@@ -2417,3 +2417,35 @@ test("Workspace navigation uses compact English and Russian labels with full acc
   assert.ok(css.includes(".workspace-nav-label-compact{display:none}"));
   assert.ok(css.includes(".workspace-nav-label-full{display:none}"));
 });
+
+
+test("Mobile bottom navigation clearance follows its rendered height and safe-area layout", () => {
+  const renderStart = frontend.lastIndexOf("function render(){");
+  const renderEnd = frontend.indexOf("function publicStatus(status)", renderStart);
+  const render = frontend.slice(renderStart, renderEnd);
+  assert.ok(render.includes('getBoundingClientRect().height'));
+  assert.ok(render.includes('new ResizeObserver(syncMobileNavHeight)'));
+  assert.ok(render.includes('setProperty("--eventhub-mobile-nav-height"'));
+  assert.ok(css.includes(".page{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}"));
+  assert.ok(css.includes(".footer{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}"));
+});
+
+test("Hero image is preloaded from the exact same-origin asset used by the home hero", () => {
+  const index = readFileSync(join(root, "..", "index.html"), "utf8");
+  assert.ok(index.includes('<link rel="preload" as="image" href="/assets/hostel5-building.webp" fetchpriority="high">'));
+  assert.ok(frontend.includes('src="/assets/hostel5-building.webp"'));
+  assert.ok(frontend.includes('fetchpriority="high"'));
+  assert.ok(frontend.includes('width="320" height="320"'));
+});
+
+test("Account sign-out has one canonical control across public header and Owner workspace", () => {
+  const headerStart = frontend.lastIndexOf("function header(){");
+  const headerEnd = frontend.indexOf("\n}", headerStart);
+  const header = frontend.slice(headerStart, headerEnd);
+  assert.equal((header.match(/data-action="logout"/g)||[]).length,1);
+  const ownerStart = frontend.lastIndexOf("function renderSuperAdminControlCentre()");
+  const ownerEnd = frontend.indexOf("function workspaceParticipant(path)", ownerStart);
+  const owner = frontend.slice(ownerStart, ownerEnd);
+  assert.ok(!owner.includes('data-action="logout"'));
+  assert.ok(frontend.includes('data-action="close-account-menu"'));
+});
