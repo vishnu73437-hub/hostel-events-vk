@@ -1235,8 +1235,13 @@ if(form.id==="manual-scan"){
   if(kind==="mfa-challenge"){
    const result=await accountRequest("mfa/verify",{challengeToken:state.mfaChallenge?.token||"",code:String(fd.get("code")||"")});
    state.mfaChallenge=null;const ok=await refreshSession();if(!ok)throw new Error("The verified session could not be loaded.");
-   await completePendingVkLink();
-   refreshWorkspaceCache();go(consumeReturnTo());render();toast(result.recoveryCodesRemaining<=3?"Signed in. Consider rotating your recovery codes.":(state.lang==="en"?"Signed in securely.":"Вход выполнен."));return;
+   const pendingVkLink=state.vkLinkAfterLogin;
+   const vkLinked=await completePendingVkLink();
+   refreshWorkspaceCache();go(consumeReturnTo());render();
+   toast(pendingVkLink&&!vkLinked
+    ?(state.lang==="en"?"Signed in, but VK linking could not be completed. Reopen EventHub from VK and try linking again.":"Вход выполнен, но привязать VK не удалось. Откройте EventHub из VK и повторите привязку.")
+    :(result.recoveryCodesRemaining<=3?"Signed in. Consider rotating your recovery codes.":(state.lang==="en"?"Signed in securely.":"Вход выполнен.")));
+   return;
   }
   if(kind==="mfa-enroll-confirm"){
    const result=await accountRequest("mfa/enroll/confirm",{setupToken:state.mfaSetup?.setupToken||"",code:String(fd.get("code")||"")});
@@ -1251,8 +1256,13 @@ if(form.id==="manual-scan"){
    const result=await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
    if(await handleOwnerMfaGate(result))return;
    const ok=await refreshSession();if(!ok)throw new Error("The session could not be verified.");
-   await completePendingVkLink();
-   refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"Signed in securely.":"Вход выполнен.");return;
+   const pendingVkLink=state.vkLinkAfterLogin;
+   const vkLinked=await completePendingVkLink();
+   refreshWorkspaceCache();go(consumeReturnTo());render();
+   toast(pendingVkLink&&!vkLinked
+    ?(state.lang==="en"?"Signed in, but VK linking could not be completed. Reopen EventHub from VK and try linking again.":"Вход выполнен, но привязать VK не удалось. Откройте EventHub из VK и повторите привязку.")
+    :(state.lang==="en"?"Signed in securely.":"Вход выполнен."));
+   return;
   }
   if(kind==="signup"){
    if(fd.get("password")!==fd.get("confirm"))throw new Error(state.lang==="en"?"Passwords do not match.":"Пароли не совпадают.");
