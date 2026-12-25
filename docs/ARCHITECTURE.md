@@ -1,5 +1,7 @@
 # Architecture — Current State and Target State
 
+> **Scope update — 25 December 2026:** Super Admin AI and Workers AI inference are retired from active EventHub scope. See [the retirement decision](decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md). Keep the deterministic platform monitor and ordinary owner alerts; do not restore AI bindings or inference paths.
+
 ## Authoritative production snapshot — 18 December 2026
 
 This snapshot supersedes older baseline/status paragraphs and dated notes below wherever they conflict. The older sections are retained as implementation history, not as the current release status.

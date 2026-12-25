@@ -2,6 +2,8 @@
 
 > **Current authority:** [Master Decision & Production Progress Handover — 20 December 2026](MASTER_DECISION_HANDOVER_2026-12-20.md) records all 30 owner-confirmed decisions and the current audit baseline. Older discovery notes and decision registers remain for history but are superseded wherever they conflict with the approved 30-decision scope.
 
+> **Superseding scope change:** [Super Admin AI retirement decision — 25 December 2026](decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md) removes AI assistant/inference features from active scope. The 20 December handover is retained as historical decision evidence; its AI-specific requirements are superseded.
+
 **Product name:** KSMU Hostel 5 — Events & Community  
 **Russian name:** Общежитие № 5 КГМУ — События и сообщество  
 **Documentation status:** Requirements baseline, hosting decision and architecture discovery  

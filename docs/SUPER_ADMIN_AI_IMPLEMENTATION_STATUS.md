@@ -1,3 +1,7 @@
+<!-- ARCHIVED 25 December 2026: Super Admin AI was retired from active EventHub scope. This file is historical evidence only; do not use it as current implementation or deployment guidance. See docs/decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md. -->
+
+> **RETIRED — HISTORICAL RECORD ONLY.** Super Admin AI is no longer an active EventHub feature. The contents below describe the former implementation and must not be used to re-enable or deploy it. Applied migrations and historical D1 data are preserved.
+
 # EventHub Super Admin AI — Production implementation status
 
 **Checkpoint:** 21 December 2026  

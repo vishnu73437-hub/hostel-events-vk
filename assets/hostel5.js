@@ -1648,7 +1648,7 @@ function loadWorkspaceData(path){
     state.superAdminProviders=[];
     state.superAdminProvidersLoading=true;
     state.superAdminProvidersError="";
-    // Provider readiness performs external B2, GitHub and Workers AI probes.
+    // Provider readiness performs external B2 and GitHub probes.
     // Keep it off the critical path so the Owner control centre opens promptly.
     void requestWithTimeout("/api/super-admin/providers",20000)
      .then(result=>{state.superAdminProviders=result.providers||[];})

@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const source=await readFile(new URL("../monitor/worker.js",import.meta.url),"utf8");
 const config=await readFile(new URL("../monitor/wrangler.toml",import.meta.url),"utf8");
+const authConfig=await readFile(new URL("../wrangler.toml",import.meta.url),"utf8");
 const apiConfig=await readFile(new URL("../web-api/wrangler.toml",import.meta.url),"utf8");
 const apiWorker=await readFile(new URL("../web-api/worker.js",import.meta.url),"utf8");
-test("Independent monitor runs every minute and uses only D1, not AI",()=>{
+const retirementMigration=await readFile(new URL("../migrations/0033_retire_super_admin_ai.sql",import.meta.url),"utf8");
+test("Independent monitor runs every minute using D1 and the Web API service binding",()=>{
  assert.match(config,/crons = \["\* \* \* \* \*"\]/);
  assert.match(config,/database_name = "eventhub-db"/);
  assert.match(config,/binding = "WEB_API"[\s\S]*service = "eventhub-web-api"/);
  assert.match(source,/env\.WEB_API\?\.fetch/);
  assert.doesNotMatch(source,/env\.AI|Workers AI|\.run\(MODEL/);
+ assert.doesNotMatch(authConfig,/^\[ai\]/m);
 });
 test("Monitor checks frontend, Web API, D1, backup freshness and security monitor heartbeat",()=>{
  for(const term of ["SITE_URL","API_HEALTH_URL","SELECT 1 AS ok","eventhub_web_backup_jobs","security-anomaly-monitor"])assert.ok(source.includes(term));
@@ -35,5 +38,11 @@ test("Active alert notifications are retried idempotently and recovery resolves 
 
 test("Owner alert email outbox is dispatched every minute by the existing Web API Cron",()=>{
  assert.match(apiConfig,/crons = \["\* \* \* \* \*"\]/);
- assert.match(apiWorker,/processAiAlertEmailOutbox\(env,25\)/);
+ assert.match(apiWorker,/processOwnerAlertEmailOutbox\(env,25\)/);
+ assert.match(source,/eventhub_ops_alert_email_outbox/);
+ assert.match(apiWorker,/eventhub_ops_alert_email_outbox/);
+ assert.doesNotMatch(source,/eventhub_ai_alert_email_outbox|ai-platform-alert/);
+ assert.doesNotMatch(apiWorker,/processAiAlertEmailOutbox|eventhub_ai_alert_email_outbox/);
+ assert.ok(retirementMigration.includes("ALTER TABLE eventhub_ai_alert_email_outbox") && retirementMigration.includes("RENAME TO eventhub_ops_alert_email_outbox"));
+ assert.match(retirementMigration,/DROP INDEX IF EXISTS idx_eventhub_ai_alert_email_outbox_due/);
 });
