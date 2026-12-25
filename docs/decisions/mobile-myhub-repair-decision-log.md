@@ -432,6 +432,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Never label retained data as live. Respect authorization, privacy, and cache expiry. Clear sensitive data on sign-out/account switch or when access is revoked. For data that is unsafe to display stale, show an unavailable state instead.
 - **Still open:** Maximum stale age, which fields may be cached, timestamp format/time zone, and offline behaviour.
 
+
+### D8a — Support request history empty state
+- **Owner choice:** C — show a helpful empty state, explain how support requests work, and provide a Create support request action.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** When the API successfully returns an empty request list, explain that no requests have been submitted, briefly describe what happens after a request is created, and provide a clear Create support request action.
+- **Safeguards:** Distinguish a genuine empty response from loading, network failure, authorization failure, and server error. Never show the empty state as a substitute for a failed API request. Preserve existing support submission, ownership, visibility, and status-transition rules.
+- **Still open:** Empty-state copy, request lifecycle explanation, whether drafts are supported, and what happens for users who cannot create requests.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
