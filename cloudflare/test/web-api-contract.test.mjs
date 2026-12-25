@@ -1024,6 +1024,17 @@ test("Weekly restore rehearsal verifies the newest completed encrypted backup in
   assert.ok(api.includes('runTrackedOperation(env,"weekly-isolated-restore-rehearsal"'));
 });
 
+test("tracked operations close stale running runs before they pile up", () => {
+  const start = api.indexOf("async function runTrackedOperation");
+  assert.ok(start >= 0);
+  const fn = api.slice(start, api.indexOf("export default {", start));
+  assert.ok(fn.includes("UPDATE eventhub_ops_runs SET status='failed',completed_at=?,summary=?,details_json=? WHERE automation_key=? AND status='running' AND started_at<?"));
+  assert.ok(fn.includes("staleBefore=new Date(Date.parse(started)-60*60*1000).toISOString()"));
+  const sweep = fn.indexOf("status='running' AND started_at<?");
+  const insert = fn.indexOf("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,summary,details_json)");
+  assert.ok(sweep >= 0 && insert > sweep, "stale rows must be closed before the new running row is inserted");
+});
+
 test("backup restore rehearsal writes only to an isolated D1 binding and verifies row counts", () => {
   assert.ok(api.includes('const backupRestoreMatch=path.match'));
   assert.ok(api.includes('if(!env.DB_RESTORE_TEST)'));

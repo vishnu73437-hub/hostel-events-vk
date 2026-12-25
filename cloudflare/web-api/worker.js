@@ -3154,6 +3154,14 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
 async function runTrackedOperation(env,automationKey,work,track=true){
  if(!track)return await work();
  const runId=id(),started=now();let tracked=false;
+ // A run stays 'running' when its final status update fails (for example, when
+ // the D1 daily write limit is reached). Close old rows for this automation
+ // before adding a new run so stale rows cannot pile up.
+ const staleBefore=new Date(Date.parse(started)-60*60*1000).toISOString();
+ try{
+  await env.DB.prepare("UPDATE eventhub_ops_runs SET status='failed',completed_at=?,summary=?,details_json=? WHERE automation_key=? AND status='running' AND started_at<?")
+   .bind(now(),"Previous run did not record a final status",JSON.stringify({error:"Stale running run closed by a later run"}),automationKey,staleBefore).run();
+ }catch{}
  try{
   await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,summary,details_json) VALUES(?,?,'running',?,'', '{}')").bind(runId,automationKey,started).run();
   tracked=true;
