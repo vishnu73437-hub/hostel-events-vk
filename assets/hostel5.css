@@ -1189,3 +1189,22 @@ body.season-winter:not(.season-no-snow) .hero-snow{display:block}
 body.season-winter:not(.season-no-snow) .hero-shimmer{display:block}
 @keyframes winter-shimmer{0%,15%{background-position:180% 0}55%,100%{background-position:-80% 0}}
 @media(prefers-reduced-motion:reduce){body.season-winter .hero-art-photo:after{text-shadow:none}.hero-snow,.hero-shimmer{display:none!important}.winter-greeting,.winter-greeting-mark{animation:none!important}}
+
+
+/* My Hub responsive registration cards and recoverable workspace errors. */
+.registrations-mobile{display:none}
+.registration-card{padding:16px;border:1px solid var(--line);border-radius:16px;min-width:0}
+.registration-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.registration-card-head>b{min-width:0;overflow-wrap:anywhere}
+.registration-card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.registration-card dl>div{min-width:0}
+.registration-card dt{font-size:11px;color:var(--muted);margin-bottom:4px}
+.registration-card dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+.registration-card .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.workspace-error{max-width:680px;margin:20px auto;text-align:center}
+.workspace-error p{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .registrations-desktop{display:none}
+ .registrations-mobile{display:grid;gap:12px}
+ .registration-card{padding:14px}
+}
