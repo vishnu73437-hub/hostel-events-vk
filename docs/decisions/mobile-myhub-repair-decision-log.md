@@ -312,6 +312,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Never mark a ticket successful until the server confirms the scan. Preserve duplicate-scan protection, event/organizer authorization, ticket status validation, attendance/audit logging, and clear handling of already-used, invalid, cancelled, or wrong-event tickets. Prevent rapid repeated camera detections from submitting duplicate requests. Make the result visible long enough to understand before the next scan is accepted.
 - **Still open:** Whether the next scan starts immediately or after a short result display, success/error display duration, vibration/audio feedback, and behaviour when the network is unavailable.
 
+
+### D3i — QR scan feedback modalities
+- **Owner choice:** C — visual feedback, vibration, and optional sound, with controls to disable vibration and sound.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Show unmistakable visual success/failure states. Where supported and permitted by the device/browser, provide haptic feedback and optional audio cues. Give operators independent controls to disable vibration and sound.
+- **Safeguards:** Visual feedback is mandatory and must remain sufficient without sound or vibration. Respect browser autoplay restrictions, device vibration support, reduced-motion/accessibility settings, and user preferences. Do not play audio unexpectedly or rely on colour alone; include text/icon/status wording.
+- **Still open:** Default sound/vibration settings, distinct patterns for success vs failure, persistence of preferences, and localization of feedback.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
