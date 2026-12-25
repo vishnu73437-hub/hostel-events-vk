@@ -151,3 +151,24 @@ A backlog item is ready only when it has:
 - Logs/metrics do not leak secrets or unnecessary personal data.
 - Existing VK Mini App, QR passes and historical records remain compatible.
 - Documentation status is updated to reflect actual shipped behavior.
+
+### E12 — Mobile My Hub repair and accessibility (P1)
+
+**Audit:** See [MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md](audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md). This workstream implements the owner-discussed V06–V14 repair decisions. Audit findings are source/configuration evidence; none of these issues is marked resolved until acceptance evidence exists.
+
+- [ ] E12.1 Add focused Playwright regression coverage for V06–V14 at 320/360/390/430px, tablet and desktop, in English and Russian.
+- [ ] E12.2 Fix Support history loading/empty/error/unauthorized states and add a real retry path; never show an empty state after a failed request.
+- [ ] E12.3 Replace mobile registration tables with accessible summary cards and full detail views; retain desktop table behaviour.
+- [ ] E12.4 Consolidate fixed bottom-navigation CSS and derive content clearance from rendered height plus device safe-area insets.
+- [ ] E12.5 Remove duplicated Sign out controls and provide one secure account-menu action.
+- [ ] E12.6 Reconcile pass counts and Active/Upcoming/Expired/Cancelled/Refunded semantics with authoritative backend fields and event timezone rules; preserve QR validation.
+- [ ] E12.7 Optimize hero image discovery/preload and measure LCP/CLS on cold and constrained-network loads.
+- [ ] E12.8 Implement distinct Personal, Volunteer and Administrator expandable workspaces, with active-workspace expansion and unchanged server-side permissions.
+- [ ] E12.9 Add reviewed compact EN/RU labels, full accessible names, and long-label/text-scaling coverage.
+- [ ] E12.10 Add automated accessibility checks and manual keyboard/screen-reader acceptance for critical journeys.
+- [ ] E12.11 Review Worker logs/traces configuration and enable safe observability only through a separately reviewed production configuration change.
+- [ ] E12.12 Enforce PR review/required CI checks and document release/rollback evidence before production deployment.
+
+**Delivery order:** regression harness → support/pass data-state correctness → mobile registration/bottom-nav layout → header/workspace navigation → hero/localization/accessibility → release acceptance.
+
+**Exit:** all V06–V14 acceptance tests pass; authenticated role/account coverage is recorded; no critical/high accessibility or security blocker remains; rollback target and owner approval are documented. No D1 migration is presumed necessary.
