@@ -1560,6 +1560,19 @@ function workspaceErrorPanel(key){
  const en=state.lang!=="ru",message=state.workspaceErrors?.[key]||"";
  return '<section class="glass panel workspace-error" role="alert"><div class="empty-icon" aria-hidden="true">!</div><h3>'+(en?"This section could not be loaded":"Не удалось загрузить раздел") +'</h3><p>'+safeText(message|| (en?"The request failed. Please try again.":"Запрос не выполнен. Попробуйте ещё раз."))+'</p><button class="btn btn-primary" type="button" data-action="retry-workspace" data-key="'+safeText(key)+'">'+(en?"Try again":"Повторить") +'</button></section>';
 }
+function workspaceNavCompactLabel(key){
+ const labels={
+  dashboard:["Home","Главная"],registrations:["My regs","Заявки"],myPass:["Passes","Пропуска"],
+  support:["Help","Поддержка"],feedback:["Reviews","Отзывы"],notifications:["Inbox","Уведомления"],profile:["Profile","Профиль"],
+  volunteerHome:["Overview","Обзор"],scanner:["Scan QR","Сканер QR"],attendance:["Attendance","Посещения"],
+  adminHome:["Overview","Обзор"],manageEvents:["Events","События"],adminRegistrations:["Entries","Заявки"],
+  tickets:["Tickets","Билеты"],team:["Team","Команда"],media:["Media","Медиа"],analytics:["Reports","Отчёты"],
+  auditLog:["Audit","Аудит"],communications:["Updates","Новости"],
+  "Pass templates":["Passes","Шаблоны"],"Email templates":["Email","Письма"],
+  "Super Admin Control Centre":["Owner","Владелец"],"Storage & backups":["Storage","Хранилище"]
+ };
+ const pair=labels[key];return pair?pair[state.lang==="ru"?1:0]:t(key);
+}
 function roleSidebar(role,path){
  const personal=[
   ["/me","⌂","dashboard"],["/me/registrations","▤","registrations"],["/me/pass","▦","myPass"],
@@ -1578,7 +1591,7 @@ function roleSidebar(role,path){
  if(hasWebRole("super_admin"))admin.unshift(["/admin/control-centre","⚙","Super Admin Control Centre"]);
  if(hasWebRole("super_admin"))admin.push(["/admin/storage","▣","Storage & backups"]);
  const active=item=>path===item[0]||(item[0]==="/me/pass"&&path.startsWith("/me/pass/"));
- const link=item=>'<a class="side-link '+(active(item)?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'"'+(active(item)?' aria-current="page"':'')+'><span class="side-ico" aria-hidden="true">'+item[1]+'</span><span>'+t(item[2])+'</span></a>';
+ const link=item=>{const full=t(item[2]),compact=workspaceNavCompactLabel(item[2]);return '<a class="side-link '+(active(item)?"active":"")+'" href="#'+item[0]+'" data-route="'+item[0]+'" aria-label="'+safeText(full)+'" title="'+safeText(full)+'"'+(active(item)?' aria-current="page"':'')+'><span class="side-ico" aria-hidden="true">'+item[1]+'</span><span class="workspace-nav-label-full">'+safeText(full)+'</span><span class="workspace-nav-label-compact" aria-hidden="true">'+safeText(compact)+'</span></a>';};
  const group=(name,label,items)=>{
   if(!items.length)return "";
   const current=items.some(active);
