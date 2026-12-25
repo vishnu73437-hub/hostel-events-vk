@@ -424,6 +424,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not rely solely on unreliable browser network labels. Avoid overly aggressive timeouts on slower networks, including users in regions with variable connectivity. Use request cancellation where safe, prevent duplicate retries/submissions, and distinguish timeout from server-declared errors.
 - **Still open:** Initial timeout, adaptive calculation/window, hard maximum, retry backoff, and whether read-only requests and form submissions need different policies. Form submissions must avoid duplicate writes and use idempotency where supported.
 
+
+### D7c — Previously loaded Feedback & surveys data
+- **Owner choice:** C — keep previously loaded data visible, show its last-updated time, and offer Retry.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** If refresh fails, retain the last successfully loaded data when safe, label it as potentially outdated, show the last successful update time, and provide Retry.
+- **Safeguards:** Never label retained data as live. Respect authorization, privacy, and cache expiry. Clear sensitive data on sign-out/account switch or when access is revoked. For data that is unsafe to display stale, show an unavailable state instead.
+- **Still open:** Maximum stale age, which fields may be cached, timestamp format/time zone, and offline behaviour.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
