@@ -1,5 +1,5 @@
 import { encodeBase32, decryptTotpSecret, encryptTotpSecret, verifyTotp } from "./mfa-crypto.js";
-import { computeSessionExpiry } from "./session-expiry.js";
+import { computeSessionExpiry, shouldTouchSession } from "./session-expiry.js";
 const encoder = new TextEncoder();
 const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","content-security-policy":"default-src 'none'; frame-ancestors 'none'",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
@@ -410,13 +410,13 @@ async function accountFromSession(request,env){
   const cookie=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookieName+"="))?.slice(cookieName.length+1);
   const token=bearer||cookie;if(!token)return null;
   const currentSeconds=Math.floor(Date.now()/1000);
-  const row=await env.DB.prepare("SELECT a.id,a.email,a.preferred_language,s.id AS session_id,s.created_at,s.expires_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(token),currentSeconds).first();
+  const row=await env.DB.prepare("SELECT a.id,a.email,a.preferred_language,s.id AS session_id,s.created_at,s.expires_at,s.last_seen_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(token),currentSeconds).first();
   if(!row)return null;
   const createdSeconds=row.created_at?Math.floor(Date.parse(row.created_at)/1000):null;
   const {shouldSlide,nextExpires}=computeSessionExpiry(createdSeconds,Number(row.expires_at),currentSeconds);
   if(shouldSlide){
    await env.DB.prepare("UPDATE account_sessions SET last_seen_at=?,expires_at=? WHERE id=?").bind(now(),nextExpires,row.session_id).run();
-  }else{
+  }else if(shouldTouchSession(row.last_seen_at)){
    await env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run();
   }
   return row||null;
