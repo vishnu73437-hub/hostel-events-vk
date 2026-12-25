@@ -1970,8 +1970,9 @@ function workspaceParticipant(path){
    const validity=passValidity(pass),overlay=state.passQrId===pass.id?renderPassQrOverlay(pass,validity,en):"";
    return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,refreshBtn)+back+passCardHtml(pass)+overlay;
   }
-  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
-  const past=passes.filter(pass=>{const v=passValidity(pass);return v.ended||v.archived;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
+  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived&&!v.cancelled;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
+  const past=passes.filter(pass=>{const v=passValidity(pass);return v.ended&&!v.cancelled;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
+  const cancelled=passes.filter(pass=>passValidity(pass).cancelled).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
   const pendingCount=regs.filter(r=>["pending","waitlisted"].includes(r.status)).length;
   let body="";
   if(!passes.length){
@@ -1982,8 +1983,9 @@ function workspaceParticipant(path){
   }else{
    const parts=[passError];
    if(upcoming.length)parts.push('<div class="pass-section-head"><h3>'+safeText(en?"Upcoming passes":"Предстоящие пропуска")+'</h3><span class="badge">'+upcoming.length+'</span></div><div class="stack pass-list">'+upcoming.map(passCardHtml).join("")+'</div>');
-   else if(past.length)parts.push('<div class="notice">'+safeText(en?"All your passes have ended.":"Все ваши пропуска завершились.")+' '+regLink+'</div>');
+   else if(past.length&&!cancelled.length)parts.push('<div class="notice">'+safeText(en?"All your passes have ended.":"Все ваши пропуска завершились.")+' '+regLink+'</div>');
    if(past.length)parts.push('<details class="glass panel pass-past"><summary>'+safeText(en?"Past passes":"Прошедшие пропуска")+' · '+past.length+'</summary><div class="stack">'+past.map(passCardHtml).join("")+'</div></details>');
+   if(cancelled.length)parts.push('<details class="glass panel pass-cancelled"><summary>'+safeText(en?"Cancelled passes":"Отменённые пропуска")+' · '+cancelled.length+'</summary><div class="stack">'+cancelled.map(passCardHtml).join("")+'</div></details>');
    body=parts.join("");
   }
   const activePass=state.passQrId?passes.find(item=>String(item.id)===String(state.passQrId)):null;
