@@ -448,6 +448,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Distinguish empty, loading, unauthorized, network, timeout, and server-error states. Clear cached requests on sign-out/account switch or access revocation. Never expose another user's support requests or present stale statuses as current.
 - **Still open:** Cache freshness window, whether status changes should force refresh, and whether support creation remains available during history API outages.
 
+
+### D9a — Mobile registration list presentation
+- **Owner choice:** C — show compact registration cards; tapping a card opens full registration details.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** On mobile, each registration is represented by a readable card showing the most important summary fields. Tapping the card opens a detail view with the complete registration information and existing permitted actions. Desktop may retain a table where it remains usable.
+- **Safeguards:** Preserve all existing registration fields, status meanings, ticket types, event links, QR/ticket access, and role-based actions. Do not hide critical status or deadlines in the detail view. Only expose fields/actions the current user is authorized to see. Ensure cards are keyboard accessible and have clear action affordances.
+- **Still open:** Which fields appear in the summary, card ordering/filtering, whether detail opens as a route or panel, and desktop/tablet breakpoint behaviour.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
