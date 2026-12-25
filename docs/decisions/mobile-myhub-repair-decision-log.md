@@ -320,6 +320,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Visual feedback is mandatory and must remain sufficient without sound or vibration. Respect browser autoplay restrictions, device vibration support, reduced-motion/accessibility settings, and user preferences. Do not play audio unexpectedly or rely on colour alone; include text/icon/status wording.
 - **Still open:** Default sound/vibration settings, distinct patterns for success vs failure, persistence of preferences, and localization of feedback.
 
+
+### D3j — Default QR feedback settings
+- **Owner choice:** B — vibration ON by default; sound OFF by default.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** On supported devices, haptic feedback is enabled initially. Audio remains disabled until the operator explicitly enables it.
+- **Safeguards:** Respect device/browser capability and user preference. If vibration is unsupported, visual feedback remains sufficient. Do not trigger audio before explicit enablement/user interaction.
+- **Still open:** Whether preferences persist per device or per EventHub account, and whether event/venue administrators can set an organization default without overriding an operator's personal choice.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
