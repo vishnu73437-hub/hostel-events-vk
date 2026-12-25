@@ -703,16 +703,18 @@ export async function handleAccountAuth(request,env){
   const oauthMatch=path.match(/^\/auth\/oauth\/(google|telegram)\/(start|callback)$/);
   if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");return oauthError("temporary");}}
   if(!originAllowed(request,env))return fail("Request origin not allowed.",403);
-  if(request.method!=="POST")return fail("Method not allowed.",405);
-  const data=await readBody(request);if(!data)return fail("Invalid request.");
-  try{
-    if(path==="/auth/vk/launch")return await vkLaunch(data,request,env);
-    if(path==="/auth/vk/register")return await vkRegistrationStart(data,request,env);
-    if(path==="/auth/vk/verify")return await vkRegistrationVerify(data,request,env);
-    if(path==="/auth/vk/link")return await vkLinkPendingRegistration(data,request,env);
-  }catch(error){
-    console.error("EventHub VK auth failure:",error?.message||"unknown error");
-    return fail(error?.message==="Email delivery is not configured."?"Email services are not configured yet.":"VK authentication is temporarily unavailable.",503);
+  if(path==="/auth/vk/launch"||path==="/auth/vk/register"||path==="/auth/vk/verify"||path==="/auth/vk/link"){
+    if(request.method!=="POST")return fail("Method not allowed.",405);
+    const vkData=await readBody(request);if(!vkData)return fail("Invalid request.");
+    try{
+      if(path==="/auth/vk/launch")return await vkLaunch(vkData,request,env);
+      if(path==="/auth/vk/register")return await vkRegistrationStart(vkData,request,env);
+      if(path==="/auth/vk/verify")return await vkRegistrationVerify(vkData,request,env);
+      return await vkLinkPendingRegistration(vkData,request,env);
+    }catch(error){
+      console.error("EventHub VK auth failure:",error?.message||"unknown error");
+      return fail(error?.message==="Email delivery is not configured."?"Email services are not configured yet.":"VK authentication is temporarily unavailable.",503);
+    }
   }
   if(request.method!=="POST")return fail("Method not allowed.",405);
   const data=await readBody(request);if(!data)return fail("Invalid request.");
