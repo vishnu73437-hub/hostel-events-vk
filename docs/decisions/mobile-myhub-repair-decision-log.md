@@ -440,6 +440,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Distinguish a genuine empty response from loading, network failure, authorization failure, and server error. Never show the empty state as a substitute for a failed API request. Preserve existing support submission, ownership, visibility, and status-transition rules.
 - **Still open:** Empty-state copy, request lifecycle explanation, whether drafts are supported, and what happens for users who cannot create requests.
 
+
+### D8b — Support request history loading and failure states
+- **Owner choice:** C — retain safe previously loaded data when available; otherwise show a clear error with Retry.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** While loading, show a skeleton. On refresh failure, retain previously loaded requests if still authorized and within the safe freshness window, display their last-updated time and a stale-data notice, and provide Retry. If no safe prior data exists, show a clear error and Retry rather than a false empty state.
+- **Safeguards:** Distinguish empty, loading, unauthorized, network, timeout, and server-error states. Clear cached requests on sign-out/account switch or access revocation. Never expose another user's support requests or present stale statuses as current.
+- **Still open:** Cache freshness window, whether status changes should force refresh, and whether support creation remains available during history API outages.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
