@@ -23,6 +23,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Ensure the main frontend stays on GitHub Pages with the Cloudflare proxy off
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --retry 2 --retry-delay 5 --max-time 25 -D /tmp/eventhub-frontend.headers -o /dev/null https://ksmuhostel5.cc.cd/
+          grep -Eqi '^server: GitHub\.com' /tmp/eventhub-frontend.headers
+          ! grep -Eqi '^cf-ray:' /tmp/eventhub-frontend.headers
+          curl --silent --show-error --retry 2 --retry-delay 5 --max-time 25 -D /tmp/eventhub-api.headers -o /dev/null https://api.ksmuhostel5.cc.cd/health
+          grep -Eqi '^cf-ray:' /tmp/eventhub-api.headers
+          echo "Main frontend is served by GitHub Pages with the Cloudflare proxy off; the API subdomain is proxied."
       - name: Check public website and PWA assets
         shell: bash
         run: |
