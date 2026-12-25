@@ -2238,3 +2238,18 @@ test("Live API smoke treats the retired Organizer shifts route as absent while r
  assert.ok(!smokeWorkflow.includes("check_unauthorized POST /api/volunteer/shifts/respond"));
  assert.ok(smokeWorkflow.includes('case "$code" in 401|403)'));
 });
+
+
+test("My Hub data failures never masquerade as empty states and can be retried", () => {
+  const loaderStart = frontend.lastIndexOf("function loadWorkspaceData(path)");
+  const loaderEnd = frontend.indexOf("function renderSuperAdminControlCentre()", loaderStart);
+  const loader = frontend.slice(loaderStart, loaderEnd);
+  assert.ok(loader.includes('const needsRegistrations=path==="/me"||path==="/me/registrations"||path==="/me/pass"||path.startsWith("/me/pass/")'));
+  assert.ok(loader.includes('if(needsRegistrations){const p=await apiRequest("/api/me/registrations")'));
+  assert.ok(frontend.includes("function workspaceErrorPanel(key)"));
+  assert.ok(frontend.includes('data-action="retry-workspace"'));
+  assert.ok(frontend.includes('failed&&!path.startsWith("/me/support")?workspaceErrorPanel(key)'));
+  assert.ok(frontend.includes('if(action==="retry-workspace")'));
+  assert.ok(frontend.includes('delete state.workspaceErrors[key];state.workspaceLoaded[key]=false;loadWorkspaceData(currentRoute())'));
+  assert.ok(frontend.includes('data-action="retry-support"'), "support history retains its dedicated retry action");
+});
