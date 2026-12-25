@@ -784,8 +784,14 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-function beginGoogleLogin(){window.location.assign("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start");}
-function beginTelegramLogin(){window.location.assign("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start");}
+function beginOAuthLogin(url){
+ let popup=null;
+ try{popup=window.open(url,"eventhub-oauth","width=520,height=720,menubar=no,toolbar=no,location=yes,status=no");}catch{popup=null;}
+ if(!popup){window.location.assign(url);return;}
+ try{popup.focus();}catch{}
+}
+function beginGoogleLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start");}
+function beginTelegramLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start");}
 function loadTelegramSession(){}
 function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
 async function startCamera(){
@@ -2620,27 +2626,41 @@ document.addEventListener("input",ev=>{
  $("#help-articles [data-help-search-term]").forEach(card=>{const match=!query||String(card.dataset.helpSearchTerm||"").includes(query);card.hidden=!match;if(match)visible++;});
  const empty=$("#help-empty");if(empty)empty.hidden=visible>0;
 });
+function readPendingOAuthCode(){try{const raw=localStorage.getItem("eventhub-oauth-code");if(!raw)return "";const parsed=JSON.parse(raw);if(!parsed||typeof parsed.code!=="string"||typeof parsed.at!=="number")return "";if(Date.now()-parsed.at>300000){localStorage.removeItem("eventhub-oauth-code");return "";}return parsed.code;}catch{return "";}}
+function clearPendingOAuthCode(){try{localStorage.removeItem("eventhub-oauth-code");}catch{}}
+async function exchangeOAuthCode(code){
+ if(!code)return false;
+ try{
+  const authResult=await accountRequest("oauth/exchange",{code});
+  clearPendingOAuthCode();
+  state.oauthError="";
+  if(await handleOwnerMfaGate(authResult))return false;
+  return true;
+ }catch(error){
+  clearPendingOAuthCode();
+  state.oauthError=error.message||"Sign-in could not be completed. Please try again.";
+  return false;
+ }
+}
 async function restoreOAuthSession(){
  const params=new URLSearchParams(location.search);
- const code=params.get("oauth_code");
  const oauthError=params.get("oauth_error");
  if(oauthError){
   history.replaceState(null,"",location.pathname+"#/login");
   state.oauthError=oauthError==="cancelled"?"Sign-in was cancelled.":oauthError==="not_configured"?"This sign-in provider is not configured.":oauthError==="link_required"?"This email already has an EventHub account that is not verified yet. Sign in with email and password, verify your email, then try Google again.":oauthError==="inactive"?"This EventHub account is not active. Please contact the event team.":"Sign-in could not be completed. Please try again.";
   return false;
  }
- if(!code)return false;
- try{
-  const authResult=await accountRequest("oauth/exchange",{code});
-  history.replaceState(null,"",location.pathname+"#/login");
-  state.oauthError="";
-  if(await handleOwnerMfaGate(authResult))return false;
-  return true;
- }catch(error){
-  history.replaceState(null,"",location.pathname+"#/login");
-  state.oauthError=error.message||"Sign-in could not be completed. Please try again.";
+ let code=params.get("oauth_code");
+ if(window.opener&&code){
+  try{localStorage.setItem("eventhub-oauth-code",JSON.stringify({code,at:Date.now()}));}catch{}
+  try{window.close();}catch{}
   return false;
  }
+ if(!code)code=readPendingOAuthCode();
+ if(!code)return false;
+ const restored=await exchangeOAuthCode(code);
+ history.replaceState(null,"",location.pathname+"#/login");
+ return restored;
 }
 
 function clearVkRegistrationState(){
@@ -2706,6 +2726,10 @@ window.addEventListener("appinstalled",()=>{state.pwaInstallPrompt=null;updatePw
 window.addEventListener("online",()=>{updatePwaBanners();refreshOfflineBanner();});
 window.addEventListener("offline",()=>{updatePwaBanners();refreshOfflineBanner();});
 window.addEventListener("resize",()=>updatePwaBanners());
+window.addEventListener("storage",(event)=>{
+ if(event.key!=="eventhub-oauth-code"||!event.newValue)return;
+ restoreOAuthSession().then((restored)=>{if(restored&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}}).catch(()=>{});
+});
 async function bootEventHub(){
  setupSessionSync();
  const oauthRestored=await restoreOAuthSession();
