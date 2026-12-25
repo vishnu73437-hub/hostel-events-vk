@@ -1,8 +1,10 @@
 # EventHub Super Admin — Eight-Phase Production Implementation Tracker
 
+> **Retirement update — 25 December 2026:** Super Admin AI is out of active EventHub scope. This tracker is retained for historical delivery evidence; AI-specific rows, probes, provider requirements and sections below are superseded by [the retirement decision](decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md). Do not build, expose, enable or deploy AI features. The deterministic monitor, ordinary owner alerts, GitHub/B2 checks and Super Admin security/operations remain in scope.
+
 **Started:** 20 December 2026  
 **Authority:** Owner-approved decisions 1–30 and detailed Super Admin requirements in `MASTER_DECISION_HANDOVER_2026-12-20.md`, sections 8–9.  
-**Architecture:** GitHub Pages frontend; Cloudflare Workers and D1 backend; Cloudflare AI only.  
+**Architecture:** GitHub Pages frontend; Cloudflare Workers and D1 backend; no AI provider or AI inference feature.  
 **Rule:** A phase is not complete because its UI exists, its code is committed, or a deployment succeeds. Completion requires backend authorization, tests, production evidence and documented acceptance.
 
 ## Phase status
@@ -12,10 +14,10 @@
 | 1 | Primary Owner identity, authentication, MFA, recovery and sessions | **In progress — owner TOTP enrollment/login and one-time recovery are implemented; fresh five-minute, session-bound TOTP/recovery step-up now guards sensitive Super Admin mutations in source with automatic UI challenge; migration 0021, fresh restore, MFA secret configuration, deployment and live Owner enrollment remain** |
 | 2 | User directory, Admin invitations, permissions, account lifecycle and access reviews | **In progress — owner-only user directory, account status/session revocation and access reviews exist; one-time emailed Admin and event-scoped Volunteer invitations, verified-email acceptance and revocation are in source; PR #35 merged to main; five event-scoped Volunteer permissions with scheduled start/expiry and server enforcement passed 158/158 Worker tests, contract checks and responsive browser tests; migration 0022 is rehearsed only in the isolated restore database; production migration and Worker rollout remain gated on a freshly verified backup and coordinated deployment** |
 | 3 | Unified Super Admin Control Centre, adaptive navigation, dashboard and global search | **In progress — Control Centre now includes owner-only identity, invitations, security, operations, settings, provider readiness and global search across accounts/events/registrations/incidents; the global Super Admin navigation entry is now role-gated; broader adaptive navigation and production acceptance remain** |
-| 4 | GitHub, Pages, Workers, D1, secrets, Cloudflare AI and integration controls | **In progress — merged owner-only inventory checks D1, live B2 HEAD/size, GitHub repository/Pages/main protection and recent Actions; merged bounded GLM-4.7-Flash inference probe; Web API Worker is not yet deployed with it; main branch is currently unprotected and account-level GitHub/Cloudflare write controls remain external** |
+| 4 | GitHub, Pages, Workers, D1, secrets and integration controls | **In progress — merged owner-only inventory checks D1, live B2 HEAD/size, GitHub repository/Pages/main protection and recent Actions; former GLM inference probe retired; no AI inference is in active scope; main branch is currently unprotected and account-level GitHub/Cloudflare write controls remain external** |
 | 5 | Daily encrypted backups, independent storage, integrity, isolated restore and disaster recovery | **In progress — scheduled encrypted B2 backups, checksum/size/AES-GCM/manifest verification, Owner-triggered restore and daily 03:15 UTC automated isolated restore rehearsal are implemented in source; backup freshness alerts also run; successful runtime restore evidence after deployment remains required** |
 | 6 | Security centre, anomaly monitoring, emergency lockdown, session revocation and incident recovery | **In progress — owner-only security events/incidents and session revocation foundations exist; scheduled privacy-safe detection for login/recovery/registration failure bursts, 36-hour backup freshness alerts, and an audited emergency write lockdown are implemented in source with tests; coordinated migration/deployment and incident drill remain** |
-| 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **In progress — scheduled security/backup monitoring and owner alerts are merged in source; Web API persisted logs are now enabled at 10% sampling with query redaction and traces off; Auth Worker logs remain at 100% sample with query redaction; AI/B2/GitHub probes are source-merged but not active until Web API deploy; integration SLOs and bounded automation remain** |
+| 7 | Operations centre, monitoring, alerts, analytics, configuration, bounded automation and owner reporting | **In progress — scheduled security/backup monitoring and owner alerts are merged in source; Web API persisted logs are now enabled at 10% sampling with query redaction and traces off; Auth Worker logs remain at 100% sample with query redaction; B2/GitHub probes are source-merged but not active until Web API deploy; integration SLOs and bounded automation remain** |
 | 8 | End-to-end testing, staged deployment, mobile/accessibility acceptance, rollback and operational handover | **In progress — main Worker CI passes 156/156 tests; latest live Web API smoke run passes; latest Pages deploy and responsive browser runs pass; all merged source changes still require coordinated production D1 migrations, Auth/Web API release, fresh isolated restore, live Owner enrollment, full authenticated E2E, security/rollback drills and final acceptance** |
 
 ## Verified implementation checkpoint — 20 December 2026
@@ -93,7 +95,7 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 5. Apply additive migrations only after a fresh verified backup and a successful isolated restore rehearsal.
 6. Implement read-only provider inventory before write-capable infrastructure controls.
 7. Require impact preview, fresh TOTP, explicit confirmation, reason and audit for protected changes.
-8. Keep GitHub Pages as frontend host and Cloudflare Workers/D1 as backend. Keep Cloudflare AI as the only AI provider.
+8. Keep GitHub Pages as frontend host and Cloudflare Workers/D1 as backend. Do not add an AI provider or AI inference feature; Super Admin AI is retired.
 9. Deploy only after CI passes; verify deployed Worker bindings, versions, traffic and live API behavior.
 10. Keep each phase's status truthful: planned, implemented, tested, deployed and accepted are separate states.
 
@@ -134,7 +136,7 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 
 - Added an owner-MFA-gated `GET /api/super-admin/providers` endpoint to the Web API source.
 - The endpoint runs read-only `SELECT 1` checks against production D1 and the restore-rehearsal D1 and reports response latency without reading or changing application data.
-- It reports presence-only readiness for the Cloudflare AI binding, Auth Worker service binding, B2 credentials/configuration, backup encryption key, pass-signing secret and internal service-signing secret. Secret values are never serialized.
+- It reports presence-only readiness for the Auth Worker service binding, B2 credentials/configuration, backup encryption key, pass-signing secret and internal service-signing secret. Secret values are never serialized.
 - GitHub repository controls and Cloudflare account-level controls are explicitly labelled external because no runtime management credential is configured for those services.
 - Added the provider readiness panel to the Super Admin Control Centre and contract tests for the owner gate, provider inventory entries and secret-safe response construction.
 - This is a staged source change. It has not yet been merged, deployed or verified against the production owner session. It does not claim that external provider control is complete.
