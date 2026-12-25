@@ -213,3 +213,28 @@ No design choice in this section is approved yet. Each decision will be marked P
 
 - Initial draft created during discussion phase after review of the supplied mobile recording.
 - No implementation or production changes are authorised by this document.
+
+
+## 8. Proposed decisions — Phase 1: Global header and My Hub navigation
+
+**Recorded:** 2026-12-25  
+**Status:** Proposed by owner; not approved for implementation.
+
+| ID | Choice | Proposed decision | Rationale / constraints |
+|---|---|---|---|
+| D1 | Compact global header | Use a compact header with language/theme controls and an account menu. Move Sign out into the account menu rather than keeping it permanently visible. | Reduce mobile header height and avoid duplicated sign-out controls. Preserve all account actions and existing session behaviour. |
+| D2 | Grouped My Hub navigation | Visually separate Personal destinations from Administrator destinations rather than mixing them in one undifferentiated strip. | Improve navigation hierarchy while preserving all existing authorized routes and role checks. Exact grouping, desktop/mobile treatment, tab order, and interaction remain open. |
+| D3 | Prominent QR Scanner | Provide a prominent, easy-to-reach QR Scanner shortcut for users who are authorized to use it. | Improve discoverability without exposing the scanner to unauthorized users or changing server-side scanner authorization. |
+
+### Still to decide for Phase 1
+- Exact compact-header layout and breakpoint behaviour.
+- Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
+- Exact Personal and Administrator tab inventories and ordering.
+- Whether grouped navigation uses separate horizontal rows, collapsible sections, or another layout.
+- How the active tab is indicated and automatically scrolled into view.
+- Scroll cues, edge fade, keyboard support, focus behaviour, and screen-reader labels.
+- QR Scanner placement, icon/label, and behaviour for accounts with multiple roles.
+- Russian translations, long-label handling, and 320px viewport behaviour.
+- Desktop/tablet behaviour and sticky-header interaction.
+
+**Implementation gate:** These three choices are recorded as proposals only. No code, routes, permissions, API, database, or production deployment changes are authorized by this entry.
