@@ -344,6 +344,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Maintain sufficient contrast in light/dark themes and English/Russian. Do not rely on colour alone; expose current-page state semantically (e.g. aria-current). Auto-scrolling must not steal keyboard focus or cause unexpected page-level scrolling.
 - **Still open:** Exact style, animation/reduced-motion behaviour, scroll alignment (nearest vs centered), and how the indicator behaves when tabs are grouped/collapsed.
 
+
+### D4b — Horizontal tab-strip scroll affordance
+- **Owner choice:** C — combine subtle edge fades with a small scroll-position indicator.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Edge fades indicate that more destinations exist beyond the current viewport. A compact position indicator communicates approximate horizontal progress through the tab group.
+- **Safeguards:** The indicator must not resemble the active-tab underline or imply a selected destination. It must not consume excessive vertical space, obscure labels, or become the only way to scroll. Touch/trackpad/keyboard scrolling remains available. Respect reduced-motion preferences and high-contrast modes.
+- **Still open:** Whether fades appear only when additional content exists in that direction, indicator orientation/placement, RTL behaviour for Russian/other locales, and desktop presentation.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
