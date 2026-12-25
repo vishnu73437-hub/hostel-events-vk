@@ -504,6 +504,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Derive pass status from authoritative ticket/pass state and event timing rules. Do not equate event-ended with ticket-invalid unless the business rules say so. Counts must reconcile with the records in each section. Preserve refund/cancellation distinctions and ticket/QR access rules.
 - **Still open:** Exact status definitions, timezone handling, sort order, treatment of refunded/voided passes, and whether history is expanded by default.
 
+
+### D11b — My passes count presentation
+- **Owner choice:** C — show Active and Upcoming counts prominently, with the History count inside the expandable history section.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Display separate counts for Active and Upcoming passes near the top of My passes. Show the Expired/Cancelled history count within or alongside its expandable section.
+- **Safeguards:** Counts must be derived from the same authoritative pass dataset and filters as the displayed records. Avoid double-counting passes across categories. Distinguish cancelled/refunded states where business rules require it. If counts fail to load, show an unavailable state rather than misleading zeroes.
+- **Still open:** Whether zero counts are shown, exact labels, and how loading/stale counts are presented.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
