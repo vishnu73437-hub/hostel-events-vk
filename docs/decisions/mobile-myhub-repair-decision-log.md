@@ -408,6 +408,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Status must come from authoritative session/account state, not client-side assumptions. Define exact status enum and precedence from backend schema. Never use a visual badge as an authorization control. Do not show contradictory combinations; if status cannot be established, show a neutral loading/unknown state rather than guessing.
 - **Still open:** Map existing database status values and guest-session semantics to user-facing labels; decide how suspended, pending, disabled, deleted, and expired sessions are handled; audit why the recording displayed GUEST alongside Super Admin/Volunteer context.
 
+
+### D7a — Feedback & surveys loading, timeout, and recovery
+- **Owner choice:** C — show a skeleton, a clear timeout/error state, Retry, and preserve previously loaded data when safe.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Display a non-blocking skeleton while live data loads. If the request exceeds an agreed timeout or fails, replace the indefinite loading state with a clear explanation and Retry action. Previously loaded data may remain visible with a stale-data timestamp/notice when safe and relevant.
+- **Safeguards:** Do not present stale data as live. Respect authorization and privacy when caching survey/feedback data. Distinguish empty results, permission denial, network failure, server failure, and timeout. Retry must be bounded/backoff-aware and must not create duplicate submissions.
+- **Still open:** Timeout threshold, skeleton layout, stale-data age limit, cache scope, and whether the page supports offline read-only mode.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
