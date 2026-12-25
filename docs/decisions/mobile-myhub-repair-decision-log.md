@@ -257,6 +257,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not expose a working scanner entry to unauthorized users. Never treat hiding/showing the shortcut as access control. Preserve scanner validation, ticket status checks, attendance logging, audit events, and existing QR security controls.
 - **Still open:** Exact shortcut placement, label/icon, whether it appears on all My Hub pages or only the Administrator overview, and desktop/tablet presentation.
 
+
+### D3b — Prominent QR Scanner shortcut placement
+- **Owner choice:** C — floating QR Scanner button near the bottom-right of the screen.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Provide an obvious floating shortcut for authorized scanner users, while retaining the normal QR Scanner destination inside Administrator navigation.
+- **Safeguards and layout constraints:** The floating action must not cover page content, registration actions, the fixed bottom navigation, browser/PWA controls, or device safe areas. It must reposition or adapt at narrow widths, landscape orientation, keyboard-open state, and when a modal/dialog is active. It must have an accessible text label/tooltip and keyboard focus. Hiding or showing it is not authorization; server-side scanner permission checks remain authoritative.
+- **Still open:** Whether the shortcut appears on every My Hub page or only relevant admin/volunteer pages; exact size, icon/label, offset, show/hide rules, and desktop/tablet behaviour. Check for conflicts with the existing bottom navigation before finalizing.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
