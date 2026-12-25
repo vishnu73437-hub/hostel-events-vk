@@ -412,7 +412,7 @@ document.addEventListener("click",async ev=>{
      if(!/^[0-9a-f-]{36}$/i.test(testObjectId)||intent.upload?.method!=="PUT")throw new Error("The authenticated upload-intent response was invalid.");
      const objectPath=objectPathFor(testObjectId);
      const authHeaders={"Authorization":"Bearer "+sessionToken(),"Content-Type":"image/png"};
-     const put=await fetch(EVENTHUB_WEB_API+objectPath,{method:"PUT",headers:authHeaders,body:png,cache:"no-store",...(options.signal?{signal:options.signal}:{})});
+     const put=await fetch(EVENTHUB_WEB_API+objectPath,{method:"PUT",headers:authHeaders,body:png,cache:"no-store"});
      const putResult=await put.json().catch(()=>({ok:false,message:"Upload returned an invalid response."}));
      if(!put.ok||putResult.ok===false){checks.authenticatedFileLifecycleFailure={status:put.status,response:putResult};publishChecks();const detail=putResult.verification?" Verification: "+JSON.stringify(putResult.verification):" Response: "+JSON.stringify(putResult);throw new Error("Authenticated B2 upload failed: "+(putResult.message||put.status)+detail);}
      const get=await fetch(EVENTHUB_WEB_API+objectPath,{method:"GET",headers:{"Authorization":"Bearer "+sessionToken(),"Accept":"image/png"},cache:"no-store"});
