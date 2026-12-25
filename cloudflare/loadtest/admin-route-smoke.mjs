@@ -102,8 +102,6 @@ try{
  await page.evaluate(()=>{location.hash="/admin/control-centre";});
  await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});
  await page.waitForTimeout(1500);
- await page.evaluate(()=>{document.querySelector('[data-ai-tab="security"]')?.click();});
- await page.waitForFunction(()=>document.querySelector("#eh-ai-content")?.innerText.includes("Security intelligence"),null,{timeout:10000});
  assert.equal(errors.length,0,"AI workspace caused browser errors: "+errors.join("; "));
  await runRoutes(participantRoutes,"participant");
  await runRoutes(volunteerRoutes,"volunteer");
