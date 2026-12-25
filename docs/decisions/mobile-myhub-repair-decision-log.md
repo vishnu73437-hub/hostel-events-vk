@@ -512,6 +512,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Counts must be derived from the same authoritative pass dataset and filters as the displayed records. Avoid double-counting passes across categories. Distinguish cancelled/refunded states where business rules require it. If counts fail to load, show an unavailable state rather than misleading zeroes.
 - **Still open:** Whether zero counts are shown, exact labels, and how loading/stale counts are presented.
 
+
+### D11c — Pass validity and event lifecycle semantics
+- **Owner choice:** C — determine pass validity from ticket status, event timing, and cancellation/refund state, displaying these as separate pieces of information.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Do not infer ticket validity from event-ended status alone. Present ticket state (e.g. valid/used/void), event timing (upcoming/ongoing/ended), and cancellation/refund state as distinct facts according to the existing business rules.
+- **Safeguards:** Preserve backend ticket state and scan validation as authoritative. Never reactivate, invalidate, or modify tickets merely to change their display. Keep counts consistent with the agreed category rules and distinguish cancelled, refunded, used, and expired where supported by the schema.
+- **Still open:** Exact existing status enums and precedence, event timezone rules, check-in window rules, and user-facing labels. Audit production schema/API before finalizing mapping.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
