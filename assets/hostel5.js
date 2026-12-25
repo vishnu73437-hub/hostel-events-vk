@@ -1619,7 +1619,8 @@ function workspaceLayout(role,path,content){
  const accountEmail=state.account?.email||"";
  const desc=state.lang==="ru"?(role==="guest"?"Ваши регистрации, пропуска и данные аккаунта.":role==="volunteer"?"Назначенные задачи, QR-отметка и посещение.":"Управление мероприятиями, регистрациями, билетами, волонтёрами и операциями платформы."):(role==="guest"?"Your registrations, passes and account details.":role==="volunteer"?"Assigned duties, QR check-in and attendance.":"Manage events, registrations, tickets, volunteers and platform operations.");
  const isOwnerControlCentre=role==="admin"&&path==="/admin/control-centre";
- const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(t(role))+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'</div></div>';
+ const workspaceLabel=role==="guest"?(state.lang==="ru"?"Личное":"Personal"):t(role);
+ const workspaceHead=isOwnerControlCentre?"":'<div class="workspace-head"><div><div class="eyebrow">'+safeText(workspaceLabel)+'</div><h2>'+safeText(roleTitle(role,path))+'</h2><p>'+desc+'</p></div><div class="toolbar">'+accountRoleIdentity(accountEmail)+'</div></div>';
  return '<div class="container page"><div class="workspace">'+roleSidebar(role,path)+'<div class="workspace-main">'+workspaceHead+content+'</div></div></div>'+footer();
 }
 function loadWorkspaceData(path){
