@@ -245,6 +245,8 @@ function qrArt(){
  return '<svg viewBox="0 0 23 23" role="img" aria-label="Decorative sample QR code"><rect width="23" height="23" rx="1" fill="#fff"/>'+cells.join("")+'</svg>';
 }
 function roleTitle(role,path){
+ const publicTitles={"/":"Home","/events":"events","/calendar":"calendar","/announcements":"news","/about":"about","/help":"help","/terms":"terms","/privacy":"privacy","/contacts":"contacts"};
+ if(path in publicTitles)return t(publicTitles[path]);
  if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");
  const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/pass-templates":"Pass templates","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
