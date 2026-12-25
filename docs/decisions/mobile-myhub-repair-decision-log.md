@@ -249,7 +249,6 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Route authorization remains server-side. Auto-expansion and scrolling are presentation behaviour only. The UI must not expose protected labels or links to users lacking the required role.
 - **Interaction detail still open:** Whether route-driven auto-expansion overrides a user's saved collapsed preference only while on an Administrator route, then restores the saved preference after leaving that route. Proposed default: temporarily open while on an Administrator route, restore the saved preference after leaving.
 
-
 ### D3a — QR Scanner placement
 - **Owner choice:** C — provide both a prominent shortcut and a normal tab inside Administrator navigation.
 - **Status:** Proposed; not approved for implementation.
@@ -497,8 +496,7 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Still open:** Whether to show a confirmation prompt, exact post-logout destination, and behaviour with unsaved form changes.
 
 
-### D11a — My passes organization and lifecycle
-- **Owner choice:** C — show Active and Upcoming passes first, with Expired/Cancelled passes in a separate expandable history section.
+### D11a — My passes organization and lifecycle- **Owner choice:** C — show Active and Upcoming passes first, with Expired/Cancelled passes in a separate expandable history section.
 - **Status:** Proposed; not approved for implementation.
 - **Expected behaviour:** Prioritize currently usable and future-valid passes. Keep expired and cancelled passes accessible in a clearly labelled, expandable history section.
 - **Safeguards:** Derive pass status from authoritative ticket/pass state and event timing rules. Do not equate event-ended with ticket-invalid unless the business rules say so. Counts must reconcile with the records in each section. Preserve refund/cancellation distinctions and ticket/QR access rules.
@@ -542,3 +540,11 @@ No design choice in this section is approved yet. Each decision will be marked P
 **Owner's follow-up choice (2026-12-25):** Option B — Personal row remains visible; Administrator workspace is expandable on mobile. Status remains Proposed, not approved for implementation.
 
 **Implementation gate:** These three choices are recorded as proposals only. No code, routes, permissions, API, database, or production deployment changes are authorized by this entry.
+
+### D12b — Overall mobile performance strategy
+- **Owner choice:** C — balance fast initial rendering with lightweight animation, lazy loading below the fold, and optimized assets.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Prioritize a fast first render and responsive interaction. Retain purposeful, lightweight animations where they do not delay content or controls. Lazy-load below-the-fold images and non-critical modules; optimize image dimensions/formats, fonts, scripts, and caching; reserve media dimensions to prevent layout shifts. Keep critical above-the-fold content, including the home hero, appropriately prioritized.
+- **Safeguards:** Respect `prefers-reduced-motion`; provide a usable experience when motion is reduced or unavailable. Do not lazy-load critical content or make essential actions wait for decorative effects. Preserve keyboard, screen-reader, contrast, and text-scaling support. Test on representative mobile devices and constrained/variable networks, including Russian-network conditions, and measure Largest Contentful Paint (LCP), Interaction to Next Paint (INP), and Cumulative Layout Shift (CLS). Do not introduce a VPN/proxy or change backend architecture as part of this visual/mobile repair decision.
+- **Still open:** Performance budgets and target thresholds, representative device/network test profiles, cache policy, and which animations are retained or removed.
+
