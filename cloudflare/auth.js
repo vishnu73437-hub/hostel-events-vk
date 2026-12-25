@@ -613,7 +613,9 @@ async function vkLaunch(data,request,env){
  if(!(reserved.meta?.changes>0))return fail("These VK launch parameters have already been used. Reopen the Mini App in VK.",409);
  if(currentAccount){
   const linked=await vkLinkIdentity(currentAccount,verified.subject,env);
-  return linked instanceof Response?linked:json(linked);
+  if(linked instanceof Response)return linked;
+  await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=? WHERE provider_subject=? AND consumed_at IS NULL").bind(now(),verified.subject).run();
+  return json(linked);
  }
  const identity=await env.DB.prepare("SELECT a.id,a.email,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='vk' AND i.provider_subject=?").bind(verified.subject).first();
  if(identity){
@@ -664,7 +666,7 @@ async function vkRegistrationVerify(data,request,env){
  const bumped=await env.DB.prepare("UPDATE account_vk_registrations SET attempts=attempts+1 WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? AND code_expires_at>? AND attempts<5")
   .bind(tokenHash,stamp,stamp).run();
  if(!(bumped.meta?.changes>0))return fail("VK registration or email verification code expired. Start again from VK.",401);
- if(await digest(tokenHash+":"+code)!==pending.code_hash)return fail("The email verification code is incorrect or expired.",401);
+ if(!vkConstantTimeEqual(await digest(tokenHash+":"+code),pending.code_hash))return fail("The email verification code is incorrect or expired.",401);
  const consumed=await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? AND code_expires_at>? AND code_hash=?")
   .bind(now(),tokenHash,stamp,stamp,pending.code_hash).run();
  if(!(consumed.meta?.changes>0))return fail("This VK registration challenge was already used. Start again from VK.",401);
