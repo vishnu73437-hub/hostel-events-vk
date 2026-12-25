@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check worker.js && node --check auth.js && node --check mfa-crypto.js && node --check session-expiry.js && node --check login.js && node --check web-api/worker.js && node --check web-api/super-admin-ai.js && node --check monitor/worker.js && node --check ../assets/super-admin-ai.js && node --check backup-crypto.js && node --check qrcode.mjs"
+    "check": "node --check worker.js && node --check auth.js && node --check mfa-crypto.js && node --check session-expiry.js && node --check login.js && node --check web-api/worker.js && node --check monitor/worker.js && node --check backup-crypto.js && node --check qrcode.mjs"
   },
   "engines": {
     "node": ">=22"
