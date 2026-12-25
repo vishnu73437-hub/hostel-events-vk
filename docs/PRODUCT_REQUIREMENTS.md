@@ -1,5 +1,7 @@
 # Product Requirements — KSMU Hostel 5 EventHub
 
+> **Scope update — 25 December 2026:** Super Admin AI assistant/dashboard/inference is retired and is not an active product requirement. See [the retirement decision](decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md). The Super Admin role, identity security and deterministic operations remain in scope.
+
 ## 1. Vision and goals
 
 Create a public-facing, bilingual event discovery and registration platform for KSMU Hostel 5. Visitors can discover public events without an account. Participants sign in to register and manage passes. Volunteers use an event-scoped dashboard and scanner. Admins manage only the events and capabilities explicitly assigned to them. The Primary Owner (the Super Admin role) controls the platform through the highest authorized permissions.
