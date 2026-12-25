@@ -248,7 +248,9 @@ GitHub Actions CI for migration 0019 commit `c90d05288f96bdbed8c2d383eab3f7b4eca
 - Therefore migrations 0017–0021, Auth/Web API Worker rollout, production MFA key configuration, Primary Owner authenticator enrollment and final production acceptance remain gated. Do not mark the eight phases complete until these runtime gates and rollback drills pass.
 
 
-### Cloudflare Workers AI inference health probe — 20 December 2026
+### [ARCHIVED — RETIRED] Former Cloudflare Workers AI inference health probe — 20 December 2026
+
+> Historical implementation note only. This probe and the AI feature it supported are retired; do not restore or deploy them. See the 25 December retirement decision.
 
 - Added a live Workers AI probe to the Primary Owner-only provider inventory.
 - Uses the currently documented Cloudflare-hosted model `@cf/zai-org/glm-4.7-flash` with a fixed, non-user-specific prompt and a four-token completion limit. The result text is not stored, returned or logged; the panel reports only response status and latency.
