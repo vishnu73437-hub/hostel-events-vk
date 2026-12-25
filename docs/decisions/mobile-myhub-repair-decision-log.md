@@ -400,6 +400,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Roles and primary-role designation must come from authoritative server-side account/session data. UI ordering and labels do not grant, remove, or elevate permissions. Do not infer a role from a page route, stale cache, or user-editable profile field. Handle accounts with no active role and with multiple equal-priority roles without inventing a hierarchy.
 - **Still open:** The source of truth for primary role, role priority rules (if any), how volunteer/event-scoped roles are shown, and how suspended/expired assignments are represented.
 
+
+### D6b — Account status versus role badges (GUEST label issue)
+- **Owner choice:** C — show a distinct account-status badge (e.g. Guest, Pending verification, Active, Suspended) separately from role badges.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Account lifecycle/status and assigned roles are presented as separate concepts. An authenticated active account may show Active status plus its primary/secondary roles; a genuine guest session shows Guest status without implying an authenticated account role.
+- **Safeguards:** Status must come from authoritative session/account state, not client-side assumptions. Define exact status enum and precedence from backend schema. Never use a visual badge as an authorization control. Do not show contradictory combinations; if status cannot be established, show a neutral loading/unknown state rather than guessing.
+- **Still open:** Map existing database status values and guest-session semantics to user-facing labels; decide how suspended, pending, disabled, deleted, and expired sessions are handled; audit why the recording displayed GUEST alongside Super Admin/Volunteer context.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
