@@ -18,6 +18,9 @@ const state = {
   cameraLoop: false,
   authEmail: "",
   telegramEmailRequested: false,
+  vkRegistrationToken: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-token")||"";}catch{return "";}})(),
+  vkRegistrationName: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-name")||"";}catch{return "";}})(),
+  vkLinkAfterLogin: (()=>{try{return sessionStorage.getItem("eventhub-vk-link-after-login")==="1";}catch{return false;}})(),
   mfaChallenge: null,
   mfaSetup: null,
   mfaRecoveryCodes: null,
@@ -565,7 +568,7 @@ async function accountRequest(path,data){
  const endpoint=EVENTHUB_WEB_API+"/auth/"+String(path||"").replace(/^\/+|\/+$/g,"");
  const response=await fetch(endpoint,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(data||{})});
  const payload=await response.json().catch(()=>({ok:false,message:"Invalid authentication response."}));
- if(!response.ok||payload.ok===false)throw new Error(payload.message||"Authentication could not be completed.");
+ if(!response.ok||payload.ok===false){const error=new Error(payload.message||"Authentication could not be completed.");error.code=payload.code||"";error.status=response.status;throw error;}
  if(payload.accessToken)saveSessionToken(payload.accessToken);
  return payload;
 }
@@ -601,7 +604,7 @@ async function apiRequest(path,options={},stepUpRetry=false){
   await apiRequest("/auth/mfa/step-up/verify",{method:"POST",body:{challengeToken:challenge.challengeToken,code:String(code).trim()}});
   return apiRequest(path,options,true);
  }
- if(response.status===401){saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();stopSessionKeepAlive();}
+ if(response.status===401&&!["/auth/vk/launch","/auth/vk/link"].includes(path)){saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();stopSessionKeepAlive();}
  if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
  return payload;
 }
@@ -1232,6 +1235,7 @@ if(form.id==="manual-scan"){
   if(kind==="mfa-challenge"){
    const result=await accountRequest("mfa/verify",{challengeToken:state.mfaChallenge?.token||"",code:String(fd.get("code")||"")});
    state.mfaChallenge=null;const ok=await refreshSession();if(!ok)throw new Error("The verified session could not be loaded.");
+   await completePendingVkLink();
    refreshWorkspaceCache();go(consumeReturnTo());render();toast(result.recoveryCodesRemaining<=3?"Signed in. Consider rotating your recovery codes.":(state.lang==="en"?"Signed in securely.":"Вход выполнен."));return;
   }
   if(kind==="mfa-enroll-confirm"){
@@ -1247,14 +1251,26 @@ if(form.id==="manual-scan"){
    const result=await accountRequest("login",{email,password:String(fd.get("password")||""),remember:true});
    if(await handleOwnerMfaGate(result))return;
    const ok=await refreshSession();if(!ok)throw new Error("The session could not be verified.");
+   await completePendingVkLink();
    refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"Signed in securely.":"Вход выполнен.");return;
   }
   if(kind==="signup"){
    if(fd.get("password")!==fd.get("confirm"))throw new Error(state.lang==="en"?"Passwords do not match.":"Пароли не совпадают.");
-   await accountRequest("register",{email,password:String(fd.get("password")),confirmPassword:String(fd.get("confirm")),fullName:String(fd.get("name")||""),phone:String(fd.get("phone")||"")});
+   const profile={email,password:String(fd.get("password")),confirmPassword:String(fd.get("confirm")),fullName:String(fd.get("name")||""),phone:String(fd.get("phone")||"")};
+   if(state.vkRegistrationToken){
+    try{await accountRequest("vk/register",{...profile,pendingToken:state.vkRegistrationToken});}
+    catch(error){if(error.code==="EMAIL_EXISTS"){state.vkLinkAfterLogin=true;try{sessionStorage.setItem("eventhub-vk-link-after-login","1");}catch{}go("/login");render();authNotice(error.message,"error");return;}throw error;}
+   }else await accountRequest("register",profile);
    state.authEmail=email;go("/verify-email");render();authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту.");return;
   }
   if(kind==="verify"){
+   if(state.vkRegistrationToken){
+    const authResult=await accountRequest("vk/verify",{pendingToken:state.vkRegistrationToken,email,code:String(fd.get("code")||"")});
+    clearVkRegistrationState();
+    if(await handleOwnerMfaGate(authResult))return;
+    const ok=await refreshSession();if(!ok)throw new Error("The VK session could not be verified.");
+    refreshWorkspaceCache();go(consumeReturnTo());render();toast(state.lang==="en"?"VK sign-in complete.":"Вход через VK выполнен.");return;
+   }
    await accountRequest("verify-email",{email,code:String(fd.get("code")||"")});state.authEmail=email;go("/login");render();authNotice(state.lang==="en"?"Email verified. You can now sign in.":"Почта подтверждена. Теперь вы можете войти.");return;
   }
   if(kind==="telegram-email"){
