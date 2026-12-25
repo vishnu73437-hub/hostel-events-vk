@@ -2370,3 +2370,31 @@ test("My Hub live data requests have a bounded timeout and abort the underlying 
   assert.ok(frontend.slice(loaderStart, loaderEnd).includes('workspaceRequest("/api/me/feedback")'));
   assert.ok(frontend.slice(loaderStart, loaderEnd).includes('workspaceRequest("/api/me/support")'));
 });
+
+
+test("QR scanner navigation and floating shortcut require an active scanner-capable workspace", () => {
+  const eventsStart = api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
+  const eventsEnd = api.indexOf('if(path==="/api/volunteer/scan"&&method==="POST")', eventsStart);
+  const eventsRoute = api.slice(eventsStart, eventsEnd);
+  assert.ok(eventsRoute.includes("1 AS scanner_enabled"));
+  assert.ok(eventsRoute.includes("json_each(s.permissions_json)"));
+  assert.ok(eventsRoute.includes("'qr.entry','qr.proof','qr.exit'"));
+  const navStart = frontend.lastIndexOf("function roleSidebar(role,path)");
+  const navEnd = frontend.indexOf("function accountRoleIdentity(accountEmail)", navStart);
+  const nav = frontend.slice(navStart, navEnd);
+  assert.ok(nav.includes("hasVolunteerScanner"));
+  assert.ok(nav.includes('item[0]!=="/volunteer/scan"||hasWebRole("admin")||hasVolunteerScanner'));
+  const volunteerStart = frontend.lastIndexOf("function workspaceVolunteer(path)");
+  const volunteerEnd = frontend.indexOf("function workspaceOrganizer(path)", volunteerStart);
+  const volunteer = frontend.slice(volunteerStart, volunteerEnd);
+  assert.ok(volunteer.includes("Number(e.scanner_enabled)===1"));
+  assert.ok(volunteer.includes("scannerPage(scannable"));
+  const shortcutStart = frontend.lastIndexOf("function workspaceScannerShortcut(role,path)");
+  const shortcutEnd = frontend.indexOf("function workspaceLayout(role,path,content)", shortcutStart);
+  const shortcut = frontend.slice(shortcutStart, shortcutEnd);
+  assert.ok(shortcut.includes('role==="admin"&&path==="/admin"'));
+  assert.ok(shortcut.includes('role==="volunteer"&&path==="/volunteer"'));
+  assert.ok(shortcut.includes('data-route="'+target+'"'));
+  assert.ok(css.includes(".scanner-fab{position:fixed"));
+  assert.ok(css.includes("bottom:calc(var(--eventhub-mobile-nav-height, 80px) + 16px)"));
+});
