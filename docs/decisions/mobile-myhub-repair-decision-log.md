@@ -376,6 +376,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Avoid layout flicker around breakpoints; preserve active destination visibility, keyboard focus, touch targets, and all authorized links. Test portrait and landscape tablet sizes and browser zoom.
 - **Still open:** Exact CSS/container breakpoints, hysteresis or transition rules, and whether the breakpoint is based on viewport width or navigation container width (preferred: container width).
 
+
+### D5a — Global header account menu contents
+- **Owner choice:** B — show profile, current roles, account settings, security/MFA, and Sign out.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Tapping the account control opens a compact, accessible account menu/panel containing profile information, the roles currently assigned to the account, account settings, security/MFA entry points, and Sign out.
+- **Safeguards:** Display roles from authoritative account/session data; never allow role changes or privilege escalation from this menu. MFA status must be accurate and sensitive recovery material must never be displayed casually. Sign out must revoke/use the existing secure logout flow and clear local account state safely.
+- **Still open:** Menu vs panel presentation, profile fields shown, exact settings destinations, MFA management flow, mobile dismissal behaviour, and whether account details open a dedicated profile page.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
