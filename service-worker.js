@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "eventhub-shell-";
-const CACHE = CACHE_PREFIX + "v28";
+const CACHE = CACHE_PREFIX + "v29";
 const SHELL = [
   "/",
   "/index.html",
