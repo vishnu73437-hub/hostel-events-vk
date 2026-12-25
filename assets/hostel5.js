@@ -412,7 +412,7 @@ document.addEventListener("click",async ev=>{
      if(!/^[0-9a-f-]{36}$/i.test(testObjectId)||intent.upload?.method!=="PUT")throw new Error("The authenticated upload-intent response was invalid.");
      const objectPath=objectPathFor(testObjectId);
      const authHeaders={"Authorization":"Bearer "+sessionToken(),"Content-Type":"image/png"};
-     const put=await fetch(EVENTHUB_WEB_API+objectPath,{method:"PUT",headers:authHeaders,body:png,cache:"no-store"});
+     const put=await fetch(EVENTHUB_WEB_API+objectPath,{method:"PUT",headers:authHeaders,body:png,cache:"no-store",...(options.signal?{signal:options.signal}:{})});
      const putResult=await put.json().catch(()=>({ok:false,message:"Upload returned an invalid response."}));
      if(!put.ok||putResult.ok===false){checks.authenticatedFileLifecycleFailure={status:put.status,response:putResult};publishChecks();const detail=putResult.verification?" Verification: "+JSON.stringify(putResult.verification):" Response: "+JSON.stringify(putResult);throw new Error("Authenticated B2 upload failed: "+(putResult.message||put.status)+detail);}
      const get=await fetch(EVENTHUB_WEB_API+objectPath,{method:"GET",headers:{"Authorization":"Bearer "+sessionToken(),"Accept":"image/png"},cache:"no-store"});
@@ -1026,6 +1026,12 @@ function renderCertificate(verificationCode){
  const certificate=lookup.certificate;
  return pageShell('<div class="glass panel" style="max-width:760px;margin:30px auto;padding:32px;text-align:center"><span class="badge success">'+(en?"VALID CERTIFICATE":"ПОДЛИННЫЙ СЕРТИФИКАТ")+'</span><div class="eyebrow" style="justify-content:center;margin-top:18px">KSMU HOSTEL 5 · EVENTHUB</div><h1 style="margin:18px 0">'+(en?"Certificate verified":"Сертификат подтверждён")+'</h1><p class="lead">'+(en?"This certificate was issued by EventHub and has not been revoked.":"Этот сертификат выдан EventHub и не был отозван.")+'</p><div class="stack" style="max-width:520px;margin:24px auto;text-align:left"><div class="list-item"><div class="list-main"><span>'+(en?"Participant":"Участник")+'</span><b>'+safeText(certificate.participant||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Event":"Мероприятие")+'</span><b>'+safeText(certificate.event||"")+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Issued":"Дата выдачи")+'</span><b>'+safeText(displayDateTime(certificate.issuedAt))+'</b></div></div><div class="list-item"><div class="list-main"><span>'+(en?"Verification code":"Код проверки")+'</span><b>'+safeText(certificate.verificationCode||code)+'</b></div></div></div><a class="btn btn-ghost" href="#/" data-route="/">'+safeText(t("goHome"))+'</a></div>');
 }
+async function workspaceRequest(path,timeoutMs=25000){
+ const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),Math.max(5000,Math.min(30000,Number(timeoutMs)||25000)));
+ try{return await apiRequest(path,{signal:controller.signal});}
+ catch(error){if(controller.signal.aborted)throw new Error(state.lang==="ru"?"Запрос занял слишком много времени. Проверьте подключение и повторите попытку.":"This request took too long. Check your connection and try again.");throw error;}
+ finally{window.clearTimeout(timer);}
+}
 function refreshWorkspaceCache(){state.passesError="";state.workspaceLoaded={};state.workspaceLoading={};state.workspaceErrors={};}
 let passesRefreshBusy=false,passWakeLock=null;
 async function acquirePassWakeLock(){try{if(navigator.wakeLock?.request){const lock=await navigator.wakeLock.request("screen");passWakeLock=lock;lock.addEventListener("release",()=>{if(passWakeLock===lock)passWakeLock=null;});}}catch{}}
@@ -1631,38 +1637,38 @@ function loadWorkspaceData(path){
    const passPath=path==="/me/pass"||path.startsWith("/me/pass/");
    if(passPath)state.passesError="";
    const needsRegistrations=path==="/me"||path==="/me/registrations"||path==="/me/pass"||path.startsWith("/me/pass/");
-   if(needsRegistrations){const p=await apiRequest("/api/me/registrations");state.registrations=p.registrations||[];}
-   if(path==="/me/certificates"){const c=await apiRequest("/api/me/certificates");state.certificates=c.certificates||[];}
+   if(needsRegistrations){const p=await workspaceRequest("/api/me/registrations");state.registrations=p.registrations||[];}
+   if(path==="/me/certificates"){const c=await workspaceRequest("/api/me/certificates");state.certificates=c.certificates||[];}
    if(path==="/me/notifications"){
-    const [inbox,prefs]=await Promise.all([apiRequest("/api/me/inbox"),apiRequest("/api/me/notification-preferences")]);
+    const [inbox,prefs]=await Promise.all([workspaceRequest("/api/me/inbox"),workspaceRequest("/api/me/notification-preferences")]);
     state.inbox=inbox.notifications||[];state.notificationPreferences=prefs.preferences||{email_enabled:1,inbox_enabled:1,reminders_enabled:1};
    }
    if(path==="/me/sessions"){
-    const sess=await apiRequest("/api/me/sessions");state.sessions=sess.sessions||[];
+    const sess=await workspaceRequest("/api/me/sessions");state.sessions=sess.sessions||[];
    }
    if(path==="/me/feedback"){
-    const feedback=await apiRequest("/api/me/feedback");state.feedbackEvents=feedback.events||[];
+    const feedback=await workspaceRequest("/api/me/feedback");state.feedbackEvents=feedback.events||[];
    }
    if(path.startsWith("/me/support")){
-    const p=await apiRequest("/api/me/support");state.supportThreads=p.threads||[];
+    const p=await workspaceRequest("/api/me/support");state.supportThreads=p.threads||[];
     const parts=path.split("/").filter(Boolean);state.supportThread=null;state.supportMessages=[];state.supportAttachments=[];
-    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];state.supportAttachments=d.attachments||[];}
+    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await workspaceRequest("/api/me/support/"+encodeURIComponent(parts[2]));state.supportThread=d.thread;state.supportMessages=d.messages||[];state.supportAttachments=d.attachments||[];}
    }
    if(passPath){
-    try{const passes=await apiRequest("/api/me/passes");state.passes=passes.passes||[];state.passesError="";}
+    try{const passes=await workspaceRequest("/api/me/passes");state.passes=passes.passes||[];state.passesError="";}
     catch(error){state.passes=state.passes||[];state.passesError=error.message||"The pass request failed.";}
    }
   };
  }else if(path.startsWith("/volunteer")){
   key="volunteer";
   job=async()=>{
-   try{const p=await apiRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];saveScanEventsCache("volunteer",state.volunteerEvents);}catch(error){if(navigator.onLine)throw error;state.volunteerEvents=loadScanEventsCache("volunteer");}
+   try{const p=await workspaceRequest("/api/volunteer/events");state.volunteerEvents=p.events||[];saveScanEventsCache("volunteer",state.volunteerEvents);}catch(error){if(navigator.onLine)throw error;state.volunteerEvents=loadScanEventsCache("volunteer");}
    await refreshRejectedScans();
    if(navigator.onLine)await flushOfflineScans();
    if(path==="/volunteer/attendance"&&state.volunteerEvents.length){
     const params=new URLSearchParams(location.hash.split("?")[1]||"");
     const eventId=params.get("eventId")||state.volunteerEvents[0].id;
-    const a=await apiRequest("/api/volunteer/attendance?eventId="+encodeURIComponent(eventId));
+    const a=await workspaceRequest("/api/volunteer/attendance?eventId="+encodeURIComponent(eventId));
     state.volunteerAttendance=a.attendance||[];state.volunteerAttendanceEventId=String(eventId);
    }
   };
@@ -1711,20 +1717,20 @@ function loadWorkspaceData(path){
     state.superAdminSettings=settings.settings||[];
     state.superAdminReviews=reviews.reviews||[];
    },   adminSummary:async()=>{
-    const [a,e,r]=await Promise.all([apiRequest("/api/admin/summary"),apiRequest("/api/admin/events"),apiRequest("/api/admin/registrations")]);
+    const [a,e,r]=await Promise.all([workspaceRequest("/api/admin/summary"),workspaceRequest("/api/admin/events"),workspaceRequest("/api/admin/registrations")]);
     state.adminSummary=a.summary;state.adminEvents=e.events||[];state.adminRegistrations=r.registrations||[];
    },
    adminFeedback:async()=>{
-    const [f,e]=await Promise.all([apiRequest("/api/admin/feedback"),apiRequest("/api/admin/events")]);
+    const [f,e]=await Promise.all([workspaceRequest("/api/admin/feedback"),workspaceRequest("/api/admin/events")]);
     state.adminFeedback=f.feedback||[];state.adminFeedbackSummaries=f.summaries||[];state.adminEvents=e.events||[];
    },
-   adminEvents:async()=>{const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];},
-   adminRegistrations:async()=>{const p=await apiRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
-   adminTickets:async()=>{const [e]=await Promise.all([apiRequest("/api/admin/events")]);state.adminEvents=e.events||[];const eventId=state.ticketEventId||String(state.adminEvents[0]?.id||"");state.ticketEventId=eventId;state.adminTicketTypes=eventId?(await apiRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[]:[];},
-   adminRoles:async()=>{const [r,e]=await Promise.all([apiRequest("/api/admin/roles"),apiRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
-   adminScan:async()=>{try{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}catch(error){if(navigator.onLine)throw error;state.adminScanEvents=loadScanEventsCache("admin");}await refreshRejectedScans();if(navigator.onLine)await flushOfflineScans();},
-   adminAnalytics:async()=>{const p=await apiRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
-   announcements:async()=>{const [p,t]=await Promise.all([apiRequest("/api/admin/announcements"),apiRequest("/api/admin/announcements/targeted")]);state.adminAnnouncements=p.announcements||[];state.targetedAnnouncements=t.announcements||[];},
+   adminEvents:async()=>{const p=await workspaceRequest("/api/admin/events");state.adminEvents=p.events||[];},
+   adminRegistrations:async()=>{const p=await workspaceRequest("/api/admin/registrations");state.adminRegistrations=p.registrations||[];},
+   adminTickets:async()=>{const [e]=await Promise.all([workspaceRequest("/api/admin/events")]);state.adminEvents=e.events||[];const eventId=state.ticketEventId||String(state.adminEvents[0]?.id||"");state.ticketEventId=eventId;state.adminTicketTypes=eventId?(await workspaceRequest("/api/admin/ticket-types?eventId="+encodeURIComponent(eventId))).ticketTypes||[]:[];},
+   adminRoles:async()=>{const [r,e]=await Promise.all([workspaceRequest("/api/admin/roles"),workspaceRequest("/api/admin/events")]);state.adminRoles=r.roles||[];state.adminEvents=e.events||[];},
+   adminScan:async()=>{try{const p=await workspaceRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}catch(error){if(navigator.onLine)throw error;state.adminScanEvents=loadScanEventsCache("admin");}await refreshRejectedScans();if(navigator.onLine)await flushOfflineScans();},
+   adminAnalytics:async()=>{const p=await workspaceRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
+   announcements:async()=>{const [p,t]=await Promise.all([workspaceRequest("/api/admin/announcements"),workspaceRequest("/api/admin/announcements/targeted")]);state.adminAnnouncements=p.announcements||[];state.targetedAnnouncements=t.announcements||[];},
    adminAttendance:async()=>{
     const q=new URLSearchParams(location.hash.split("?")[1]||"");
     if(q.get("eventId")&&!state.adminAttendanceEventId)state.adminAttendanceEventId=q.get("eventId");
@@ -1732,35 +1738,35 @@ function loadWorkspaceData(path){
     if(state.adminAttendanceEventId)params.set("eventId",state.adminAttendanceEventId);
     if(state.adminAttendanceCheckpoint)params.set("checkpoint",state.adminAttendanceCheckpoint);
     if(state.adminAttendanceQuery)params.set("q",state.adminAttendanceQuery);
-    const [p,e]=await Promise.all([apiRequest("/api/admin/attendance"+(params.toString()?"?"+params.toString():"")),apiRequest("/api/admin/events")]);
+    const [p,e]=await Promise.all([workspaceRequest("/api/admin/attendance"+(params.toString()?"?"+params.toString():"")),workspaceRequest("/api/admin/events")]);
     state.adminAttendance=p.attendance||[];state.adminAttendanceSummary=p.summary||null;state.adminEvents=e.events||[];
    },
-   adminAudit:async()=>{const params=new URLSearchParams();if(state.adminAuditQuery)params.set("q",state.adminAuditQuery);if(state.adminAuditAction)params.set("action",state.adminAuditAction);const p=await apiRequest("/api/admin/audit"+(params.toString()?"?"+params.toString():""));state.adminAudit=p.audit||[];},
-   emailTemplates:async()=>{const p=await apiRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
+   adminAudit:async()=>{const params=new URLSearchParams();if(state.adminAuditQuery)params.set("q",state.adminAuditQuery);if(state.adminAuditAction)params.set("action",state.adminAuditAction);const p=await workspaceRequest("/api/admin/audit"+(params.toString()?"?"+params.toString():""));state.adminAudit=p.audit||[];},
+   emailTemplates:async()=>{const p=await workspaceRequest("/api/admin/email-templates");state.emailTemplates=p.templates||[];},
    adminPassTemplates:async()=>{
-    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const p=await workspaceRequest("/api/admin/events");state.adminEvents=p.events||[];
     const isSuper=hasWebRole("super_admin"),available=state.adminEvents.filter(e=>e.status!=="archived");
     let scope=state.passTemplateScope||"";
     if(!scope){const first=available[0]||state.adminEvents[0];scope=isSuper&&!first?"global":(first?String(first.id):"");}
     state.passTemplateScope=scope;
     state.passTemplatePreviewBg="";state.passTemplatePreviewLogo="";state.passTemplatePreviewBgFile=null;state.passTemplatePreviewLogoFile=null;
     if(!scope){state.passTemplateData=null;return;}
-    const data=await apiRequest("/api/admin/pass-templates"+(scope==="global"?"":"?eventId="+encodeURIComponent(scope)));
+    const data=await workspaceRequest("/api/admin/pass-templates"+(scope==="global"?"":"?eventId="+encodeURIComponent(scope)));
     state.passTemplateData=data;
    },
    adminMedia:async()=>{
-    const p=await apiRequest("/api/admin/events");state.adminEvents=p.events||[];
+    const p=await workspaceRequest("/api/admin/events");state.adminEvents=p.events||[];
     const eventId=state.eventMediaEventId||String(state.adminEvents.find(e=>e.status!=="archived")?.id||"");state.eventMediaEventId=eventId;
     state.adminEventMedia=[];
-    if(eventId){const media=await apiRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];
+    if(eventId){const media=await workspaceRequest("/api/admin/events/"+encodeURIComponent(eventId)+"/media");state.adminEventMedia=media.media||[];
      await Promise.all(state.adminEventMedia.map(async item=>{try{const response=await fetch(EVENTHUB_WEB_API+"/api/admin/event-media/"+encodeURIComponent(item.id)+"/file",{headers:{"Authorization":"Bearer "+sessionToken()}});if(response.ok)item.previewUrl=URL.createObjectURL(await response.blob());}catch{}}));
     }
    },
    adminSupport:async()=>{
-    const [queue,roles,settings,guestRequests]=await Promise.all([apiRequest("/api/admin/support"),apiRequest("/api/admin/roles"),hasWebRole("super_admin")?apiRequest("/api/admin/support/settings"):Promise.resolve({settings:null}),apiRequest("/api/admin/support/guest-requests")]);
+    const [queue,roles,settings,guestRequests]=await Promise.all([workspaceRequest("/api/admin/support"),workspaceRequest("/api/admin/roles"),hasWebRole("super_admin")?workspaceRequest("/api/admin/support/settings"):Promise.resolve({settings:null}),workspaceRequest("/api/admin/support/guest-requests")]);
     state.adminSupportThreads=queue.threads||[];state.adminRoles=roles.roles||[];state.adminSupportSettings=settings.settings||null;state.adminGuestSupportRequests=guestRequests.requests||[];
     const parts=path.split("/").filter(Boolean);state.adminSupportThread=null;state.adminSupportMessages=[];state.adminSupportAssignmentHistory=[];state.adminSupportAttachments=[];
-    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await apiRequest("/api/admin/support/"+encodeURIComponent(parts[2]));state.adminSupportThread=d.thread;state.adminSupportMessages=d.messages||[];state.adminSupportAssignmentHistory=d.assignmentHistory||[];state.adminSupportAttachments=d.attachments||[];}
+    if(parts.length===3&&/^[0-9a-f-]{36}$/i.test(parts[2])){const d=await workspaceRequest("/api/admin/support/"+encodeURIComponent(parts[2]));state.adminSupportThread=d.thread;state.adminSupportMessages=d.messages||[];state.adminSupportAssignmentHistory=d.assignmentHistory||[];state.adminSupportAttachments=d.attachments||[];}
    }
   };
   job=jobs[key];
