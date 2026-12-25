@@ -394,7 +394,7 @@ function passView(r,qrToken,template,attendance){
 async function authProxy(request,env,url){
  const path=url.pathname.slice("/auth/".length);
  const oauthRedirect=/^oauth\/(google|telegram)\/(start|callback)$/.test(path);
- const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","mfa/enroll/start","mfa/enroll/confirm","mfa/verify","mfa/step-up/start","mfa/step-up/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback"]);
+ const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","mfa/enroll/start","mfa/enroll/confirm","mfa/verify","mfa/step-up/start","mfa/step-up/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback","vk/launch","vk/register","vk/verify","vk/link"]);
  if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
  const expectedMethod=oauthRedirect?"GET":"POST";
  if(request.method!==expectedMethod)return fail("Method not allowed.",405);
