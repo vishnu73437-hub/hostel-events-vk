@@ -265,6 +265,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards and layout constraints:** The floating action must not cover page content, registration actions, the fixed bottom navigation, browser/PWA controls, or device safe areas. It must reposition or adapt at narrow widths, landscape orientation, keyboard-open state, and when a modal/dialog is active. It must have an accessible text label/tooltip and keyboard focus. Hiding or showing it is not authorization; server-side scanner permission checks remain authoritative.
 - **Still open:** Whether the shortcut appears on every My Hub page or only relevant admin/volunteer pages; exact size, icon/label, offset, show/hide rules, and desktop/tablet behaviour. Check for conflicts with the existing bottom navigation before finalizing.
 
+
+### D3c — Floating QR Scanner visibility scope
+- **Owner choice:** C — show the floating shortcut only on pages where scanning is relevant, such as Administrator Overview and the Volunteer workspace.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Do not display the floating shortcut on unrelated personal pages or public pages. Show it only on an explicitly defined set of scanner-relevant routes for users with the corresponding scanner permission.
+- **Safeguards:** The route allowlist and server-side authorization must agree. The shortcut is a convenience only and must not imply that every Administrator or Volunteer automatically has scanner permission.
+- **Still open:** Exact route allowlist, role/permission matrix, and whether the shortcut is hidden while dialogs, keyboard, or other floating controls are active.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
