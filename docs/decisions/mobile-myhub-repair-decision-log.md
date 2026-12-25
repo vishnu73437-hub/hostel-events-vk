@@ -352,6 +352,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** The indicator must not resemble the active-tab underline or imply a selected destination. It must not consume excessive vertical space, obscure labels, or become the only way to scroll. Touch/trackpad/keyboard scrolling remains available. Respect reduced-motion preferences and high-contrast modes.
 - **Still open:** Whether fades appear only when additional content exists in that direction, indicator orientation/placement, RTL behaviour for Russian/other locales, and desktop presentation.
 
+
+### D4c — Tab label layout and compact labels
+- **Owner choice:** C — keep tab labels on one line, use compact icons where useful, and expose full names through accessible labels/tooltips.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Tabs do not wrap onto multiple lines. Use a recognizable icon with a concise visible label where it improves fit; retain the full destination name for assistive technology and an appropriate hover/focus tooltip.
+- **Safeguards:** Do not use icon-only navigation where meaning is ambiguous. Tooltips must also be available on keyboard focus and must not be the sole source of essential information. Do not truncate labels so severely that destinations become indistinguishable. Test long Russian translations, 320px viewports, text scaling, and RTL layouts where applicable.
+- **Still open:** Exact icon inventory, visible short-label wording, whether labels can be abbreviated in Russian, tooltip timing/placement, and desktop behaviour.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
