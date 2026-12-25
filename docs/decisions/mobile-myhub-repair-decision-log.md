@@ -464,6 +464,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Do not expose private/internal fields or QR credentials beyond the existing authorization rules. Registration ID must be displayed accurately and must not be treated as an authorization secret. Keep cards readable at narrow widths; move secondary event details into a well-structured secondary area rather than allowing overflow.
 - **Still open:** Exact definition of “important event details”, card field order, handling long event names/IDs, and which details are hidden behind expansion on 320px screens.
 
+
+### D9c — Registration detail presentation
+- **Owner choice:** C — full-screen details page on mobile and side panel on desktop.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Tapping a registration card opens a dedicated full-screen detail experience on mobile and a contextual side panel on desktop. Preserve deep-linking and browser back behaviour where compatible with existing routes.
+- **Safeguards:** Keep all existing registration/ticket permissions and actions unchanged. Side panel and full-screen view must expose the same authorized information. Preserve focus management, screen-reader announcements, safe-area spacing, and unsaved-change handling.
+- **Still open:** Tablet transition, whether desktop panel is dismissible by Escape/outside click, deep-link URL shape, and how the detail view behaves if the registration is no longer available.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
