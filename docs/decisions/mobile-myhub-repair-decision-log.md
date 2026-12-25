@@ -1,0 +1,182 @@
+# EventHub Mobile Navigation & My Hub Repair — Decision Log
+
+**Status:** Discussion / discovery only  
+**Implementation:** Not authorised yet  
+**Production changes:** None from this planning document
+
+## 1. Purpose
+
+Review the complete EventHub mobile navigation and My Hub experience as one connected product area. Agree the information architecture, behaviour, responsive layout, loading/error states, and acceptance tests before implementation.
+
+This is not a request to immediately redesign isolated buttons. Changes must preserve existing routes, role checks, registration/ticket operations, QR scanning, and Super Admin protection.
+
+## 2. Evidence from the supplied screen recording
+
+The following are visible symptoms, not yet verified root causes. They must be rechecked against the current production UI and code before implementation.
+
+### A. Top-level header navigation
+- The top navigation becomes cramped on mobile.
+- Labels such as My Hub can wrap unexpectedly.
+- Language/theme/account controls compete for horizontal space with role destinations.
+- Sign-out occupies additional header space.
+- The relationship between general navigation and role-specific destinations is not clear enough.
+
+### B. Scrollable My Hub / Admin tab bar
+This is distinct from the top-level header and must be audited separately.
+- The horizontal tab strip contains personal destinations and administrator destinations, including items such as My, Admin Overview, and QR Scanner.
+- Some tabs appear clipped at the viewport edges.
+- It is not sufficiently obvious that the strip has more items off-screen.
+- The selected tab and its underline/indicator may not remain aligned consistently.
+- The selected item may not be brought fully into view after navigation.
+- QR Scanner and other important role destinations can be difficult to discover.
+- The actual tab inventory, ordering, route mapping, and role visibility must be verified from source. The examples above are not an authoritative inventory.
+
+### C. Account identity and role presentation
+- The recording appeared to show a GUEST label while the account also displayed Super Admin and Volunteer context.
+- Confirm whether this is a role-resolution/display defect, stale client state, a guest-mode label, or a mismatch between API payload and UI rendering.
+- Do not infer or change actual permissions based on the label alone.
+
+### D. My Hub page states
+- Feedback & surveys appeared to remain at “Loading live data…”.
+- Support request history appeared blank without a clear empty/error explanation.
+- My passes showed a pass count alongside a message indicating that passes had ended; distinguish active, upcoming, expired, and cancelled states.
+- Determine whether each symptom is frontend state handling, API response, authorization, D1 availability, or genuinely empty data before changing code.
+
+### E. Mobile content layout
+- Registration table columns extended beyond the visible screen and important values were cut off.
+- Fixed bottom navigation appeared to overlap page content in some views.
+- Header and repeated sign-out controls consumed substantial vertical space.
+- The home hero image appeared delayed; verify whether this is loading behaviour, caching, network performance, or an asset issue.
+
+## 3. Workstreams to discuss
+
+### Workstream 1 — Navigation architecture
+Decide how these layers should relate:
+1. Global/top-level navigation.
+2. Personal My Hub navigation.
+3. Role-specific navigation (e.g. Volunteer and Administrator).
+4. Page-local actions and controls.
+
+Questions:
+- Which destinations belong in the top-level header?
+- Should My Hub personal tabs and administrator tabs be separated into sections?
+- Should role destinations live in a horizontal tab strip, grouped menu, drawer, or a combination?
+- Which destinations must be one-tap accessible on mobile (candidate: QR Scanner)?
+- Should desktop and mobile use different navigation patterns while preserving the same routes and permission model?
+
+### Workstream 2 — Horizontal My Hub / Admin tab strip
+Inspect and decide:
+- Exact tab inventory and order.
+- Whether personal and administrator tabs are visually grouped or separated.
+- Active-tab styling and underline/indicator geometry.
+- Whether navigation automatically scrolls the active tab into view.
+- Scroll cues (edge fade, partial next-tab reveal, arrows, or another accessible cue).
+- Keyboard, touch, mouse, and screen-reader behaviour.
+- Whether the bar is sticky and how it interacts with the global header and page scroll.
+- How long labels and Russian translations are handled without wrapping or truncation that hides meaning.
+
+### Workstream 3 — Role and account identity
+- Trace the source of the displayed GUEST label.
+- Compare the /api/me and session role data with frontend role-state and cached state.
+- Define precedence and presentation when an account has multiple roles.
+- Preserve server-side authorization as the only authority; frontend labels are not permissions.
+- Define how role switching (if supported) should be represented without granting or removing roles.
+
+### Workstream 4 — Loading, empty, and failure states
+For Feedback & surveys, Support history, and other data-backed My Hub pages, define:
+- Loading skeleton/spinner and maximum expected wait before showing a recoverable error.
+- Empty state with a clear explanation and next action.
+- Retry behaviour.
+- Permission-denied state.
+- Network/database unavailable state.
+- Stale cached data behaviour, where safe.
+- Instrumentation needed to distinguish frontend waiting from API/backend failure.
+
+### Workstream 5 — Tables, fixed navigation, and responsive content
+Decide:
+- Mobile table strategy: responsive cards, priority columns + detail view, or contained horizontal scrolling.
+- Which fields must remain visible without scrolling.
+- Sticky/fixed bottom navigation behaviour.
+- Safe-area and bottom content padding so no content or actions are obscured.
+- Whether repeated sign-out controls should be consolidated into the account menu.
+- Treatment of long event names, dates, status chips, ticket types, and action buttons.
+
+### Workstream 6 — Pass status and visual hierarchy
+Define clear states and labels for:
+- Active
+- Upcoming
+- Expired/ended
+- Cancelled/refunded (where applicable)
+
+Ensure counts and page messages are consistent with underlying pass records and event dates.
+
+### Workstream 7 — Performance and assets
+- Measure hero image loading and layout shift.
+- Inspect image sizes, formats, caching, service-worker behaviour, and slow-network performance.
+- Avoid treating a delayed image as a styling-only issue.
+
+## 4. Non-negotiable safeguards
+
+- Do not remove or rename existing routes without an explicit decision and compatibility plan.
+- Do not alter roles, role grants, permission checks, or account ownership.
+- Do not weaken Super Admin MFA, session validation, or server-side authorization.
+- Do not change QR scanner verification, ticket validity, registration, attendance, or payment logic as part of a navigation-only fix.
+- Do not trust frontend role labels as authorization.
+- Do not silently hide destinations a user is authorized to access.
+- Preserve English and Russian content and test long translations.
+- Preserve PWA behaviour, browser back navigation, mobile safe areas, and existing session handling.
+- Do not deploy experimental layouts directly to production.
+
+## 5. Proposed discovery and acceptance plan
+
+Before writing implementation code:
+1. Inspect the current production screenshots/recording and source implementation.
+2. Build an authoritative inventory of every navigation item, route, role requirement, and page-local action.
+3. Trace the GUEST label and each persistent loading/blank state to its API and frontend state owner.
+4. Agree desktop, tablet, and mobile navigation behaviour.
+5. Produce a final text wireframe / navigation specification for approval.
+6. Write acceptance criteria and a regression matrix.
+7. Only then create implementation PR(s).
+
+### Proposed test matrix
+- Narrow mobile viewport (320–360 CSS px).
+- Typical mobile viewport (390–430 CSS px).
+- Tablet and desktop.
+- English and Russian.
+- Touch, keyboard, and screen-reader navigation.
+- PWA installed mode and ordinary browser mode.
+- User with personal access only.
+- User with Volunteer access.
+- Administrator.
+- Super Admin with MFA enabled.
+- Multiple roles on the same account.
+- Long tab labels and large text / zoom.
+- Slow network, offline transition, API 4xx/5xx, empty result, and retry.
+- Browser back/forward and direct deep links.
+- QR scanner access and existing registration/ticket workflows.
+
+## 6. Decision register
+
+No design choice in this section is approved yet. Each decision will be marked Proposed, Agreed, or Rejected, with a date and rationale.
+
+| ID | Decision | Status |
+|---|---|---|
+| D1 | Overall navigation architecture (global vs personal vs role destinations) | Open |
+| D2 | Mobile treatment of the My Hub / Admin horizontal tab strip | Open |
+| D3 | Exact tab inventory, order, and QR Scanner prominence | Open |
+| D4 | Active-tab visibility, scroll cue, and sticky behaviour | Open |
+| D5 | Top header controls and account/sign-out placement | Open |
+| D6 | Role label and multi-role presentation | Open |
+| D7 | Feedback & surveys loading/empty/error behaviour | Open |
+| D8 | Support request history states | Open |
+| D9 | Mobile registration table presentation | Open |
+| D10 | Bottom navigation and safe-area behaviour | Open |
+| D11 | Pass lifecycle labels and counts | Open |
+| D12 | Hero image and slow-network performance | Open |
+| D13 | Accessibility, localization, and browser/PWA acceptance criteria | Open |
+| D14 | Release structure, rollback plan, and deployment gates | Open |
+
+## 7. Change history
+
+- Initial draft created during discussion phase after review of the supplied mobile recording.
+- No implementation or production changes are authorised by this document.
