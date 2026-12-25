@@ -112,3 +112,27 @@ The deployed Web API Worker uses Smart Placement. Production D1 is EU-jurisdicti
 ## Exit criteria
 
 This audit is complete as a source/configuration assessment. The repair is not complete until V06–V14 acceptance tests pass, authenticated production reproduction is completed, accessibility and EN/RU checks are recorded, and the release gate is satisfied. A code commit alone does not resolve an issue.
+
+
+## Decision-log traceability and authorization boundary
+
+**Source of owner decisions:** [Mobile My Hub repair decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md). The decision log is maintained on its own branch and remains the source of truth for owner choices. This audit branch does not replace or rewrite it.
+
+**Status rule:** The decision log records proposed owner choices, not implementation authorization. All D-series choices remain proposed unless the source decision log is explicitly updated by the owner. This audit/backlog update authorizes documentation traceability only; it does not authorize application-code changes, production configuration changes, merges, or deployment.
+
+| Audit issue | Decision-log traceability | Scope / implementation constraint |
+|---|---|---|
+| V06 Support history | D8a, D8b | Distinguish genuine empty results from loading, authorization and request failures; retry must preserve account scoping. |
+| V07 Registration table | D9a, D9b, D9c | Mobile cards and accessible detail view; retain desktop table and existing registration actions. |
+| V08 Bottom navigation | D10a, D10b | Safe-area-aware clearance and visibility rules; verify real device/browser/PWA states. |
+| V09 Duplicate account controls | D5a, D5b, D5c; D1 | One canonical account-menu sign-out; preserve session revocation and account actions. |
+| V10 Pass lifecycle | D11a, D11b, D11c | Counts and lifecycle labels must use authoritative status/date/timezone semantics; do not alter QR validation. |
+| V11 Hero image | D12a, D12b | Verify asset and request behaviour; measure before adding preload; preserve intrinsic sizing and above-fold priority. |
+| V12 Mobile navigation height | D1, D2, D2d, D2e, D5a, D5b, D10a | Coordinate compact header, grouped navigation and bottom-nav clearance across mobile/tablet/desktop. |
+| V13 Russian labels/localization | V13, D4c, D13a, D13b | Keep full accessible names; validate reviewed EN/RU labels, text scaling and accessibility coverage. |
+| V14 Role-workspace discoverability | V14, D2, D2a, D2b, D2c, D2d, D2e, D6a, D6b | Group Personal/Volunteer/Administrator destinations without changing routes, role grants or server authorization. |
+| Release and accessibility gates | D13a, D13b, D13c, D14 | Apply severity/remediation and staged-release controls; owner approval and evidence remain required before production. |
+
+**Identifier clarification:** V01–V14 are observed video/audit issue IDs. D1–D14 and their lettered subdecisions are entries in the separate owner decision log. They are different identifier namespaces; a V-number is not a D-number.
+
+**Unmapped/open scope:** V01–V05 are outside this V06–V14 repair audit and must not be inferred as resolved by E12. D13c still has open governance details recorded in the source log. Any new owner choice must be added to the source decision log first, then cross-referenced here.
