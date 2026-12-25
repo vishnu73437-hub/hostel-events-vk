@@ -2335,3 +2335,19 @@ test("My Hub support conversation distinguishes loading, failure and missing rec
   assert.ok(support.includes("loadingPanel()"));
   assert.ok(support.includes('data-action="retry-support"'));
 });
+
+
+test("Participant workspace label is distinct from account roles and never implies Guest authorization", () => {
+  const start = frontend.lastIndexOf("function workspaceLayout(role,path,content)");
+  const end = frontend.indexOf("function loadWorkspaceData(path)", start);
+  const layout = frontend.slice(start, end);
+  assert.ok(layout.includes('const workspaceLabel=role==="guest"?(state.lang==="ru"?"Личное":"Personal"):t(role)'));
+  assert.ok(layout.includes("safeText(workspaceLabel)"));
+  const identityStart = frontend.lastIndexOf("function accountRoleIdentity(accountEmail)");
+  const identityEnd = frontend.indexOf("function workspaceLayout(role,path,content)", identityStart);
+  const identity = frontend.slice(identityStart, identityEnd);
+  assert.ok(identity.includes('visibleRoles.push("Super Admin")'));
+  assert.ok(identity.includes('visibleRoles.push("Admin")'));
+  assert.ok(identity.includes('visibleRoles.push("Volunteer")'));
+  assert.ok(identity.includes('visibleRoles.push("Participant")'));
+});
