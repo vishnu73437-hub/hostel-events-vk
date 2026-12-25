@@ -280,6 +280,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Expected behaviour:** Use an icon plus text label so the action is understandable without relying on icon recognition alone. Preserve adequate touch target size, readable contrast, and keyboard/screen-reader naming.
 - **Still open:** Exact dimensions, visual style, localized label (including Russian), placement offsets, and responsive behaviour when screen space is constrained.
 
+
+### D3e — Floating QR Scanner positioning
+- **Owner choice:** C — automatically reposition the floating button to avoid bottom navigation, dialogs, and other controls.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** The shortcut should remain reachable without covering content or competing actions. Its placement adapts to viewport size, device safe areas, bottom navigation height, open dialogs/sheets, and other floating controls.
+- **Safeguards:** Do not hide or obstruct critical actions. If no safe position exists (e.g. keyboard open or constrained landscape viewport), temporarily hide the shortcut while keeping the normal QR Scanner navigation route available to authorized users.
+- **Still open:** Exact collision/visibility rules, animation, keyboard-open behaviour, landscape behaviour, and desktop positioning.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
