@@ -488,6 +488,14 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Safeguards:** Define an explicit route-level allowlist for full-screen experiences; do not hide navigation based on fragile URL substring checks. Ensure clear Back/Close navigation and preserve browser history. The QR Scanner must retain its own Pause/Stop controls and safe exit. Recompute content viewport and floating-action placement when navigation is hidden/restored.
 - **Still open:** Exact route allowlist, tablet/desktop rules, transition animation, and whether immersive mode is ever appropriate for camera scanning.
 
+
+### D5c — Sign out control placement
+- **Owner choice:** B — keep Sign out only inside the account menu.
+- **Status:** Proposed; not approved for implementation.
+- **Expected behaviour:** Remove duplicated Sign out controls from the global header and My Hub page content. Provide one consistent Sign out action in the account menu/panel.
+- **Safeguards:** Use the existing secure logout/session-revocation flow. Confirm only if the current product flow requires it; do not introduce unnecessary friction. Clear account-scoped cached data and preferences as specified, and return to the appropriate public/login route. Do not change session expiry or MFA policy.
+- **Still open:** Whether to show a confirmation prompt, exact post-logout destination, and behaviour with unsaved form changes.
+
 ### Still to decide for Phase 1
 - Exact compact-header layout and breakpoint behaviour.
 - Whether Volunteer and Administrator workspaces appear as separate groups, menus, or role selectors.
