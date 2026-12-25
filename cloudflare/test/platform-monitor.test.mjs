@@ -41,6 +41,6 @@ test("Owner alert email outbox is dispatched every minute by the existing Web AP
  assert.match(apiWorker,/eventhub_ops_alert_email_outbox/);
  assert.doesNotMatch(source,/eventhub_ai_alert_email_outbox|ai-platform-alert/);
  assert.doesNotMatch(apiWorker,/processAiAlertEmailOutbox|eventhub_ai_alert_email_outbox/);
- assert.match(retirementMigration,/ALTER TABLE eventhub_ai_alert_email_outbox[\\s\\S]*RENAME TO eventhub_ops_alert_email_outbox/);
+ assert.ok(retirementMigration.includes("ALTER TABLE eventhub_ai_alert_email_outbox") && retirementMigration.includes("RENAME TO eventhub_ops_alert_email_outbox"));
  assert.match(retirementMigration,/DROP INDEX IF EXISTS idx_eventhub_ai_alert_email_outbox_due/);
 });
