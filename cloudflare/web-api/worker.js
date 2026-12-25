@@ -4,6 +4,7 @@ import { computeSessionExpiry, shouldTouchSession } from "../session-expiry.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
 const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
+const HSTS = "max-age=31536000; includeSubDomains";
 const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
@@ -92,6 +93,7 @@ function cors(request,headers={}) {
   h.set("Referrer-Policy","strict-origin-when-cross-origin");
   h.set("Permissions-Policy","camera=(), microphone=(), geolocation=(), payment=()");
   h.set("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'");
+  h.set("Strict-Transport-Security",HSTS);
   return h;
 }
 async function account(request,env){
@@ -3185,8 +3187,13 @@ async function runTrackedOperation(env,automationKey,work,track=true){
 }
 
 export default {async fetch(request,env){
+ const requestUrl=new URL(request.url);
+ if(requestUrl.protocol==="http:"){
+  const secureUrl=new URL(request.url);secureUrl.protocol="https:";
+  return new Response(null,{status:308,headers:{"Location":secureUrl.toString(),"Strict-Transport-Security":HSTS,"Cache-Control":"no-store"}});
+ }
  const origin=request.headers.get("Origin");
- if(origin&&origin!==ORIGIN)return fail("Origin not allowed.",403);
+ if(origin&&origin!==ORIGIN){const denied=fail("Origin not allowed.",403);return new Response(denied.body,{status:denied.status,headers:cors(request,denied.headers)});}
  if(request.method==="OPTIONS"){if(origin!==ORIGIN)return fail("Origin not allowed.",403);return new Response(null,{status:204,headers:cors(request,{"Cache-Control":"no-store"})});}
  try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
  catch(error){console.error("EventHub web API error:",error?.message||"unknown");return fail("The service could not complete this request.",500);}
