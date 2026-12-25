@@ -261,7 +261,7 @@ test("Organizer endpoints cannot authorize Organizer users and legacy invitation
 test("Admins and Super Admins can open the QR scanner for any active event", () => {
   assert.ok(frontend.includes('["/admin/scan","▣","scanner"]'));
   assert.ok(frontend.includes('if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");'));
-  assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(state.volunteerEvents||[],"No active assigned event is available for check-in.");'));
+  assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(scannable,"No active event with QR-scanning permission is available for check-in.");'));
   assert.ok(frontend.includes('adminScan:async()=>{try{const p=await apiRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}'));
   assert.ok(!frontend.includes('"/me/scan"'));
   const eventsStart=api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
@@ -579,7 +579,7 @@ test("audit and attendance export are connected to the active administrator work
   const admin = frontend.lastIndexOf("function workspaceAdmin(path)");
   assert.ok(frontend.slice(sidebar).includes('["/admin/audit","◷","auditLog"]'));
   assert.ok(frontend.slice(loader).includes('path==="/admin/audit"?"adminAudit"'));
-  assert.ok(frontend.slice(loader).includes('apiRequest("/api/admin/audit"'));
+  assert.ok(frontend.slice(loader).includes('workspaceRequest("/api/admin/audit"'));
   assert.ok(frontend.slice(admin).includes('if(path==="/admin/audit")'));
   assert.ok(frontend.slice(admin).includes('data-action="export-attendance"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/export/attendance.csv"') || frontend.includes('"/api/admin/export/attendance.csv"'));
@@ -701,7 +701,7 @@ test("guest workspace cache keys follow the active My Hub tab and My passes uses
   const renderBlock=frontend.slice(renderStart,frontend.indexOf("function renderGuestSupport(path){",renderStart));
   assert.ok(guestLoader.includes('key=(path.startsWith("/me/support")?"guestSupport:":"guest:")+path;'));
   assert.ok(renderBlock.includes('role==="guest"?(path.startsWith("/me/support")?"guestSupport:":"guest:")+path:'));
-  assert.ok(guestLoader.includes('apiRequest("/api/me/passes")'));
+  assert.ok(guestLoader.includes('workspaceRequest("/api/me/passes")'));
   assert.ok(guestLoader.includes('state.passesError=error.message||"The pass request failed."'));
   assert.ok(!guestLoader.includes('Promise.allSettled(approved.map(reg=>apiRequest("/api/me/pass/"'));
   assert.ok(frontend.includes('data-action="refresh-passes"'));
@@ -877,7 +877,7 @@ test("staff invitations, shifts and certificate controls call live API routes", 
 });
 
 test("analytics dashboard and exports use aggregate API data rather than sample metrics", () => {
-  assert.ok(frontend.includes('apiRequest("/api/admin/analytics")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/admin/analytics")'));
   assert.ok(frontend.includes('data-action="export-analytics"'));
   assert.ok(frontend.includes('data-action="print-analytics"'));
   assert.ok(frontend.includes("state.adminAnalytics"));
@@ -1236,7 +1236,7 @@ test("Support Inbox is wired to Guest and Admin routes and real API form handler
     assert.ok(frontend.includes('data-form="'+form+'"'));
     assert.ok(frontend.includes('kind==="'+form+'"'));
   }
-  assert.ok(frontend.includes('apiRequest("/api/me/support"'));
+  assert.ok(frontend.includes('workspaceRequest("/api/me/support"'));
   assert.ok(frontend.includes('apiRequest("/api/admin/support"'));
   assert.ok(frontend.includes('internalOnly:fd.has("internalOnly")'));
 });
@@ -1525,7 +1525,7 @@ test("Volunteer dashboard uses live assignment APIs and keeps the QR scanner, no
   const end=frontend.indexOf("function workspaceOrganizer(path)",start);
   assert.ok(start>=0&&end>start);
   const volunteer=frontend.slice(start,end);
-  assert.ok(frontend.includes('apiRequest("/api/volunteer/events")'));
+  assert.ok(frontend.includes('workspaceRequest("/api/volunteer/events")'));
   assert.ok(volunteer.includes("state.volunteerEvents||[]"));
   assert.ok(!volunteer.includes("state.volunteerShifts"));
   assert.ok(!volunteer.includes("shifts.length"));
@@ -1603,7 +1603,7 @@ test("Guest feedback screens, Admin moderation and public event reviews use the 
   const sidebar = frontend.slice(sidebarStart, sidebarEnd);
   assert.ok(sidebar.includes('["/me/feedback","✧","feedback"]'));
   assert.ok(sidebar.includes('["/admin/feedback","✧","feedback"]'));
-  assert.ok(sidebar.includes('item[0]!=="/admin/storage"||hasWebRole("super_admin")'));
+  assert.ok(sidebar.includes('if(hasWebRole("super_admin"))admin.push(["/admin/storage"'));
   const adminStart = frontend.lastIndexOf("function workspaceAdmin(path){");
   const adminEnd = frontend.indexOf("function renderEventDetail(id){", adminStart);
   const admin = frontend.slice(adminStart, adminEnd);
@@ -2247,7 +2247,7 @@ test("My Hub data failures never masquerade as empty states and can be retried",
   const loaderEnd = frontend.indexOf("function renderSuperAdminControlCentre()", loaderStart);
   const loader = frontend.slice(loaderStart, loaderEnd);
   assert.ok(loader.includes('const needsRegistrations=path==="/me"||path==="/me/registrations"||path==="/me/pass"||path.startsWith("/me/pass/")'));
-  assert.ok(loader.includes('if(needsRegistrations){const p=await apiRequest("/api/me/registrations")'));
+  assert.ok(loader.includes('if(needsRegistrations){const p=await workspaceRequest("/api/me/registrations")'));
   assert.ok(frontend.includes("function workspaceErrorPanel(key)"));
   assert.ok(frontend.includes('data-action="retry-workspace"'));
   assert.ok(frontend.includes('failed&&!path.startsWith("/me/support")?workspaceErrorPanel(key)'));
@@ -2394,7 +2394,7 @@ test("QR scanner navigation and floating shortcut require an active scanner-capa
   const shortcut = frontend.slice(shortcutStart, shortcutEnd);
   assert.ok(shortcut.includes('role==="admin"&&path==="/admin"'));
   assert.ok(shortcut.includes('role==="volunteer"&&path==="/volunteer"'));
-  assert.ok(shortcut.includes('data-route="'+target+'"'));
+  assert.ok(shortcut.includes("data-route=\"'+target+'\""));
   assert.ok(css.includes(".scanner-fab{position:fixed"));
   assert.ok(css.includes("bottom:calc(var(--eventhub-mobile-nav-height, 80px) + 16px)"));
 });
@@ -2412,8 +2412,8 @@ test("Workspace navigation uses compact English and Russian labels with full acc
   assert.ok(nav.includes("workspaceNavCompactLabel(item[2])"));
   assert.ok(nav.includes("workspace-nav-label-full"));
   assert.ok(nav.includes("workspace-nav-label-compact"));
-  assert.ok(nav.includes('aria-label="'+safeText(full)+'"'));
-  assert.ok(nav.includes('title="'+safeText(full)+'"'));
+  assert.ok(nav.includes("aria-label=\"'+safeText(full)+'\""));
+  assert.ok(nav.includes("title=\"'+safeText(full)+'\""));
   assert.ok(css.includes(".workspace-nav-label-compact{display:none}"));
   assert.ok(css.includes(".workspace-nav-label-full{display:none}"));
 });
