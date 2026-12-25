@@ -1,0 +1,114 @@
+# EventHub Mobile My Hub Repair — Engineering Audit
+
+**Audit date:** 2026-12-25  
+**Audited source:** main at c172440b61da09aae957c3431c708821211df949  
+**Implementation branch:** implementation/mobile-myhub-repair-audit  
+**Status:** Static source and deployed-configuration audit complete; authenticated browser acceptance pending.  
+**Production changes:** None. No production Worker settings, D1 rows, migrations, secrets, or GitHub Pages deployment were changed.
+
+## Executive summary
+
+The repair decisions are not implemented yet. The repository already has a vanilla-JavaScript frontend, account-scoped Cloudflare APIs, D1, responsive browser smoke tests, Worker contract tests, and a GitHub Pages release workflow. The repair should extend these systems rather than introduce a new framework or replace the API.
+
+Confirmed source defects include support-history failure handling, mobile registration-table overflow, duplicated sign-out controls, pass count/category semantics, role-workspace navigation, and late hero-image discovery. Bottom navigation has safe-area rules but still relies on fixed positioning and hard-coded clearance. English/Russian dictionaries exist, but responsive short-label handling is absent.
+
+The deployed Web API Worker uses Smart Placement. Production D1 is EU-jurisdictioned and running in EEUR. Worker logs and traces are disabled in the deployed settings/architecture view. This is an observability gap, not proof of API failure.
+
+## Verified baseline
+
+### GitHub frontend and CI
+
+- Static GitHub Pages frontend; primary source files are index.html, assets/hostel5.js and assets/hostel5.css.
+- Main application JavaScript is approximately 416 KB; stylesheet approximately 97 KB; hero WebP approximately 118 KB.
+- renderHome() inserts the hero image after the main application JavaScript executes. The image has intrinsic dimensions and fetchpriority="high", but index.html has no HTML preload for it.
+- Existing CI uses Node.js 22, Worker syntax/contract tests, and Playwright Chromium/WebKit browser smoke tests. Pages deployment runs on pushes to main; PRs validate but do not deploy.
+- The main branch has branch protection disabled and no required status checks. A direct push can trigger the production Pages workflow without an enforced PR review gate.
+- No dedicated accessibility automation workflow was found in the inspected workflow set.
+
+### Cloudflare and D1
+
+- Deployed Workers: eventhub-web-api and eventhub-vk.
+- Web API Worker has Smart Placement and binds production D1 plus the separate restore-rehearsal D1. The auth Worker binds production D1 and is called through a service binding.
+- Production D1 eventhub-db reports EU jurisdiction, EEUR execution region, and read replication mode auto.
+- Deployed Worker settings report Logpush disabled; the architecture view reports logs and traces disabled. No observability setting was changed.
+- Source contains account-scoped GET /api/me/support and GET /api/me/passes endpoints. Support history is filtered by authenticated account ID; the passes endpoint returns approved registrations only.
+- Read-only aggregate D1 checks observed 1 support thread, 2 registrations (1 approved and 1 cancelled), 0 feedback records and 0 published active events. These are global counts and do not identify which account owns any record.
+- All D1 checks were read-only. No rows were written.
+
+## Issue-by-issue findings
+
+| ID | Verified source/configuration finding | Engineering consequence |
+|---|---|---|
+| V06 Request history | loadWorkspaceData() stores a load error, but renderWorkspace() still renders the participant page. renderGuestSupport() then renders the empty state from an empty in-memory array. The loader refuses to run again while workspaceErrors[key] remains set. The current error notice has no retry action. | Failed requests can appear alongside a false “no requests” state, with no reliable retry. Keep API account scoping; make loading, genuine empty, unauthorized, network/timeout and server-error states mutually exclusive. |
+| V07 Registrations table | Mobile CSS keeps table min-width: 620px inside a horizontal-scroll wrapper; participant registrations still use a multi-column table. | Direct source explanation for mobile overflow/cut-off. Implement mobile summary cards and full details on tap; retain desktop table where suitable. |
+| V08 Bottom navigation | .mobile-bottom is fixed and has multiple CSS definitions. .page uses fixed 104px plus safe-area bottom padding, not the actual rendered navigation height. | Safe-area support exists, but clearance is not dynamic. Consolidate rules and test orientation, keyboard, browser and installed-PWA states. |
+| V09 Account controls | header() renders Sign out; workspaceLayout() renders another Sign out in the workspace heading. | Duplicate controls confirmed. Keep one canonical sign-out action in the account menu/panel; preserve secure logout/session revocation. |
+| V10 My passes | Count badge uses passes.length for all returned passes. “All your passes have ended” appears when no upcoming passes remain. passValidity() uses event date only; upcoming filtering excludes ended/archived passes but not cancelled events. | Count does not distinguish upcoming from history; cancellation/date-time semantics are incomplete. Reconcile Active, Upcoming, Expired, Cancelled and Refunded with authoritative fields/timezone before changing ticket validity or QR validation. |
+| V11 Hero image | Hero markup is created inside renderHome() after the app bundle runs. Image is high priority and dimensioned, but not preloaded in the HTML shell. | Request is discovered late. Add a verified preload/responsive asset strategy and measure LCP/CLS; do not lazy-load the above-the-fold hero. |
+| V12 Navigation height | Mobile header stacks brand and full-width header actions. Workspace heading/identity and horizontally scrolling role sidebar follow; fixed bottom navigation remains present. | Several rows consume vertical viewport space. Apply compact header/workspace hierarchy without hiding authorized destinations. |
+| V13 Russian labels | EN/RU dictionaries exist, but navigation renders translated keys directly. No context-aware short mobile labels or translation-length acceptance checks were found. | Long labels can consume width or be clipped/hidden. Add reviewed compact visible labels with full accessible names and automated 320/360/390px EN/RU coverage. |
+| V14 Role navigation | roleSidebar(role,path) renders one role's destinations at a time. Header separately renders direct My Hub, Volunteer and Administrator links. No expandable workspace groups exist. | Multi-role navigation remains split across header links and role-specific pages. Implement role-aware groups without changing routes or server authorization. |
+
+## Confidence and limitations
+
+- **Confirmed from source:** V06 failure/empty/retry defect; V07 table minimum width; V09 duplicated sign-out; V10 total-pass count and incomplete cancellation/date classification; V14 missing grouped workspaces; V11 client-side hero discovery.
+- **Partially confirmed:** V08 and V12 have clear layout mechanisms, but actual overlap/viewport loss needs device measurement before final CSS values are selected.
+- **Authenticated reproduction still required:** V06 account-specific ownership/response, V10 exact pass data/status/timezone mapping, and role visibility for the affected account.
+- **Live browser limitation:** This environment could not resolve/reach the production hostname. BrowserAct installation was blocked by network DNS. No production DOM snapshot, network waterfall, screenshot, LCP, INP, CLS or screen-reader result is claimed.
+- **Worker source parity:** Deployed settings and bindings were read. Full byte-for-byte script comparison was not completed because the Cloudflare script-content response was truncated. Source parity is not re-verified in this audit.
+
+## Implementation order
+
+### Phase 0 — Regression harness
+1. Add focused Playwright assertions for V06–V14 before changing UI.
+2. Cover 320, 360, 390, 430px, tablet and desktop.
+3. Run English and Russian; include text scaling/zoom and keyboard navigation.
+4. Use controlled Personal-only, Volunteer, Administrator, Super Admin and multi-role accounts.
+5. Use isolated/mock fixtures; do not create synthetic production registrations or attendance.
+
+### Phase 1 — Data-state correctness (V06/V10)
+1. Make support states mutually exclusive: loading, success-empty, success-with-data, unauthorized, timeout/network and server failure.
+2. Add Retry that clears only the relevant in-memory error/loading state and re-runs the same account-scoped request.
+3. Never render “no requests” when the API failed.
+4. Define pass categories/counts from existing API/schema fields; no migration unless existing fields are proven insufficient.
+5. Ensure cancelled/archived events cannot appear as usable upcoming passes; preserve server-side ticket authority and QR validation.
+
+### Phase 2 — Mobile content (V07/V08)
+1. Replace mobile registration tables with summary cards and full detail views; retain authorized actions.
+2. Preserve desktop table semantics.
+3. Consolidate mobile navigation CSS.
+4. Derive content clearance from rendered navigation height plus safe-area inset; verify dialogs, forms, final rows, footer and floating actions.
+
+### Phase 3 — Header and workspace navigation (V09/V12/V14)
+1. Consolidate sign-out into one account menu/panel.
+2. Keep Personal immediately accessible.
+3. Add separate expandable Volunteer and Administrator groups for authorized users.
+4. Auto-expand the active workspace; store preference as presentation-only state.
+5. Preserve routes, deep links, browser history and server permission checks.
+
+### Phase 4 — Localization, hero and accessibility (V11/V13)
+1. Add HTML preload only after confirming the exact production hero asset and avoiding duplicate fetches.
+2. Keep intrinsic dimensions/aspect ratio; measure cold/repeat visits on constrained networks.
+3. Add reviewed compact EN/RU labels with full accessible names.
+4. Add automated accessibility checks plus manual keyboard/screen-reader acceptance.
+5. Record evidence and remediate critical/high-impact findings before release.
+
+### Phase 5 — Release readiness
+1. Require reviewed PRs and required CI checks before main can deploy.
+2. Keep frontend and Worker changes independently deployable where API compatibility permits.
+3. Rehearse any D1 migration on the isolated restore database; this audit does not justify a schema migration.
+4. Enable structured Worker logs/traces only through a separately reviewed configuration change with redaction, sampling and cost/privacy review.
+5. Require owner approval of the exact production release, smoke-test evidence, rollback target and observation window.
+
+## Safeguards
+
+- No production D1 writes, resets, seed data, schema changes or destructive operations during this audit.
+- No Worker deploy, setting mutation, secret read/write or DNS change.
+- No GitHub Pages production deployment from this implementation branch.
+- Do not change registration, payment, attendance, ticket issuance, QR validation, MFA, roles or server authorization to solve presentation issues.
+- Preserve production DB and separate DB_RESTORE_TEST bindings.
+- Keep legacy cloudflare/worker.js separate from the deployed auth-only eventhub-vk entrypoint.
+
+## Exit criteria
+
+This audit is complete as a source/configuration assessment. The repair is not complete until V06–V14 acceptance tests pass, authenticated production reproduction is completed, accessibility and EN/RU checks are recorded, and the release gate is satisfied. A code commit alone does not resolve an issue.
