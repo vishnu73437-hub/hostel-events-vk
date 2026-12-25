@@ -247,8 +247,7 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Status:** Proposed; not approved for implementation.
 - **Expected behaviour:** When the current route is an authorized Administrator destination, the Administrator group opens automatically and the active tab is scrolled into the visible area. The active indicator remains aligned with the selected tab.
 - **Safeguards:** Route authorization remains server-side. Auto-expansion and scrolling are presentation behaviour only. The UI must not expose protected labels or links to users lacking the required role.
-- **Interaction detail still open:** Whether route-driven auto-expansion overrides a user's saved collapsed preference only while on an Administrator route, then restores the saved preference after leaving that route. Proposed default: temporarily open while on an Administrator route, restore the saved preference after leaving.
-### D3a — QR Scanner placement
+- **Interaction detail still open:** Whether route-driven auto-expansion overrides a user's saved collapsed preference only while on an Administrator route, then restores the saved preference after leaving that route. Proposed default: temporarily open while on an Administrator route, restore the saved preference after leaving.### D3a — QR Scanner placement
 - **Owner choice:** C — provide both a prominent shortcut and a normal tab inside Administrator navigation.
 - **Status:** Proposed; not approved for implementation.
 - **Expected behaviour:** Authorized users can reach QR Scanner from a prominent shortcut and from the regular Administrator destination list. Both entry points open the same scanner route and share the same server-side authorization and scanner workflow.
@@ -497,8 +496,7 @@ No design choice in this section is approved yet. Each decision will be marked P
 
 ### D11a — My passes organization and lifecycle- **Owner choice:** C — show Active and Upcoming passes first, with Expired/Cancelled passes in a separate expandable history section.
 - **Status:** Proposed; not approved for implementation.- **Expected behaviour:** Prioritize currently usable and future-valid passes. Keep expired and cancelled passes accessible in a clearly labelled, expandable history section.
-- **Safeguards:** Derive pass status from authoritative ticket/pass state and event timing rules. Do not equate event-ended with ticket-invalid unless the business rules say so. Counts must reconcile with the records in each section. Preserve refund/cancellation distinctions and ticket/QR access rules.
-- **Still open:** Exact status definitions, timezone handling, sort order, treatment of refunded/voided passes, and whether history is expanded by default.
+- **Safeguards:** Derive pass status from authoritative ticket/pass state and event timing rules. Do not equate event-ended with ticket-invalid unless the business rules say so. Counts must reconcile with the records in each section. Preserve refund/cancellation distinctions and ticket/QR access rules.- **Still open:** Exact status definitions, timezone handling, sort order, treatment of refunded/voided passes, and whether history is expanded by default.
 
 
 ### D11b — My passes count presentation
@@ -553,4 +551,13 @@ No design choice in this section is approved yet. Each decision will be marked P
 - **Quality programme:** Add automated accessibility checks to CI/CD, but do not treat automated scans as proof of conformance. Include manual keyboard and screen-reader testing, assistive-technology/device coverage, periodic expert audits, documented findings and remediation, and accessibility regression checks for critical journeys. Make accessibility a release gate for material UI changes, with documented exceptions and remediation ownership.
 - **Safeguards:** Target WCAG 2.2 AA without claiming certification or conformance until evaluation evidence supports it. Test representative English and Russian interfaces, narrow mobile viewports, browser zoom/text scaling, light/dark themes, PWA standalone mode, and critical registration, ticket, QR scanner and account workflows. Preserve server-side authorization and existing security controls. Do not let accessibility overlays or automated fixes replace accessible product implementation.
 - **Still open:** Audit cadence and scope, supported browser/assistive-technology matrix, CI thresholds and exception policy, issue severity/SLA, ownership, and evidence required for release sign-off.
+
+### D13b — Accessibility testing coverage
+
+- **Owner choice:** C — Enterprise accessibility testing.
+- **Status:** Proposed; not approved for implementation.
+- **Decision:** Establish a comprehensive accessibility verification programme combining automated scans, manual testing, screen-reader testing, and real-device validation. Include NVDA and VoiceOver, Android TalkBack, and a documented browser/device compatibility matrix. Add automated regression tests for critical user journeys and publish accessibility findings in each release report. Critical accessibility failures block release unless an explicitly documented, time-bound exception is approved by the designated owner.
+- **Safeguards:** Automated scans are supporting evidence, not proof of accessibility. Validate keyboard navigation, focus order and visibility, semantics and accessible names, contrast, zoom/reflow, forms and error handling, dialogs, reduced motion, and touch targets. Cover English and Russian, narrow mobile layouts, supported desktop/mobile browsers, and PWA installation/runtime. Test the registration, ticket, QR scanner, account, and role-based workflows. Record test environments, findings, severity, remediation owner, retest evidence, and any approved exception. Do not claim WCAG conformance or certification without sufficient documented evidence.
+- **Still open:** Final browser/OS version support matrix, named release approver, critical-failure definition, exception authority and expiry, remediation SLAs, and the exact release-report format.
+- **Implementation gate:** No implementation or production changes are authorized by this proposed decision.
 
