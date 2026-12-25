@@ -540,6 +540,162 @@ async function telegramEmailVerify(data,request,env){
  return createProviderSessionJson(id,email,request,env);
 }
 
+
+function vkConstantTimeEqual(a,b){
+ const left=String(a||""),right=String(b||"");
+ if(left.length!==right.length)return false;
+ let diff=0;
+ for(let i=0;i<left.length;i++)diff|=left.charCodeAt(i)^right.charCodeAt(i);
+ return diff===0;
+}
+async function verifyVkLaunchParams(raw,env){
+ const query=String(raw||"").replace(/^\?/,"");
+ if(!query||query.length>8000||!env.VK_APP_ID||!env.VK_APP_SECRET)return null;
+ const params=new URLSearchParams(query),all=[...params.entries()],signs=all.filter(([key])=>key==="sign");
+ if(signs.length!==1||!signs[0][1]||!/^[A-Za-z0-9_-]{43}$/.test(signs[0][1]))return null;
+ const vkEntries=all.filter(([key])=>key.startsWith("vk_"));
+ if(!vkEntries.length)return null;
+ const seen=new Set();
+ for(const [key] of vkEntries){if(seen.has(key))return null;seen.add(key);}
+ const get=name=>{const values=params.getAll(name);return values.length===1?values[0]:"";};
+ const appId=get("vk_app_id"),subject=get("vk_user_id"),timestamp=get("vk_ts"),signature=signs[0][1];
+ if(appId!==String(env.VK_APP_ID)||!/^\d{1,20}$/.test(subject)||!/[1-9]/.test(subject)||!/^\d{10}$/.test(timestamp))return null;
+ const issued=Number(timestamp),current=Math.floor(Date.now()/1000);
+ if(!Number.isSafeInteger(issued)||issued>current+60||current-issued>600)return null;
+ const ordered=vkEntries.slice().sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+ const canonical=new URLSearchParams();
+ for(const [key,value] of ordered)canonical.append(key,value);
+ const key=await crypto.subtle.importKey("raw",encoder.encode(String(env.VK_APP_SECRET)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const mac=await crypto.subtle.sign("HMAC",key,encoder.encode(canonical.toString()));
+ const expected=b64url(mac);
+ if(!vkConstantTimeEqual(expected,signature))return null;
+ const firstName=get("vk_first_name").trim().slice(0,50),lastName=get("vk_last_name").trim().slice(0,50);
+ const suggestedName=[firstName,lastName].filter(Boolean).join(" ").slice(0,100);
+ return {subject,issued,signature,canonical:canonical.toString(),suggestedName};
+}
+async function vkRequireRecentOwnerMfa(account,env){
+ if(!await isPrimaryOwnerAccount(account.id,env))return null;
+ const session=await env.DB.prepare("SELECT mfa_step_up_at FROM account_sessions WHERE id=? AND account_id=? AND revoked_at IS NULL").bind(account.session_id,account.id).first();
+ const current=Math.floor(Date.now()/1000);
+ if(!session||!Number(session.mfa_step_up_at||0)||current-Number(session.mfa_step_up_at)>600){
+  return json({ok:false,code:"MFA_STEP_UP_REQUIRED",message:"Confirm Owner MFA before linking a VK identity."},428);
+ }
+ return null;
+}
+async function vkLinkIdentity(account,subject,env){
+ const existing=await env.DB.prepare("SELECT account_id FROM account_identities WHERE provider='vk' AND provider_subject=?").bind(subject).first();
+ if(existing){
+  if(existing.account_id===account.id)return {ok:true,linked:true,alreadyLinked:true,account:{email:account.email}};
+  return fail("This VK identity is already linked to another EventHub account.",409);
+ }
+ const accountIdentity=await env.DB.prepare("SELECT provider_subject FROM account_identities WHERE account_id=? AND provider='vk'").bind(account.id).first();
+ if(accountIdentity)return fail("This EventHub account already has a different VK identity linked.",409);
+ try{
+  await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'vk',?,NULL,?)").bind(crypto.randomUUID(),account.id,subject,now()).run();
+ }catch(error){
+  const raced=await env.DB.prepare("SELECT account_id FROM account_identities WHERE provider='vk' AND provider_subject=?").bind(subject).first();
+  if(raced?.account_id===account.id)return {ok:true,linked:true,alreadyLinked:true,account:{email:account.email}};
+  return fail("This VK identity or EventHub account is already linked.",409);
+ }
+ return {ok:true,linked:true,alreadyLinked:false,account:{email:account.email}};
+}
+async function vkLaunch(data,request,env){
+ const verified=await verifyVkLaunchParams(data.launchParams,env);
+ if(!verified)return fail("VK launch signature is invalid or expired. Reopen EventHub from VK and try again.",401);
+ const currentAccount=await accountFromSession(request,env);
+ if(currentAccount){
+  const stepUp=await vkRequireRecentOwnerMfa(currentAccount,env);if(stepUp)return stepUp;
+ }
+ const stamp=Math.floor(Date.now()/1000),launchHash=await digest("eventhub-vk-launch:"+verified.canonical+":"+verified.signature);
+ await env.DB.prepare("DELETE FROM account_vk_launch_replays WHERE expires_at<?").bind(stamp).run();
+ const reserved=await env.DB.prepare("INSERT INTO account_vk_launch_replays(launch_hash,provider_subject,created_at,expires_at) VALUES(?,?,?,?) ON CONFLICT(launch_hash) DO NOTHING")
+  .bind(launchHash,verified.subject,stamp,verified.issued+600).run();
+ if(!(reserved.meta?.changes>0))return fail("These VK launch parameters have already been used. Reopen the Mini App in VK.",409);
+ if(currentAccount){
+  const linked=await vkLinkIdentity(currentAccount,verified.subject,env);
+  return linked instanceof Response?linked:json(linked);
+ }
+ const identity=await env.DB.prepare("SELECT a.id,a.email,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='vk' AND i.provider_subject=?").bind(verified.subject).first();
+ if(identity){
+  if(identity.status!=="active")return fail("This EventHub account is not active. Contact the event team.",403);
+  return await createProviderSessionJson(identity.id,identity.email,request,env);
+ }
+ const pendingToken=b64url(random(32)),tokenHash=await digest(pendingToken),created=Math.floor(Date.now()/1000);
+ await env.DB.prepare("INSERT INTO account_vk_registrations(token_hash,provider_subject,suggested_name,created_at,expires_at) VALUES(?,?,?,?,?) ON CONFLICT(provider_subject) DO UPDATE SET token_hash=excluded.token_hash,suggested_name=excluded.suggested_name,email=NULL,full_name=NULL,phone=NULL,password_hash=NULL,code_hash=NULL,created_at=excluded.created_at,expires_at=excluded.expires_at,code_expires_at=NULL,attempts=0,consumed_at=NULL")
+  .bind(tokenHash,verified.subject,verified.suggestedName||null,created,created+900).run();
+ return json({ok:true,registrationRequired:true,pendingToken,expiresIn:900,suggestedName:verified.suggestedName||""});
+}
+async function vkRegistrationStart(data,request,env){
+ const token=String(data.pendingToken||""),email=String(data.email||"").trim().toLowerCase();
+ const fullName=String(data.fullName||"").trim().replace(/\s+/g," "),phone=normalizePhone(data.phone);
+ const password=String(data.password||""),confirmPassword=String(data.confirmPassword||"");
+ if(!/^[A-Za-z0-9_-]{40,60}$/.test(token)||!validEmail(email))return fail("Enter a valid email address and restart VK registration if the link expired.");
+ if(fullName.length<2||fullName.length>100)return fail("Enter your full name.");
+ if(!phone)return fail("Enter a valid phone number with country code.");
+ if(password.length<8||password.length>128||password!==confirmPassword)return fail("Enter a password of at least 8 characters and confirm it.");
+ const tokenHash=await digest(token),stamp=Math.floor(Date.now()/1000);
+ const pending=await env.DB.prepare("SELECT token_hash,provider_subject,suggested_name FROM account_vk_registrations WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(tokenHash,stamp).first();
+ if(!pending)return fail("VK registration expired. Reopen the Mini App in VK and start again.",401);
+ if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first()){
+  return json({ok:false,code:"EMAIL_EXISTS",message:"This email already belongs to an EventHub account. Sign in with that account, then reopen EventHub from VK to link this identity. Accounts are never merged by email."},409);
+ }
+ const ipHash=await requestIpHash(request);
+ if(!(await attemptAllowed(env,tokenHash,"vk_register",ipHash)))return fail("Please wait before requesting another verification code.",429);
+ const code=randomSixDigitCode(),codeHash=await digest(tokenHash+":"+code),passwordDigest=await passwordHash(password),created=now();
+ const updated=await env.DB.prepare("UPDATE account_vk_registrations SET email=?,full_name=?,phone=?,password_hash=?,code_hash=?,code_expires_at=?,attempts=0 WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?")
+  .bind(email,fullName,phone,passwordDigest,codeHash,stamp+600,tokenHash,stamp).run();
+ if(!(updated.meta?.changes>0))return fail("VK registration expired. Reopen the Mini App in VK and start again.",401);
+ try{
+  await sendMail(env,email,"Your EventHub verification code","Your EventHub verification code is "+code+". It expires in 10 minutes. If you did not request this, ignore this email.",verificationEmailHtml(code,"verify_email"));
+ }catch(error){
+  await env.DB.prepare("UPDATE account_vk_registrations SET code_hash=NULL,code_expires_at=NULL WHERE token_hash=? AND consumed_at IS NULL").bind(tokenHash).run();
+  throw error;
+ }
+ await recordAttempt(env,tokenHash,"vk_register",1,ipHash);
+ return json({ok:true,codeSent:true,message:"Check your email for a six-digit verification code."});
+}
+async function vkRegistrationVerify(data,request,env){
+ const token=String(data.pendingToken||""),email=String(data.email||"").trim().toLowerCase(),code=String(data.code||"").trim();
+ if(!/^[A-Za-z0-9_-]{40,60}$/.test(token)||!validEmail(email)||!/^\d{6}$/.test(code))return fail("Invalid or expired VK registration challenge.",401);
+ const tokenHash=await digest(token),stamp=Math.floor(Date.now()/1000);
+ const pending=await env.DB.prepare("SELECT * FROM account_vk_registrations WHERE token_hash=? AND email=? AND consumed_at IS NULL AND expires_at>?")
+  .bind(tokenHash,email,stamp).first();
+ if(!pending||!pending.code_hash||!pending.code_expires_at||Number(pending.code_expires_at)<=stamp||Number(pending.attempts)>=5)return fail("VK registration or email verification code expired. Start again from VK.",401);
+ const bumped=await env.DB.prepare("UPDATE account_vk_registrations SET attempts=attempts+1 WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? AND code_expires_at>? AND attempts<5")
+  .bind(tokenHash,stamp,stamp).run();
+ if(!(bumped.meta?.changes>0))return fail("VK registration or email verification code expired. Start again from VK.",401);
+ if(await digest(tokenHash+":"+code)!==pending.code_hash)return fail("The email verification code is incorrect or expired.",401);
+ const consumed=await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? AND code_expires_at>? AND code_hash=?")
+  .bind(now(),tokenHash,stamp,stamp,pending.code_hash).run();
+ if(!(consumed.meta?.changes>0))return fail("This VK registration challenge was already used. Start again from VK.",401);
+ const accountId=crypto.randomUUID(),created=now();
+ await env.DB.batch([
+  env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name,phone) VALUES(?,?,?,?, 'active','ru',?,?,?,?)")
+   .bind(accountId,email,pending.password_hash,created,created,created,pending.full_name,pending.phone),
+  env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'email',?,?,?)")
+   .bind(crypto.randomUUID(),accountId,email,email,created),
+  env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'vk',?,NULL,?)")
+   .bind(crypto.randomUUID(),accountId,pending.provider_subject,created)
+ ]);
+ return await createProviderSessionJson(accountId,email,request,env);
+}
+async function vkLinkPendingRegistration(data,request,env){
+ const token=String(data.pendingToken||"");
+ if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return fail("VK linking request expired. Reopen EventHub from VK.",401);
+ const account=await accountFromSession(request,env);
+ if(!account)return fail("Sign in to your existing EventHub account before linking VK.",401);
+ const stepUp=await vkRequireRecentOwnerMfa(account,env);if(stepUp)return stepUp;
+ const tokenHash=await digest(token),stamp=Math.floor(Date.now()/1000);
+ const pending=await env.DB.prepare("SELECT provider_subject FROM account_vk_registrations WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?")
+  .bind(tokenHash,stamp).first();
+ if(!pending)return fail("VK linking request expired. Reopen EventHub from VK and try again.",401);
+ const linked=await vkLinkIdentity(account,pending.provider_subject,env);
+ if(linked instanceof Response)return linked;
+ await env.DB.prepare("UPDATE account_vk_registrations SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?")
+  .bind(now(),tokenHash,stamp).run();
+ return json({...linked,linked:true});
+}
+
 export async function handleAccountAuth(request,env){
   const url=new URL(request.url), path=url.pathname;
   if(!path.startsWith("/auth/"))return null;
@@ -547,6 +703,17 @@ export async function handleAccountAuth(request,env){
   const oauthMatch=path.match(/^\/auth\/oauth\/(google|telegram)\/(start|callback)$/);
   if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");return oauthError("temporary");}}
   if(!originAllowed(request,env))return fail("Request origin not allowed.",403);
+  if(request.method!=="POST")return fail("Method not allowed.",405);
+  const data=await readBody(request);if(!data)return fail("Invalid request.");
+  try{
+    if(path==="/auth/vk/launch")return await vkLaunch(data,request,env);
+    if(path==="/auth/vk/register")return await vkRegistrationStart(data,request,env);
+    if(path==="/auth/vk/verify")return await vkRegistrationVerify(data,request,env);
+    if(path==="/auth/vk/link")return await vkLinkPendingRegistration(data,request,env);
+  }catch(error){
+    console.error("EventHub VK auth failure:",error?.message||"unknown error");
+    return fail(error?.message==="Email delivery is not configured."?"Email services are not configured yet.":"VK authentication is temporarily unavailable.",503);
+  }
   if(request.method!=="POST")return fail("Method not allowed.",405);
   const data=await readBody(request);if(!data)return fail("Invalid request.");
   try{
