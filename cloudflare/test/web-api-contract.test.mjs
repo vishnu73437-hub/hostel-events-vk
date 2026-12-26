@@ -2560,6 +2560,17 @@ test("QR generator is lazy-loaded and does not block initial boot", () => {
   assert.ok(app.includes("await window.createHostel5QRReady(pass.qrToken)"));
 });
 
+test("Mobile homepage does not preload a below-fold hero photo or run expensive ambient effects", () => {
+  const html=readFileSync(join(root,"..","index.html"),"utf8");
+  assert.ok(!html.includes('rel="preload" as="image" href="/assets/hostel5-building.webp"'));
+  assert.ok(html.includes('hostel5.css?v=20261226-3'));
+  assert.ok(html.includes('hostel5.js?v=20261226-3'));
+  assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
+  assert.ok(css.includes('.ambient,body:before{display:none!important}'));
+  assert.ok(css.includes('.glass,.topbar,.mobile-bottom,.modal-backdrop{backdrop-filter:none!important'));
+  assert.ok(css.includes('.home-events,.home-values,.home-community,.home-cta,.site-footer{content-visibility:auto'));
+});
+
 test("Homepage footer heading hierarchy, seasonal contrast and non-blocking font loading are preserved", () => {
   const footerStart=frontend.lastIndexOf("function footer(){");
   const footerEnd=frontend.indexOf("function ",footerStart+20);
