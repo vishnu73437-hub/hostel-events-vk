@@ -66,7 +66,7 @@ Visitor / Guest / Volunteer / Admin / Super Admin
 
 ## Retired product scope
 
-**Super Admin AI is retired and is not part of the active EventHub product scope.** Do not expose, re-enable, extend or deploy an AI assistant/dashboard as part of this project. The existing migration files `0023_super_admin_ai.sql` and `0024_super_admin_ai_free_neurons.sql` are historical migration records and must not be deleted or replayed. Legacy configuration, alert-outbox and documentation references are being handled as a separate cleanup; this README/PR does not claim that all repository or deployed remnants have already been removed.
+**AI assistants, inference, AI dashboards and AI-specific operations are excluded from EventHub.** The old migrations and database records remain immutable historical data; they are not active features and must not be replayed. The Primary Owner Control Centre, deterministic monitoring and ordinary operational alerts remain active.
 
 ## Application areas
 
@@ -91,7 +91,7 @@ The approved application roles are:
 3. **Volunteer** — limited, event-scoped operational permissions.
 4. **Guest** — an authenticated participant account with access only to its own private records and permitted public content.
 
-The legacy Organizer role is retired from the active model. Preserve historical records and compatibility structures unless a separately reviewed retention/migration plan authorizes a change. The backend is the authorization authority; hiding or showing a frontend link never grants permission.
+EventHub has exactly four active roles: Super Admin (Primary Owner), Admin, Volunteer and Guest. There is no Organizer role, route, workspace, invitation option or permission grant. Historical compatibility records are retained; they do not confer access. The backend is the authorization authority.
 
 ## Repository map
 
