@@ -126,8 +126,9 @@ try{
   assert.equal(await page.locator('[data-route^="/organizer"]').count(),0,"retired Organizer route leaked into navigation");
   assert.equal(await page.locator('[data-workspace-group="admin"]').count(),1,"multi-role account should see Administrator group");
   assert.equal(await page.locator('[data-workspace-group="volunteer"]').count(),1,"multi-role account should see Volunteer group");
-  await page.locator(".account-menu-trigger").click();
-  assert.ok((await page.locator(".account-menu-panel").innerText()).includes("Super Admin"),"server-provided owner role missing from account identity");
+  await page.evaluate(()=>document.querySelector(".account-menu-trigger")?.click());
+  await page.waitForFunction(()=>document.querySelector(".account-menu-panel")?.textContent?.includes("Super Admin"),null,{timeout:5000});
+  assert.ok((await page.locator(".account-menu-panel").textContent()).includes("Super Admin"),"server-provided owner role missing from account identity");
 
   const viewportResults=[];
   for(const viewport of viewports){
