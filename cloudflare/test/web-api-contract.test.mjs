@@ -2324,9 +2324,20 @@ test("My Hub navigation groups Personal, Volunteer and Administrator destination
   assert.ok(nav.includes('localStorage.getItem("eventhub.workspace."+name)'));
   assert.ok(nav.includes('aria-current="page"'));
   assert.ok(frontend.includes('document.addEventListener("toggle"'));
-  assert.ok(frontend.includes('closest(".workspace-nav-links")'));
+  assert.ok(frontend.includes("Keep workspace navigation stationary during renders"));
+  assert.ok(!frontend.includes('workspaceNav.scrollTo({left:'));
   assert.ok(css.includes(".workspace-nav-links{display:flex;flex-direction:column"));
   assert.ok(css.includes(".workspace .sidebar.workspace-nav{display:flex;flex-direction:column"));
+});
+
+
+test("mobile navigation does not auto-scroll and camera startup is cancelled after route changes", () => {
+  assert.ok(css.includes("html{scroll-behavior:auto;scroll-padding-top:100px}"));
+  assert.ok(frontend.includes("cameraRequestId"));
+  assert.ok(frontend.includes("cameraStarting"));
+  assert.ok(frontend.includes("stream.getTracks().forEach(track=>track.stop())"));
+  assert.ok(frontend.includes("const requestIsCurrent=()=>"));
+  assert.ok(frontend.includes("if(!requestIsCurrent()||!state.cameraLoop||!state.cameraStream)return;"));
 });
 
 
