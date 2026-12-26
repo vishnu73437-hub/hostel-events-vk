@@ -168,19 +168,9 @@ A guided sequence, not a generic student portal:
 - Manual correction only if permission granted; corrections require reason and audit record.
 - Acceptance: volunteer cannot view unrelated events or unnecessary participant data.
 
-## 6. Organizer workspace
+## 6. Event-scoped Admin workspace
 
-### P21 — Organizer home (/organizer)
-- Assigned events, upcoming tasks, registration trends and event alerts.
-- Acceptance: only event-scoped metrics and resources.
-
-### P22 — Event workspace (/organizer/events/:eventId)
-- Event overview, content, sessions, capacity, ticket inventory, registrations, volunteers, announcements, media and reports according to grants.
-- Acceptance: each tab/action is permission-gated server-side.
-
-### P23 — Organizer tasks (/organizer/tasks)
-- Assigned task, owner, due date, status and event.
-- Acceptance: task changes are audited and scope-checked.
+Event-scoped administration is performed by Admin accounts with explicit event grants. Volunteer assignments and duties remain in the Volunteer workspace; no separate Organizer role, route or workspace is provided.
 
 ## 7. Administration
 
@@ -271,11 +261,11 @@ Acceptance: unsaved-change protection, validation, preview and auditable publish
 - Public: Home, Events, Calendar, Announcements, About/Contact.
 - Participant: Overview, Registrations, Passes, Payments, Notifications, Profile/Security.
 - Volunteer: Assigned Events, Scanner, Attendance, Shift/Instructions.
-- Organizer: Overview, My Events, Tasks, Reports.
-- Admin: Overview, Events, Registrations, Team, Stations, Payments, Communications, Media, Certificates, Feedback, Analytics, Settings.
+- Admin: Overview, assigned Events, Registrations, Team, Stations, Payments, Communications, Media, Certificates, Feedback, Analytics and Settings (only granted capabilities).
+- Super Admin: protected Primary Owner Control Centre.
 
 The common header never exposes privileged links unless the server-provided session capabilities permit them. Hiding a link is not a substitute for API authorization.
 
 ## 10. Page implementation order
 
-Build shared foundations first, then public discovery, identity, registration, participant workspace, volunteer scanner, organizer/admin workflows, and finally communications/community/analytics. The scanner and legacy VK path require early regression testing even if their full visual redesign lands later.
+Build shared foundations first, then public discovery, identity, registration, Guest workspace, Volunteer scanner, event-scoped Admin workflows, Primary Owner operations, and finally communications/community/analytics. The scanner and legacy VK path require early regression testing even if their full visual redesign lands later.
