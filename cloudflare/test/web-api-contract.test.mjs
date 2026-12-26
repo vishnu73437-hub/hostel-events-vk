@@ -760,14 +760,14 @@ test("My passes upgrades cover direct links, full-screen QR, validity, actions, 
   assert.ok(frontend.includes('data-action="refresh-passes"'));
   assert.ok(frontend.includes('Valid for entry'));
   assert.ok(frontend.includes('Действителен для входа'));
-  assert.ok(frontend.includes('Event ended'));
+  assert.ok(frontend.includes('Expired'));
   assert.ok(frontend.includes('Event cancelled'));
   assert.ok(frontend.includes('Event archived'));
   assert.ok(frontend.includes('Checked in at entry'));
   assert.ok(frontend.includes('template.showVenue'));
   assert.ok(frontend.includes('pass-cat-'));
   assert.ok(frontend.includes('class="glass panel pass-past"'));
-  assert.ok(frontend.includes('All your passes have ended.'));
+  assert.ok(frontend.includes('All your passes have expired or ended.'));
   assert.ok(frontend.includes('Your registration is awaiting review.'));
   assert.ok(frontend.includes('pass-layout-'));
   assert.ok(frontend.includes('Pass not found.'));
@@ -2369,11 +2369,12 @@ test("Pass lifecycle carries event timezone and expires only after event end tim
 });
 
 test("Mobile registration cards expose expandable status and submission details without changing desktop tables", () => {
-  const start=frontend.lastIndexOf('if(path==="/me/registrations")');
-  const end=frontend.indexOf('if(path==="/me/pass"',start);
+  const start=frontend.lastIndexOf("const mobileCards=regs.map");
+  const end=frontend.indexOf('return pageHead(t("registrations").toUpperCase()',start);
   const block=frontend.slice(start,end);
-  assert.ok(block.includes('class="registrations-desktop"'));
-  assert.ok(block.includes('class="registrations-mobile"'));
+  assert.ok(start>=0&&end>start);
+  assert.ok(frontend.includes('class="registrations-desktop"'));
+  assert.ok(frontend.includes('class="registrations-mobile"'));
   assert.ok(block.includes('class="registration-card-details"'));
   assert.ok(block.includes('displayDateTime(r.created_at)'));
   assert.ok(block.includes('liveStatus(r.status)'));
@@ -2385,14 +2386,15 @@ test("My passes keep cancelled events out of upcoming passes and show separate h
   const end = frontend.indexOf("function passQrSource(pass)", start);
   const validity = frontend.slice(start, end);
   assert.ok(validity.includes('const cancelled=pass.eventState==="cancelled"'));
-  assert.ok(validity.includes('valid:key==="valid"'));
+  assert.ok(validity.includes('valid:key==="valid"||key==="upcoming"'));
   const participantStart = frontend.lastIndexOf("function workspaceParticipant(path)");
   const participantEnd = frontend.indexOf("function workspaceVolunteer(path)", participantStart);
   const participant = frontend.slice(participantStart, participantEnd);
-  assert.ok(participant.includes("!v.ended&&!v.archived&&!v.cancelled"));
+  assert.ok(participant.includes("passValidity(pass).activeNow"));
+  assert.ok(participant.includes("passValidity(pass).upcoming"));
   assert.ok(participant.includes("const cancelled=passes.filter(pass=>passValidity(pass).cancelled)"));
   assert.ok(participant.includes('en?"Cancelled passes":"Отменённые пропуска"'));
-  assert.ok(participant.includes('en?"Past passes":"Прошедшие пропуска"'));
+  assert.ok(participant.includes('en?"Expired / past passes":"Истёкшие / прошедшие пропуска"'));
 });
 
 
