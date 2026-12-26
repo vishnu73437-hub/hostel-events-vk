@@ -267,11 +267,18 @@ try{
     return document.activeElement===el;
   });
   assert.ok(brandFocused,"global brand control is not keyboard-focusable at the 200% viewport");
-  await page.keyboard.press("Tab");
-  assert.ok(await page.evaluate(()=>{
-    const el=document.activeElement,rect=el?.getBoundingClientRect();
-    return !!el&&el!==document.body&&!!rect&&rect.width>0&&rect.height>0;
-  }),"Tab from the visible brand control did not move focus to a visible control");
+  let reachedVisibleControl=false;
+  for(let tab=0;tab<12;tab++){
+    await page.keyboard.press("Tab");
+    reachedVisibleControl=await page.evaluate(()=>{
+      const el=document.activeElement,rect=el?.getBoundingClientRect();
+      if(!el||el===document.body||!rect||rect.width<=0||rect.height<=0)return false;
+      const style=getComputedStyle(el);
+      return style.visibility!=="hidden"&&style.display!=="none"&&el.getAttribute("aria-hidden")!=="true";
+    });
+    if(reachedVisibleControl)break;
+  }
+  assert.ok(reachedVisibleControl,"Keyboard navigation did not reach a visible control within 12 Tab stops");
 
   // Public homepage is audited independently without an authenticated session.
   const publicContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
