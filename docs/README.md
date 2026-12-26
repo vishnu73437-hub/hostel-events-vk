@@ -39,7 +39,7 @@ The visual direction is **Premium Adaptive Liquid Glass**: strong atmospheric gl
 ## Critical baseline facts
 
 - The repository's default branch is `main`; the current public-site redesign is maintained on `redesign/hostel5-public-platform-preview` pending review and integration.
-- The production Worker is `eventhub-vk` at `https://eventhub-vk.ksmu.workers.dev`, with D1 database `eventhub-db`, binding `DB`, Workers AI binding `AI`, and a one-minute Cron trigger.
+- The production account-auth Worker is `eventhub-vk` at `https://eventhub-vk.ksmu.workers.dev`, with D1 database `eventhub-db` and binding `DB`. It has no Workers AI binding and no Cron trigger. The separate `eventhub-web-api` Worker owns the Web API schedule. AI assistant/inference features are retired from active scope.
 - The Worker currently embeds a legacy single-event/VK-oriented interface and API. The public website frontend is maintained in this GitHub repository and GitHub Pages is the frontend hosting target. Cloudflare Workers provide the backend/API. Vercel is not the frontend host or deployment target. The checked-in `.github/workflows/deploy-github-pages.yml` currently validates/builds `_site`; it does not yet publish a GitHub Pages deployment, so Pages publishing, custom-domain mapping and canonical root still need verification.
 - Existing Worker APIs use VK launch authentication. The account-auth scaffold is separate and is not yet a production-ready unified identity system.
 - The staging branch contains account-auth SQL migrations and auth code, but the setup documentation explicitly says migrations, provider setup, security hardening and end-to-end testing remain release blockers.
