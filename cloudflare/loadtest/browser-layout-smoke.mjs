@@ -224,7 +224,7 @@ for (const engine of [
     await pwaPage.waitForFunction(() => typeof window.createHostel5QR === "function" && typeof window.jsQR === "function", null, { timeout: 10000 });
     const qr = await pwaPage.evaluate(async () => {
       const image = new Image();
-      image.src = window.createHostel5QR("EVENTHUB-PWA-QR-SMOKE");
+      image.src = await window.createHostel5QRReady("EVENTHUB-PWA-QR-SMOKE");
       await image.decode();
       const canvas = document.createElement("canvas");
       canvas.width = image.naturalWidth;
