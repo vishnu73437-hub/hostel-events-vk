@@ -2338,6 +2338,28 @@ test("Global header consolidates account, role links and sign-out into one respo
 });
 
 
+test("Pass lifecycle carries event timezone through the API and expires at the event-time boundary", () => {
+  const start = api.indexOf("const PASS_ROW_SQL=");
+  const end = api.indexOf("async function authProxy", start);
+  const passSource = api.slice(start, end);
+  assert.ok(passSource.includes("e.timezone"));
+  assert.ok(passSource.includes('timezone:r.timezone||"Europe/Moscow"'));
+  const helperStart = frontend.lastIndexOf("function passEventEndTimestamp(pass){");
+  const helperEnd = frontend.indexOf("function passTemplateData(pass){", helperStart);
+  const helperSource = frontend.slice(helperStart, helperEnd);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const passEventEndTimestamp = new Function(helperSource + "; return passEventEndTimestamp;")();
+  assert.equal(passEventEndTimestamp({event_date:"2026-01-15",event_time:"12:00",timezone:"Europe/Amsterdam"}),Date.parse("2026-01-15T11:00:00Z"));
+  assert.equal(passEventEndTimestamp({event_date:"2026-07-15",event_time:"12:00",timezone:"Europe/Amsterdam"}),Date.parse("2026-07-15T10:00:00Z"));
+  assert.ok(Number.isNaN(passEventEndTimestamp({event_date:"invalid",event_time:"12:00",timezone:"Europe/Amsterdam"})));
+  const validityStart=frontend.lastIndexOf("function passValidity(pass){");
+  const validityEnd=frontend.indexOf("function passQrSource(pass)",validityStart);
+  const validitySource=frontend.slice(validityStart,validityEnd);
+  assert.ok(validitySource.includes("eventEndAt<=Date.now()"));
+  assert.ok(validitySource.includes("pass.validForEntry===false"));
+  assert.ok(validitySource.includes('key="unavailable"'));
+});
+
 test("My passes keep cancelled events out of upcoming passes and show separate history", () => {
   const start = frontend.lastIndexOf("function passValidity(pass)");
   const end = frontend.indexOf("function passQrSource(pass)", start);
