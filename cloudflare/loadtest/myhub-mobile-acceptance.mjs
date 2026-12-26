@@ -173,7 +173,9 @@ try{
   assert.equal(adminNav.activeVisible,true,"active Administrator destination is clipped");
 
   // EN/RU controls retain a full accessible name, even when the visible label
-  // is compact on narrow phones.
+  // is compact on narrow phones. Return to a phone viewport after the desktop
+  // end of the viewport matrix before checking the mobile registration card.
+  await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{location.hash="/me/registrations";});
   await page.waitForSelector("#app .registrations-mobile");
   await page.evaluate(()=>document.querySelector('[data-action="language"]')?.click());
