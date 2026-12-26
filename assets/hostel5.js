@@ -116,7 +116,7 @@ function pageShell(content,withFooter=true){
  return '<div class="container page">'+content+'</div>'+(withFooter?footer():"");
 }
 function pageHead(eyebrow,title,desc,actions=""){
- return '<div class="page-head"><div><div class="eyebrow">'+eyebrow+'</div><h2>'+title+'</h2>'+(desc?'<p class="lead">'+desc+'</p>':"")+'</div>'+(actions?'<div class="toolbar">'+actions+'</div>':"")+'</div>';
+ return '<div class="page-head"><div><div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1>'+(desc?'<p class="lead">'+desc+'</p>':"")+'</div>'+(actions?'<div class="toolbar">'+actions+'</div>':"")+'</div>';
 }
 function eventDateParts(e){
  const d=e.event_date||e.date||"";
@@ -232,7 +232,7 @@ function renderCalendar(){
 }
 function detailRow(icon,label,value){return '<div class="list-item"><div class="avatar">'+icon+'</div><div class="list-main"><span>'+label+'</span><b>'+safeText(value)+'</b></div></div>';}
 function roleTitle(role,path){
- const publicTitles={"/":"Home","/events":"events","/calendar":"calendar","/announcements":"news","/about":"about","/help":"help","/terms":"terms","/privacy":"privacy","/contacts":"contacts"};
+ const publicTitles={"/":"Home","/events":"events","/calendar":"calendar","/announcements":"news","/about":"about","/help":"help","/terms":"terms","/privacy":"privacy","/contacts":"contact","/login":"signIn","/signup":"createAccount","/forgot-password":"forgotTitle"};
  if(path in publicTitles)return t(publicTitles[path]);
  if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");
  const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/pass-templates":"Pass templates","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
@@ -329,8 +329,14 @@ function updatePwaBanners(){
   if(installBtn){installBtn.style.display=showIos?"none":"";installBtn.textContent=state.lang==="ru"?"Установить":"Install";}
  }
 }
+let modalPreviousFocus=null;
+function modalFocusable(){return [...document.querySelectorAll('#modal-root .modal a[href],#modal-root .modal button:not([disabled]),#modal-root .modal input:not([disabled]):not([type="hidden"]),#modal-root .modal select:not([disabled]),#modal-root .modal textarea:not([disabled]),#modal-root .modal [tabindex]:not([tabindex="-1"])')].filter(el=>el.getClientRects().length>0);}
 function openModal(title,body){
+ modalPreviousFocus=document.activeElement;
  $("#modal-root").innerHTML='<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="'+safeText(title)+'"><div class="modal-head"><div><div class="eyebrow">'+t("brand")+'</div><h3>'+safeText(title)+'</h3></div><button class="modal-x" data-action="close-modal" aria-label="Close">×</button></div>'+body+'</section></div>';
+ const field=$("#modal-root .modal input:not([type=hidden]):not([disabled]), #modal-root .modal select:not([disabled]), #modal-root .modal textarea:not([disabled])");
+ const target=field||$("#modal-root .modal-x");
+ if(target&&target.focus)target.focus();
 }
 function openInviteModal(){
  openModal(t("invite"),'<form data-form="invite"><div class="field"><label>'+t("email")+'</label><input class="input" type="email" name="email" required></div><div class="field"><label>'+t("tableRole")+'</label><select class="select"><option>'+t("volunteer")+'</option><option>'+t("organizer")+'</option></select></div><div class="field"><label>'+t("event")+'</label><select class="select">'+events.map(e=>'<option>'+safeText(local(e.name))+'</option>').join("")+'</select></div><button class="btn btn-primary" type="submit">'+t("invite")+'</button></form><div class="notice warning" style="margin-top:15px">'+t("demoOnly")+'</div>');
@@ -338,7 +344,7 @@ function openInviteModal(){
 function openStationModal(){
  openModal(t("addStation"),'<form data-form="station"><div class="field"><label>'+t("tableName")+'</label><input class="input" required placeholder="North entrance"></div><div class="field"><label>'+t("event")+'</label><select class="select">'+events.map(e=>'<option>'+safeText(local(e.name))+'</option>').join("")+'</select></div><button class="btn btn-primary" type="submit">'+t("create")+'</button></form><div class="notice warning" style="margin-top:15px">'+t("demoOnly")+'</div>');
 }
-function closeModal(){ $("#modal-root").innerHTML=""; }
+function closeModal(){const root=$("#modal-root");const wasOpen=!!(root&&root.innerHTML);if(root)root.innerHTML="";if(wasOpen&&modalPreviousFocus&&document.contains(modalPreviousFocus)){try{modalPreviousFocus.focus();}catch{}}modalPreviousFocus=null;}
 function stopCamera(){
  state.cameraLoop=false;
  if(state.cameraStream){state.cameraStream.getTracks().forEach(track=>track.stop());state.cameraStream=null;}
@@ -728,8 +734,8 @@ function render(){
  const mobileNavElement=$("#mobile-bottom");if(mobileNavElement){const syncMobileNavHeight=()=>{const height=Math.ceil(mobileNavElement.getBoundingClientRect().height);if(height>0)document.documentElement.style.setProperty("--eventhub-mobile-nav-height",height+"px");};syncMobileNavHeight();if(!mobileNavElement.dataset.resizeObserverAttached&&"ResizeObserver" in window){const observer=new ResizeObserver(syncMobileNavHeight);observer.observe(mobileNavElement);mobileNavElement.dataset.resizeObserverAttached="true";}}
  document.body.classList.toggle("season-no-snow",!winterSnowAllowed(path)||!!document.querySelector("#app form")||!!document.querySelector(".scanner-layout"));
  const activeWorkspaceLink=$("#app .sidebar .side-link.active");const workspaceNav=activeWorkspaceLink?.closest(".workspace-nav-links");if(workspaceNav&&window.matchMedia("(max-width: 820px)").matches){const navRect=workspaceNav.getBoundingClientRect();const activeRect=activeWorkspaceLink.getBoundingClientRect();workspaceNav.scrollTo({left:Math.max(0,workspaceNav.scrollLeft+activeRect.left-navRect.left-(workspaceNav.clientWidth-activeRect.width)/2),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
- document.documentElement.lang=state.lang;
- document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
+ document.documentElement.lang=state.lang;const skipLink=document.querySelector(".skip-link");if(skipLink)skipLink.textContent=state.lang==="ru"?"Перейти к основному содержимому":"Skip to main content";
+ document.title=(path==="/"?(state.lang==="ru"?"KSMU Hostel 5 — События и сообщество":"KSMU Hostel 5 — Events & Community"):roleTitle(state.role,path)+" · KSMU Hostel 5");
  if(state.account&&(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/admin")))loadWorkspaceData(path);
  if(!path.startsWith("/volunteer/scan")&&!path.startsWith("/admin/scan")){stopCamera();window.Hostel5Door?.releaseWakeLock();}
  mountTurnstile();
@@ -913,7 +919,7 @@ async function flushOfflineScans(){
     const payloadScans=batch.map(scan=>({clientScanId:String(scan.clientScanId||""),eventId:Number(scan.eventId),token:String(scan.token||""),checkpoint:String(scan.checkpoint||""),scannedAt:String(scan.scannedAt||"")}));
     let result;
     try{result=await apiRequest("/api/volunteer/scan/sync",{method:"POST",body:{scans:payloadScans}});}
-    catch(error){pendingCount+=owned.length-offset;requestFailed=true;state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+". The remaining captures are retained on this device.";break;}
+    catch(error){pendingCount+=owned.length-offset;requestFailed=true;state.offlineScanSyncMessage=state.lang==="ru"?"Синхронизация офлайн-сканов ожидает отправки: "+(error.message||"проверка сервером недоступна")+". Остальные сканы сохранены на устройстве.":"Offline scan sync is pending: "+(error.message||"server verification unavailable")+". The remaining captures are retained on this device.";break;}
     const results=result.results||[];
     const accepted=results.filter(item=>item.ok).map(item=>String(item.clientScanId||""));
     const rejected=results.filter(item=>!item.ok).map(item=>({clientScanId:String(item.clientScanId||""),error:String(item.error||"Server rejected this scan.")}));
@@ -931,15 +937,15 @@ async function flushOfflineScans(){
   await refreshRejectedScans();
   if(!requestFailed){
    const parts=[];
-   if(acceptedCount)parts.push(acceptedCount+" offline scan(s) were confirmed by the server.");
-   if(rejectedCount)parts.push(rejectedCount+" scan(s) need attention. Retry or remove them below.");
-   if(pendingCount)parts.push(pendingCount+" scan(s) remain pending server review.");
-   if(unowned)parts.push(unowned+" older offline capture(s) without an owner were retained locally and not sent.");
+   if(acceptedCount)parts.push(state.lang==="ru"?acceptedCount+" офлайн-скан(ов) подтверждено сервером.":acceptedCount+" offline scan(s) were confirmed by the server.");
+   if(rejectedCount)parts.push(state.lang==="ru"?rejectedCount+" скан(ов) требует внимания. Повторите или удалите их ниже.":rejectedCount+" scan(s) need attention. Retry or remove them below.");
+   if(pendingCount)parts.push(state.lang==="ru"?pendingCount+" скан(ов) ожидает проверки сервером.":pendingCount+" scan(s) remain pending server review.");
+   if(unowned)parts.push(state.lang==="ru"?unowned+" старых офлайн-скан(ов) без владельца сохранено локально и не отправлено.":unowned+" older offline capture(s) without an owner were retained locally and not sent.");
    state.offlineScanSyncMessage=parts.join(" ");
   }
   const status=$("#offline-sync-status")||$("#scan-result");if(status&&!state.doorMode)status.textContent=state.offlineScanSyncMessage;
  }catch(error){
-  state.offlineScanSyncMessage="Offline scan sync is pending: "+(error.message||"server verification unavailable")+".";
+  state.offlineScanSyncMessage=state.lang==="ru"?"Синхронизация офлайн-сканов ожидает отправки: "+(error.message||"проверка сервером недоступна")+".":"Offline scan sync is pending: "+(error.message||"server verification unavailable")+".";
   const status=$("#offline-sync-status")||$("#scan-result");if(status&&!state.doorMode)status.textContent=state.offlineScanSyncMessage;
   console.warn("Offline scan sync deferred",error?.message||"");
  }finally{
@@ -969,7 +975,7 @@ async function submitScannedPass(raw){
  const saveOffline=async()=>{
   const clientScanId=crypto.randomUUID();
   await queueOfflineScan({clientScanId,eventId,token,checkpoint,scannedAt:new Date().toISOString()});
-  showResult(false,'<div class="notice warning">Saved offline on this device. This is not recorded attendance until server verification.</div>');
+  showResult(false,'<div class="notice warning">'+(state.lang==="ru"?"Сохранено на этом устройстве. Это не считается посещением до проверки на сервере.":"Saved offline on this device. This is not recorded attendance until server verification.")+'</div>');
   remember(false,"Saved offline",token.startsWith("H5-")?token:"",true);
   return {ok:false,offline:true,clientScanId};
  };
@@ -1491,7 +1497,7 @@ window.addEventListener("change",ev=>{
 });
 window.addEventListener("hashchange",()=>{render();});
 window.addEventListener("beforeunload",stopCamera);
-window.addEventListener("keydown",ev=>{if(ev.key==="Escape"){if(state.passQrId){state.passQrId="";releasePassWakeLock();render();}closeModal();}});
+window.addEventListener("keydown",ev=>{if(ev.key==="Escape"){if(state.passQrId){state.passQrId="";releasePassWakeLock();render();}closeModal();return;}if(ev.key==="Tab"){const modal=document.querySelector("#modal-root .modal");if(!modal)return;const f=modalFocusable();if(!f.length){ev.preventDefault();return;}const first=f[0],last=f[f.length-1];if(!modal.contains(document.activeElement)){ev.preventDefault();first.focus();}else if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus();}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus();}}});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshPasses();});
 window.addEventListener("focus",()=>{if(document.visibilityState!=="hidden")refreshPasses();});
 
@@ -2097,7 +2103,8 @@ function scannerPage(events,emptyText){
  if(!scannable.length||!selected)return pageHead(t("scanner"),t("scanner"),"QR check-in for active events.")+emptyPanel(emptyText||"No active event is available for check-in.");
  const opts=scannable.map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===String(selectedId)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
  const recent=(window.Hostel5Door?window.Hostel5Door.recentScans():state.recentScans)||[];state.recentScans=recent;
- return pageHead(t("scanner").toUpperCase(),t("scanner"),"Scan the QR code, or enter the signed QR token or H5 pass code from an approved registration.")+'<div class="scanner-layout'+(state.doorMode?' door-mode':'')+'"><div class="toolbar" style="grid-column:1/-1;justify-content:flex-end"><button class="btn btn-ghost btn-small" data-action="toggle-door-mode">'+(state.doorMode?'Exit door mode':'Door mode')+'</button></div><div class="stack"><div class="field"><label>Event</label><select class="select" id="scan-event" aria-label="Event">'+opts+'</select></div><div class="field"><label>Checkpoint</label><select class="select" id="scan-checkpoint" aria-label="Checkpoint">'+(selected.entry_enabled!==0?'<option value="entry">Entry</option>':"")+(selected.proof_storage_enabled!==0?'<option value="proof">Proof</option>':"")+(selected.exit_enabled!==0?'<option value="exit">Exit</option>':"")+'</select></div><div class="camera-box" id="camera-box"><video id="camera-video" autoplay muted playsinline></video><div class="scan-frame"></div><div class="camera-note" id="camera-note">Use the camera, or enter the H5 pass code or signed QR token.</div></div><div class="toolbar"><button class="btn btn-primary" data-action="camera-start">Start camera</button><button class="btn btn-ghost" data-action="camera-stop">Stop camera</button></div></div><div class="glass panel"><h3>Manual check-in</h3><form id="manual-scan"><input type="hidden" name="eventId" value="'+safeText(selected.id)+'"><div class="field"><label>QR pass token or H5 pass code</label><input class="input" name="token" autocomplete="off" required minlength="15" maxlength="200" placeholder="Scan the QR code, or paste the token / enter H5-..."></div><button class="btn btn-primary" type="submit">Verify and record attendance</button></form><div id="scan-result" class="scan-result'+(state.doorMode?' big':'')+'" style="margin-top:12px" role="status" aria-live="assertive"></div><div id="recent-scans-box" style="margin-top:12px">'+recentScansHtml()+'</div><div id="rejected-scans-box" style="margin-top:12px">'+rejectedScansHtml()+'</div><p class="tiny">The Worker verifies the signed pass, event access, approval status, enabled checkpoint and duplicate-scan rule. When offline, a scan is stored on this device and remains pending; attendance is counted only after the server confirms it on reconnection.</p></div></div>';
+ const en=state.lang==="en",L=(e,r)=>en?e:r;
+ return pageHead(t("scanner").toUpperCase(),t("scanner"),L("Scan the QR code, or enter the signed QR token or H5 pass code from an approved registration.","Отсканируйте QR-код или введите подписанный QR-токен либо код H5-пропуска одобренной заявки."))+'<div class="scanner-layout'+(state.doorMode?' door-mode':'')+'"><div class="toolbar" style="grid-column:1/-1;justify-content:flex-end"><button class="btn btn-ghost btn-small" data-action="toggle-door-mode">'+(state.doorMode?L("Exit door mode","Выйти из режима двери"):L("Door mode","Режим двери"))+'</button></div><div class="stack"><div class="field"><label>'+L("Event","Событие")+'</label><select class="select" id="scan-event" aria-label="'+L("Event","Событие")+'">'+opts+'</select></div><div class="field"><label>'+L("Checkpoint","Точка входа")+'</label><select class="select" id="scan-checkpoint" aria-label="'+L("Checkpoint","Точка входа")+'">'+(selected.entry_enabled!==0?'<option value="entry">'+L("Entry","Вход")+'</option>':"")+(selected.proof_storage_enabled!==0?'<option value="proof">'+L("Proof","Подтверждение")+'</option>':"")+(selected.exit_enabled!==0?'<option value="exit">'+L("Exit","Выход")+'</option>':"")+'</select></div><div class="camera-box" id="camera-box"><video id="camera-video" autoplay muted playsinline></video><div class="scan-frame"></div><div class="camera-note" id="camera-note">'+L("Use the camera, or enter the H5 pass code or signed QR token.","Используйте камеру или введите код H5-пропуска либо подписанный QR-токен.")+'</div></div><div class="toolbar"><button class="btn btn-primary" data-action="camera-start">'+L("Start camera","Включить камеру")+'</button><button class="btn btn-ghost" data-action="camera-stop">'+L("Stop camera","Остановить камеру")+'</button></div></div><div class="glass panel"><h3>'+L("Manual check-in","Ручная отметка")+'</h3><form id="manual-scan"><input type="hidden" name="eventId" value="'+safeText(selected.id)+'"><div class="field"><label>'+L("QR pass token or H5 pass code","QR-токен пропуска или код H5")+'</label><input class="input" name="token" autocomplete="off" required minlength="15" maxlength="200" placeholder="'+L("Scan the QR code, or paste the token / enter H5-...","Отсканируйте QR-код или вставьте токен / введите H5-...")+'"></div><button class="btn btn-primary" type="submit">'+L("Verify and record attendance","Проверить и отметить посещение")+'</button></form><div id="scan-result" class="scan-result'+(state.doorMode?' big':'')+'" style="margin-top:12px" role="status" aria-live="assertive"></div><div id="recent-scans-box" style="margin-top:12px">'+recentScansHtml()+'</div><div id="rejected-scans-box" style="margin-top:12px">'+rejectedScansHtml()+'</div><p class="tiny">'+L("The Worker verifies the signed pass, event access, approval status, enabled checkpoint and duplicate-scan rule. When offline, a scan is stored on this device and remains pending; attendance is counted only after the server confirms it on reconnection.","Сервер проверяет подписанный пропуск, доступ к событию, статус заявки, включённую точку входа и правило повторного сканирования. Без сети скан сохраняется на устройстве и ожидает отправки; посещение засчитывается только после подтверждения сервером.")+'</p></div></div>';
 }
 function workspaceVolunteer(path){
  const assigned=state.volunteerEvents||[];
@@ -2106,15 +2113,15 @@ function workspaceVolunteer(path){
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(path==="/volunteer"){
   const rows=assigned.map(e=>[safeText(state.lang==="ru"?(e.title_ru||e.title_en||e.name):(e.title_en||e.name)),displayDate(e.event_date),safeText(e.event_time||""),safeText(e.venue||"")]);
-  return '<div class="stack"><section class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+' assigned</span></div><p class="tiny">Event access is assigned by an administrator. Offline scans stay pending on this device until the server confirms synchronization.</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),"Time",t("venue")],rows):emptyPanel("No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px">'+(scannable.length?'<a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">Open QR scanner</a>':"")+'<a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">Attendance log</a></div></section></div>';
+  return '<div class="stack"><section class="glass panel"><div class="panel-head"><h3>'+t("volunteerTitle")+'</h3><span class="badge">'+assigned.length+(state.lang==="ru"?" назначено":" assigned")+'</span></div><p class="tiny">'+(state.lang==="ru"?"Доступ к событию назначает администратор. Офлайн-сканы сохраняются на устройстве, пока сервер не подтвердит синхронизацию.":"Event access is assigned by an administrator. Offline scans stay pending on this device until the server confirms synchronization.")+'</p><p class="tiny" id="offline-sync-status">'+safeText(state.offlineScanSyncMessage||"")+'</p>'+(rows.length?table([t("event"),t("tableDate"),state.lang==="ru"?"Время":"Time",t("venue")],rows):emptyPanel(state.lang==="ru"?"Для этого аккаунта нет активных назначений на события.":"No volunteer event assignments are active for this account."))+'<div class="toolbar" style="margin-top:16px">'+(scannable.length?'<a class="btn btn-primary" href="#/volunteer/scan" data-route="/volunteer/scan">'+(state.lang==="ru"?"Открыть QR-сканер":"Open QR scanner")+'</a>':"")+'<a class="btn btn-ghost" href="#/volunteer/attendance" data-route="/volunteer/attendance">'+(state.lang==="ru"?"Журнал посещений":"Attendance log")+'</a></div></section></div>';
  }
- if(path==="/volunteer/scan")return scannerPage(scannable,"No active event with QR-scanning permission is available for check-in.");
+ if(path==="/volunteer/scan")return scannerPage(scannable,state.lang==="ru"?"Нет активного события с разрешением на QR-сканирование для отметки посещения.":"No active event with QR-scanning permission is available for check-in.");
  if(path==="/volunteer/attendance"){
   const rows=(state.volunteerAttendance||[]).map(a=>[safeText(a.full_name||a.email||"Participant"),safeText(a.pass_code||"—"),safeText(a.checkpoint||"entry"),displayDateTime(a.scanned_at)]);
   const opts=assigned.map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===String(selectedId)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
-  return pageHead(t("attendance").toUpperCase(),t("attendance"),"Server-confirmed check-ins for your assigned event.")+(assigned.length?'<div class="field" style="max-width:420px"><label>Event</label><select class="select" id="attendance-event">'+opts+'</select></div><div class="glass panel">'+(rows.length?table([t("tableName"),t("passCode"),"Checkpoint","Scanned at"],rows):emptyPanel("No check-ins recorded for this event yet."))+'</div>':emptyPanel("No assigned events are available."));
+  return pageHead(t("attendance").toUpperCase(),t("attendance"),state.lang==="ru"?"Посещения, подтверждённые сервером, для вашего события.":"Server-confirmed check-ins for your assigned event.")+(assigned.length?'<div class="field" style="max-width:420px"><label>'+(state.lang==="ru"?"Событие":"Event")+'</label><select class="select" id="attendance-event">'+opts+'</select></div><div class="glass panel">'+(rows.length?table([t("tableName"),t("passCode"),state.lang==="ru"?"Точка входа":"Checkpoint",state.lang==="ru"?"Время сканирования":"Scanned at"],rows):emptyPanel(state.lang==="ru"?"Для этого события пока нет отметок посещения.":"No check-ins recorded for this event yet."))+'</div>':emptyPanel(state.lang==="ru"?"Нет назначенных событий.":"No assigned events are available."));
  }
- return pageHead(t("workspace"),t("workspace"),"No volunteer workspace page is configured here.");
+ return pageHead(t("workspace"),t("workspace"),state.lang==="ru"?"Для волонтёрского кабинета здесь нет настроенной страницы.":"No volunteer workspace page is configured here.");
 }
 function workspaceOrganizer(path){
  const assigned=state.organizerEvents||[];
@@ -2215,7 +2222,7 @@ function renderPassTemplateAdmin(){
 }
 function workspaceAdmin(path){
  if(path.startsWith("/admin/support"))return renderAdminSupport(path);
- if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");
+ if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],state.lang==="ru"?"Нет активного события для отметки посещения.":"No active event is available for check-in.");
  if(path==="/admin/feedback"){
   const en=state.lang!=="ru",rows=(state.adminFeedback||[]).map(item=>{
    const canPublish=item.visibility==="public"&&item.status!=="published";
@@ -2518,7 +2525,7 @@ function renderLegal(path){
  const path=currentRoute(),items=[["/","home"],["/events","events"],["/announcements","news"],["/about","about"],["/help","help"]];
  const en=state.lang==="en";
  const accountMenu=state.account?'<details class="account-menu"><summary class="account-menu-trigger" aria-label="'+(en?"Account ":"Аккаунт ")+safeText(String(state.account.full_name||state.account.email||"A").trim().charAt(0).toUpperCase())+'"><span class="account-menu-avatar" aria-hidden="true">'+safeText(String(state.account.full_name||state.account.email||"A").trim().charAt(0).toUpperCase())+'</span><span class="account-menu-label">'+(en?"Account":"Аккаунт")+'</span><span aria-hidden="true">⌄</span></summary><div class="account-menu-panel"><div class="account-menu-head"><b>'+(en?"Your account":"Ваш аккаунт")+'</b><button type="button" class="btn btn-ghost btn-small" data-action="close-account-menu">'+(en?"Close":"Закрыть")+'</button></div>'+accountRoleIdentity(state.account.email||"")+'<nav class="account-menu-links" aria-label="'+(en?"Account destinations":"Разделы аккаунта")+'"><a href="#/me" data-route="/me">'+(en?"Personal workspace":"Личный кабинет")+'</a><a href="#/me/profile" data-route="/me/profile">'+(en?"Profile and settings":"Профиль и настройки")+'</a><a href="#/me/sessions" data-route="/me/sessions">'+(en?"Security and sessions":"Безопасность и сеансы")+'</a>'+(hasWebRole("volunteer")||hasWebRole("admin")?'<a href="#/volunteer" data-route="/volunteer">'+t("volunteer")+'</a>':"")+(hasWebRole("admin")?'<a href="#/admin" data-route="/admin">'+t("admin")+'</a>':"")+'</nav><button class="btn btn-quiet account-menu-logout" type="button" data-action="logout">'+(en?"Sign out":"Выйти")+'</button></div></details>':'<a class="btn btn-primary btn-small" href="#/signup" data-route="/signup">'+(en?"Join the Community":"Присоединиться")+'</a><a class="btn btn-ghost btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a>';
- return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#/" data-route="/"><span class="brand-mark"><img src="/assets/hostel5-brand.webp" alt="" aria-hidden="true" loading="eager"></span><span class="brand-copy"><span class="brand-title">KSMU HOSTEL 5</span><span class="brand-sub">'+(en?"EVENTS & COMMUNITY":"СОБЫТИЯ И СООБЩЕСТВО")+'</span></span></a><nav class="topnav" aria-label="Main navigation">'+items.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(path===x[0]?"active":"")+'"'+(x[0]==="/announcements"?' title="'+t("news")+'"':'')+'>'+(x[0]==="/announcements"&&en?"News":t(x[1]))+'</a>').join("")+'</nav><div class="header-actions"><button class="lang-btn" data-action="language" aria-label="'+(en?"EN — Change language":"RU — Сменить язык")+'">'+(en?"EN":"RU")+'</button><button class="theme-btn" data-action="theme" aria-label="Change theme">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button>'+accountMenu+'</div></div></header>';
+ return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#/" data-route="/"><span class="brand-mark"><img src="/assets/hostel5-brand.webp" alt="" aria-hidden="true" loading="eager"></span><span class="brand-copy"><span class="brand-title">KSMU HOSTEL 5</span><span class="brand-sub">'+(en?"EVENTS & COMMUNITY":"СОБЫТИЯ И СООБЩЕСТВО")+'</span></span></a><nav class="topnav" aria-label="Main navigation">'+items.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(path===x[0]?"active":"")+'"'+(x[0]==="/announcements"?' title="'+t("news")+'"':'')+'>'+(x[0]==="/announcements"&&en?"News":t(x[1]))+'</a>').join("")+'</nav><div class="header-actions"><button class="lang-btn" data-action="language" aria-label="'+(en?"EN — Change language":"RU — Сменить язык")+'">'+(en?"EN":"RU")+'</button><button class="theme-btn" data-action="theme" aria-label="'+(en?"Change theme":"Сменить тему")+'">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button>'+accountMenu+'</div></div></header>';
 }
 document.addEventListener("click",async ev=>{
  const b=ev.target.closest("[data-action]");if(!b)return;
@@ -2627,7 +2634,7 @@ document.addEventListener("click",async ev=>{
   return;
  }
  if(action==="add-calendar"){
-  const event=eventById(id);if(!event){toast("Event is not available in the published catalogue.");return;}
+  const event=eventById(id);if(!event){toast(state.lang==="ru"?"Событие не найдено в опубликованной афише.":"Event is not available in the published catalogue.");return;}
   const date=String(event.event_date||"").replace(/-/g,""),time=String(event.time||"00:00").replace(":","")+"00";
   const esc=v=>String(v||"").replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;");
   const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//EventHub//KSMU Hostel 5//EN","CALSCALE:GREGORIAN","BEGIN:VEVENT","UID:eventhub-"+event.id+"@ksmuhostel5.cc.cd","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z"),"DTSTART;TZID=Europe/Moscow:"+date+"T"+time,"SUMMARY:"+esc(local(event.name)),"LOCATION:"+esc(event.venue),"DESCRIPTION:"+esc(local(event.desc)),"END:VEVENT","END:VCALENDAR"].join("\r\n");
@@ -2638,20 +2645,20 @@ document.addEventListener("click",async ev=>{
   b.disabled=true;try{await apiRequest("/api/me/inbox/read",{method:"POST",body:{id}});state.workspaceLoaded={};render();}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="revoke-session"){
-  if(!window.confirm("Revoke this session? The device will be signed out."))return;
-  b.disabled=true;try{await apiRequest("/api/me/sessions/"+encodeURIComponent(id),{method:"DELETE"});state.workspaceLoaded={};await refreshSession();render();toast("Session revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!window.confirm(state.lang==="ru"?"Отозвать эту сессию? Устройство будет разлогинено.":"Revoke this session? The device will be signed out."))return;
+  b.disabled=true;try{await apiRequest("/api/me/sessions/"+encodeURIComponent(id),{method:"DELETE"});state.workspaceLoaded={};await refreshSession();render();toast(state.lang==="ru"?"Сессия отозвана.":"Session revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="revoke-other-sessions"){
-  if(!window.confirm("Sign out all other devices?"))return;
-  b.disabled=true;try{await apiRequest("/api/me/sessions/revoke-others",{method:"POST",body:{}});state.workspaceLoaded={};render();toast("Other sessions revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!window.confirm(state.lang==="ru"?"Выйти на всех остальных устройствах?":"Sign out all other devices?"))return;
+  b.disabled=true;try{await apiRequest("/api/me/sessions/revoke-others",{method:"POST",body:{}});state.workspaceLoaded={};render();toast(state.lang==="ru"?"Остальные сессии отозваны.":"Other sessions revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="archive-event"){
-  if(!window.confirm("Archive this event? Existing registrations and passes will be retained."))return;
-  b.disabled=true;try{await apiRequest("/api/admin/events/"+encodeURIComponent(id)+"/archive",{method:"POST",body:{}});refreshWorkspaceCache();render();toast("Event archived.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!window.confirm(state.lang==="ru"?"Архивировать это событие? Существующие заявки и пропуска сохранятся.":"Archive this event? Existing registrations and passes will be retained."))return;
+  b.disabled=true;try{await apiRequest("/api/admin/events/"+encodeURIComponent(id)+"/archive",{method:"POST",body:{}});refreshWorkspaceCache();render();toast(state.lang==="ru"?"Событие архивировано.":"Event archived.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="revoke-role"){
-  if(!window.confirm("Revoke this role assignment?"))return;
-  b.disabled=true;try{await apiRequest("/api/admin/roles/"+encodeURIComponent(id),{method:"DELETE"});refreshWorkspaceCache();render();toast("Role revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!window.confirm(state.lang==="ru"?"Отозвать это назначение роли?":"Revoke this role assignment?"))return;
+  b.disabled=true;try{await apiRequest("/api/admin/roles/"+encodeURIComponent(id),{method:"DELETE"});refreshWorkspaceCache();render();toast(state.lang==="ru"?"Роль отозвана.":"Role revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="toggle-door-mode"){
   state.doorMode=!state.doorMode;
@@ -2663,38 +2670,38 @@ document.addEventListener("click",async ev=>{
   b.disabled=true;let db=null;try{
    db=await offlineScanStore();
    const record=await new Promise((resolve,reject)=>{const tx=db.transaction("rejected","readonly"),req=tx.objectStore("rejected").get(scanId);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);});
-   if(!record){toast("Saved scan not found.");await refreshRejectedScans();return;}
+   if(!record){toast(state.lang==="ru"?"Сохранённый скан не найден.":"Saved scan not found.");await refreshRejectedScans();return;}
    await new Promise((resolve,reject)=>{const tx=db.transaction("rejected","readwrite");tx.objectStore("rejected").delete(scanId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
    await queueOfflineScan({clientScanId:crypto.randomUUID(),eventId:Number(record.eventId),token:String(record.token||""),checkpoint:String(record.checkpoint||""),scannedAt:new Date().toISOString()});
-  }catch(error){toast(error.message||"Scan could not be queued again.");}finally{if(db)db.close();}
+  }catch(error){toast(error.message||(state.lang==="ru"?"Не удалось снова поставить скан в очередь.":"Scan could not be queued again."));}finally{if(db)db.close();}
   await refreshRejectedScans();await flushOfflineScans();render();return;
  }
  if(action==="remove-rejected-scan"){
   const scanId=String(b.dataset.id||"");if(!scanId)return;
-  b.disabled=true;let db=null;try{db=await offlineScanStore();await new Promise((resolve,reject)=>{const tx=db.transaction("rejected","readwrite");tx.objectStore("rejected").delete(scanId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){toast(error.message||"Saved scan could not be removed.");}finally{if(db)db.close();}
-  await refreshRejectedScans();render();toast("Saved scan removed.");return;
+  b.disabled=true;let db=null;try{db=await offlineScanStore();await new Promise((resolve,reject)=>{const tx=db.transaction("rejected","readwrite");tx.objectStore("rejected").delete(scanId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(error){toast(error.message||(state.lang==="ru"?"Не удалось удалить сохранённый скан.":"Saved scan could not be removed."));}finally{if(db)db.close();}
+  await refreshRejectedScans();render();toast(state.lang==="ru"?"Сохранённый скан удалён.":"Saved scan removed.");return;
  }
  if(action==="reset-attendance"){
   const registrationId=b.dataset.registrationId||"",checkpoint=b.dataset.checkpoint||"";
-  if(!registrationId||!checkpoint){toast("Attendance record is incomplete.");return;}
-  if(!window.confirm("Reset everything for this registration and checkpoint? This deletes the attendance scan and related offline scan records."))return;
-  const reason=requestReason("Reset this attendance checkpoint?");if(!reason)return;
-  b.disabled=true;try{const p=await apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint,reason}});refreshWorkspaceCache();render();toast(p.message||"Attendance reset.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!registrationId||!checkpoint){toast(state.lang==="ru"?"Запись посещения неполная.":"Attendance record is incomplete.");return;}
+  if(!window.confirm(state.lang==="ru"?"Сбросить всё для этой заявки и точки входа? Отметка посещения и связанные офлайн-сканы будут удалены.":"Reset everything for this registration and checkpoint? This deletes the attendance scan and related offline scan records."))return;
+  const reason=requestReason(state.lang==="ru"?"Сбросить эту точку входа?":"Reset this attendance checkpoint?");if(!reason)return;
+  b.disabled=true;try{const p=await apiRequest("/api/admin/attendance/reset",{method:"POST",body:{registrationId,checkpoint,reason}});refreshWorkspaceCache();render();toast(p.message||(state.lang==="ru"?"Посещение сброшено.":"Attendance reset."));}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="reset-all-attendance"){
-  if(!window.confirm("Reset ALL checkpoints for this registration? This deletes every attendance scan and related offline scan records."))return;
-  const reason=requestReason("Reset all attendance checkpoints for this registration?");if(!reason)return;
-  b.disabled=true;try{const p=await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reset-attendance",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast(p.message||"All attendance checkpoints were reset.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!window.confirm(state.lang==="ru"?"Сбросить ВСЕ точки входа для этой заявки? Все отметки посещения и связанные офлайн-сканы будут удалены.":"Reset ALL checkpoints for this registration? This deletes every attendance scan and related offline scan records."))return;
+  const reason=requestReason(state.lang==="ru"?"Сбросить все точки входа для этой заявки?":"Reset all attendance checkpoints for this registration?");if(!reason)return;
+  b.disabled=true;try{const p=await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reset-attendance",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast(p.message||(state.lang==="ru"?"Все точки входа сброшены.":"All attendance checkpoints were reset."));}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="reissue-pass"){
-  if(!window.confirm("Reissue this pass? The old pass code and QR pass will stop working."))return;
-  const reason=requestReason("Reissue this pass?");if(!reason)return;
-  b.disabled=true;try{const p=await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reissue-pass",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast("New pass issued: "+(p.passCode||"")+". The old pass no longer works.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!window.confirm(state.lang==="ru"?"Выпустить новый пропуск? Старый код и QR-пропуск перестанут работать.":"Reissue this pass? The old pass code and QR pass will stop working."))return;
+  const reason=requestReason(state.lang==="ru"?"Выпустить новый пропуск?":"Reissue this pass?");if(!reason)return;
+  b.disabled=true;try{const p=await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/reissue-pass",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast(state.lang==="ru"?"Новый пропуск выпущен: "+(p.passCode||"")+". Старый пропуск больше не действует.":"New pass issued: "+(p.passCode||"")+". The old pass no longer works.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="revoke-pass"){
-  if(!window.confirm("Revoke this approved registration and its QR pass?"))return;
-  const reason=requestReason("Revoke this pass?");if(!reason)return;
-  b.disabled=true;try{await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast("Pass revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
+  if(!window.confirm(state.lang==="ru"?"Отозвать одобренную заявку и её QR-пропуск?":"Revoke this approved registration and its QR pass?"))return;
+  const reason=requestReason(state.lang==="ru"?"Отозвать этот пропуск?":"Revoke this pass?");if(!reason)return;
+  b.disabled=true;try{await apiRequest("/api/admin/registrations/"+encodeURIComponent(id)+"/revoke",{method:"POST",body:{reason}});refreshWorkspaceCache();render();toast(state.lang==="ru"?"Пропуск отозван.":"Pass revoked.");}catch(error){b.disabled=false;toast(error.message);}return;
  }
  if(action==="print-attendance"){
   const rows=(state.adminAttendance||[]).map(a=>[a.full_name||a.email||"Participant",a.event_title||("Event #"+a.event_id),a.pass_code||"—",a.checkpoint||"",displayDateTime(a.scanned_at)]);
