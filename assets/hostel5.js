@@ -1905,9 +1905,9 @@ function eventFeedbackForm(item,en,editing=false){
 }
 function passCategoryClass(category){const allowed=["social","sports","cultural","workshops","academic","other"],key=String(category||"").toLowerCase();return "pass-cat-"+(allowed.includes(key)?key:"other");}
 function passLocalDateKey(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");}
-function passEventEndTimestamp(pass){
- const date=String(pass?.event_date||"").slice(0,10),time=String(pass?.event_time||"23:59").slice(0,5),zone=String(pass?.timezone||"Europe/Moscow");
- const dm=date.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/),tm=time.match(/^(\\d{2}):(\\d{2})$/);
+function passEventTimestamp(pass,defaultTime){
+ const date=String(pass?.event_date||"").slice(0,10),time=String(pass?.event_time||defaultTime).slice(0,5),zone=String(pass?.timezone||"Europe/Moscow");
+ const dm=date.match(/^(\d{4})-(\d{2})-(\d{2})$/),tm=time.match(/^(\d{2}):(\d{2})$/);
  if(!dm||!tm)return NaN;
  const target=Date.UTC(Number(dm[1]),Number(dm[2])-1,Number(dm[3]),Number(tm[1]),Number(tm[2]));
  if(!Number.isFinite(target))return NaN;
@@ -1922,6 +1922,8 @@ function passEventEndTimestamp(pass){
   return candidate;
  }catch{return NaN;}
 }
+function passEventStartTimestamp(pass){return passEventTimestamp(pass,"00:00");}
+function passEventEndTimestamp(pass){return passEventTimestamp(pass,"23:59");}
 function passTemplateData(pass){
  const t=pass.template||{},en=state.lang!=="ru";
  return {
@@ -2006,7 +2008,7 @@ function workspaceParticipant(path){
  }
  if(path==="/me/registrations"){
   const rows=regs.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),safeText(registrationName(r)),liveStatus(r.status),(["pending","waitlisted","approved"].includes(r.status)?'<button class="action-link" data-action="cancel-registration" data-id="'+safeText(r.id)+'">Cancel</button>':"—")+(r.status==="approved"?' <a class="text-link" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">Pass</a>':"")]);
-  const mobileCards=regs.map(r=>'<article class="registration-card glass"><div class="registration-card-head"><b>'+safeText(registrationEventName(r))+'</b><span class="badge">'+safeText(liveStatus(r.status))+'</span></div><dl><div><dt>'+t("tableDate")+'</dt><dd>'+safeText(displayDate(r.event_date))+'</dd></div><div><dt>'+t("tableName")+'</dt><dd>'+safeText(registrationName(r))+'</dd></div></dl><details class="registration-card-details"><summary>'+(state.lang==="ru"?"Подробности регистрации":"Registration details")+'</summary><dl><div><dt>'+(state.lang==="ru"?"Номер":"Reference")+'</dt><dd>'+safeText(String(r.id||"").slice(0,12))+'</dd></div><div><dt>'+(state.lang==="ru"?"Отправлено":"Submitted")+'</dt><dd>'+safeText(r.created_at?displayDateTime(r.created_at):"—")+'</dd></div><div><dt>'+(state.lang==="ru"?"Статус":"Status")+'</dt><dd>'+safeText(statusLabel(r.status))+'</dd></div></dl></details><div class="toolbar">'+(["pending","waitlisted","approved"].includes(r.status)?'<button class="btn btn-ghost btn-small" data-action="cancel-registration" data-id="'+safeText(r.id)+'">'+(state.lang==="ru"?"Отменить":"Cancel")+'</button>':"")+(r.status==="approved"?'<a class="btn btn-primary btn-small" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">'+(state.lang==="ru"?"Пропуск":"View pass")+'</a>':"")+'</div></article>').join("");
+  const mobileCards=regs.map(r=>'<article class="registration-card glass"><div class="registration-card-head"><b>'+safeText(registrationEventName(r))+'</b>'+liveStatus(r.status)+'</div><dl><div><dt>'+t("tableDate")+'</dt><dd>'+safeText(displayDate(r.event_date))+'</dd></div><div><dt>'+t("tableName")+'</dt><dd>'+safeText(registrationName(r))+'</dd></div></dl><details class="registration-card-details"><summary>'+(state.lang==="ru"?"Подробности регистрации":"Registration details")+'</summary><dl><div><dt>'+(state.lang==="ru"?"Номер":"Reference")+'</dt><dd>'+safeText(String(r.id||"").slice(0,12))+'</dd></div><div><dt>'+(state.lang==="ru"?"Отправлено":"Submitted")+'</dt><dd>'+safeText(r.created_at?displayDateTime(r.created_at):"—")+'</dd></div><div><dt>'+(state.lang==="ru"?"Статус":"Status")+'</dt><dd>'+safeText(statusLabel(r.status))+'</dd></div></dl></details><div class="toolbar">'+(["pending","waitlisted","approved"].includes(r.status)?'<button class="btn btn-ghost btn-small" data-action="cancel-registration" data-id="'+safeText(r.id)+'">'+(state.lang==="ru"?"Отменить":"Cancel")+'</button>':"")+(r.status==="approved"?'<a class="btn btn-primary btn-small" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">'+(state.lang==="ru"?"Пропуск":"View pass")+'</a>':"")+'</div></article>').join("");
   return pageHead(t("registrations").toUpperCase(),t("registrations"),"Real registration records associated with your account.")+'<div class="glass panel registrations-desktop">'+(rows.length?table([t("event"),t("tableDate"),t("tableName"),t("status"),t("action")],rows):emptyPanel("No registrations yet. Discover an event to get started."))+'</div><div class="registrations-mobile">'+(mobileCards||emptyPanel(state.lang==="ru"?"Регистраций пока нет. Выберите мероприятие, чтобы начать.":"No registrations yet. Discover an event to get started."))+'</div>';
  }
  if(path==="/me/pass"||path.startsWith("/me/pass/")){
