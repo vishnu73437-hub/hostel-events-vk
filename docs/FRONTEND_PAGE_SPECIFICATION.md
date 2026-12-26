@@ -2,7 +2,7 @@
 
 ## 1. Experience architecture
 
-The platform is one public-facing event website with role-aware authenticated workspaces. It is not a generic student portal. The public homepage is the primary entry point; participants, volunteers, organizers and administrators reach their relevant workspace after authentication and server-side authorization.
+The platform is one public-facing event website with role-aware authenticated workspaces. It is not a generic student portal. The public homepage is the primary entry point; authenticated Guests, Volunteers and Admins reach their permitted workspaces after server-side authorization. The Primary Owner uses the protected Super Admin Control Centre. There is no Organizer role or Organizer workspace.
 
 ### Global shell
 
