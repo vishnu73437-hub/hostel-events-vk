@@ -258,11 +258,20 @@ try{
     document.querySelectorAll("details[open]").forEach(item=>{item.open=false;});
   });
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"200% text-scale viewport introduced horizontal overflow");
+  // Start from a known visible public-header control so prior menu closure or
+  // asynchronous route refresh cannot leave focus on a detached element.
+  const brandFocused=await page.evaluate(()=>{
+    const el=document.querySelector("#site-header .brand"),rect=el?.getBoundingClientRect();
+    if(!el||!rect||rect.width<=0||rect.height<=0)return false;
+    el.focus();
+    return document.activeElement===el;
+  });
+  assert.ok(brandFocused,"global brand control is not keyboard-focusable at the 200% viewport");
   await page.keyboard.press("Tab");
   assert.ok(await page.evaluate(()=>{
     const el=document.activeElement,rect=el?.getBoundingClientRect();
     return !!el&&el!==document.body&&!!rect&&rect.width>0&&rect.height>0;
-  }),"keyboard navigation did not move focus to a visible control");
+  }),"Tab from the visible brand control did not move focus to a visible control");
 
   // Public homepage is audited independently without an authenticated session.
   const publicContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
