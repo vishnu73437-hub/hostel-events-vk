@@ -2852,6 +2852,12 @@ window.addEventListener("storage",(event)=>{
  restoreOAuthSession().then((restored)=>{if(restored&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}}).catch(()=>{});
 });
 async function bootEventHub(){
+ // Paint public routes from the local shell before waiting for session/config/catalogue APIs.
+ // A cached account may populate the header immediately; refreshSession below remains authoritative.
+ const initialCachedSession=readSessionCache();
+ if(initialCachedSession){state.account=initialCachedSession.account;state.roles=initialCachedSession.roles||[];}
+ const initialRoute=currentRoute();
+ if(["/","/events","/about","/announcements","/help","/terms","/privacy","/contacts","/calendar"].includes(initialRoute))render();
  setupSessionSync();
  const oauthRestored=await restoreOAuthSession();
  const cachedSession=readSessionCache();
