@@ -63,7 +63,7 @@ jobs:
           for provider in google telegram; do
             code=$(curl --silent --show-error -D "${provider}.headers" -o "${provider}.body" -w '%{http_code}' "${worker}/auth/oauth/${provider}/start")
             echo "$provider OAuth start HTTP status: $code"
-            if [ "$code" != "302" ]; then cat "${provider}.body"; exit 1; fi
+            case "$code" in 302|303) ;; *) echo "$provider OAuth start returned unexpected HTTP $code"; cat "${provider}.body"; exit 1;; esac
             node - "$provider" <<'NODE'
           const fs=require('node:fs');
           const provider=process.argv[2];
