@@ -2533,7 +2533,7 @@ test("Workspace navigation uses compact English and Russian labels with full acc
   assert.ok(nav.includes("workspaceNavCompactLabel(item[2])"));
   assert.ok(nav.includes("workspace-nav-label-full"));
   assert.ok(nav.includes("workspace-nav-label-compact"));
-  assert.ok(nav.includes("aria-label=\"'+safeText(full)+'\""));
+  assert.ok(nav.includes('safeText(compact+" — "+full)'));
   assert.ok(nav.includes("title=\"'+safeText(full)+'\""));
   assert.ok(css.includes(".workspace-nav-label-compact{display:none}"));
   assert.ok(css.includes(".workspace-nav-label-full{display:none}"));

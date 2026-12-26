@@ -137,7 +137,7 @@ jobs:
           node-version: 22
       - name: Install Playwright
         working-directory: cloudflare
-        run: npm install --no-save playwright
+        run: npm install --no-save playwright @axe-core/playwright
       - name: Install Chromium and WebKit
         working-directory: cloudflare
         run: npx playwright install --with-deps chromium webkit
