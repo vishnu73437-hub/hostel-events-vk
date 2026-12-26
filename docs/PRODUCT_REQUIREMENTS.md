@@ -294,7 +294,7 @@ This document is subordinate to the EventHub Production Master Prompt and the la
 - No personal calendar feature. Public event date browsing remains available.
 - Maileroo remains the existing signup OTP provider. Do not replace it or introduce another email provider unnecessarily. A provider "sent" status is not proof of inbox delivery.
 - Telegram OAuth/login credentials are not Telegram Bot API sending credentials. Telegram bot delivery remains blocked until a real bot token and verified bot-chat mapping are configured.
-- Cloudflare Workers AI is the only permitted AI provider if AI functionality is used; do not require paid OpenAI, Gemini or Claude subscriptions.
+- AI assistant, inference and AI-specific dashboard features are retired and must not be built, configured or enabled. Do not provision AI providers or AI credentials for EventHub. Deterministic monitoring and ordinary operational alerts remain active.
 - Frontend remains GitHub Pages from the existing repository. Backend remains Cloudflare Workers and D1. Do not migrate frontend hosting to Vercel.
 - Existing production records, private backup arrangements, Worker bindings/secrets, service connections, custom domain and scheduled jobs must be preserved. Never reset/reseed production or test destructive restores against it.
 - A feature described here is a requirement, not evidence of implementation. Use the latest release checkpoint to distinguish deployed functionality from outstanding authenticated-user, provider and physical-device acceptance.
