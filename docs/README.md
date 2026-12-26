@@ -32,7 +32,7 @@ This documentation records the decisions gathered for the public-facing KSMU Hos
 
 ## Product direction
 
-Build one responsive, public-facing event website—not a generic student portal—with a shared identity and role-aware areas for participants, volunteers, organizers and administrators. Keep the existing VK Mini App operational and connected to the same event data and core services.
+Build one responsive, public-facing event website—not a generic student portal—with a shared identity and role-aware areas for Guests, Volunteers, Admins and the Primary Owner (Super Admin). There is no Organizer role or workspace. Keep the existing VK Mini App operational and connected to the same event data and core services.
 
 The visual direction is **Premium Adaptive Liquid Glass**: strong atmospheric glass for hero areas and navigation, balanced translucent surfaces for cards and dashboards, and solid/high-contrast controls wherever readability or task accuracy matters.
 
