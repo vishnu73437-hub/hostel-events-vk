@@ -14,6 +14,7 @@ on:
       - "cloudflare/test/pwa-contract.test.mjs"
       - "cloudflare/loadtest/browser-layout-smoke.mjs"
       - "cloudflare/loadtest/admin-route-smoke.mjs"
+      - "cloudflare/loadtest/myhub-mobile-acceptance.mjs"
       - ".github/workflows/eventhub-browser-smoke.yml"
   pull_request:
     branches:
@@ -27,6 +28,7 @@ on:
       - "cloudflare/test/pwa-contract.test.mjs"
       - "cloudflare/loadtest/browser-layout-smoke.mjs"
       - "cloudflare/loadtest/admin-route-smoke.mjs"
+      - "cloudflare/loadtest/myhub-mobile-acceptance.mjs"
       - ".github/workflows/eventhub-browser-smoke.yml"
 
 permissions:
@@ -104,3 +106,7 @@ jobs:
         env:
           EVENTHUB_TARGET_URL: http://127.0.0.1:4173
         run: node cloudflare/loadtest/admin-route-smoke.mjs
+      - name: Test My Hub mobile navigation, role visibility, support/feedback retry and registration cards
+        env:
+          EVENTHUB_TARGET_URL: http://127.0.0.1:4173
+        run: node cloudflare/loadtest/myhub-mobile-acceptance.mjs
