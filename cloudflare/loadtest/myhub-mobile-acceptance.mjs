@@ -16,7 +16,8 @@ try{
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await context.addInitScript(()=>{
     sessionStorage.setItem("eventhub-access-token","eventhub-myhub-acceptance-token");
-    window.__eventhubRoles=[
+    const roleFixture=sessionStorage.getItem("eventhub-myhub-role-fixture");
+    window.__eventhubRoles=roleFixture?JSON.parse(roleFixture):[
       {role:"participant",active:1,event_id:null},
       {role:"volunteer",active:1,event_id:12},
       {role:"admin",active:1,event_id:null},
@@ -199,11 +200,12 @@ try{
 
   // A role with no Volunteer/Admin grants must not see either protected group.
   await page.evaluate(()=>{
-    window.__eventhubRoles=[{role:"participant",active:1,event_id:null}];
+    sessionStorage.setItem("eventhub-myhub-role-fixture",JSON.stringify([{role:"participant",active:1,event_id:null}]));
     location.hash="/me/registrations";
   });
+  await page.reload({waitUntil:"domcontentloaded"});
   await page.waitForSelector("#app .registrations-mobile");
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(120);
   assert.equal(await page.locator('[data-workspace-group="volunteer"]').count(),0,"Volunteer navigation exposed to Guest-only account");
   assert.equal(await page.locator('[data-workspace-group="admin"]').count(),0,"Administrator navigation exposed to Guest-only account");
   assert.equal(await page.locator('[data-route^="/organizer"]').count(),0,"Organizer route reappeared");
