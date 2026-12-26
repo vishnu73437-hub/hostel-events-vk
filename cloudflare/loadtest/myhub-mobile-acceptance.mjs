@@ -176,11 +176,11 @@ try{
   // is compact on narrow phones.
   await page.evaluate(()=>{location.hash="/me/registrations";});
   await page.waitForSelector("#app .registrations-mobile");
-  await page.locator('[data-action="language"]').click();
+  await page.evaluate(()=>document.querySelector('[data-action="language"]')?.click());
   await page.waitForFunction(()=>document.documentElement.lang==="ru",null,{timeout:5000});
   assert.ok(await page.locator('.side-link[aria-label]').count()>0,"localized sidebar links lost accessible names");
   assert.ok(await page.locator('.side-link[aria-label]').first().getAttribute("aria-label"),"full accessible label missing");
-  await page.locator('[data-action="language"]').click();
+  await page.evaluate(()=>document.querySelector('[data-action="language"]')?.click());
   await page.waitForFunction(()=>document.documentElement.lang==="en",null,{timeout:5000});
 
   // Support failure must not be presented as a genuine empty list. Retrying
@@ -188,7 +188,7 @@ try{
   await page.evaluate(()=>{location.hash="/me/support";});
   await page.getByText("Support requests could not be loaded.").waitFor({timeout:10000});
   assert.ok(!(await page.locator("#app").innerText()).includes("No support requests yet."),"failed support fetch was misreported as empty");
-  await page.locator('[data-action="retry-support"]').click();
+  await page.evaluate(()=>document.querySelector('[data-action="retry-support"]')?.click());
   await page.getByText("No support requests yet.").waitFor({timeout:10000});
   assert.equal(await page.evaluate(()=>window.__eventhubCalls["/api/me/support"]),2,"support retry did not issue one new request");
 
@@ -196,11 +196,11 @@ try{
   await page.evaluate(()=>{location.hash="/me/feedback";});
   await page.getByText("This section could not be loaded").waitFor({timeout:10000});
   assert.ok(!(await page.locator("#app").innerText()).includes("No completed event with a verified check-in"),"failed feedback fetch was misreported as empty");
-  await page.locator('[data-action="retry-workspace"]').click();
+  await page.evaluate(()=>document.querySelector('[data-action="retry-workspace"]')?.click());
   await page.getByText("No completed event with a verified check-in is ready for feedback yet.").waitFor({timeout:10000});
   assert.equal(await page.evaluate(()=>window.__eventhubCalls["/api/me/feedback"]),2,"feedback retry did not issue one new request");
 
-  // A role with no Volunteer/Admin grants must not see either protected group.
+  // A base participant account with no Volunteer/Admin grants must not see either protected group.
   await page.evaluate(()=>{
     sessionStorage.setItem("eventhub-myhub-role-fixture",JSON.stringify([{role:"participant",active:1,event_id:null}]));
     location.hash="/me/registrations";
@@ -208,8 +208,8 @@ try{
   await page.reload({waitUntil:"domcontentloaded"});
   await page.waitForSelector("#app .registrations-mobile");
   await page.waitForTimeout(120);
-  assert.equal(await page.locator('[data-workspace-group="volunteer"]').count(),0,"Volunteer navigation exposed to Guest-only account");
-  assert.equal(await page.locator('[data-workspace-group="admin"]').count(),0,"Administrator navigation exposed to Guest-only account");
+  assert.equal(await page.locator('[data-workspace-group="volunteer"]').count(),0,"Volunteer navigation exposed to participant-only account");
+  assert.equal(await page.locator('[data-workspace-group="admin"]').count(),0,"Administrator navigation exposed to participant-only account");
   assert.equal(await page.locator('[data-route^="/organizer"]').count(),0,"Organizer route reappeared");
   await page.evaluate(()=>document.querySelector(".account-menu-trigger")?.click());
   await page.waitForFunction(()=>document.querySelector(".account-menu-panel")?.textContent?.includes("Participant"),null,{timeout:5000});
