@@ -55,7 +55,7 @@ Use Premium Adaptive Liquid Glass consistently:
 - Acceptance: filters combine predictably; query state can be shared/bookmarked; all results enforce visibility rules.
 
 ### P03 — Event detail (/events/:slug)
-- Cover/hero, title, bilingual description, category, organizer, venue, dates and status.
+- Cover/hero, title, bilingual description, category, responsible event team/Admin contact, venue, dates and status.
 - Session schedule and session-selection rules.
 - Ticket types, prices/currency, capacity/availability and registration deadline.
 - Eligibility, age/participation constraints if configured.
@@ -202,7 +202,7 @@ Acceptance: unsaved-change protection, validation, preview and auditable publish
 - Search, filter, approval queue, participant details, status history and scoped export.
 - Acceptance: role-based access to personal fields; approval transitions are audited.
 
-### P28 — Volunteers and organizers (/admin/team)
+### P28 — Volunteers and Admin-assigned event staff (/admin/team)
 - Invitation, assignment, event/session/station scope and permission editor.
 - Acceptance: invitation is time-limited and single-use; no self-elevation.
 
