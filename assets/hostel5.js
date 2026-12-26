@@ -1905,6 +1905,23 @@ function eventFeedbackForm(item,en,editing=false){
 }
 function passCategoryClass(category){const allowed=["social","sports","cultural","workshops","academic","other"],key=String(category||"").toLowerCase();return "pass-cat-"+(allowed.includes(key)?key:"other");}
 function passLocalDateKey(date){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");}
+function passEventEndTimestamp(pass){
+ const date=String(pass?.event_date||"").slice(0,10),time=String(pass?.event_time||"23:59").slice(0,5),zone=String(pass?.timezone||"Europe/Moscow");
+ const dm=date.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/),tm=time.match(/^(\\d{2}):(\\d{2})$/);
+ if(!dm||!tm)return NaN;
+ const target=Date.UTC(Number(dm[1]),Number(dm[2])-1,Number(dm[3]),Number(tm[1]),Number(tm[2]));
+ if(!Number.isFinite(target))return NaN;
+ let candidate=target;
+ try{
+  const formatter=new Intl.DateTimeFormat("en-GB",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  for(let i=0;i<3;i++){
+   const parts=Object.fromEntries(formatter.formatToParts(new Date(candidate)).map(part=>[part.type,part.value]));
+   const represented=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute));
+   candidate+=target-represented;
+  }
+  return candidate;
+ }catch{return NaN;}
+}
 function passTemplateData(pass){
  const t=pass.template||{},en=state.lang!=="ru";
  return {
@@ -1927,15 +1944,18 @@ function passCountLabel(n,en){
  return n+" "+word;
 }
 function passValidity(pass){
- const en=state.lang!=="ru",today=passLocalDateKey(new Date()),date=String(pass.event_date||"");
+ const en=state.lang!=="ru",date=String(pass?.event_date||"");
  const archived=pass.eventState==="archived"||pass.eventArchived;
  const cancelled=pass.eventState==="cancelled";
- const ended=!!date&&date<today;
+ const eventEndAt=passEventEndTimestamp(pass);
+ const ended=Number.isFinite(eventEndAt)?eventEndAt<=Date.now():(!!date&&date<passLocalDateKey(new Date()));
+ const unavailable=pass.validForEntry===false&&!archived&&!cancelled;
  let key="valid",label=en?"Valid for entry":"Действителен для входа",note="";
  if(archived){key="archived";label=en?"Event archived":"Событие в архиве";note=en?"This event is archived. Entry is closed.":"Событие в архиве. Вход закрыт.";}
  else if(cancelled){key="cancelled";label=en?"Event cancelled":"Событие отменено";note=en?"This event was cancelled. Entry is closed.":"Событие отменено. Вход закрыт.";}
- else if(ended){key="ended";label=en?"Event ended":"Событие завершено";note=en?"This event has ended. Entry is closed.":"Событие завершено. Вход закрыт.";}
- return {key,label,note,valid:key==="valid",ended,archived,cancelled};
+ else if(unavailable){key="unavailable";label=en?"Pass unavailable":"Пропуск недоступен";note=en?"This pass is not currently enabled for entry.":"Этот пропуск сейчас не разрешён для входа.";}
+ else if(ended){key="ended";label=en?"Expired":"Срок действия истёк";note=en?"The event end time has passed. Entry is closed.":"Время мероприятия завершилось. Вход закрыт.";}
+ return {key,label,note,valid:key==="valid",ended,archived,cancelled,unavailable,eventEndAt};
 }
 function passQrSource(pass){if(!String(pass.qrToken||"").trim()||!window.createHostel5QR)return "";try{return window.createHostel5QR(pass.qrToken);}catch{return "";}}
 function passBackgroundStyle(pass,template){
@@ -1986,7 +2006,7 @@ function workspaceParticipant(path){
  }
  if(path==="/me/registrations"){
   const rows=regs.map(r=>[safeText(registrationEventName(r)),displayDate(r.event_date),safeText(registrationName(r)),liveStatus(r.status),(["pending","waitlisted","approved"].includes(r.status)?'<button class="action-link" data-action="cancel-registration" data-id="'+safeText(r.id)+'">Cancel</button>':"—")+(r.status==="approved"?' <a class="text-link" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">Pass</a>':"")]);
-  const mobileCards=regs.map(r=>'<article class="registration-card glass"><div class="registration-card-head"><b>'+safeText(registrationEventName(r))+'</b><span class="badge">'+safeText(String(r.status||"").replace(/_/g," "))+'</span></div><dl><div><dt>'+t("tableDate")+'</dt><dd>'+safeText(displayDate(r.event_date))+'</dd></div><div><dt>'+t("tableName")+'</dt><dd>'+safeText(registrationName(r))+'</dd></div></dl><div class="toolbar">'+(["pending","waitlisted","approved"].includes(r.status)?'<button class="btn btn-ghost btn-small" data-action="cancel-registration" data-id="'+safeText(r.id)+'">'+(state.lang==="ru"?"Отменить":"Cancel")+'</button>':"")+(r.status==="approved"?'<a class="btn btn-primary btn-small" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">'+(state.lang==="ru"?"Пропуск":"View pass")+'</a>':"")+'</div></article>').join("");
+  const mobileCards=regs.map(r=>'<article class="registration-card glass"><div class="registration-card-head"><b>'+safeText(registrationEventName(r))+'</b><span class="badge">'+safeText(liveStatus(r.status))+'</span></div><dl><div><dt>'+t("tableDate")+'</dt><dd>'+safeText(displayDate(r.event_date))+'</dd></div><div><dt>'+t("tableName")+'</dt><dd>'+safeText(registrationName(r))+'</dd></div></dl><details class="registration-card-details"><summary>'+(state.lang==="ru"?"Подробности регистрации":"Registration details")+'</summary><dl><div><dt>'+(state.lang==="ru"?"Номер":"Reference")+'</dt><dd>'+safeText(String(r.id||"").slice(0,12))+'</dd></div><div><dt>'+(state.lang==="ru"?"Отправлено":"Submitted")+'</dt><dd>'+safeText(r.created_at?displayDateTime(r.created_at):"—")+'</dd></div><div><dt>'+(state.lang==="ru"?"Статус":"Status")+'</dt><dd>'+safeText(statusLabel(r.status))+'</dd></div></dl></details><div class="toolbar">'+(["pending","waitlisted","approved"].includes(r.status)?'<button class="btn btn-ghost btn-small" data-action="cancel-registration" data-id="'+safeText(r.id)+'">'+(state.lang==="ru"?"Отменить":"Cancel")+'</button>':"")+(r.status==="approved"?'<a class="btn btn-primary btn-small" href="#/me/pass/'+safeText(r.id)+'" data-route="/me/pass/'+safeText(r.id)+'">'+(state.lang==="ru"?"Пропуск":"View pass")+'</a>':"")+'</div></article>').join("");
   return pageHead(t("registrations").toUpperCase(),t("registrations"),"Real registration records associated with your account.")+'<div class="glass panel registrations-desktop">'+(rows.length?table([t("event"),t("tableDate"),t("tableName"),t("status"),t("action")],rows):emptyPanel("No registrations yet. Discover an event to get started."))+'</div><div class="registrations-mobile">'+(mobileCards||emptyPanel(state.lang==="ru"?"Регистраций пока нет. Выберите мероприятие, чтобы начать.":"No registrations yet. Discover an event to get started."))+'</div>';
  }
  if(path==="/me/pass"||path.startsWith("/me/pass/")){
@@ -2004,9 +2024,10 @@ function workspaceParticipant(path){
    const validity=passValidity(pass),overlay=state.passQrId===pass.id?renderPassQrOverlay(pass,validity,en):"";
    return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,refreshBtn)+back+passCardHtml(pass)+overlay;
   }
-  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived&&!v.cancelled;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
-  const past=passes.filter(pass=>{const v=passValidity(pass);return v.ended&&!v.cancelled;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
+  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived&&!v.cancelled&&!v.unavailable;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
+  const past=passes.filter(pass=>{const v=passValidity(pass);return (v.ended||v.archived)&&!v.cancelled;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
   const cancelled=passes.filter(pass=>passValidity(pass).cancelled).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
+  const unavailable=passes.filter(pass=>passValidity(pass).unavailable).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
   const pendingCount=regs.filter(r=>["pending","waitlisted"].includes(r.status)).length;
   let body="";
   if(!passes.length){
@@ -2017,15 +2038,16 @@ function workspaceParticipant(path){
   }else{
    const parts=[passError];
    if(upcoming.length)parts.push('<div class="pass-section-head"><h3>'+safeText(en?"Upcoming passes":"Предстоящие пропуска")+'</h3><span class="badge">'+upcoming.length+'</span></div><div class="stack pass-list">'+upcoming.map(passCardHtml).join("")+'</div>');
-   else if(past.length&&!cancelled.length)parts.push('<div class="notice">'+safeText(en?"All your passes have ended.":"Все ваши пропуска завершились.")+' '+regLink+'</div>');
-   if(past.length)parts.push('<details class="glass panel pass-past"><summary>'+safeText(en?"Past passes":"Прошедшие пропуска")+' · '+past.length+'</summary><div class="stack">'+past.map(passCardHtml).join("")+'</div></details>');
+   else if(past.length&&!cancelled.length)parts.push('<div class="notice">'+safeText(en?"All your passes have expired or ended.":"Все ваши пропуска истекли или мероприятия завершились.")+' '+regLink+'</div>');
+   if(past.length)parts.push('<details class="glass panel pass-past"><summary>'+safeText(en?"Expired / past passes":"Истёкшие / прошедшие пропуска")+' · '+past.length+'</summary><div class="stack">'+past.map(passCardHtml).join("")+'</div></details>');
    if(cancelled.length)parts.push('<details class="glass panel pass-cancelled"><summary>'+safeText(en?"Cancelled passes":"Отменённые пропуска")+' · '+cancelled.length+'</summary><div class="stack">'+cancelled.map(passCardHtml).join("")+'</div></details>');
+   if(unavailable.length)parts.push('<details class="glass panel pass-unavailable"><summary>'+safeText(en?"Unavailable passes":"Недоступные пропуска")+' · '+unavailable.length+'</summary><div class="stack">'+unavailable.map(passCardHtml).join("")+'</div></details>');
    body=parts.join("");
   }
   const activePass=state.passQrId?passes.find(item=>String(item.id)===String(state.passQrId)):null;
   const overlay=activePass&&passValidity(activePass).valid?renderPassQrOverlay(activePass,passValidity(activePass),en):"";
   const upcomingCount=upcoming.length;
-  const countBadge='<span class="badge pass-count" title="'+safeText((en?"Total passes: ":"Всего пропусков: ")+passes.length)+'">'+safeText(upcomingCount)+' '+(en?"upcoming":"предстоящих")+(passes.length!==upcomingCount?' / '+passes.length:'')+'</span>';
+  const countBadge='<div class="pass-counts" role="group" aria-label="'+safeText(en?"Pass counts":"Количество пропусков")+'"><span class="badge pass-count">'+safeText(en?"Upcoming: ":"Предстоящие: ")+upcoming.length+'</span><span class="badge pass-count">'+safeText(en?"Expired: ":"Истёкшие: ")+past.length+'</span><span class="badge pass-count">'+safeText(en?"Cancelled: ":"Отменённые: ")+cancelled.length+'</span></div>';
   return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,countBadge+refreshBtn)+'<div class="toolbar pass-toolbar">'+regLink+'</div>'+body+overlay;
  }
  if(path==="/me/profile"){
