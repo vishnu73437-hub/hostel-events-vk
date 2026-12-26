@@ -1,6 +1,7 @@
 import { encodeBase32, decryptTotpSecret, encryptTotpSecret, verifyTotp } from "./mfa-crypto.js";
 import { computeSessionExpiry, shouldTouchSession } from "./session-expiry.js";
 const encoder = new TextEncoder();
+const HSTS = "max-age=31536000; includeSubDomains";
 const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","content-security-policy":"default-src 'none'; frame-ancestors 'none'",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
 const now = () => new Date().toISOString();
@@ -810,10 +811,19 @@ export async function handleAccountAuth(request,env){
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.protocol === "http:") {
+      const secureUrl = new URL(request.url);
+      secureUrl.protocol = "https:";
+      return new Response(null, { status: 308, headers: { "location": secureUrl.toString(), "strict-transport-security": HSTS, "cache-control": "no-store" } });
+    }
     const response = await handleAccountAuth(request, env);
-    return response || new Response("Not found.", {
+    const base = response || new Response("Not found.", {
       status: 404,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
     });
+    const headers = new Headers(base.headers);
+    headers.set("strict-transport-security", HSTS);
+    return new Response(base.body, { status: base.status, statusText: base.statusText, headers });
   }
 };
