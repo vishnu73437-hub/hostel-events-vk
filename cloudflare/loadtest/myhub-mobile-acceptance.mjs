@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import AxeBuilder from "@axe-core/playwright";
 
 const target=process.env.EVENTHUB_TARGET_URL||"http://127.0.0.1:4173";
 const viewports=[
@@ -124,11 +125,17 @@ try{
 
   const page=await context.newPage();
   const errors=[];
+  const accessibility=[];
+  const auditAccessibility=async label=>{
+    const result=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]).analyze();
+    accessibility.push({label,violations:result.violations.map(v=>({id:v.id,impact:v.impact,description:v.description,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))});
+  };
   page.on("pageerror",error=>errors.push(String(error.message)));
   await page.goto(target+"#/me/registrations",{waitUntil:"domcontentloaded"});
   await page.waitForSelector("#app .registrations-mobile",{timeout:15000});
   await page.waitForFunction(()=>window.__eventhubCalls?.["/api/me"]>0,null,{timeout:10000});
   await page.waitForTimeout(150);
+  await auditAccessibility("participant registrations");
 
   // The account control is the single source of sign-out; the old second
   // workspace-heading sign-out must not return.
@@ -219,6 +226,7 @@ try{
   assert.ok(!(await page.locator("#app").innerText()).includes("No feedback to moderate yet."),"failed Admin Feedback fetch was misreported as empty");
   await page.evaluate(()=>document.querySelector('[data-action="retry-workspace"]')?.click());
   await page.getByText("A useful and welcoming event.").waitFor({timeout:10000});
+  await auditAccessibility("admin feedback moderation");
   assert.equal(await page.evaluate(()=>window.__eventhubCalls["/api/admin/feedback"]),2,"Admin Feedback retry did not issue one new request");
   assert.ok((await page.locator("#app").innerText()).includes("5/5"),"Admin Feedback rating was not rendered");
   assert.ok((await page.locator("#app").innerText()).includes("Preview Participant"),"non-anonymous participant identity was not rendered");
@@ -243,8 +251,10 @@ try{
   await page.waitForFunction(()=>document.querySelector(".account-menu-panel")?.textContent?.includes("Participant"),null,{timeout:5000});
   assert.ok((await page.locator(".account-menu-panel").textContent()).includes("Participant"),"internal participant identity must not imply Guest authorization");
 
+  const violations=accessibility.flatMap(a=>a.violations.map(v=>({...v,route:a.label})));
+  assert.equal(violations.length,0,"axe WCAG violations: "+JSON.stringify(violations));
   assert.equal(errors.length,0,"unhandled browser errors: "+errors.join("; "));
-  console.log(JSON.stringify({status:"passed",engine:"Chromium",viewports:viewportResults,checks:[
+  console.log(JSON.stringify({status:"passed",engine:"Chromium",viewports:viewportResults,accessibility,checks:[
     "single account-menu sign-out","retired Organizer route absent","server-role-based workspace visibility",
     "mobile registration cards and desktop table","dynamic bottom navigation clearance","active workspace auto-expansion/scroll",
     "EN/RU accessible navigation names","support error vs empty + retry","participant feedback error vs empty + retry","Admin Feedback error vs empty + retry + moderation action"
