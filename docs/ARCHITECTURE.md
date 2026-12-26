@@ -146,7 +146,7 @@ Resolve the provider matrix and account-linking policy before implementing or en
 The following is a target design, not a claim about existing implementation:
 
 ```text
-Public visitors / Participants / Volunteers / Organizers / Admins
+Public visitors / Guests / Volunteers / Admins / Primary Owner
                            |
               Public Web + PWA (EN/RU)
                            |
