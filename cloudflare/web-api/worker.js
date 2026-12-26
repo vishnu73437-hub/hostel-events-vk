@@ -383,7 +383,7 @@ function passView(r,qrToken,template,attendance){
  return {
   id:r.id,eventId:r.event_id,passCode:r.pass_code,qrToken,
   title_en:r.title_en||"",title_ru:r.title_ru||"",
-  event_date:r.event_date,event_time:r.event_time,venue:r.venue,
+  event_date:r.event_date,event_time:r.event_time,timezone:r.timezone||"Europe/Moscow",venue:r.venue,
   category:r.category||"community",
   coverUrl:r.cover_media_id?"/api/public/event-media/"+r.cover_media_id:"",
   eventState,eventStatus:status,eventArchived:!!r.event_archived_at,
