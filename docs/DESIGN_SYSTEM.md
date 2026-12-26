@@ -9,7 +9,7 @@ Use liquid glass as a coherent system across:
 - Event detail, session and ticket selection.
 - Common login and registration.
 - Participant dashboard.
-- Organizer and admin workspaces.
+- Event-scoped Admin and Volunteer workspaces.
 - Volunteer QR scanner.
 - Passes, certificates and community spaces.
 - VK Mini App surfaces where platform constraints permit.
@@ -27,7 +27,7 @@ Do not create a glass-only homepage while leaving the dashboards visually unrela
 ### Balanced glass zones
 - Event cards, filters and category chips.
 - Forms and data panels where the background remains calm.
-- Dashboard cards, notification surfaces and organizer workspaces.
+- Dashboard cards, notification surfaces and event-scoped Admin workspaces.
 
 ### Solid/high-contrast zones
 - Form controls when glass would reduce contrast.
