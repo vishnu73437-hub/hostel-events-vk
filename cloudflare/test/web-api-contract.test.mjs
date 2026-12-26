@@ -2551,6 +2551,20 @@ test("Mobile bottom navigation clearance follows its rendered height and safe-ar
   assert.ok(css.includes(".footer{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}"));
 });
 
+test("Homepage footer heading hierarchy, seasonal contrast and non-blocking font loading are preserved", () => {
+  const footerStart=frontend.lastIndexOf("function footer(){");
+  const footerEnd=frontend.indexOf("function ",footerStart+20);
+  const footer=frontend.slice(footerStart,footerEnd);
+  assert.ok(footer.includes('<h3 class="footer-section-title">'));
+  assert.ok(!footer.includes("<h4>"));
+  assert.ok(css.includes("body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.active{color:#284f3d}"));
+  const html=readFileSync(join(root,"..","index.html"),"utf8");
+  assert.ok(html.includes('id="eventhub-google-fonts" rel="stylesheet" media="print"'));
+  assert.ok(html.includes('/assets/font-loader.js?v=20261226-1'));
+  assert.ok(html.includes('<link rel="preload" as="style"'));
+  assert.ok(frontend.includes('fetchpriority="high" decoding="sync"'));
+});
+
 test("Hero image is preloaded from the exact same-origin asset used by the home hero", () => {
   const index = readFileSync(join(root, "..", "index.html"), "utf8");
   assert.ok(index.includes('<link rel="preload" as="image" href="/assets/hostel5-building.webp" fetchpriority="high">'));
