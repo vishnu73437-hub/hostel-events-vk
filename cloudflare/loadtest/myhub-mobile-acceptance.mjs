@@ -23,7 +23,7 @@ try{
       {role:"admin",active:1,event_id:null},
       {role:"super_admin",active:1,event_id:null}
     ];
-    window.__eventhubFailureCounts={"/api/me/support":1,"/api/me/feedback":1};
+    window.__eventhubFailureCounts={"/api/me/support":1,"/api/me/feedback":1,"/api/admin/feedback":1};
     window.__eventhubCalls={};
     const originalFetch=window.fetch.bind(window);
     window.fetch=async(input,init)=>{
@@ -84,7 +84,17 @@ try{
       }else if(path==="/api/admin/analytics"){
         payload={ok:true,analytics:{}};
       }else if(path==="/api/admin/feedback"){
-        payload={ok:true,feedback:[],summaries:[]};
+        if(window.__eventhubFailureCounts[path]>0){
+          window.__eventhubFailureCounts[path]--;
+          return new Response(JSON.stringify({ok:false,message:"Simulated admin feedback request failure."}),{status:503,headers:{"content-type":"application/json"}});
+        }
+        payload={ok:true,feedback:[{
+          id:"feedback-preview-001",event_id:12,event_name:"Campus community evening",event_date:"2027-01-20",
+          rating:5,comment:"A useful and welcoming event.",suggestion:"Keep the sessions.",visibility:"public",anonymous:0,
+          status:"pending",participant_name:"Preview Participant",participant_email:"myhub-preview@example.invalid"
+        }],summaries:[{event_id:12,responses:1,average_rating:5}]};
+      }else if(path==="/api/admin/feedback/moderate"){
+        payload={ok:true,feedbackId:"feedback-preview-001",status:"published"};
       }else if(path==="/api/admin/support"){
         payload={ok:true,threads:[]};
       }else if(path==="/api/admin/support/settings"){
@@ -202,6 +212,21 @@ try{
   await page.getByText("No completed event with a verified check-in is ready for feedback yet.").waitFor({timeout:10000});
   assert.equal(await page.evaluate(()=>window.__eventhubCalls["/api/me/feedback"]),2,"feedback retry did not issue one new request");
 
+  // Admin Feedback must distinguish a failed API request from a real empty result,
+  // expose a retry, and render the returned moderation queue after the retry.
+  await page.evaluate(()=>{location.hash="/admin/feedback";});
+  await page.getByText("This section could not be loaded").waitFor({timeout:10000});
+  assert.ok(!(await page.locator("#app").innerText()).includes("No feedback to moderate yet."),"failed Admin Feedback fetch was misreported as empty");
+  await page.evaluate(()=>document.querySelector('[data-action="retry-workspace"]')?.click());
+  await page.getByText("A useful and welcoming event.").waitFor({timeout:10000});
+  assert.equal(await page.evaluate(()=>window.__eventhubCalls["/api/admin/feedback"]),2,"Admin Feedback retry did not issue one new request");
+  assert.ok((await page.locator("#app").innerText()).includes("5/5"),"Admin Feedback rating was not rendered");
+  assert.ok((await page.locator("#app").innerText()).includes("Preview Participant"),"non-anonymous participant identity was not rendered");
+  assert.equal(await page.locator('[data-action="feedback-moderate"][data-status="published"]').count(),1,"public pending feedback must expose one Publish action");
+  assert.equal(await page.locator('[data-action="feedback-moderate"][data-status="hidden"]').count(),0,"pending feedback must not expose Hide");
+  await page.evaluate(()=>document.querySelector('[data-action="feedback-moderate"][data-status="published"]')?.click());
+  await page.waitForFunction(()=>window.__eventhubCalls["/api/admin/feedback/moderate"]===1,null,{timeout:5000});
+
   // A base participant account with no Volunteer/Admin grants must not see either protected group.
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{
@@ -222,7 +247,7 @@ try{
   console.log(JSON.stringify({status:"passed",engine:"Chromium",viewports:viewportResults,checks:[
     "single account-menu sign-out","retired Organizer route absent","server-role-based workspace visibility",
     "mobile registration cards and desktop table","dynamic bottom navigation clearance","active workspace auto-expansion/scroll",
-    "EN/RU accessible navigation names","support error vs empty + retry","feedback error vs empty + retry"
+    "EN/RU accessible navigation names","support error vs empty + retry","participant feedback error vs empty + retry","Admin Feedback error vs empty + retry + moderation action"
   ],productionDataMutated:false,browserErrors:errors},null,2));
   await context.close();
 }finally{
