@@ -46,6 +46,17 @@ test("Hourly cleanup prunes growing tables with retention days and the policy st
  assert.match(source,/account_auth_attempts","id","created_at<\? AND created_at>=\?",\[cutoffSec\(30\),startSec\]/);
 });
 
+test("Hourly monitor records cleanup results and alerts when a cleanup rule fails",()=>{
+ assert.match(source,/return \{ran:false,removed:0,failures:\[\]\}/);
+ assert.match(source,/failures\.push\(\{table,error:message\}\)/);
+ assert.match(source,/const cleanup=await cleanupOldRuns\(env,started\)/);
+ assert.match(source,/checks\.cleanup=cleanup\.ran\?/);
+ assert.match(source,/source:"independent-monitor:cleanup"/);
+ assert.match(source,/One or more table cleanup rules failed\. Affected tables may keep growing\./);
+ assert.match(source,/await resolveAlert\(env,"independent-monitor:cleanup",stamp\)/);
+ assert.match(source,/failedTables:cleanup\.failures\.map\(f=>f\.table\)/);
+});
+
 test("Active alert notifications are retried idempotently and recovery resolves acknowledged alerts",()=>{
  assert.match(source,/await notifyOwner\(env,active\.id/);
  assert.match(source,/INSERT OR IGNORE/);

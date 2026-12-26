@@ -112,7 +112,7 @@ function tableCleanupRules(started){
 // Retention cleanup runs once per UTC hour and deletes in bounded batches.
 // It removes only rows created at or after RETENTION_POLICY_START.
 async function cleanupOldRuns(env,started){
- if(new Date(started).getUTCMinutes()!==0)return 0;
+ if(new Date(started).getUTCMinutes()!==0)return {ran:false,removed:0,failures:[]};
  const healthCutoff=new Date(started-RUN_RETENTION_MS).toISOString();
  const otherCutoff=new Date(started-OTHER_RUN_RETENTION_MS).toISOString();
  const rules=[
@@ -120,7 +120,7 @@ async function cleanupOldRuns(env,started){
   ["eventhub_ops_runs","id","(automation_key<>'independent-core-health-monitor' OR status<>'succeeded') AND completed_at<? AND started_at>=?",[otherCutoff,RETENTION_POLICY_START]],
   ...tableCleanupRules(started)
  ];
- let removed=0;
+ let removed=0;const failures=[];
  for(const [table,key,where,binds] of rules){
   try{
    for(let batch=0;batch<CLEANUP_MAX_BATCHES;batch++){
@@ -129,9 +129,13 @@ async function cleanupOldRuns(env,started){
     removed+=changes;
     if(changes<CLEANUP_BATCH_SIZE)break;
    }
-  }catch(error){console.error("EventHub cleanup failed for "+table+":",error?.message||"unknown");}
+  }catch(error){
+   const message=String(error?.message||"unknown").slice(0,200);
+   failures.push({table,error:message});
+   console.error("EventHub cleanup failed for "+table+":",message);
+  }
  }
- return removed;
+ return {ran:true,removed,failures};
 }
 async function runPlatformMonitor(env,scheduledTime=Date.now()){
  const started=Number(scheduledTime)||Date.now(),stamp=now(started),runId=id(),checks={};
@@ -162,9 +166,14 @@ async function runPlatformMonitor(env,scheduledTime=Date.now()){
   else await resolveAlert(env,"independent-monitor:backup",stamp);
   if(!deterministicMonitorFresh)alerts.push(await setAlert(env,{source:"independent-monitor:security-monitor",severity:"error",title:"EventHub security monitor heartbeat is stale",message:"The existing deterministic security monitor has not completed within its 30-minute heartbeat window.",details:checks.securityMonitor,stamp}));
   else await resolveAlert(env,"independent-monitor:security-monitor",stamp);
+  const cleanup=await cleanupOldRuns(env,started);
+  checks.cleanup=cleanup.ran?{ran:true,ok:cleanup.failures.length===0,removed:cleanup.removed,failedTables:cleanup.failures.map(f=>f.table)}:{ran:false};
+  if(cleanup.ran){
+   if(cleanup.failures.length)alerts.push(await setAlert(env,{source:"independent-monitor:cleanup",severity:"error",title:"EventHub hourly cleanup failed",message:"One or more table cleanup rules failed. Affected tables may keep growing.",details:{removed:cleanup.removed,failures:cleanup.failures},stamp}));
+   else await resolveAlert(env,"independent-monitor:cleanup",stamp);
+  }
   if(alerts.length){status="failed";summary=alerts.length+" health condition(s) require attention.";}
   if(await shouldRecordHealthRun(env,started,status))await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,completed_at,summary,details_json) VALUES(?,'independent-core-health-monitor',?,?,?, ?,?)").bind(runId,status,stamp,now(),summary,JSON.stringify({checks,alertCount:alerts.length})).run();
-  await cleanupOldRuns(env,started);
   return {ok:status==="succeeded",runId,checkedAt:stamp,checks,alertCount:alerts.length};
  }catch(error){
   status="failed";summary="Independent platform monitor execution failed.";
