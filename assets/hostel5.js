@@ -1618,7 +1618,7 @@ document.addEventListener("toggle",ev=>{
 },true);
 function accountRoleIdentity(accountEmail){
  if(!state.account)return '<div class="account-identity"><span class="badge warning">Not signed in</span></div>';
- const labels={super_admin:"Super Admin",admin:"Admin",volunteer:"Volunteer",participant:"Guest"};
+ const labels={super_admin:"Super Admin",admin:"Admin",volunteer:"Volunteer",participant:"Participant"};
  const grants=Array.isArray(state.roles)?state.roles:[];
  const globalSuperAdmin=hasWebRole("super_admin");
  const visibleRoles=[];
@@ -1634,7 +1634,7 @@ function accountRoleIdentity(accountEmail){
    if(!visibleRoles.includes(value))visibleRoles.push(value);
   }
  }
- if(!visibleRoles.length)visibleRoles.push(state.lang==="ru"?"Гость":"Guest");
+ if(!visibleRoles.length)visibleRoles.push("Participant");
  return '<div class="account-identity"><span class="tiny">'+(state.lang==="ru"?"ВЫ ВОШЛИ":"SIGNED IN")+'</span><b>'+safeText(accountEmail||state.account.email||state.account.full_name||"Verified account")+'</b><div class="toolbar">'+visibleRoles.map(label=>'<span class="badge">'+safeText(label)+'</span>').join("")+'</div></div>';
 }
 function workspaceScannerShortcut(role,path){
