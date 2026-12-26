@@ -190,7 +190,7 @@ The website, role dashboards and existing VK Mini App must use shared authoritat
 - Live registration, attendance and capacity dashboards.
 - Ticket sales, revenue, payments and refunds.
 - Session/event comparisons and trends.
-- Participant engagement, volunteer and organizer activity.
+- Participant engagement, Volunteer operations and event-scoped Admin activity.
 - Feedback statistics; certificate statistics remain unavailable while certificate issuance is out of scope.
 - Filters, date ranges and custom reports.
 - CSV/Excel exports; PDF report generation where supported.
@@ -286,7 +286,7 @@ Modes and controls must be contextual: do not show actions that cannot apply to 
 
 This document is subordinate to the EventHub Production Master Prompt and the latest production reconciliation checkpoint wherever older product-requirement text conflicts with them. The current approved release scope also retains these decisions:
 
-- Four roles only: Super Admin (Primary Owner), Admin, Volunteer and Guest. Do not introduce or expose an Organizer role; use event-scoped Admin assignments and capabilities.
+- Four roles only: Super Admin (Primary Owner), Admin, Volunteer and Guest. No Organizer role, route, workspace, invitation or grant; use event-scoped Admin assignments and Volunteer duties.
 - Fully dark Living Titanium visual identity; no light/system theme toggle.
 - No two-factor authentication in the current approved scope.
 - Online payment gateways remain disabled until a real provider is configured and end-to-end tested. Free events and controlled manual payment verification remain supported.
