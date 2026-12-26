@@ -270,7 +270,7 @@ try{
     const originalFetch=window.fetch.bind(window);
     window.fetch=async(input,init)=>{
       const url=new URL(typeof input==="string"?input:input.url,location.href);
-      if(url.hostname!=="api.ksmuhost5.cc.cd"&&url.hostname!=="api.ksmuhost5.cc.cd")return originalFetch(input,init);
+      if(url.hostname!=="api.ksmuhost5.cc.cd")return originalFetch(input,init);
       const payload=url.pathname==="/api/public/config"?{ok:true,turnstileSiteKey:""}:
         url.pathname==="/api/public/events"?{ok:true,events:[]}:
         url.pathname==="/api/public/announcements"?{ok:true,announcements:[]}:
