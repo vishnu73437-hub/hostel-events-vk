@@ -1361,3 +1361,7 @@ body.season-winter:not(.season-no-snow) .hero-shimmer{display:block}
  .workspace-nav-links,.topnav{scroll-behavior:auto}
 }
 .light-mode .registration-card dl>div{background:rgba(28,54,84,.025)}
+
+/* PR #93 Lighthouse accessibility corrections. */
+body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.active{color:#284f3d}
+.footer h3.footer-section-title{color:#e8effb;font-size:13px;margin:0 0 8px}
