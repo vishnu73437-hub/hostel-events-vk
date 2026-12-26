@@ -35,7 +35,7 @@ Implemented route families include:
 - **Account:** /api/me, profile update, participant registrations, cancellation and approved pass retrieval.
 - **Registration:** POST /api/register with event-specific form data, duplicate/capacity checks, pending/waitlisted state.
 - **Administrator:** summary, events CRUD, publish/archive, registration decisions/pass revocation, scoped roles, public announcements, attendance, audit history and CSV exports.
-- **Organizer:** assigned events, event-scoped registration listing and CSV export.
+- **Admin:** explicitly assigned event operations, registration listing and scoped CSV export. Volunteer operations remain event-scoped and limited to granted duties; there is no Organizer role or endpoint.
 - **Volunteer:** assigned events, attendance listing and QR scan/checkpoint attendance recording.
 - **Auth bridge:** email/password registration, verification, login, logout, recovery and Google/Telegram OAuth relay.
 
