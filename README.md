@@ -30,7 +30,7 @@ The mobile review was captured as issues **V01–V14** in [PR #93](https://githu
 The implementation was consolidated in [PR #100](https://github.com/vishnu73437-hub/hostel-events-vk/pull/100), merged on **26 December 2026**. Related E12 fixes were kept in one PR rather than split into separate PRs for individual tasks.
 
 **Implemented and deployed in the 26 December release:**
-- Timezone-aware pass start/end lifecycle using each event's configured timezone, including daylight-saving transitions; Active, Upcoming, Expired, Cancelled and unavailable states are separated. Signed QR validation is preserved.
+- Ticketed passes now use the selected session's authoritative `starts_at` and `ends_at` (earliest selected start/latest selected end), interpreted with the event timezone and daylight-saving transitions. Legacy registrations with no selected session expire at 23:59 on the event's local date; cancelled-only sessions are unavailable. Active, Upcoming, Expired, Cancelled and unavailable states are separated. Signed QR validation is preserved.
 - Mobile registration cards include expandable reference, submission date and status details; desktop table behavior and existing participant actions remain.
 - Playwright My Hub acceptance now covers 320/360/390/430px phones, tablet and desktop, role-gated navigation, active-route visibility, EN/RU accessible labels, single sign-out, Support/Feedback error-versus-empty handling and retry.
 - Existing grouped Personal/Volunteer/Administrator navigation, dynamic bottom-navigation clearance, responsive header, compact EN/RU labels, retryable Support/Feedback states and hero preload were verified and retained.
@@ -41,13 +41,14 @@ The implementation was consolidated in [PR #100](https://github.com/vishnu73437-
 - [GitHub Pages deployment and post-deployment verification](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/51883754981) — passed.
 - [Chromium/WebKit responsive and My Hub acceptance](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/51883754983) — passed.
 - [Live API smoke test after the Web API Worker release](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/51883754961) — passed on retry after deployment.
-- Web API Worker version 91, ID `492f5733-c42f-4ca5-b399-9c6d12809d78`, active at 100%; Smart Placement restored to `mode = "smart"`.
+- [Follow-up PR #101](https://github.com/vishnu73437-hub/hostel-events-vk/pull/101) corrected pass expiry to use session end times; its Worker CI, contract, preview, live API, Chromium/WebKit, CodeQL, Pages deploy and production verification checks passed.
+- Web API Worker version 92, ID `6fec0cb3-0e15-4f53-b4e1-f4eaef126a29`, active at 100%; Smart Placement is `mode = "smart"`.
 
 **Still open and not represented as complete:** reproduction of the exact affected production account for V04; physical iOS/Android camera/offline and installed-PWA testing; measured cold-network LCP/CLS; full WCAG 2.2 AA/screen-reader manual acceptance; refunded-pass status (online refunds are not enabled); Worker logs/traces configuration; and GitHub branch-protection/required-check settings. These require real accounts/devices, measured evidence or repository settings access.
 
 - [Mobile decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md): D-series entries remain proposed wherever the log says proposed; this release does not silently approve them.
 - V01–V14 are audit issue IDs; D1–D14 and their lettered entries are decision-log IDs. These are separate identifier systems.
-- No D1 migration or production data write was part of this E12 release.
+- No D1 migration or production data write was part of this E12 release. The pass fix reads existing session/ticket rows only.
 
 ## Architecture
 
