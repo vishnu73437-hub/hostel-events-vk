@@ -201,6 +201,7 @@ try{
   assert.equal(await page.evaluate(()=>window.__eventhubCalls["/api/me/feedback"]),2,"feedback retry did not issue one new request");
 
   // A base participant account with no Volunteer/Admin grants must not see either protected group.
+  await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{
     sessionStorage.setItem("eventhub-myhub-role-fixture",JSON.stringify([{role:"participant",active:1,event_id:null}]));
     location.hash="/me/registrations";
