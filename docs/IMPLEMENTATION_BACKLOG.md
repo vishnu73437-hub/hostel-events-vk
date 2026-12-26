@@ -55,7 +55,7 @@
 - [ ] E04.2 Bilingual event content and custom category labels. (Bilingual title/description fields are implemented; admin-managed custom category labels remain open.)
 - [ ] E04.3 Visibility/eligibility and archived event policy.
 - [ ] E04.4 Event media upload, optimization and gallery management.
-- [ ] E04.5 Organizer assignments and task management.
+- [ ] E04.5 Event-scoped Admin assignments and Volunteer task coordination (no separate Organizer role).
 - **Exit:** admins can safely publish and maintain bilingual events.
 
 ### E05 — Sessions, registration and ticketing (P1)
