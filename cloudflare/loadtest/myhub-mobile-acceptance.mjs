@@ -265,6 +265,13 @@ try{
     document.body.setAttribute("tabindex","-1");
     document.body.focus();
   });
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(()=>{
+    const link=document.activeElement;
+    if(!link?.classList.contains("skip-link")||link.getAttribute("href")!=="#app")return false;
+    const rect=link.getBoundingClientRect(),style=getComputedStyle(link);
+    return rect.width>0&&rect.height>0&&rect.top>=0&&style.visibility!=="hidden"&&style.display!=="none";
+  }),"Keyboard users must reach a visible skip-to-main-content link first");
   let keyboardFocusVisible=false;
   for(let tab=0;tab<12;tab++){
     await page.keyboard.press("Tab");
@@ -305,7 +312,7 @@ try{
   console.log(JSON.stringify({status:"passed",engine:"Chromium",viewports:viewportResults,accessibility,checks:[
     "single account-menu sign-out","retired Organizer route absent","server-role-based workspace visibility",
     "mobile registration cards and desktop table","dynamic bottom navigation clearance","active workspace auto-expansion/scroll",
-    "EN/RU accessible navigation names","support error vs empty + retry","participant feedback error vs empty + retry","Admin Feedback error vs empty + retry + moderation action","200% text-scale viewport and keyboard focus","public homepage WCAG axe audit"
+    "EN/RU accessible navigation names","support error vs empty + retry","participant feedback error vs empty + retry","Admin Feedback error vs empty + retry + moderation action","200% text-scale viewport, visible skip link and keyboard focus","public homepage WCAG axe audit"
   ],productionDataMutated:false,browserErrors:errors},null,2));
   await context.close();
 }finally{
