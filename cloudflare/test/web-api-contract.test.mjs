@@ -2551,6 +2551,15 @@ test("Mobile bottom navigation clearance follows its rendered height and safe-ar
   assert.ok(css.includes(".footer{padding-bottom:calc(var(--eventhub-mobile-nav-height, 104px) + 18px)}"));
 });
 
+test("QR generator is lazy-loaded and does not block initial boot", () => {
+  const boot=readFileSync(join(root,"..","assets","hostel5-boot.js"),"utf8");
+  assert.ok(!boot.startsWith('import qrcode from "./qrcode.mjs"'));
+  assert.ok(boot.includes('import("./qrcode.mjs")'));
+  assert.ok(boot.includes("window.createHostel5QRReady"));
+  const app=frontend;
+  assert.ok(app.includes("await window.createHostel5QRReady(pass.qrToken)"));
+});
+
 test("Homepage footer heading hierarchy, seasonal contrast and non-blocking font loading are preserved", () => {
   const footerStart=frontend.lastIndexOf("function footer(){");
   const footerEnd=frontend.indexOf("function ",footerStart+20);
