@@ -55,7 +55,7 @@
 - [ ] E04.2 Bilingual event content and custom category labels. (Bilingual title/description fields are implemented; admin-managed custom category labels remain open.)
 - [ ] E04.3 Visibility/eligibility and archived event policy.
 - [ ] E04.4 Event media upload, optimization and gallery management.
-- [ ] E04.5 Organizer assignments and task management.
+- [ ] E04.5 Event-scoped Admin assignments and Volunteer task coordination (no separate Organizer role).
 - **Exit:** admins can safely publish and maintain bilingual events.
 
 ### E05 — Sessions, registration and ticketing (P1)
@@ -202,4 +202,4 @@ V-numbers below are video/audit issue identifiers; D-numbers are separate owner 
 | E12.15 | V04 | D6a, D6b |
 | E12.16 | V05 | D7a, D7b, D7c |
 
-**Authorization boundary:** This update only corrects planning documentation. All linked owner choices remain proposed unless the source decision log says otherwise. No source-code implementation, production setting change, merge, or deployment is authorized by E12's presence in the backlog. See the [engineering audit and full traceability notes](audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md).
+**Authorization and release status — 26 December 2026:** E12 remains the backlog/acceptance ledger; its presence alone is not authorization to change production. The owner separately directed implementation of the audited repairs, consolidated in [PR #100](https://github.com/vishnu73437-hub/hostel-events-vk/pull/100). Its code and tests are under review; no PR #100 code has been merged or deployed yet. The D-series owner decisions remain proposed wherever the source decision log says proposed; the E12 implementation does not silently approve those product decisions. Production rollout remains gated on green browser/contract/security checks and the separate Worker/Pages release verifications. See the [current 26 December audit reconciliation](audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md).

@@ -1,6 +1,12 @@
+> **HISTORICAL ARCHIVE — RETIRED FEATURE.** This report documents work performed before the 25 December 2026 retirement decision. It is not a current feature description, deployment instruction, requirement or permission to restore Super Admin AI. The active EventHub product excludes AI assistant, inference, AI dashboard and AI-specific operations. The Primary Owner Control Centre, deterministic monitoring, ordinary owner alerts, security and backup operations remain active.
+
 <!-- ARCHIVED 25 December 2026: Super Admin AI was retired from active EventHub scope. This file is historical evidence only; do not use it as current implementation or deployment guidance. See docs/decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md. -->
 
 > **RETIRED — HISTORICAL RECORD ONLY.** Super Admin AI is no longer an active EventHub feature. The contents below describe the former implementation and must not be used to re-enable or deploy it. Applied migrations and historical D1 data are preserved.
+
+## Historical archive notice
+
+> **RETIRED — NOT ACTIVE PRODUCT SCOPE.** This file is retained only as historical delivery evidence. Super Admin AI has been removed from active EventHub scope. Do not use any status below as a current feature, requirement, deployment instruction or authorization to restore it. The Primary Owner Control Centre, deterministic monitoring, ordinary owner alerts and security/backup operations remain active product areas.
 
 # EventHub Super Admin AI — Production implementation status
 

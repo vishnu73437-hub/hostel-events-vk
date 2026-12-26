@@ -35,11 +35,11 @@ Implemented route families include:
 - **Account:** /api/me, profile update, participant registrations, cancellation and approved pass retrieval.
 - **Registration:** POST /api/register with event-specific form data, duplicate/capacity checks, pending/waitlisted state.
 - **Administrator:** summary, events CRUD, publish/archive, registration decisions/pass revocation, scoped roles, public announcements, attendance, audit history and CSV exports.
-- **Organizer:** assigned events, event-scoped registration listing and CSV export.
+- **Admin:** explicitly assigned event operations, registration listing and scoped CSV export. Volunteer operations remain event-scoped and limited to granted duties; there is no Organizer role or endpoint.
 - **Volunteer:** assigned events, attendance listing and QR scan/checkpoint attendance recording.
 - **Auth bridge:** email/password registration, verification, login, logout, recovery and Google/Telegram OAuth relay.
 
-Protected website routes require a valid Bearer access token and enforce role/event scope server-side. Anonymous access to protected participant, organizer, volunteer and administrator routes is tested to fail closed. Live GitHub Actions additionally verifies the public catalogue, CORS, OAuth start/callback relay and internal notification signature gate.
+Protected website routes require a valid Bearer access token and enforce role/event scope server-side. Anonymous access to protected Guest, Volunteer, Admin and Super Admin routes is tested to fail closed. No Organizer role or route is part of the active API. Live GitHub Actions additionally verifies the public catalogue, CORS, OAuth start/callback relay and internal notification signature gate.
 
 **Explicitly not part of the current production API:** payment processing/refunds, multi-session/ticket inventory/transfers, staff invitations, offline scan batch sync, media uploads, community discussions/polls, certificates, survey/feedback collection, push notifications and backup restore workflows. Do not represent these as working features.
 

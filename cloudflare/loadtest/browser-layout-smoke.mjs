@@ -4,8 +4,10 @@ import { chromium, webkit } from "playwright";
 const target = process.env.EVENTHUB_TARGET_URL || "http://127.0.0.1:4173";
 const cases = [
   { name: "Compact mobile", width: 320, height: 740, isMobile: true, hasTouch: true },
-  { name: "Android-sized mobile", width: 412, height: 915, isMobile: true, hasTouch: true },
+  { name: "Narrow mobile", width: 360, height: 780, isMobile: true, hasTouch: true },
   { name: "iPhone-sized mobile", width: 390, height: 844, isMobile: true, hasTouch: true },
+  { name: "Large mobile", width: 430, height: 932, isMobile: true, hasTouch: true },
+  { name: "Android-sized mobile", width: 412, height: 915, isMobile: true, hasTouch: true },
   { name: "iPad-sized tablet", width: 768, height: 1024, isMobile: true, hasTouch: true },
   { name: "Mobile navigation breakpoint", width: 820, height: 1180, isMobile: true, hasTouch: true },
   { name: "Compact desktop navigation breakpoint", width: 840, height: 900, isMobile: false, hasTouch: false },

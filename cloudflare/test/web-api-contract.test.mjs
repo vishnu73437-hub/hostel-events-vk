@@ -760,14 +760,14 @@ test("My passes upgrades cover direct links, full-screen QR, validity, actions, 
   assert.ok(frontend.includes('data-action="refresh-passes"'));
   assert.ok(frontend.includes('Valid for entry'));
   assert.ok(frontend.includes('Действителен для входа'));
-  assert.ok(frontend.includes('Event ended'));
+  assert.ok(frontend.includes('Expired'));
   assert.ok(frontend.includes('Event cancelled'));
   assert.ok(frontend.includes('Event archived'));
   assert.ok(frontend.includes('Checked in at entry'));
   assert.ok(frontend.includes('template.showVenue'));
   assert.ok(frontend.includes('pass-cat-'));
   assert.ok(frontend.includes('class="glass panel pass-past"'));
-  assert.ok(frontend.includes('All your passes have ended.'));
+  assert.ok(frontend.includes('All your passes have expired or ended.'));
   assert.ok(frontend.includes('Your registration is awaiting review.'));
   assert.ok(frontend.includes('pass-layout-'));
   assert.ok(frontend.includes('Pass not found.'));
@@ -2303,6 +2303,16 @@ test("My Hub registrations provide mobile cards without removing the desktop tab
 });
 
 
+test("Account role identity preserves the non-privileged Participant label for internal participant accounts", () => {
+  const start=frontend.lastIndexOf("function accountRoleIdentity(accountEmail)");
+  const end=frontend.indexOf("function workspaceScannerShortcut",start);
+  const identity=frontend.slice(start,end);
+  assert.ok(identity.includes('participant:"Participant"'));
+  assert.ok(identity.includes('visibleRoles.push("Participant")'));
+  assert.ok(identity.includes("state.roles"));
+  assert.ok(identity.includes("hasWebRole"));
+});
+
 test("My Hub navigation groups Personal, Volunteer and Administrator destinations without changing routes", () => {
   const start = frontend.lastIndexOf("function roleSidebar(role,path)");
   const end = frontend.indexOf("function accountRoleIdentity(accountEmail)", start);
@@ -2338,19 +2348,63 @@ test("Global header consolidates account, role links and sign-out into one respo
 });
 
 
+test("Pass lifecycle carries event timezone and expires only after event end time", () => {
+  const start = api.indexOf("const PASS_ROW_SQL=");
+  const end = api.indexOf("async function authProxy", start);
+  const passSource = api.slice(start, end);
+  assert.ok(passSource.includes("e.timezone"));
+  assert.ok(passSource.includes('timezone:r.timezone||"Europe/Moscow"'));
+  const helperStart = frontend.lastIndexOf("function passEventTimestamp(pass,defaultTime){");
+  const helperEnd = frontend.indexOf("function passTemplateData(pass){", helperStart);
+  const helperSource = frontend.slice(helperStart, helperEnd);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helpers = new Function(helperSource + "; return {passEventStartTimestamp,passEventEndTimestamp};")();
+  const winterStart=helpers.passEventStartTimestamp({event_date:"2026-01-15",event_time:"12:00",timezone:"Europe/Amsterdam"});
+  const winterEnd=helpers.passEventEndTimestamp({event_date:"2026-01-15",event_time:"13:00",timezone:"Europe/Amsterdam"});
+  const summerStart=helpers.passEventStartTimestamp({event_date:"2026-07-15",event_time:"12:00",timezone:"Europe/Amsterdam"});
+  const summerEnd=helpers.passEventEndTimestamp({event_date:"2026-07-15",event_time:"13:00",timezone:"Europe/Amsterdam"});
+  assert.equal(winterStart,Date.parse("2026-01-15T11:00:00Z"));
+  assert.equal(winterEnd,Date.parse("2026-01-15T12:00:00Z"));
+  assert.equal(summerStart,Date.parse("2026-07-15T10:00:00Z"));
+  assert.equal(summerEnd,Date.parse("2026-07-15T11:00:00Z"));
+  assert.ok(Number.isNaN(helpers.passEventEndTimestamp({event_date:"invalid",event_time:"12:00",timezone:"Europe/Amsterdam"})));
+  const validityStart=frontend.lastIndexOf("function passValidity(pass){");
+  const validityEnd=frontend.indexOf("function passQrSource(pass)",validityStart);
+  const validitySource=frontend.slice(validityStart,validityEnd);
+  assert.ok(validitySource.includes("eventEndAt<=now"));
+  assert.ok(validitySource.includes("eventStartAt<=now"));
+  assert.ok(validitySource.includes("pass.validForEntry===false"));
+  assert.ok(validitySource.includes('key="unavailable"'));
+  assert.ok(validitySource.includes("activeNow,upcoming"));
+});
+
+test("Mobile registration cards expose expandable status and submission details without changing desktop tables", () => {
+  const start=frontend.lastIndexOf("const mobileCards=regs.map");
+  const end=frontend.indexOf('return pageHead(t("registrations").toUpperCase()',start);
+  const block=frontend.slice(start,end);
+  assert.ok(start>=0&&end>start);
+  assert.ok(frontend.includes("registrations-desktop"));
+  assert.ok(frontend.includes("registrations-mobile"));
+  assert.ok(block.includes('class="registration-card-details"'));
+  assert.ok(block.includes('displayDateTime(r.created_at)'));
+  assert.ok(block.includes('liveStatus(r.status)'));
+});
+
+
 test("My passes keep cancelled events out of upcoming passes and show separate history", () => {
   const start = frontend.lastIndexOf("function passValidity(pass)");
   const end = frontend.indexOf("function passQrSource(pass)", start);
   const validity = frontend.slice(start, end);
   assert.ok(validity.includes('const cancelled=pass.eventState==="cancelled"'));
-  assert.ok(validity.includes('valid:key==="valid"'));
+  assert.ok(validity.includes('valid:key==="valid"||key==="upcoming"'));
   const participantStart = frontend.lastIndexOf("function workspaceParticipant(path)");
   const participantEnd = frontend.indexOf("function workspaceVolunteer(path)", participantStart);
   const participant = frontend.slice(participantStart, participantEnd);
-  assert.ok(participant.includes("!v.ended&&!v.archived&&!v.cancelled"));
+  assert.ok(participant.includes("passValidity(pass).activeNow"));
+  assert.ok(participant.includes("passValidity(pass).upcoming"));
   assert.ok(participant.includes("const cancelled=passes.filter(pass=>passValidity(pass).cancelled)"));
   assert.ok(participant.includes('en?"Cancelled passes":"Отменённые пропуска"'));
-  assert.ok(participant.includes('en?"Past passes":"Прошедшие пропуска"'));
+  assert.ok(participant.includes('en?"Expired / past passes":"Истёкшие / прошедшие пропуска"'));
 });
 
 

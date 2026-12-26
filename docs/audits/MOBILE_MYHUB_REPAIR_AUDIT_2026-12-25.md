@@ -1,5 +1,38 @@
 # EventHub Mobile My Hub Repair — Engineering Audit
 
+> **Current reconciliation — 26 December 2026**  
+> This document began as a static snapshot of 25 December source. Several findings below have since been implemented in the existing application and are superseded by this current status. The historical findings are retained for traceability; use this section and the current CI evidence for release decisions.
+
+## Current E12 implementation and acceptance status
+
+| ID | Current implementation status | Remaining acceptance / limitation |
+|---|---|---|
+| V01 Global header | Compact mobile header, responsive public navigation and account-menu actions are in current source; PR #98 added additional mobile spacing/touch-target polish. | Automated viewport checks cover 320/360/390/430px, tablet and desktop. Physical-device rotation, browser chrome and installed-PWA review remain. |
+| V02 My Hub navigation | Personal destinations are always available; Volunteer and Administrator destinations are grouped in expandable role-aware sections. | Mocked role-matrix and active-group browser acceptance is in the consolidated E12 test. Real-account scope must still be checked. |
+| V03 Active navigation | Current route marks the active link and scrolls it into view in the horizontal workspace navigation; links expose active-page semantics. | CI verifies active group expansion, active state and link visibility. |
+| V04 Account identity | The account menu renders role badges from the server-provided `/api/me` role grants; it is presentation-only and does not grant access. | **Open:** the exact affected production account mismatch has not been reproduced with its authenticated payload/cache state. No role grants or permission rules were changed. |
+| V05 Feedback & surveys | Participant feedback uses bounded workspace loading, error presentation and retry; a failed fetch is not treated as an empty successful result. | Automated fixture test simulates a failure then successful retry. Authenticated production-account reproduction and admin feedback acceptance remain. |
+| V06 Support history | Support list/detail distinguish loading, missing records and request failures; retry reissues the same account-scoped request. | Automated fixture test simulates failure then a real empty response after retry. Real support-thread acceptance and attachment/provider delivery remain separate. |
+| V07 Registrations | Mobile summary cards coexist with the desktop table. This change adds expandable mobile details (reference, submitted date and current status) while retaining the existing cancel/pass actions. | Automated responsive coverage checks mobile cards versus desktop table; authenticated registration-action acceptance remains. |
+| V08 Bottom navigation | Content clearance is derived from the rendered fixed navigation height and safe-area handling rather than relying only on a fixed 104px assumption. | CI checks the measured CSS clearance. Physical-device keyboard, orientation and standalone-PWA states remain. |
+| V09 Account controls | Sign-out is consolidated into the account menu; the duplicate workspace-heading action is absent. | Browser acceptance asserts exactly one sign-out control. Real session-revocation acceptance remains under identity security. |
+| V10 Pass lifecycle | Pass API now returns the event timezone. Client lifecycle derives event start/end timestamps in that timezone (including DST), separates Active, Upcoming, Expired, Cancelled and unavailable passes, and preserves signed QR validation. | Timezone regression tests cover Amsterdam winter/summer offsets. **Refunded is not represented as a pass category** because online payment/refund is not enabled and the pass API returns approved registration passes; do not invent a refunded count. Production ticket/refund semantics remain dependent on future payment support. |
+| V11 Hero image | The HTML shell preloads the approved Hostel 5 hero WebP with high fetch priority; intrinsic dimensions remain. | **Open:** cold/constrained-network LCP/CLS measurements have not been recorded. Preload presence is not a Core Web Vitals result. |
+| V12 Navigation height | Compact responsive header/workspace layout and measured bottom-nav clearance are in the current frontend. | Same viewport/physical device limitations as V01/V08. |
+| V13 Russian labels | Compact EN/RU visible labels and full accessible names are present in workspace navigation. | Automated language-switch/name checks are included; 200% text scaling and screen-reader pronunciation still need manual verification. |
+| V14 Role navigation | Current source groups Personal, Volunteer and Administrator destinations and only renders privileged groups when server-provided role grants allow them. No Organizer route/workspace is introduced. | CI checks a multi-role owner fixture and a Guest-only fixture; real role-account journey acceptance remains. |
+
+### Consolidated E12 test/release work
+
+- Added `cloudflare/loadtest/myhub-mobile-acceptance.mjs`: isolated Playwright fixtures cover mobile/tablet/desktop registration layout, overflow, one sign-out action, role-group visibility, active-route expansion/visibility, EN/RU accessible labels, and failure-versus-empty plus retry behavior for Support and Feedback.
+- Extended responsive browser coverage with 360px and 430px widths, in addition to the existing 320/390/412/768/820/840/1440 layouts in Chromium and WebKit.
+- Added timezone/pass lifecycle contract tests, including European winter/summer UTC offsets and invalid-date handling.
+- Both the standalone responsive browser workflow and GitHub Pages release browser-validation job now run the new My Hub acceptance script.
+- These tests use mock/session fixtures and do not write production D1 or create production users, registrations, tickets or attendance.
+- **Not claimed complete:** physical iOS/Android camera and PWA testing; affected-account V04 reproduction; real provider consent/mailbox receipt; full WCAG 2.2 AA/screen-reader manual acceptance; measured cold-network Core Web Vitals; Worker logs/traces configuration; GitHub branch protection/required checks. The repository workflows run PR validation, but branch protection itself remains disabled until configured in GitHub settings.
+
+---
+
 **Audit date:** 2026-12-25  
 **Audited source:** main at c172440b61da09aae957c3431c708821211df949  
 **Implementation branch:** implementation/mobile-myhub-repair-audit  

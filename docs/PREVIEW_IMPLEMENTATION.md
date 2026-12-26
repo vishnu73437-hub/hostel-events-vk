@@ -14,7 +14,7 @@
 
 - Public homepage, event discovery, filters/search, event details, calendar, announcements and about page.
 - Shared sign-in, sign-up, password recovery and email-verification page designs.
-- Participant, volunteer, organizer and administrator preview workspaces.
+- Participant (Guest), Volunteer and Admin preview workspaces, plus a separate Primary Owner / Super Admin control-centre preview. No Organizer role or workspace exists.
 - English/Russian content, browser-language detection, manual language switch, light/dark/system themes.
 - Mobile-first layouts for 320px phones through tablets, safe-area navigation, touch-friendly controls, responsive cards/forms/tables.
 - Keyboard focus, reduced-motion and reduced-transparency support.

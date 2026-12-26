@@ -1,4 +1,6 @@
-# Retirement decision — Super Admin AI
+# Retired capability decision — AI features
+
+**Status: implemented retirement boundary; historical schema/data retained.**
 
 **Date:** 25 December 2026  
 **Status:** Owner-directed retirement from active EventHub product scope  
