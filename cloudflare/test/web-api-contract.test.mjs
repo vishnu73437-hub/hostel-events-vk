@@ -2584,3 +2584,15 @@ test("Account sign-out has one canonical control across public header and Owner 
   assert.ok(!owner.includes('data-action="logout"'));
   assert.ok(frontend.includes('data-action="close-account-menu"'));
 });
+
+
+test("Public routes render before asynchronous session and catalogue requests", () => {
+  const bootStart = frontend.lastIndexOf("async function bootEventHub(){");
+  const boot = frontend.slice(bootStart);
+  const initialRender = boot.indexOf("if([\"/\",\"/events\",\"/about\",\"/announcements\",\"/help\",\"/terms\",\"/privacy\",\"/contacts\",\"/calendar\"].includes(initialRoute))render();");
+  const firstAwait = boot.indexOf("await ");
+  assert.ok(initialRender >= 0, "public-route early render is missing");
+  assert.ok(firstAwait > initialRender, "public route waits for a network/session promise before first paint");
+  assert.ok(boot.includes("const initialCachedSession=readSessionCache()"), "cached account should be available for the initial header");
+  assert.ok(boot.includes("const cachedSession=readSessionCache()"), "session cache must still be refreshed after OAuth restoration");
+});
