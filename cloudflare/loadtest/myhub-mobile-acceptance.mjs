@@ -260,9 +260,13 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"200% text-scale viewport introduced horizontal overflow");
   // Start from a known visible public-header control so prior menu closure or
   // asynchronous route refresh cannot leave focus on a detached element.
-  const brandControl=page.locator("#site-header .brand");
-  await brandControl.focus();
-  assert.ok(await brandControl.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().width>0),"brand control is not keyboard-focusable at the 200% viewport");
+  const brandFocused=await page.evaluate(()=>{
+    const el=document.querySelector("#site-header .brand"),rect=el?.getBoundingClientRect();
+    if(!el||!rect||rect.width<=0||rect.height<=0)return false;
+    el.focus();
+    return document.activeElement===el;
+  });
+  assert.ok(brandFocused,"global brand control is not keyboard-focusable at the 200% viewport");
   await page.keyboard.press("Tab");
   assert.ok(await page.evaluate(()=>{
     const el=document.activeElement,rect=el?.getBoundingClientRect();
