@@ -6,7 +6,7 @@
  --radius:22px;--nav-h:76px;--content:1280px;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:100px}
+html{scroll-behavior:auto;scroll-padding-top:100px}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 10% 0%,rgba(38,142,171,.18),transparent 36%),radial-gradient(ellipse at 92% 17%,rgba(120,89,194,.18),transparent 35%),linear-gradient(145deg,#07111f 0%,#0d1a2e 48%,#10172d 100%);color:var(--ink);font:15px/1.55 'DM Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background-image:radial-gradient(rgba(255,255,255,.16) .6px,transparent .6px);background-size:4px 4px;opacity:.035}
 button,input,select,textarea{font:inherit}
