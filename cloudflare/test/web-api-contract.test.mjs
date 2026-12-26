@@ -2582,14 +2582,14 @@ test("Homepage footer heading hierarchy, seasonal contrast and non-blocking font
   assert.ok(html.includes('id="eventhub-google-fonts" rel="stylesheet" media="print"'));
   assert.ok(html.includes('/assets/font-loader.js?v=20261226-1'));
   assert.ok(html.includes('<link rel="preload" as="style"'));
-  assert.ok(frontend.includes('fetchpriority="high" decoding="sync"'));
+  assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
 });
 
-test("Hero image is preloaded from the exact same-origin asset used by the home hero", () => {
+test("Below-fold mobile hero photo is lazy-loaded without a high-priority preload", () => {
   const index = readFileSync(join(root, "..", "index.html"), "utf8");
-  assert.ok(index.includes('<link rel="preload" as="image" href="/assets/hostel5-building.webp" fetchpriority="high">'));
+  assert.ok(!index.includes('rel="preload" as="image" href="/assets/hostel5-building.webp"'));
   assert.ok(frontend.includes('src="/assets/hostel5-building.webp"'));
-  assert.ok(frontend.includes('fetchpriority="high"'));
+  assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
   assert.ok(frontend.includes('width="320" height="320"'));
 });
 
