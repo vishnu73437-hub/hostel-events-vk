@@ -23,11 +23,14 @@ test("Health alerts are deduplicated and resolved on recovery",()=>{
  assert.match(source,/UPDATE eventhub_ops_alerts SET status='resolved'/);
  assert.match(source,/independent-monitor:web-api/);
 });
-test("Monitor persists bounded operations history and 90-day cleanup",()=>{
+test("Monitor logs healthy runs hourly and keeps retention bounded without pruning old rows",()=>{
  assert.match(source,/independent-core-health-monitor/);
-   assert.match(source,/90\*86400000/);
-  assert.match(source,/getUTCMinutes\(\)!==0/);
-  assert.match(source,/LIMIT \?/);
+ assert.match(source,/export const RUN_RETENTION_MS = 7\*86400000/);
+ assert.match(source,/export const OTHER_RUN_RETENTION_MS = 90\*86400000/);
+ assert.match(source,/RETENTION_POLICY_START/);
+ assert.match(source,/getUTCMinutes\(\)===0/);
+ assert.match(source,/getUTCMinutes\(\)!==0/);
+ assert.match(source,/LIMIT \?/);
 });
 
 test("Active alert notifications are retried idempotently and recovery resolves acknowledged alerts",()=>{

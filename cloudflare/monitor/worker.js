@@ -51,20 +51,38 @@ async function resolveAlert(env,source,stamp){
  const result=await env.DB.prepare("UPDATE eventhub_ops_alerts SET status='resolved',resolved_at=?,updated_at=? WHERE source=? AND status IN ('open','acknowledged')").bind(stamp,stamp,source).run();
  return Number(result?.meta?.changes||0);
 }
-export const RUN_RETENTION_MS = 90*86400000;
+export const RUN_RETENTION_MS = 7*86400000;
+export const OTHER_RUN_RETENTION_MS = 90*86400000;
+// Rows created before this time are kept until the owner approves their removal.
+export const RETENTION_POLICY_START = "2026-12-26T01:35:00.000Z";
 const CLEANUP_BATCH_SIZE = 500;
 const CLEANUP_MAX_BATCHES = 20;
-// Retention cleanup runs once per UTC hour instead of every minute tick, and
-// deletes in bounded batches. This keeps the minute monitor cheap on D1 rows.
+// Healthy monitor runs are logged once per UTC hour, plus every failed run and
+// the first healthy run after a failure. The other checks still run every tick.
+async function shouldRecordHealthRun(env,started,status){
+ if(status!=="succeeded")return true;
+ if(new Date(started).getUTCMinutes()===0)return true;
+ const previous=await env.DB.prepare("SELECT status FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' ORDER BY started_at DESC LIMIT 1").first();
+ return !!previous&&previous.status!=="succeeded";
+}
+// Retention cleanup runs once per UTC hour and deletes in bounded batches.
+// It removes only rows created at or after RETENTION_POLICY_START.
 async function cleanupOldRuns(env,started){
  if(new Date(started).getUTCMinutes()!==0)return 0;
- const cutoff=new Date(started-RUN_RETENTION_MS).toISOString();
+ const healthCutoff=new Date(started-RUN_RETENTION_MS).toISOString();
+ const otherCutoff=new Date(started-OTHER_RUN_RETENTION_MS).toISOString();
+ const rules=[
+  ["SELECT id FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' AND status='succeeded' AND completed_at<? AND started_at>=? LIMIT ?",[healthCutoff,RETENTION_POLICY_START,CLEANUP_BATCH_SIZE]],
+  ["SELECT id FROM eventhub_ops_runs WHERE (automation_key<>'independent-core-health-monitor' OR status<>'succeeded') AND completed_at<? AND started_at>=? LIMIT ?",[otherCutoff,RETENTION_POLICY_START,CLEANUP_BATCH_SIZE]]
+ ];
  let removed=0;
- for(let batch=0;batch<CLEANUP_MAX_BATCHES;batch++){
-  const result=await env.DB.prepare("DELETE FROM eventhub_ops_runs WHERE id IN (SELECT id FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' AND completed_at<? LIMIT ?)").bind(cutoff,CLEANUP_BATCH_SIZE).run();
-  const changes=Number(result?.meta?.changes||0);
-  removed+=changes;
-  if(changes<CLEANUP_BATCH_SIZE)break;
+ for(const [select,binds] of rules){
+  for(let batch=0;batch<CLEANUP_MAX_BATCHES;batch++){
+   const result=await env.DB.prepare("DELETE FROM eventhub_ops_runs WHERE id IN ("+select+")").bind(...binds).run();
+   const changes=Number(result?.meta?.changes||0);
+   removed+=changes;
+   if(changes<CLEANUP_BATCH_SIZE)break;
+  }
  }
  return removed;
 }
@@ -98,7 +116,7 @@ async function runPlatformMonitor(env,scheduledTime=Date.now()){
   if(!deterministicMonitorFresh)alerts.push(await setAlert(env,{source:"independent-monitor:security-monitor",severity:"error",title:"EventHub security monitor heartbeat is stale",message:"The existing deterministic security monitor has not completed within its 30-minute heartbeat window.",details:checks.securityMonitor,stamp}));
   else await resolveAlert(env,"independent-monitor:security-monitor",stamp);
   if(alerts.length){status="failed";summary=alerts.length+" health condition(s) require attention.";}
-  await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,completed_at,summary,details_json) VALUES(?,'independent-core-health-monitor',?,?,?, ?,?)").bind(runId,status,stamp,now(),summary,JSON.stringify({checks,alertCount:alerts.length})).run();
+  if(await shouldRecordHealthRun(env,started,status))await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,completed_at,summary,details_json) VALUES(?,'independent-core-health-monitor',?,?,?, ?,?)").bind(runId,status,stamp,now(),summary,JSON.stringify({checks,alertCount:alerts.length})).run();
   await cleanupOldRuns(env,started);
   return {ok:status==="succeeded",runId,checkedAt:stamp,checks,alertCount:alerts.length};
  }catch(error){
