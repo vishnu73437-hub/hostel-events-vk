@@ -39,7 +39,7 @@ Implemented route families include:
 - **Volunteer:** assigned events, attendance listing and QR scan/checkpoint attendance recording.
 - **Auth bridge:** email/password registration, verification, login, logout, recovery and Google/Telegram OAuth relay.
 
-Protected website routes require a valid Bearer access token and enforce role/event scope server-side. Anonymous access to protected participant, organizer, volunteer and administrator routes is tested to fail closed. Live GitHub Actions additionally verifies the public catalogue, CORS, OAuth start/callback relay and internal notification signature gate.
+Protected website routes require a valid Bearer access token and enforce role/event scope server-side. Anonymous access to protected Guest, Volunteer, Admin and Super Admin routes is tested to fail closed. No Organizer role or route is part of the active API. Live GitHub Actions additionally verifies the public catalogue, CORS, OAuth start/callback relay and internal notification signature gate.
 
 **Explicitly not part of the current production API:** payment processing/refunds, multi-session/ticket inventory/transfers, staff invitations, offline scan batch sync, media uploads, community discussions/polls, certificates, survey/feedback collection, push notifications and backup restore workflows. Do not represent these as working features.
 
