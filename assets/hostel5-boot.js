@@ -1,12 +1,42 @@
-import qrcode from "./qrcode.mjs";
-
-window.createHostel5QR = (value) => {
+// Keep QR generation off the initial page-load critical path. The QR library
+// is needed only on ticket/pass screens and is imported on first use.
+let qrcodeFactory = null;
+let qrcodePromise = null;
+function loadQrCodeLibrary() {
+  if (!qrcodePromise) {
+    qrcodePromise = import("./qrcode.mjs").then((module) => {
+      qrcodeFactory = module.default;
+      return qrcodeFactory;
+    }).catch((error) => {
+      qrcodePromise = null;
+      throw error;
+    });
+  }
+  return qrcodePromise;
+}
+function makeHostel5QR(value) {
   const text = String(value || "").trim();
-  if (!text) return "";
-  const qr = qrcode(0, "M");
+  if (!text || !qrcodeFactory) return "";
+  const qr = qrcodeFactory(0, "M");
   qr.addData(text);
   qr.make();
   return qr.createDataURL(5, 4);
+}
+window.createHostel5QR = (value) => {
+  if (!qrcodeFactory) {
+    loadQrCodeLibrary().then(() => {
+      // A pass screen may have rendered its placeholder while the library loaded.
+      if (location.hash.includes("/passes") || location.hash.includes("/tickets")) {
+        window.render?.();
+      }
+    }).catch(() => {});
+    return "";
+  }
+  return makeHostel5QR(value);
+};
+window.createHostel5QRReady = async (value) => {
+  await loadQrCodeLibrary();
+  return makeHostel5QR(value);
 };
 
 const UPDATE_COPY = {

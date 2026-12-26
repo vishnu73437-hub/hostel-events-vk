@@ -2610,7 +2610,10 @@ document.addEventListener("click",async ev=>{
   if(!pass){toast("Pass is no longer available. Refresh your passes.");return;}
   if(!String(pass.qrToken||"").trim()||!window.createHostel5QR){toast("This pass has no QR token. Refresh the page and try again.");return;}
   try{
-   const source=window.createHostel5QR(pass.qrToken);
+   const source=window.createHostel5QRReady
+    ? await window.createHostel5QRReady(pass.qrToken)
+    : window.createHostel5QR(pass.qrToken);
+   if(!source)throw new Error("QR generator is not available. Please retry.");
    const response=await fetch(source,{cache:"no-store"});
    if(!response.ok)throw new Error("QR image could not be prepared.");
    const blob=await response.blob();
