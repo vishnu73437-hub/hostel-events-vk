@@ -79,6 +79,25 @@ async function networkFirst(request, fallbackPath) {
   }
 }
 
+async function staleWhileRevalidate(event, request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request, { ignoreSearch: true });
+  const refresh = fetch(request).then(response => {
+    if (response.ok && response.type !== "opaque") {
+      const stored = cache.put(request, response.clone()).catch(() => {});
+      if (event.waitUntil) event.waitUntil(stored);
+    }
+    return response;
+  }).catch(() => null);
+  if (cached) return cached;
+  const response = await refresh;
+  if (response) return response;
+  return new Response("EventHub is offline and this resource is not cached.", {
+    status: 503,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+  });
+}
+
 self.addEventListener("message", event => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
@@ -117,5 +136,5 @@ self.addEventListener("fetch", event => {
   const staticAsset = url.pathname === "/site.webmanifest" ||
     (url.pathname.startsWith("/assets/") && /\.(?:css|js|mjs|svg|png|webp|webmanifest|woff2?)$/i.test(url.pathname));
 
-  if (staticAsset) event.respondWith(networkFirst(request));
+  if (staticAsset) event.respondWith(staleWhileRevalidate(event, request));
 });
