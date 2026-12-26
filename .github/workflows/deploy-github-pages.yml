@@ -5,9 +5,17 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - "cloudflare/**"
-      - "docs/**"
+    paths:
+      - "index.html"
+      - "assets/**"
+      - "service-worker.js"
+      - "site.webmanifest"
+      - "scripts/**"
+      - "cloudflare/loadtest/browser-layout-smoke.mjs"
+      - "cloudflare/loadtest/admin-route-smoke.mjs"
+      - "cloudflare/loadtest/myhub-mobile-acceptance.mjs"
+      - ".github/workflows/deploy-github-pages.yml"
+      - ".github/workflows/eventhub-browser-smoke.yml"
       - ".github/workflows/hostel5-preview-validation.yml"
       - ".github/workflows/web-api-live-check.yml"
   pull_request:
@@ -185,6 +193,10 @@ jobs:
         env:
           EVENTHUB_TARGET_URL: http://127.0.0.1:4173
         run: node cloudflare/loadtest/browser-layout-smoke.mjs
+      - name: Run My Hub mobile and authenticated retry acceptance tests
+        env:
+          EVENTHUB_TARGET_URL: http://127.0.0.1:4173
+        run: node cloudflare/loadtest/myhub-mobile-acceptance.mjs
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
