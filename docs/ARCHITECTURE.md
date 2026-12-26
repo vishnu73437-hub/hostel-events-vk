@@ -127,7 +127,7 @@ The current event/registration API is VK-authenticated. Do not assume it is alre
 ## 3. Account-auth status and constraints
 
 The inspected staging branch adds:
-- `cloudflare/auth.js` and `cloudflare/login.js`.
+- `cloudflare/auth.js`.
 - Account, identity, challenge, session, recovery-code, TOTP and attempt-counter schema.
 - Email/password and email-code flows, verification and recovery scaffolding.
 - Google and Telegram OIDC setup documentation.

@@ -94,7 +94,6 @@ const menu = {
  admin:[{label:"workspace",items:[["/admin","⌂","adminHome"],["/admin/events","◫","manageEvents"],["/admin/registrations","▤","adminRegistrations"],["/admin/team","♙","team"],["/admin/media","▧","media"],["/admin/communications","✉","communications"],["/admin/email-templates","✉","Email templates"],["/admin/storage","▣","Storage & backups"]]}]
 };
 const roleHome = {guest:"/me",volunteer:"/volunteer",admin:"/admin"};
-const roleName = (role) => t(role === "admin" ? "admin" : role);
 function t(key){ return (copy[state.lang] && copy[state.lang][key]) || copy.en[key] || key; }
 function local(value){ return typeof value === "object" ? (value[state.lang] || value.en || "") : value; }
 function currentRoute(){ return (location.hash.replace(/^#/, "") || (location.pathname==="/login"?"/login":"/")).split("?")[0]; }
@@ -141,13 +140,6 @@ function renderHome(){
  const values='<section class="container section home-values"><div class="section-head"><div><div class="eyebrow">'+(en?"MORE THAN A PLACE TO STAY":"БОЛЬШЕ, ЧЕМ ПРОСТО МЕСТО")+'</div><h2>'+(en?"The best part is who you share it with.":"Главное — люди рядом.")+'</h2><p>'+(en?"A small community can make room for big ideas, good conversations and lasting memories.":"Даже небольшое сообщество открывает пространство для больших идей, тёплых разговоров и воспоминаний.")+'</p></div></div><div class="value-grid"><article class="value-card"><span>01</span><div class="value-symbol">✳</div><h3>'+(en?"Find your people":"Свои люди")+'</h3><p>'+(en?"Meet neighbours, share interests and feel part of something.":"Знакомьтесь, находите общие интересы и становитесь частью сообщества.")+'</p></article><article class="value-card"><span>02</span><div class="value-symbol">↗</div><h3>'+(en?"Try something new":"Новое рядом")+'</h3><p>'+(en?"From relaxed meetups to ideas worth bringing to life.":"От уютных встреч до идей, которые хочется воплотить.")+'</p></article><article class="value-card"><span>03</span><div class="value-symbol">⌁</div><h3>'+(en?"Make it memorable":"Моменты вместе")+'</h3><p>'+(en?"The moments you remember often start with simply showing up.":"Яркие воспоминания часто начинаются с простого шага — прийти.")+'</p></article></div></section>';
  const community=announcements.length?'<section class="container section home-community"><div class="section-head"><div><div class="eyebrow">'+t("community")+'</div><h2>'+t("announcementsTitle")+'</h2><p>'+t("announcementText")+'</p></div><a class="text-link" href="#/announcements" data-route="/announcements">'+t("seeAll")+' ↗</a></div><div class="split equal">'+announcements.slice(0,2).map(announcementCard).join("")+'</div></section>':"";
  return '<div class="home-wrap"><section class="container hero hero-premium"><div class="hero-copy"><div class="hero-kicker"><span class="hero-kicker-dot"></span>'+(en?"KAZAN · KSMU HOSTEL 5":"КАЗАНЬ · ОБЩЕЖИТИЕ № 5 КГМУ")+'</div>'+(winterSeasonActive()?'<p class="winter-greeting"><span class="winter-greeting-mark" aria-hidden="true">✦</span>'+(en?"Happy New Year and Merry Christmas!":"С Новым годом и Рождеством!")+'<small>'+(en?"From the Hostel 5 student council":"От студенческого совета общежития № 5")+'</small></p>':'')+'<h1>'+(en?'Good things happen <em>when we come together.</em>':'Лучшее случается, <em>когда мы вместе.</em>')+'</h1><p class="lead">'+(en?"Discover the people, gatherings and ideas that make Hostel 5 feel like home. Your next favourite moment could be just around the corner.":"Открывайте людей, встречи и идеи, благодаря которым общежитие № 5 становится домом. Возможно, ваше следующее яркое событие уже близко.")+'</p><div class="hero-actions"><a class="btn btn-primary" href="#/events" data-route="/events">'+(en?"Explore events":"Смотреть события")+' <span>↗</span></a><a class="btn btn-quiet" href="#/about" data-route="/about">'+(en?"Our community":"О нашем сообществе")+'</a></div><div class="hero-footnote"><span class="hero-footnote-line"></span>'+(en?"A shared space for the Hostel 5 community":"Пространство для сообщества общежития № 5")+'</div></div><div class="hero-art hero-art-premium hero-art-photo" aria-label="KSMU Hostel 5 building photograph"><img class="hero-building-image" src="/assets/hostel5-building.webp" alt="KSMU Hostel 5 residential building at dusk" width="320" height="320" fetchpriority="high" decoding="sync">'+(winterSeasonActive()?'<span class="hero-snow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="hero-shimmer" aria-hidden="true"></span>':'')+'<div class="hero-photo-caption"><span>KSMU HOSTEL 5</span><b>'+(en?"A place to belong.":"Место, где свои.")+'</b></div></div></section>'+eventSection+values+community+'<section class="container section home-cta"><div class="home-cta-inner"><div><div class="eyebrow">'+(en?"COME AS YOU ARE":"БУДЬТЕ СОБОЙ")+'</div><h2>'+(en?"There’s a place for you here.":"Здесь есть место для вас.")+'</h2><p>'+(en?"Start with an event. Stay for the people.":"Начните с события. Останьтесь ради людей.")+'</p></div><a class="btn btn-primary" href="#/signup" data-route="/signup">'+(en?"Join the community":"Присоединиться")+' ↗</a></div></section></div>'+footer();
-}
-function renderMiniCalendar(){
- const names=state.lang==="en"?["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]:["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
- let out=names.map(n=>'<div class="cal-head">'+n+'</div>').join("");
- const today=new Date(), y=today.getFullYear(),m=today.getMonth(), first=new Date(y,m,1).getDay(),shift=(first+6)%7,max=new Date(y,m+1,0).getDate();
- for(let i=0;i<35;i++){const d=i-shift+1,valid=d>0&&d<=max, date=y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"),ev=events.find(e=>e.event_date===date);out+='<div class="cal-cell '+(!valid?"dim":"")+'">'+(valid?d:"")+(valid&&ev?'<span class="cal-event">'+safeText(local(ev.name))+'</span>':"")+'</div>';}
- return out;
 }
 function filteredPublicEvents(){
  const query=String(state.query||"").trim().toLowerCase();
@@ -239,11 +231,6 @@ function renderCalendar(){
  return pageShell(pageHead(t("calendar").toUpperCase(),t("calendarTitle"),t("calendarText"))+'<div class="glass panel"><div class="section-head"><h3>'+t("upcomingTitle")+'</h3></div><div class="stack">'+(dates.length?dates.map(e=>{const p=eventDateParts(e);return '<div class="list-item"><div class="avatar">'+safeText(p.day||"•")+'</div><div class="list-main"><b>'+safeText(local(e.name))+'</b><span>'+safeText(e.event_date||"")+' · '+safeText(e.time||"")+' · '+safeText(e.venue||"")+'</span></div><button class="action-link" data-action="open-event" data-id="'+safeText(e.id)+'">'+t("view")+' →</button></div>';}).join(""):'<div class="empty">'+(eventsLoadState==="loading"?(state.lang==="en"?"Loading events…":"Загрузка событий…"):(state.lang==="en"?"No published events yet.":"Пока нет опубликованных событий."))+'</div>')+'</div></div>');
 }
 function detailRow(icon,label,value){return '<div class="list-item"><div class="avatar">'+icon+'</div><div class="list-main"><span>'+label+'</span><b>'+safeText(value)+'</b></div></div>';}
-function qrArt(){
- const cells=[];const seed=([..."KSMUHOSTEL5"].reduce((a,c)=>a+c.charCodeAt(0),0));
- for(let y=0;y<21;y++){for(let x=0;x<21;x++){let finder=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);let on=finder?((x%7===0||y%7===0||(x%7>1&&x%7<5&&y%7>1&&y%7<5))):(((x*13+y*7+seed)%11)<5);if(on)cells.push('<rect x="'+(x+1)+'" y="'+(y+1)+'" width="1" height="1" rx=".08" fill="#102036"/>');}}
- return '<svg viewBox="0 0 23 23" role="img" aria-label="Decorative sample QR code"><rect width="23" height="23" rx="1" fill="#fff"/>'+cells.join("")+'</svg>';
-}
 function roleTitle(role,path){
  const publicTitles={"/":"Home","/events":"events","/calendar":"calendar","/announcements":"news","/about":"about","/help":"help","/terms":"terms","/privacy":"privacy","/contacts":"contacts"};
  if(path in publicTitles)return t(publicTitles[path]);
@@ -358,7 +345,6 @@ function stopCamera(){
  const video=$("#camera-video");if(video)video.srcObject=null;
  const note=$("#camera-note");if(note)note.textContent=state.lang==="en"?"Camera stopped.":"Камера остановлена.";
 }
-const EVENTHUB_AUTH_API="https://eventhub-vk.ksmu.workers.dev/auth";
 function authNotice(message,kind="success"){
  const card=$(".auth-card");if(!card)return;
  let node=card.querySelector("[data-auth-result]");if(!node){node=document.createElement("div");node.dataset.authResult="true";card.insertBefore(node,card.children[2]||null);}
@@ -795,8 +781,6 @@ function beginOAuthLogin(url){
 }
 function beginGoogleLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start");}
 function beginTelegramLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start");}
-function loadTelegramSession(){}
-function showRoleModal(){toast(state.lang==="en"?"Workspace permissions are assigned by an administrator.":"Права доступа назначаются администратором.");}
 async function startCamera(){
  const note=$("#camera-note"),video=$("#camera-video");
  if(!note||!video)return;
@@ -1553,10 +1537,6 @@ function emptyPanel(message){
 }
 function loadingPanel(){
  return '<div class="notice">Loading live data…</div>';
-}
-function dataError(key){
- const message=state.workspaceErrors?.[key];
- return message?'<div class="notice error">'+safeText(message)+'</div>':"";
 }
 function workspaceErrorPanel(key){
  const en=state.lang!=="ru",message=state.workspaceErrors?.[key]||"";

@@ -2,7 +2,6 @@ import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
 import { encryptBackup, decryptBackup } from "../backup-crypto.js";
 import { computeSessionExpiry, shouldTouchSession } from "../session-expiry.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
-const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
 const HSTS = "max-age=31536000; includeSubDomains";
 const encoder = new TextEncoder();
