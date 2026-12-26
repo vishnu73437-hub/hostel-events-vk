@@ -1,5 +1,7 @@
 # EventHub master specification traceability — 19 December 2026
 
+**Scope supersession — 26 December 2026:** AI-specific requirements in the historical source specification are retired by `docs/decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md`. The active product has exactly four roles (Super Admin/Primary Owner, Admin, Volunteer and Guest); Organizer is not an active role. This ledger is retained as historical reconciliation evidence and its older snapshots must not override current release evidence.
+
 This is a live reconciliation ledger against `EventHub_Complete_Project_Overview.txt`. Statuses are evidence-based and deliberately conservative. “Implemented” in source is not equivalent to end-to-end acceptance. This ledger records every major requirement subsection C–N; detailed control/API-level mapping remains an execution task where noted.
 
 ## Status legend
