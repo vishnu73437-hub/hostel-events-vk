@@ -30,7 +30,20 @@ test("Monitor logs healthy runs hourly and keeps retention bounded without pruni
  assert.match(source,/RETENTION_POLICY_START/);
  assert.match(source,/getUTCMinutes\(\)===0/);
  assert.match(source,/getUTCMinutes\(\)!==0/);
- assert.match(source,/LIMIT \?/);
+ 	assert.match(source,/LIMIT \?/);
+});
+
+test("Hourly cleanup prunes growing tables with retention days and the policy start guard",()=>{
+ for(const table of ["eventhub_web_audit","account_auth_attempts","account_sessions","eventhub_web_storage_objects","eventhub_web_backup_jobs","eventhub_ops_alerts","eventhub_ops_alert_email_outbox","eventhub_web_email_notifications","eventhub_support_email_deliveries","eventhub_support_prealerts","eventhub_ai_audit","eventhub_ai_conversations","eventhub_ai_usage","eventhub_ai_neuron_reservations","account_challenges","eventhub_web_rate_limits"]){
+  assert.ok(source.includes(table),table);
+ }
+ assert.match(source,/export const TABLE_CLEANUP_RETENTION_DAYS/);
+ assert.match(source,/created_at>=\? AND \(expires_at<\? OR consumed_at<\?\)/);
+ assert.match(source,/status IN \('sent','skipped','failed'\)/);
+ assert.match(source,/status='resolved' AND COALESCE\(resolved_at,updated_at\)<\?/);
+ assert.match(source,/DELETE FROM "\+table\+" WHERE "\+key\+" IN \(SELECT "\+key\+" FROM "\+table\+" WHERE "\+where\+" LIMIT \?\)/);
+ assert.ok(source.includes("...tableCleanupRules(started)"));
+ assert.match(source,/account_auth_attempts","id","created_at<\? AND created_at>=\?",\[cutoffSec\(30\),startSec\]/);
 });
 
 test("Active alert notifications are retried idempotently and recovery resolves acknowledged alerts",()=>{

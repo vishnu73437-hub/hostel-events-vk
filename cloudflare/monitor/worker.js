@@ -65,6 +65,50 @@ async function shouldRecordHealthRun(env,started,status){
  const previous=await env.DB.prepare("SELECT status FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' ORDER BY started_at DESC LIMIT 1").first();
  return !!previous&&previous.status!=="succeeded";
 }
+const DAY_MS = 86400000;
+export const TABLE_CLEANUP_RETENTION_DAYS = {
+ eventhub_web_audit:180,
+ account_auth_attempts:30,
+ account_sessions:30,
+ eventhub_web_storage_objects:90,
+ eventhub_web_backup_jobs:90,
+ eventhub_ops_alerts:90,
+ eventhub_ops_alert_email_outbox:30,
+ eventhub_web_email_notifications:90,
+ eventhub_support_email_deliveries:90,
+ eventhub_support_prealerts:90,
+ eventhub_ai_audit:180,
+ eventhub_ai_conversations:90,
+ eventhub_ai_usage:90,
+ eventhub_ai_neuron_reservations:90,
+ account_challenges:1,
+ eventhub_web_rate_limits:1
+};
+// Per-table cleanup rules. Each rule removes only rows created (or updated for
+// eventhub_web_rate_limits) at or after RETENTION_POLICY_START.
+function tableCleanupRules(started){
+ const start=RETENTION_POLICY_START,startSec=Math.floor(Date.parse(start)/1000);
+ const cutoff=days=>new Date(started-days*DAY_MS).toISOString();
+ const cutoffSec=days=>Math.floor((started-days*DAY_MS)/1000);
+ return [
+  ["eventhub_web_audit","id","created_at<? AND created_at>=?",[cutoff(180),start]],
+  ["account_auth_attempts","id","created_at<? AND created_at>=?",[cutoffSec(30),startSec]],
+  ["account_sessions","id","created_at>=? AND (expires_at<? OR (revoked_at IS NOT NULL AND revoked_at<?))",[start,cutoffSec(30),cutoff(30)]],
+  ["eventhub_web_storage_objects","id","status='deleted' AND COALESCE(deleted_at,updated_at)<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_web_backup_jobs","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ops_alerts","id","status='resolved' AND COALESCE(resolved_at,updated_at)<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ops_alert_email_outbox","id","status IN ('sent','skipped','failed') AND COALESCE(sent_at,updated_at)<? AND created_at>=?",[cutoff(30),start]],
+  ["eventhub_web_email_notifications","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_support_email_deliveries","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_support_prealerts","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ai_audit","id","created_at<? AND created_at>=?",[cutoff(180),start]],
+  ["eventhub_ai_conversations","id","COALESCE(updated_at,created_at)<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ai_usage","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ai_neuron_reservations","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["account_challenges","id","created_at>=? AND (expires_at<? OR consumed_at<?)",[start,cutoffSec(1),cutoff(1)]],
+  ["eventhub_web_rate_limits","key","updated_at<? AND updated_at>=?",[cutoff(1),start]]
+ ];
+}
 // Retention cleanup runs once per UTC hour and deletes in bounded batches.
 // It removes only rows created at or after RETENTION_POLICY_START.
 async function cleanupOldRuns(env,started){
@@ -72,17 +116,20 @@ async function cleanupOldRuns(env,started){
  const healthCutoff=new Date(started-RUN_RETENTION_MS).toISOString();
  const otherCutoff=new Date(started-OTHER_RUN_RETENTION_MS).toISOString();
  const rules=[
-  ["SELECT id FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' AND status='succeeded' AND completed_at<? AND started_at>=? LIMIT ?",[healthCutoff,RETENTION_POLICY_START,CLEANUP_BATCH_SIZE]],
-  ["SELECT id FROM eventhub_ops_runs WHERE (automation_key<>'independent-core-health-monitor' OR status<>'succeeded') AND completed_at<? AND started_at>=? LIMIT ?",[otherCutoff,RETENTION_POLICY_START,CLEANUP_BATCH_SIZE]]
+  ["eventhub_ops_runs","id","automation_key='independent-core-health-monitor' AND status='succeeded' AND completed_at<? AND started_at>=?",[healthCutoff,RETENTION_POLICY_START]],
+  ["eventhub_ops_runs","id","(automation_key<>'independent-core-health-monitor' OR status<>'succeeded') AND completed_at<? AND started_at>=?",[otherCutoff,RETENTION_POLICY_START]],
+  ...tableCleanupRules(started)
  ];
  let removed=0;
- for(const [select,binds] of rules){
-  for(let batch=0;batch<CLEANUP_MAX_BATCHES;batch++){
-   const result=await env.DB.prepare("DELETE FROM eventhub_ops_runs WHERE id IN ("+select+")").bind(...binds).run();
-   const changes=Number(result?.meta?.changes||0);
-   removed+=changes;
-   if(changes<CLEANUP_BATCH_SIZE)break;
-  }
+ for(const [table,key,where,binds] of rules){
+  try{
+   for(let batch=0;batch<CLEANUP_MAX_BATCHES;batch++){
+    const result=await env.DB.prepare("DELETE FROM "+table+" WHERE "+key+" IN (SELECT "+key+" FROM "+table+" WHERE "+where+" LIMIT ?)").bind(...binds,CLEANUP_BATCH_SIZE).run();
+    const changes=Number(result?.meta?.changes||0);
+    removed+=changes;
+    if(changes<CLEANUP_BATCH_SIZE)break;
+   }
+  }catch(error){console.error("EventHub cleanup failed for "+table+":",error?.message||"unknown");}
  }
  return removed;
 }
