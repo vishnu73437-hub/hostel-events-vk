@@ -212,8 +212,8 @@ try{
   assert.equal(await page.locator('[data-workspace-group="admin"]').count(),0,"Administrator navigation exposed to Guest-only account");
   assert.equal(await page.locator('[data-route^="/organizer"]').count(),0,"Organizer route reappeared");
   await page.evaluate(()=>document.querySelector(".account-menu-trigger")?.click());
-  await page.waitForFunction(()=>document.querySelector(".account-menu-panel")?.textContent?.includes("Guest"),null,{timeout:5000});
-  assert.ok((await page.locator(".account-menu-panel").textContent()).includes("Guest"),"internal participant role must display as Guest");
+  await page.waitForFunction(()=>document.querySelector(".account-menu-panel")?.textContent?.includes("Participant"),null,{timeout:5000});
+  assert.ok((await page.locator(".account-menu-panel").textContent()).includes("Participant"),"internal participant identity must not imply Guest authorization");
 
   assert.equal(errors.length,0,"unhandled browser errors: "+errors.join("; "));
   console.log(JSON.stringify({status:"passed",engine:"Chromium",viewports:viewportResults,checks:[
