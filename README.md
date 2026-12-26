@@ -25,14 +25,24 @@
 
 ### Current mobile My Hub repair workstream
 
-The mobile review is tracked as issues **V01–V14**. The engineering audit and backlog update were merged in [PR #93](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93) on 25 December 2026. The audit is a source/configuration assessment and implementation plan, not a shipped UI repair.
+The mobile review was captured as issues **V01–V14** in [PR #93](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93), merged on 25 December 2026. PR #93 delivered the audit and plan; it did not itself ship application repairs.
 
-- The audit covers the global header, My Hub navigation and active state, account-role display, Feedback & surveys, support history, registrations, bottom navigation, account controls, passes, hero loading, responsive height, localization and role navigation.
-- E12 currently contains 16 trackable planning tasks, E12.1–E12.16.
-- The [mobile decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md) is maintained on its own branch. Its D-series choices are proposed owner decisions and are not, by themselves, authorization to implement or deploy.
+The current implementation and remaining acceptance work are being consolidated in [PR #100](https://github.com/vishnu73437-hub/hostel-events-vk/pull/100), rather than creating a separate pull request for each small E12 task.
+
+**Implemented in the current PR #100 branch (not yet a production release):**
+- Timezone-aware pass start/end lifecycle using the event's configured timezone, including daylight-saving changes; distinct Active, Upcoming, Expired, Cancelled and unavailable states. Signed QR verification is preserved.
+- Mobile registration cards now include expandable reference, submission date and status details; the desktop table and existing participant actions are retained.
+- Isolated Playwright My Hub acceptance coverage and additional 360px/430px breakpoints are wired into the browser and Pages release workflows.
+- The 26 December reconciliation in the [mobile engineering audit](docs/audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md) marks existing navigation, support and feedback behavior accurately and separates source implementation from production acceptance.
+- Active product scope is exactly Super Admin (Primary Owner), Admin, Volunteer and Guest. No Organizer role/workspace and no Super Admin AI assistant/inference/dashboard are included.
+
+**Existing implementation confirmed on main:** grouped Personal/Volunteer/Administrator navigation, account-menu sign-out, mobile registration cards, dynamic bottom-navigation clearance, compact EN/RU navigation labels, retryable Support/Feedback states and hero-image preload were already in the application before this E12 pass. They are being tested, not rewritten unnecessarily.
+
+**Still open and not represented as complete:** affected-account V04 production reproduction; physical iOS/Android camera/offline and installed-PWA tests; measured cold-network LCP/CLS; full WCAG 2.2 AA/screen-reader manual acceptance; refunded-pass category (online refunds are not enabled); Worker logs/traces configuration; and GitHub branch-protection/required-check settings. The available repository connection can inspect these settings but cannot change them.
+
+- [Mobile decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md): D-series entries remain proposed where the log says proposed; the audit does not override them.
 - V01–V14 are audit issue IDs; D1–D14 and their lettered entries are decision-log IDs. These are separate identifier systems.
-
-**PR #93 delivered documentation/planning only.** It did not contain application fixes or change production configuration or data. The Pages workflow ran successfully for the merge, but that deployment published documentation—not the planned V01–V14 repairs. Do not mark any V-issue resolved until the corresponding implementation and acceptance evidence is recorded.
+- No D1 migration or production data write is part of the E12 code changes. PR #100 needs its browser checks to pass before merge; Pages and Web API deployment/verification are separate release steps.
 
 ## Architecture
 
@@ -204,9 +214,10 @@ The production checkpoint records successful deployments and automated checks, a
 Use the [production reconciliation checkpoint](docs/PRODUCTION_RECONCILIATION_CHECKPOINT_2026-12-20.md) for the latest consolidated production evidence, then inspect current Actions runs and Cloudflare deployment state for anything newer.
 
 For the mobile My Hub workstream, see:
-- [Draft PR #93 — V01–V14 mobile My Hub audit and plan](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93)
-- [Mobile My Hub engineering audit](docs/audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md) (on the PR branch until merged)
+- [PR #93 — V01–V14 mobile My Hub audit and plan (merged)](https://github.com/vishnu73437-hub/hostel-events-vk/pull/93)
+- [Mobile My Hub engineering audit and 26 December implementation reconciliation](docs/audits/MOBILE_MYHUB_REPAIR_AUDIT_2026-12-25.md)
 - [Implementation backlog E12](docs/IMPLEMENTATION_BACKLOG.md)
+- [Consolidated E12 implementation PR #100](https://github.com/vishnu73437-hub/hostel-events-vk/pull/100) (open; not yet deployed)
 - [Original mobile decision log](https://github.com/vishnu73437-hub/hostel-events-vk/blob/docs/mobile-myhub-repair-decision-log/docs/decisions/mobile-myhub-repair-decision-log.md)
 
 ---
