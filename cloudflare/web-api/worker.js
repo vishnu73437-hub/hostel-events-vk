@@ -373,21 +373,25 @@ async function loadPassTemplates(env){
 function passTemplateFor(eventId,templates){
  return passTemplateView(templates.byEvent.get(Number(eventId))||templates.global||null);
 }
-const PASS_ROW_SQL="SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,e.event_date,e.event_time,e.venue,e.status AS event_status,e.active AS event_active,e.archived_at AS event_archived_at,e.timezone,c.title_en,c.title_ru,c.category,(SELECT m.id FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.event_id=e.id AND m.is_cover=1 AND o.status='active' LIMIT 1) AS cover_media_id FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ";
+const PASS_ROW_SQL="SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,\ne.event_date,e.event_time,e.venue,e.status AS event_status,e.active AS event_active,e.archived_at AS event_archived_at,e.timezone,\nc.title_en,c.title_ru,c.category,\n(SELECT s.starts_at FROM eventhub_web_registration_tickets rt JOIN eventhub_web_sessions s ON s.id=rt.session_id AND s.status='active' WHERE rt.registration_id=r.id ORDER BY julianday(s.starts_at) ASC LIMIT 1) AS session_start_at,\n(SELECT s.ends_at FROM eventhub_web_registration_tickets rt JOIN eventhub_web_sessions s ON s.id=rt.session_id AND s.status='active' WHERE rt.registration_id=r.id ORDER BY julianday(s.ends_at) DESC LIMIT 1) AS session_end_at,\n(SELECT COUNT(*) FROM eventhub_web_registration_tickets rt WHERE rt.registration_id=r.id AND rt.session_id IS NOT NULL) AS session_ticket_count,\n(SELECT COUNT(*) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_sessions s ON s.id=rt.session_id AND s.status='active' WHERE rt.registration_id=r.id) AS active_session_ticket_count,\n(SELECT m.id FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.event_id=e.id AND m.is_cover=1 AND o.status='active' LIMIT 1) AS cover_media_id\nFROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ";
 function passView(r,qrToken,template,attendance){
  const status=String(r.event_status||"");
  const archived=!!r.event_archived_at||status==="archived";
  const cancelled=!archived&&(status==="cancelled"||status!=="active"||r.event_active===0);
  const eventState=archived?"archived":cancelled?"cancelled":"active";
+ const sessionTicketCount=Number(r.session_ticket_count||0);
+ const activeSessionTicketCount=Number(r.active_session_ticket_count||0);
+ const sessionUnavailable=sessionTicketCount>0&&activeSessionTicketCount===0;
  const rows=Array.isArray(attendance)?attendance:[];
  return {
   id:r.id,eventId:r.event_id,passCode:r.pass_code,qrToken,
   title_en:r.title_en||"",title_ru:r.title_ru||"",
   event_date:r.event_date,event_time:r.event_time,timezone:r.timezone||"Europe/Moscow",venue:r.venue,
+  sessionStartAt:r.session_start_at||null,sessionEndAt:r.session_end_at||null,sessionUnavailable,
   category:r.category||"community",
   coverUrl:r.cover_media_id?"/api/public/event-media/"+r.cover_media_id:"",
   eventState,eventStatus:status,eventArchived:!!r.event_archived_at,
-  validForEntry:eventState==="active",
+  validForEntry:eventState==="active"&&!sessionUnavailable,
   attendance:rows,
   checkedInAt:(rows.find(item=>item.checkpoint==="entry")||{}).scanned_at||null,
   template

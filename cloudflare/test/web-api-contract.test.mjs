@@ -2348,33 +2348,70 @@ test("Global header consolidates account, role links and sign-out into one respo
 });
 
 
-test("Pass lifecycle carries event timezone and expires only after event end time", () => {
+test("Pass expiry uses selected session bounds and end-of-local-day fallback", () => {
   const start = api.indexOf("const PASS_ROW_SQL=");
   const end = api.indexOf("async function authProxy", start);
   const passSource = api.slice(start, end);
   assert.ok(passSource.includes("e.timezone"));
-  assert.ok(passSource.includes('timezone:r.timezone||"Europe/Moscow"'));
+  assert.ok(passSource.includes("eventhub_web_registration_tickets rt"));
+  assert.ok(passSource.includes("JOIN eventhub_web_sessions s ON s.id=rt.session_id AND s.status='active'"));
+  assert.ok(passSource.includes("ORDER BY julianday(s.starts_at) ASC"));
+  assert.ok(passSource.includes("ORDER BY julianday(s.ends_at) DESC"));
+  assert.ok(passSource.includes("session_ticket_count"));
+  const viewStart=api.indexOf("function passView(",start);
+  const viewEnd=api.indexOf("async function authProxy",viewStart);
+  const viewSource=api.slice(viewStart,viewEnd);
+  assert.ok(viewSource.includes("sessionStartAt:r.session_start_at||null"));
+  assert.ok(viewSource.includes("sessionEndAt:r.session_end_at||null"));
+  assert.ok(viewSource.includes("sessionUnavailable"));
+  const passView=new Function(viewSource+"; return passView;")();
+  const unavailable=passView({
+    event_status:"active",event_active:1,session_ticket_count:2,active_session_ticket_count:0
+  },"qr",null,[]);
+  assert.equal(unavailable.sessionUnavailable,true);
+  assert.equal(unavailable.validForEntry,false);
+  const active=passView({
+    event_status:"active",event_active:1,session_ticket_count:2,active_session_ticket_count:1,
+    session_start_at:"2026-01-15T12:00:00+03:00",session_end_at:"2026-01-15T15:00:00+03:00"
+  },"qr",null,[]);
+  assert.equal(active.sessionUnavailable,false);
+  assert.equal(active.sessionStartAt,"2026-01-15T12:00:00+03:00");
+  assert.equal(active.sessionEndAt,"2026-01-15T15:00:00+03:00");
+
   const helperStart = frontend.lastIndexOf("function passEventTimestamp(pass,defaultTime){");
   const helperEnd = frontend.indexOf("function passTemplateData(pass){", helperStart);
   const helperSource = frontend.slice(helperStart, helperEnd);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
-  const helpers = new Function(helperSource + "; return {passEventStartTimestamp,passEventEndTimestamp};")();
+  const helpers = new Function(helperSource + "; return {passEventStartTimestamp,passEventEndTimestamp,passStoredTimestamp};")();
+
+  // Legacy no-session registrations: event_time is the start, not the end.
   const winterStart=helpers.passEventStartTimestamp({event_date:"2026-01-15",event_time:"12:00",timezone:"Europe/Amsterdam"});
-  const winterEnd=helpers.passEventEndTimestamp({event_date:"2026-01-15",event_time:"13:00",timezone:"Europe/Amsterdam"});
+  const winterFallbackEnd=helpers.passEventEndTimestamp({event_date:"2026-01-15",event_time:"12:00",timezone:"Europe/Amsterdam"});
   const summerStart=helpers.passEventStartTimestamp({event_date:"2026-07-15",event_time:"12:00",timezone:"Europe/Amsterdam"});
-  const summerEnd=helpers.passEventEndTimestamp({event_date:"2026-07-15",event_time:"13:00",timezone:"Europe/Amsterdam"});
+  const summerFallbackEnd=helpers.passEventEndTimestamp({event_date:"2026-07-15",event_time:"12:00",timezone:"Europe/Amsterdam"});
   assert.equal(winterStart,Date.parse("2026-01-15T11:00:00Z"));
-  assert.equal(winterEnd,Date.parse("2026-01-15T12:00:00Z"));
+  assert.equal(winterFallbackEnd,Date.parse("2026-01-15T22:59:00Z"));
   assert.equal(summerStart,Date.parse("2026-07-15T10:00:00Z"));
-  assert.equal(summerEnd,Date.parse("2026-07-15T11:00:00Z"));
-  assert.ok(Number.isNaN(helpers.passEventEndTimestamp({event_date:"invalid",event_time:"12:00",timezone:"Europe/Amsterdam"})));
+  assert.equal(summerFallbackEnd,Date.parse("2026-07-15T21:59:00Z"));
+
+  // Explicit UTC offsets are honored; timezone-less session timestamps are
+  // interpreted in the event timezone rather than the browser's timezone.
+  assert.equal(
+    helpers.passEventStartTimestamp({event_date:"2026-01-15",event_time:"12:00",timezone:"Europe/Amsterdam",sessionStartAt:"2026-01-15T15:00:00+03:00"}),
+    Date.parse("2026-01-15T12:00:00Z")
+  );
+  assert.equal(
+    helpers.passEventEndTimestamp({event_date:"2026-01-15",timezone:"Europe/Amsterdam",sessionEndAt:"2026-01-15T18:00:00"}),
+    Date.parse("2026-01-15T17:00:00Z")
+  );
+  assert.ok(Number.isNaN(helpers.passEventEndTimestamp({event_date:"invalid",timezone:"Europe/Amsterdam"})));
+
   const validityStart=frontend.lastIndexOf("function passValidity(pass){");
   const validityEnd=frontend.indexOf("function passQrSource(pass)",validityStart);
   const validitySource=frontend.slice(validityStart,validityEnd);
   assert.ok(validitySource.includes("eventEndAt<=now"));
   assert.ok(validitySource.includes("eventStartAt<=now"));
-  assert.ok(validitySource.includes("pass.validForEntry===false"));
-  assert.ok(validitySource.includes('key="unavailable"'));
+  assert.ok(validitySource.includes("pass.sessionUnavailable===true"));
   assert.ok(validitySource.includes("activeNow,upcoming"));
 });
 
