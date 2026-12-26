@@ -1922,8 +1922,22 @@ function passEventTimestamp(pass,defaultTime){
   return candidate;
  }catch{return NaN;}
 }
-function passEventStartTimestamp(pass){return passEventTimestamp(pass,"00:00");}
-function passEventEndTimestamp(pass){return passEventTimestamp(pass,"23:59");}
+function passStoredTimestamp(value,timezone){
+ const raw=String(value||"").trim();
+ if(!raw)return NaN;
+ if(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(raw))return Date.parse(raw);
+ const local=raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+ if(local)return passEventTimestamp({event_date:local[1],event_time:local[2],timezone:timezone||"Europe/Moscow"},local[2]);
+ return Date.parse(raw);
+}
+function passEventStartTimestamp(pass){
+ const session=passStoredTimestamp(pass?.sessionStartAt,pass?.timezone);
+ return Number.isFinite(session)?session:passEventTimestamp(pass,String(pass?.event_time||"00:00"));
+}
+function passEventEndTimestamp(pass){
+ const session=passStoredTimestamp(pass?.sessionEndAt,pass?.timezone);
+ return Number.isFinite(session)?session:passEventTimestamp({...pass,event_time:"23:59"},"23:59");
+}
 function passTemplateData(pass){
  const t=pass.template||{},en=state.lang!=="ru";
  return {
@@ -1953,7 +1967,7 @@ function passValidity(pass){
  const hasStart=Number.isFinite(eventStartAt),hasEnd=Number.isFinite(eventEndAt);
  const ended=hasEnd?eventEndAt<=now:(!!date&&date<passLocalDateKey(new Date()));
  const started=hasStart?eventStartAt<=now:!!date&&date<=passLocalDateKey(new Date());
- const unavailable=pass.validForEntry===false&&!archived&&!cancelled;
+ const unavailable=pass.sessionUnavailable===true||(pass.validForEntry===false&&!archived&&!cancelled);
  const activeNow=started&&!ended&&!archived&&!cancelled&&!unavailable;
  const upcoming=!started&&!ended&&!archived&&!cancelled&&!unavailable;
  let key="valid",label=en?"Valid for entry":"Действителен для входа",note="";
