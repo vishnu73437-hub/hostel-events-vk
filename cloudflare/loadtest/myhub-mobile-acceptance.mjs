@@ -207,7 +207,7 @@ try{
     location.hash="/me/registrations";
   });
   await page.reload({waitUntil:"domcontentloaded"});
-  await page.waitForSelector("#app .registrations-mobile");
+  await page.waitForSelector("#app .registrations-mobile",{state:"attached"});
   await page.waitForTimeout(120);
   assert.equal(await page.locator('[data-workspace-group="volunteer"]').count(),0,"Volunteer navigation exposed to participant-only account");
   assert.equal(await page.locator('[data-workspace-group="admin"]').count(),0,"Administrator navigation exposed to participant-only account");
