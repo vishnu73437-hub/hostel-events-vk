@@ -251,13 +251,47 @@ try{
   await page.waitForFunction(()=>document.querySelector(".account-menu-panel")?.textContent?.includes("Participant"),null,{timeout:5000});
   assert.ok((await page.locator(".account-menu-panel").textContent()).includes("Participant"),"internal participant identity must not imply Guest authorization");
 
+  // Approximate 200% browser zoom with a 195 CSS-pixel viewport at the
+  // same physical mobile layout; verify that controls remain reachable.
+  await page.setViewportSize({width:195,height:422});
+  await page.evaluate(()=>{
+    document.querySelectorAll("details[open]").forEach(item=>{item.open=false;});
+  });
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"200% text-scale viewport introduced horizontal overflow");
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(()=>{
+    const el=document.activeElement,rect=el?.getBoundingClientRect();
+    return !!el&&el!==document.body&&!!rect&&rect.width>0&&rect.height>0;
+  }),"keyboard navigation did not move focus to a visible control");
+
+  // Public homepage is audited independently without an authenticated session.
+  const publicContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await publicContext.addInitScript(()=>{
+    const originalFetch=window.fetch.bind(window);
+    window.fetch=async(input,init)=>{
+      const url=new URL(typeof input==="string"?input:input.url,location.href);
+      if(url.hostname!=="api.ksmuhost5.cc.cd"&&url.hostname!=="api.ksmuhost5.cc.cd")return originalFetch(input,init);
+      const payload=url.pathname==="/api/public/config"?{ok:true,turnstileSiteKey:""}:
+        url.pathname==="/api/public/events"?{ok:true,events:[]}:
+        url.pathname==="/api/public/announcements"?{ok:true,announcements:[]}:
+        {ok:true,events:[],announcements:[],items:[]};
+      return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json"}});
+    };
+  });
+  const publicPage=await publicContext.newPage();
+  await publicPage.goto(target+"/",{waitUntil:"domcontentloaded"});
+  await publicPage.locator(".hero-building-image").waitFor({state:"visible",timeout:15000});
+  const publicAxe=await new AxeBuilder({page:publicPage}).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]).analyze();
+  accessibility.push({label:"public homepage",violations:publicAxe.violations.map(v=>({id:v.id,impact:v.impact,description:v.description,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))});
+  await publicContext.close();
+
   const violations=accessibility.flatMap(a=>a.violations.map(v=>({...v,route:a.label})));
   assert.equal(violations.length,0,"axe WCAG violations: "+JSON.stringify(violations));
   assert.equal(errors.length,0,"unhandled browser errors: "+errors.join("; "));
   console.log(JSON.stringify({status:"passed",engine:"Chromium",viewports:viewportResults,accessibility,checks:[
     "single account-menu sign-out","retired Organizer route absent","server-role-based workspace visibility",
     "mobile registration cards and desktop table","dynamic bottom navigation clearance","active workspace auto-expansion/scroll",
-    "EN/RU accessible navigation names","support error vs empty + retry","participant feedback error vs empty + retry","Admin Feedback error vs empty + retry + moderation action"
+    "EN/RU accessible navigation names","support error vs empty + retry","participant feedback error vs empty + retry","Admin Feedback error vs empty + retry + moderation action","200% text-scale viewport and keyboard focus","public homepage WCAG axe audit"
   ],productionDataMutated:false,browserErrors:errors},null,2));
   await context.close();
 }finally{
