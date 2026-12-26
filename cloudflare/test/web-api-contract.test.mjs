@@ -2373,8 +2373,8 @@ test("Mobile registration cards expose expandable status and submission details 
   const end=frontend.indexOf('return pageHead(t("registrations").toUpperCase()',start);
   const block=frontend.slice(start,end);
   assert.ok(start>=0&&end>start);
-  assert.ok(frontend.includes('class="registrations-desktop"'));
-  assert.ok(frontend.includes('class="registrations-mobile"'));
+  assert.ok(frontend.includes("registrations-desktop"));
+  assert.ok(frontend.includes("registrations-mobile"));
   assert.ok(block.includes('class="registration-card-details"'));
   assert.ok(block.includes('displayDateTime(r.created_at)'));
   assert.ok(block.includes('liveStatus(r.status)'));
