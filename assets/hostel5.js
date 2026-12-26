@@ -16,6 +16,8 @@ const state = {
   selectedEvent: "winter-social",
   cameraStream: null,
   cameraLoop: false,
+  cameraRequestId: 0,
+  cameraStarting: false,
   authEmail: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-email")||"";}catch{return "";}})(),
   telegramEmailRequested: false,
   vkRegistrationToken: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-token")||"";}catch{return "";}})(),
@@ -340,6 +342,8 @@ function openStationModal(){
 }
 function closeModal(){ $("#modal-root").innerHTML=""; }
 function stopCamera(){
+ state.cameraRequestId=(state.cameraRequestId||0)+1;
+ state.cameraStarting=false;
  state.cameraLoop=false;
  if(state.cameraStream){state.cameraStream.getTracks().forEach(track=>track.stop());state.cameraStream=null;}
  const video=$("#camera-video");if(video)video.srcObject=null;
@@ -727,7 +731,7 @@ function render(){
  $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
  const mobileNavElement=$("#mobile-bottom");if(mobileNavElement){const syncMobileNavHeight=()=>{const height=Math.ceil(mobileNavElement.getBoundingClientRect().height);if(height>0)document.documentElement.style.setProperty("--eventhub-mobile-nav-height",height+"px");};syncMobileNavHeight();if(!mobileNavElement.dataset.resizeObserverAttached&&"ResizeObserver" in window){const observer=new ResizeObserver(syncMobileNavHeight);observer.observe(mobileNavElement);mobileNavElement.dataset.resizeObserverAttached="true";}}
  document.body.classList.toggle("season-no-snow",!winterSnowAllowed(path)||!!document.querySelector("#app form")||!!document.querySelector(".scanner-layout"));
- const activeWorkspaceLink=$("#app .sidebar .side-link.active");const workspaceNav=activeWorkspaceLink?.closest(".workspace-nav-links");if(workspaceNav&&window.matchMedia("(max-width: 820px)").matches){const navRect=workspaceNav.getBoundingClientRect();const activeRect=activeWorkspaceLink.getBoundingClientRect();workspaceNav.scrollTo({left:Math.max(0,workspaceNav.scrollLeft+activeRect.left-navRect.left-(workspaceNav.clientWidth-activeRect.width)/2),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
+ /* Keep workspace navigation stationary during renders; users control horizontal scrolling. */
  document.documentElement.lang=state.lang;
  document.title=(path==="/"?"KSMU Hostel 5 — Events & Community":roleTitle(state.role,path)+" · KSMU Hostel 5");
  if(state.account&&(path.startsWith("/me")||path.startsWith("/volunteer")||path.startsWith("/admin")))loadWorkspaceData(path);
@@ -783,24 +787,32 @@ function beginGoogleLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/
 function beginTelegramLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start");}
 async function startCamera(){
  const note=$("#camera-note"),video=$("#camera-video");
- if(!note||!video)return;
+ if(!note||!video||state.cameraStarting||state.cameraStream)return;
+ const requestId=(state.cameraRequestId||0)+1;
+ state.cameraRequestId=requestId;
+ state.cameraStarting=true;
+ const requestIsCurrent=()=>state.cameraRequestId===requestId&&video.isConnected&&(/^\/volunteer\/scan(?:\/|$)/.test(currentRoute())||/^\/admin\/scan(?:\/|$)/.test(currentRoute()));
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("Camera access is not available in this browser. Use manual token entry.");
-  stopCamera();
-  state.cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-  video.srcObject=state.cameraStream;
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+  if(!requestIsCurrent()){stream.getTracks().forEach(track=>track.stop());return;}
+  state.cameraStream=stream;
+  video.srcObject=stream;
   await video.play();
+  if(!requestIsCurrent()){stopCamera();return;}
+  state.cameraStarting=false;
   if(note)note.textContent=t("scanReady");
   let nativeDetector=null,decodeFallback=null;
   if("BarcodeDetector" in window){
    try{nativeDetector=new BarcodeDetector({formats:["qr_code"]});}catch{nativeDetector=null;}
   }
   if(!nativeDetector)decodeFallback=await loadEventHubQrDecoder();
+  if(!requestIsCurrent()){stopCamera();return;}
   const canvas=document.createElement("canvas"),context=canvas.getContext("2d",{willReadFrequently:true});
   if(!nativeDetector&&(!context||typeof decodeFallback!=="function"))throw new Error("QR decoding is unavailable. Use manual token entry.");
   state.cameraLoop=true;
   const tick=async()=>{
-   if(!state.cameraLoop||!state.cameraStream)return;
+   if(!requestIsCurrent()||!state.cameraLoop||!state.cameraStream)return;
    try{
     let rawValue="";
     if(nativeDetector){
@@ -830,8 +842,8 @@ async function startCamera(){
   };
   tick();
  }catch(error){
-  stopCamera();
-  if(note)note.textContent=error?.message||t("cameraDenied");
+  if(state.cameraRequestId===requestId)stopCamera();
+  if(requestIsCurrent()&&note)note.textContent=error?.message||t("cameraDenied");
   toast(error?.message||t("cameraDenied"));
  }
 }
