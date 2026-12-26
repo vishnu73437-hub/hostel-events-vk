@@ -705,7 +705,7 @@ function supportBusinessMillisecondsBetween(startMs,endMs,settings){
  return total;
 }
 async function supportInbox(env,accountId,type,title,body,targetUrl,dedupeKey){
- await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,?,?,?,?,?,?)")
+ await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,?,?,?,?,?,?)")
   .bind(id(),accountId,type,title,body,targetUrl,dedupeKey,now()).run();
 }
 async function supportAdminAccounts(env,superOnly=false){
@@ -861,7 +861,7 @@ async function downloadSupportAttachment(request,env,attachment,internalAccess){
 }
 
 async function processSupportSlaAlerts(env){
- const stamp=now(),hourKey=stamp.slice(0,13);
+ const stamp=now();
  const approaching=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND ((priority='urgent' AND sla_due_at>? AND sla_due_at<=?) OR (priority='important' AND sla_due_at>? AND sla_due_at<=?)) ORDER BY sla_due_at LIMIT 100").bind(stamp,new Date(Date.now()+30*60000).toISOString(),stamp,new Date(Date.now()+2*3600000).toISOString()).all();
  for(const thread of approaching.results||[]){
   const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_prealerts(id,thread_id,alert_type,due_at,created_at) VALUES(?,?,'due_soon',?,?)").bind(id(),thread.id,thread.sla_due_at,stamp).run();
@@ -870,7 +870,11 @@ async function processSupportSlaAlerts(env){
  }
  const overdue=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND sla_due_at<=? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END,sla_due_at LIMIT 100").bind(stamp).all();
  for(const thread of overdue.results||[]){
-  const type=thread.priority==="urgent"?"urgent_escalation":"sla_overdue",windowKey=type+":"+hourKey;
+  const type=thread.priority==="urgent"?"urgent_escalation":"sla_overdue",since=thread.sla_due_at||thread.created_at||"";
+  // One overdue alert per thread and SLA deadline, not one every hour.
+  const seen=await env.DB.prepare("SELECT 1 AS seen FROM eventhub_support_alerts WHERE thread_id=? AND alert_type=? AND created_at>=? LIMIT 1").bind(thread.id,type,since).first();
+  if(seen)continue;
+  const windowKey=type+":since:"+since;
   const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_alerts(id,thread_id,alert_type,window_key,created_at) VALUES(?,?,?,?,?)").bind(id(),thread.id,type,windowKey,stamp).run();
   if(Number(inserted?.meta?.changes||0)!==1)continue;
   const superOnly=thread.priority==="urgent"||thread.priority==="important";
@@ -878,9 +882,13 @@ async function processSupportSlaAlerts(env){
   await supportNotifyAdmins(env,thread,"support_sla_alert",title,thread.reference_code+" · "+thread.subject+" · "+thread.priority+" priority","support-sla:"+thread.id+":"+windowKey,superOnly);
  }
  const cutoff=new Date(Date.now()-15*60*1000).toISOString();
- const unassigned=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE assigned_to IS NULL AND status NOT IN ('resolved','closed') AND created_at<=? ORDER BY created_at LIMIT 100").bind(cutoff).all();
+ const unassigned=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at,updated_at,created_at FROM eventhub_support_threads WHERE assigned_to IS NULL AND status NOT IN ('resolved','closed') AND created_at<=? ORDER BY created_at LIMIT 100").bind(cutoff).all();
  for(const thread of unassigned.results||[]){
-  const windowKey="unassigned:"+hourKey;
+  const since=thread.updated_at||thread.created_at||"";
+  // One unassigned alert per thread until the thread changes (for example, a new message or assignment).
+  const seen=await env.DB.prepare("SELECT 1 AS seen FROM eventhub_support_alerts WHERE thread_id=? AND alert_type='unassigned' AND created_at>=? LIMIT 1").bind(thread.id,since).first();
+  if(seen)continue;
+  const windowKey="unassigned:since:"+since;
   const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_alerts(id,thread_id,alert_type,window_key,created_at) VALUES(?,?,?,?,?)").bind(id(),thread.id,"unassigned",windowKey,stamp).run();
   if(Number(inserted?.meta?.changes||0)!==1)continue;
   await supportNotifyAdmins(env,thread,"support_unassigned_alert","Support request is unassigned",thread.reference_code+" · "+thread.subject,"support-unassigned:"+thread.id+":"+windowKey,true);
