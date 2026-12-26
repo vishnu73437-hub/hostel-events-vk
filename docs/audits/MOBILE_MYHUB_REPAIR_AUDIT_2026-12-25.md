@@ -5,6 +5,13 @@
 
 ## Current E12 implementation and acceptance status
 
+## Production release verification — 26 December 2026
+
+PR #100 was merged as `d50324ce85c071e59c2014a1d4f9eb854987043a` and deployed. Pages post-deployment verification run [#51883754981](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/51883754981) passed. Responsive Chromium/WebKit + My Hub acceptance run [#51883754983](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/51883754983) passed. The Web API pass-timezone response is deployed on `eventhub-web-api` version 91 (`492f5733-c42f-4ca5-b399-9c6d12809d78`) at 100% traffic. Smart Placement is set to `mode: smart`; the `AUTH`, production `DB`, isolated `DB_RESTORE_TEST`, five existing secret bindings, and one-minute Cron were rechecked after deployment. Live API smoke run [#51883754961](https://github.com/vishnu73437-hub/hostel-events-vk/actions/runs/51883754961), attempt 2, passed after the final Worker configuration update.
+
+This completes the automated E12 release slice; it does not close the manual/physical items listed above. No D1 migration, restore, production data mutation, auth-worker deployment or secret rotation occurred.
+
+
 | ID | Current implementation status | Remaining acceptance / limitation |
 |---|---|---|
 | V01 Global header | Compact mobile header, responsive public navigation and account-menu actions are in current source; PR #98 added additional mobile spacing/touch-target polish. | Automated viewport checks cover 320/360/390/430px, tablet and desktop. Physical-device rotation, browser chrome and installed-PWA review remain. |
