@@ -1949,15 +1949,20 @@ function passValidity(pass){
  const en=state.lang!=="ru",date=String(pass?.event_date||"");
  const archived=pass.eventState==="archived"||pass.eventArchived;
  const cancelled=pass.eventState==="cancelled";
- const eventEndAt=passEventEndTimestamp(pass);
- const ended=Number.isFinite(eventEndAt)?eventEndAt<=Date.now():(!!date&&date<passLocalDateKey(new Date()));
+ const eventStartAt=passEventStartTimestamp(pass),eventEndAt=passEventEndTimestamp(pass),now=Date.now();
+ const hasStart=Number.isFinite(eventStartAt),hasEnd=Number.isFinite(eventEndAt);
+ const ended=hasEnd?eventEndAt<=now:(!!date&&date<passLocalDateKey(new Date()));
+ const started=hasStart?eventStartAt<=now:!!date&&date<=passLocalDateKey(new Date());
  const unavailable=pass.validForEntry===false&&!archived&&!cancelled;
+ const activeNow=started&&!ended&&!archived&&!cancelled&&!unavailable;
+ const upcoming=!started&&!ended&&!archived&&!cancelled&&!unavailable;
  let key="valid",label=en?"Valid for entry":"Действителен для входа",note="";
  if(archived){key="archived";label=en?"Event archived":"Событие в архиве";note=en?"This event is archived. Entry is closed.":"Событие в архиве. Вход закрыт.";}
  else if(cancelled){key="cancelled";label=en?"Event cancelled":"Событие отменено";note=en?"This event was cancelled. Entry is closed.":"Событие отменено. Вход закрыт.";}
  else if(unavailable){key="unavailable";label=en?"Pass unavailable":"Пропуск недоступен";note=en?"This pass is not currently enabled for entry.":"Этот пропуск сейчас не разрешён для входа.";}
  else if(ended){key="ended";label=en?"Expired":"Срок действия истёк";note=en?"The event end time has passed. Entry is closed.":"Время мероприятия завершилось. Вход закрыт.";}
- return {key,label,note,valid:key==="valid",ended,archived,cancelled,unavailable,eventEndAt};
+ else if(upcoming){label=en?"Upcoming":"Предстоящий";note=en?"Valid for the scheduled event.":"Действителен на запланированное мероприятие.";}
+ return {key,label,note,valid:key==="valid"||key==="upcoming",ended,archived,cancelled,unavailable,activeNow,upcoming,eventStartAt,eventEndAt};
 }
 function passQrSource(pass){if(!String(pass.qrToken||"").trim()||!window.createHostel5QR)return "";try{return window.createHostel5QR(pass.qrToken);}catch{return "";}}
 function passBackgroundStyle(pass,template){
@@ -2026,7 +2031,8 @@ function workspaceParticipant(path){
    const validity=passValidity(pass),overlay=state.passQrId===pass.id?renderPassQrOverlay(pass,validity,en):"";
    return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,refreshBtn)+back+passCardHtml(pass)+overlay;
   }
-  const upcoming=passes.filter(pass=>{const v=passValidity(pass);return !v.ended&&!v.archived&&!v.cancelled&&!v.unavailable;}).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
+  const active=passes.filter(pass=>passValidity(pass).activeNow).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
+  const upcoming=passes.filter(pass=>passValidity(pass).upcoming).sort((a,b)=>String(a.event_date+(a.event_time||"")).localeCompare(String(b.event_date+(b.event_time||""))));
   const past=passes.filter(pass=>{const v=passValidity(pass);return (v.ended||v.archived)&&!v.cancelled;}).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
   const cancelled=passes.filter(pass=>passValidity(pass).cancelled).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
   const unavailable=passes.filter(pass=>passValidity(pass).unavailable).sort((a,b)=>String(b.event_date+(b.event_time||"")).localeCompare(String(a.event_date+(a.event_time||""))));
@@ -2039,8 +2045,9 @@ function workspaceParticipant(path){
    else body='<div class="empty glass panel"><div class="empty-icon">▦</div><b>'+safeText(en?"No approved passes yet.":"Подтверждённых пропусков пока нет.")+'</b><p class="tiny">'+safeText(en?"Only approved registrations have a pass.":"Пропуск есть только у подтверждённых регистраций.")+'</p>'+regLink+'</div>';
   }else{
    const parts=[passError];
+   if(active.length)parts.push('<div class="pass-section-head"><h3>'+safeText(en?"Active passes":"Действующие пропуска")+'</h3><span class="badge">'+active.length+'</span></div><div class="stack pass-list">'+active.map(passCardHtml).join("")+'</div>');
    if(upcoming.length)parts.push('<div class="pass-section-head"><h3>'+safeText(en?"Upcoming passes":"Предстоящие пропуска")+'</h3><span class="badge">'+upcoming.length+'</span></div><div class="stack pass-list">'+upcoming.map(passCardHtml).join("")+'</div>');
-   else if(past.length&&!cancelled.length)parts.push('<div class="notice">'+safeText(en?"All your passes have expired or ended.":"Все ваши пропуска истекли или мероприятия завершились.")+' '+regLink+'</div>');
+   if(!active.length&&!upcoming.length&&past.length&&!cancelled.length)parts.push('<div class="notice">'+safeText(en?"All your passes have expired or ended.":"Все ваши пропуска истекли или мероприятия завершились.")+' '+regLink+'</div>');
    if(past.length)parts.push('<details class="glass panel pass-past"><summary>'+safeText(en?"Expired / past passes":"Истёкшие / прошедшие пропуска")+' · '+past.length+'</summary><div class="stack">'+past.map(passCardHtml).join("")+'</div></details>');
    if(cancelled.length)parts.push('<details class="glass panel pass-cancelled"><summary>'+safeText(en?"Cancelled passes":"Отменённые пропуска")+' · '+cancelled.length+'</summary><div class="stack">'+cancelled.map(passCardHtml).join("")+'</div></details>');
    if(unavailable.length)parts.push('<details class="glass panel pass-unavailable"><summary>'+safeText(en?"Unavailable passes":"Недоступные пропуска")+' · '+unavailable.length+'</summary><div class="stack">'+unavailable.map(passCardHtml).join("")+'</div></details>');
@@ -2049,7 +2056,7 @@ function workspaceParticipant(path){
   const activePass=state.passQrId?passes.find(item=>String(item.id)===String(state.passQrId)):null;
   const overlay=activePass&&passValidity(activePass).valid?renderPassQrOverlay(activePass,passValidity(activePass),en):"";
   const upcomingCount=upcoming.length;
-  const countBadge='<div class="pass-counts" role="group" aria-label="'+safeText(en?"Pass counts":"Количество пропусков")+'"><span class="badge pass-count">'+safeText(en?"Upcoming: ":"Предстоящие: ")+upcoming.length+'</span><span class="badge pass-count">'+safeText(en?"Expired: ":"Истёкшие: ")+past.length+'</span><span class="badge pass-count">'+safeText(en?"Cancelled: ":"Отменённые: ")+cancelled.length+'</span></div>';
+  const countBadge='<div class="pass-counts" role="group" aria-label="'+safeText(en?"Pass counts":"Количество пропусков")+'"><span class="badge pass-count">'+safeText(en?"Active: ":"Действующие: ")+active.length+'</span><span class="badge pass-count">'+safeText(en?"Upcoming: ":"Предстоящие: ")+upcoming.length+'</span><span class="badge pass-count">'+safeText(en?"Expired: ":"Истёкшие: ")+past.length+'</span><span class="badge pass-count">'+safeText(en?"Cancelled: ":"Отменённые: ")+cancelled.length+'</span></div>';
   return pageHead(t("myPass").toUpperCase(),t("myPass"),desc,countBadge+refreshBtn)+'<div class="toolbar pass-toolbar">'+regLink+'</div>'+body+overlay;
  }
  if(path==="/me/profile"){
