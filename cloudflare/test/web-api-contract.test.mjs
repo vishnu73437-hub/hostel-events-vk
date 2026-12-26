@@ -2303,6 +2303,16 @@ test("My Hub registrations provide mobile cards without removing the desktop tab
 });
 
 
+test("Account role identity uses the approved Guest label for internal participant accounts", () => {
+  const start=frontend.lastIndexOf("function accountRoleIdentity(accountEmail)");
+  const end=frontend.indexOf("function workspaceScannerShortcut",start);
+  const identity=frontend.slice(start,end);
+  assert.ok(identity.includes('participant:"Guest"'));
+  assert.ok(identity.includes('state.lang==="ru"?"Гость":"Guest"'));
+  assert.ok(identity.includes("state.roles"));
+  assert.ok(identity.includes("hasWebRole"));
+});
+
 test("My Hub navigation groups Personal, Volunteer and Administrator destinations without changing routes", () => {
   const start = frontend.lastIndexOf("function roleSidebar(role,path)");
   const end = frontend.indexOf("function accountRoleIdentity(accountEmail)", start);
