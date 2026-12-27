@@ -41,6 +41,8 @@ for (const engine of [
       assert.ok(response && response.status() === 200, engine.name + " " + device.name + ": frontend did not return HTTP 200");
       await page.waitForSelector("#site-header .topbar", { timeout: 15000 });
       await page.waitForSelector("#app .hero", { timeout: 15000 });
+      // The public shell paints before the deferred app bundle; wait for its mobile navigation to hydrate.
+      await page.waitForSelector('#mobile-bottom a[data-route="/events"]', { timeout: 15000 });
       const home = await page.evaluate(() => ({
         title: document.title,
         viewport: window.innerWidth,
