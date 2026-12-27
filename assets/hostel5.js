@@ -730,7 +730,17 @@ function render(){
  document.body.classList.toggle("light-mode",!!useLight);
  document.body.classList.toggle("season-winter",winterSeasonActive());
  const themeMeta=document.querySelector('meta[name="theme-color"]');if(themeMeta)themeMeta.setAttribute("content",useLight?"#f5f4ef":"#101015");
- $("#site-header").innerHTML=header();$("#app").innerHTML=renderRoute(path);$("#mobile-bottom").innerHTML=mobileNav();
+ $("#site-header").innerHTML=header();
+ const app=$("#app");
+ const preservedHomeHeading=path==="/"?(app.querySelector('.hero-premium h1[data-lcp-preserve="true"]')||app.querySelector(".initial-home-shell .hero-premium h1")):null;
+ const routeMarkup=renderRoute(path);
+ if(preservedHomeHeading){
+  const template=document.createElement("template");template.innerHTML=routeMarkup;
+  const renderedHomeHeading=template.content.querySelector(".hero-premium h1");
+  if(renderedHomeHeading){renderedHomeHeading.replaceWith(preservedHomeHeading);app.innerHTML="";app.appendChild(template.content);}
+  else app.innerHTML=routeMarkup;
+ }else app.innerHTML=routeMarkup;
+ $("#mobile-bottom").innerHTML=mobileNav();
  const mobileNavElement=$("#mobile-bottom");if(mobileNavElement){const syncMobileNavHeight=()=>{const height=Math.ceil(mobileNavElement.getBoundingClientRect().height);if(height>0)document.documentElement.style.setProperty("--eventhub-mobile-nav-height",height+"px");};syncMobileNavHeight();if(!mobileNavElement.dataset.resizeObserverAttached&&"ResizeObserver" in window){const observer=new ResizeObserver(syncMobileNavHeight);observer.observe(mobileNavElement);mobileNavElement.dataset.resizeObserverAttached="true";}}
  document.body.classList.toggle("season-no-snow",!winterSnowAllowed(path)||!!document.querySelector("#app form")||!!document.querySelector(".scanner-layout"));
  const activeWorkspaceLink=$("#app .sidebar .side-link.active");const workspaceNav=activeWorkspaceLink?.closest(".workspace-nav-links");if(workspaceNav&&window.matchMedia("(max-width: 820px)").matches){const navRect=workspaceNav.getBoundingClientRect();const activeRect=activeWorkspaceLink.getBoundingClientRect();workspaceNav.scrollTo({left:Math.max(0,workspaceNav.scrollLeft+activeRect.left-navRect.left-(workspaceNav.clientWidth-activeRect.width)/2),behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
