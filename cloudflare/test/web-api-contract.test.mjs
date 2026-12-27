@@ -2563,7 +2563,7 @@ test("QR generator is lazy-loaded and does not block initial boot", () => {
 test("Mobile homepage does not preload a below-fold hero photo or run expensive ambient effects", () => {
   const html=readFileSync(join(root,"..","index.html"),"utf8");
   assert.ok(!html.includes('rel="preload" as="image" href="/assets/hostel5-building.webp"'));
-  assert.ok(html.includes('hostel5.css?v=20261226-6'));
+  assert.ok(html.includes('hostel5.css?v=20261227-1'));
   assert.ok(html.includes('hostel5.js?v=20261226-5'));
   assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
   assert.ok(css.includes('.ambient,body:before{display:none!important}'));
