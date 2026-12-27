@@ -72,6 +72,8 @@ jobs:
               --output-path="reports/lighthouse-mobile-${sample}.json"
           done
       - name: Summarize LCP and CLS samples
+        env:
+          EVENTHUB_LIGHTHOUSE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173/' || 'https://ksmuhostel5.cc.cd/' }}
         run: node scripts/summarize-lighthouse.mjs reports/lighthouse-mobile-1.json reports/lighthouse-mobile-2.json reports/lighthouse-mobile-3.json
       - name: Upload Lighthouse evidence
         uses: actions/upload-artifact@v4
