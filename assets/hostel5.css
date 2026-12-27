@@ -1388,3 +1388,11 @@ body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.acti
 .auth-check input{width:20px;height:20px;flex-basis:20px}
 .glass.panel h1{font-size:clamp(25px,3vw,36px);line-height:1.12;letter-spacing:-.04em;margin:8px 0 12px}
 @media (pointer:coarse){.text-link,.auth-tabs a,.auth-switch a,.auth-extra a{min-height:44px}.auth-check{min-height:44px}}
+
+
+/* Localized static home shell: paint the LCP heading before the large app bundle executes. */
+.initial-home-ru{display:none}
+html:lang(ru) .initial-home-en{display:none}
+html:lang(ru) .initial-home-ru{display:inline}
+html[data-initial-route="other"] .initial-site-header,
+html[data-initial-route="other"] .initial-home-shell{display:none}
