@@ -156,6 +156,23 @@ async function runPlatformMonitor(env,scheduledTime=Date.now()){
   const deterministicMonitorFresh=Number.isFinite(monitorAt)&&started-monitorAt<=30*60*1000;
   checks.securityMonitor={ok:deterministicMonitorFresh,lastCompletedAt:monitor?.completed_at||null};
   const alerts=[];
+  // Close tracked jobs that have remained running for over two hours. All
+  // currently tracked operations (backup, restore rehearsal and monitors)
+  // are bounded jobs; a stale marker must not masquerade as a live operation.
+  const staleBefore=new Date(started-2*60*60*1000).toISOString();
+  const staleResult=await env.DB.prepare("SELECT id,automation_key,started_at FROM eventhub_ops_runs WHERE status='running' AND started_at<? ORDER BY started_at LIMIT 20").bind(staleBefore).all();
+  const staleRuns=staleResult.results||[];
+  if(staleRuns.length){
+   for(const stale of staleRuns){
+    await env.DB.prepare("UPDATE eventhub_ops_runs SET status='failed',completed_at=?,summary=?,details_json=? WHERE id=? AND status='running'")
+     .bind(stamp,"Tracked operation exceeded the two-hour execution window",JSON.stringify({error:"stale_running_operation",automationKey:stale.automation_key,startedAt:stale.started_at}),stale.id).run();
+   }
+   checks.operations={ok:false,staleRunningCount:staleRuns.length};
+   alerts.push(await setAlert(env,{source:"independent-monitor:stale-operations",severity:"warning",title:"EventHub tracked operation became stale",message:"One or more tracked background operations remained running beyond the two-hour execution window and were marked failed.",details:{staleCount:staleRuns.length,automationKeys:[...new Set(staleRuns.map(row=>row.automation_key))]},stamp}));
+  }else{
+   checks.operations={ok:true,staleRunningCount:0};
+   await resolveAlert(env,"independent-monitor:stale-operations",stamp);
+  }
   if(!api.ok)alerts.push(await setAlert(env,{source:"independent-monitor:web-api",severity:"critical",title:"EventHub Web API health check failed",message:"The independent one-minute monitor could not verify the production Web API health endpoint.",details:{check:"web_api",result:api},stamp}));
   else await resolveAlert(env,"independent-monitor:web-api",stamp);
   if(!site.ok)alerts.push(await setAlert(env,{source:"independent-monitor:frontend",severity:"error",title:"EventHub frontend health check failed",message:"The production website did not return the expected healthy static shell.",details:{check:"frontend",result:site},stamp}));
