@@ -88,7 +88,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v35"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v36"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(worker.includes('"/assets/font-loader.js"'));
@@ -291,6 +291,7 @@ test("Non-critical Playfair Display is fetched after page load, outside the init
  assert.ok(html.includes("family=DM+Sans"));
  assert.ok(html.includes("family=Manrope"));
  assert.ok(html.includes("display=optional"),"initial interface fonts must avoid late swaps that reset LCP");
+ assert.ok(read("assets/hostel5.css").includes('body .hero-premium h1{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}'),"LCP heading must not change font when external fonts activate");
  assert.ok(!html.includes("family=Playfair+Display"),"decorative serif font must not be in the critical stylesheet request");
  assert.ok(fontLoader.includes("function loadSecondaryFont()"));
  assert.ok(fontLoader.includes("requestIdleCallback"));
@@ -299,7 +300,7 @@ test("Non-critical Playfair Display is fetched after page load, outside the init
  assert.ok(html.includes("/assets/font-loader.js?v=20261227-1"));
 });
 test("PWA cache version advances when the shell font loader changes",()=>{
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v35"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v36"'));
  assert.ok(worker.includes('"/assets/font-loader.js"'));
 });
 
@@ -311,7 +312,7 @@ test("Homepage exposes a localized first-paint shell before the main application
  assert.ok(html.includes('frame-guard.js?v=20261227-1'));
  assert.ok(read("assets/frame-guard.js").includes("document.documentElement.lang = preferredLang.startsWith(\"ru\") ? \"ru\" : \"en\""));
  assert.ok(read("assets/hostel5.css").includes('html[data-initial-route="other"] .initial-home-shell{display:none}'));
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v35"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v36"'));
 });
 
 test("Main application bundle is loaded after the localized shell gets a paint opportunity",()=>{
@@ -320,7 +321,7 @@ test("Main application bundle is loaded after the localized shell gets a paint o
  assert.ok(appLoader.includes('requestAnimationFrame(()=>requestAnimationFrame(loadHostel5App))'));
  assert.ok(appLoader.includes('script.src="/assets/hostel5.js?v=20261227-1"'));
  assert.ok(appLoader.includes("script.async=true"));
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v35"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v36"'));
 });
 
 test("Homepage LCP heading is preserved as the same DOM node during first hydration and later refreshes",()=>{
@@ -328,5 +329,5 @@ test("Homepage LCP heading is preserved as the same DOM node during first hydrat
  assert.ok(app.includes('const preservedHomeHeading=path==="/"'));
  assert.ok(app.includes('renderedHomeHeading.replaceWith(preservedHomeHeading)'));
  assert.ok(app.includes('app.appendChild(template.content)'));
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v35"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v36"'));
 });
