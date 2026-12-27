@@ -20,6 +20,7 @@ const iconGenerator = read("scripts/generate-pwa-icons.mjs");
 const frontend = read("assets/hostel5.js");
 const boot = read("assets/hostel5-boot.js");
 const css = read("assets/hostel5.css");
+const fontLoader = read("assets/font-loader.js");
 const robots = read("robots.txt");
 const sitemap = read("sitemap.xml");
 const notFoundPage = read("404.html");
@@ -85,7 +86,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v30"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v31"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(worker.includes('"/assets/font-loader.js"'));
@@ -281,4 +282,19 @@ test("HTML enforces one CSP policy without blocking configured challenge and met
   assert.ok(scriptSources.has("https://challenges.cloudflare.com"));
   assert.ok(scriptSources.has("https://static.cloudflareinsights.com"));
   assert.ok(policy.includes("object-src 'none'"));
+});
+
+test("Non-critical Playfair Display is fetched after page load, outside the initial font CSS request",()=>{
+ assert.ok(html.includes("family=DM+Sans"));
+ assert.ok(html.includes("family=Manrope"));
+ assert.ok(!html.includes("family=Playfair+Display"),"decorative serif font must not be in the critical stylesheet request");
+ assert.ok(fontLoader.includes("function loadSecondaryFont()"));
+ assert.ok(fontLoader.includes("requestIdleCallback"));
+ assert.ok(fontLoader.includes("window.addEventListener(\"load\",scheduleSecondaryFont"));
+ assert.ok(fontLoader.includes("family=Playfair+Display"));
+ assert.ok(html.includes("/assets/font-loader.js?v=20261227-1"));
+});
+test("PWA cache version advances when the shell font loader changes",()=>{
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v31"'));
+ assert.ok(worker.includes('"/assets/font-loader.js"'));
 });
