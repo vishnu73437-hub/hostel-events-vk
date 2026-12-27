@@ -22,6 +22,7 @@ const boot = read("assets/hostel5-boot.js");
 const css = read("assets/hostel5.css");
 const fontLoader = read("assets/font-loader.js");
 const appLoader = read("assets/hostel5-app-loader.js");
+const app = read("assets/hostel5.js");
 const robots = read("robots.txt");
 const sitemap = read("sitemap.xml");
 const notFoundPage = read("404.html");
@@ -87,7 +88,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v33"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v34"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(worker.includes('"/assets/font-loader.js"'));
@@ -297,7 +298,7 @@ test("Non-critical Playfair Display is fetched after page load, outside the init
  assert.ok(html.includes("/assets/font-loader.js?v=20261227-1"));
 });
 test("PWA cache version advances when the shell font loader changes",()=>{
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v33"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v34"'));
  assert.ok(worker.includes('"/assets/font-loader.js"'));
 });
 
@@ -309,14 +310,22 @@ test("Homepage exposes a localized first-paint shell before the main application
  assert.ok(html.includes('frame-guard.js?v=20261227-1'));
  assert.ok(read("assets/frame-guard.js").includes("document.documentElement.lang = preferredLang.startsWith(\"ru\") ? \"ru\" : \"en\""));
  assert.ok(read("assets/hostel5.css").includes('html[data-initial-route="other"] .initial-home-shell{display:none}'));
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v33"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v34"'));
 });
 
 test("Main application bundle is loaded after the localized shell gets a paint opportunity",()=>{
- assert.ok(html.includes('hostel5-app-loader.js?v=20261227-1'));
- assert.ok(!html.includes('hostel5.js?v=20261226-5'));
+ assert.ok(html.includes('hostel5-app-loader.js?v=20261227-2'));
+ assert.ok(!html.includes('hostel5.js?v=20261227-1'));
  assert.ok(appLoader.includes('requestAnimationFrame(()=>requestAnimationFrame(loadHostel5App))'));
- assert.ok(appLoader.includes('script.src="/assets/hostel5.js?v=20261226-5"'));
+ assert.ok(appLoader.includes('script.src="/assets/hostel5.js?v=20261227-1"'));
  assert.ok(appLoader.includes("script.async=true"));
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v33"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v34"'));
+});
+
+test("Homepage LCP heading is preserved as the same DOM node during first hydration and later refreshes",()=>{
+ assert.ok(html.includes('h1 data-lcp-preserve="true"'));
+ assert.ok(app.includes('const preservedHomeHeading=path==="/"'));
+ assert.ok(app.includes('renderedHomeHeading.replaceWith(preservedHomeHeading)'));
+ assert.ok(app.includes('app.appendChild(template.content)'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v34"'));
 });
