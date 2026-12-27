@@ -1,11 +1,12 @@
 import { readFileSync, existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFrontendSource, readFrontendCss } from "./frontend-source.mjs";
 
 const require = createRequire(import.meta.url);
 const html = readFileSync("index.html", "utf8");
-const app = readFileSync("assets/hostel5.js", "utf8");
-const css = readFileSync("assets/hostel5.css", "utf8");
+const app = readFrontendSource();
+const css = readFrontendCss();
 const manifest = JSON.parse(readFileSync("site.webmanifest", "utf8"));
 const buildingPhoto = readFileSync("assets/hostel5-building.webp");
 
@@ -36,9 +37,8 @@ assert.ok(activeRouteStart >= 0 && activeRenderStart > activeRouteStart, "Active
 const activeRouter = app.slice(activeRouteStart, activeRenderStart);
 assert.ok(!activeRouter.includes('path.startsWith("/organizer")'), "Organizer routes must not be active");
 const activeAdminStart = app.lastIndexOf("function workspaceAdmin(path){");
-const activeEventStart = app.indexOf("function renderEventDetail(id){", activeAdminStart);
-assert.ok(activeAdminStart >= 0 && activeEventStart > activeAdminStart, "Active Admin workspace is missing");
-const activeAdmin = app.slice(activeAdminStart, activeEventStart);
+assert.ok(activeAdminStart >= 0, "Active Admin workspace is missing");
+const activeAdmin = app.slice(activeAdminStart);
 assert.ok(!activeAdmin.includes('value="organizer"') && !activeAdmin.includes('value="organizers"'), "Organizer grants and announcement audiences must not be offered");
 const roleCheckStart = app.indexOf("function hasWebRole(role){");
 const roleCheckEnd = app.indexOf("\nfunction ", roleCheckStart + 1);

@@ -8,6 +8,8 @@ on:
     paths:
       - "index.html"
       - "assets/**"
+      - "src/frontend/**"
+      - "scripts/frontend-source.mjs"
       - "service-worker.js"
       - "site.webmanifest"
       - "scripts/generate-pwa-icons.mjs"
@@ -22,6 +24,8 @@ on:
     paths:
       - "index.html"
       - "assets/**"
+      - "src/frontend/**"
+      - "scripts/frontend-source.mjs"
       - "service-worker.js"
       - "site.webmanifest"
       - "scripts/generate-pwa-icons.mjs"
@@ -87,7 +91,9 @@ jobs:
           test -s _site/assets/pwa-icon-512.png
           test -s _site/assets/jsQR.js
           test -s _site/assets/hostel5.js
+          test -s _site/assets/hostel5-workspace.js
           test -s _site/assets/hostel5.css
+          test -s _site/assets/hostel5-workspace.css
           test -s _site/assets/hostel5-building.webp
       - name: Serve the actual static frontend build
         run: |

@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { readFrontendSource } from "../../scripts/frontend-source.mjs";
 
 const root=dirname(dirname(fileURLToPath(import.meta.url)));
 const api=readFileSync(join(root,"web-api/worker.js"),"utf8");
 const auth=readFileSync(join(root,"auth.js"),"utf8");
-const frontend=readFileSync(join(root,"..","assets","hostel5.js"),"utf8");
+const frontend=readFrontendSource();
 const migration=readFileSync(join(root,"migrations","0015_event_media_and_email_templates.sql"),"utf8");
 
 test("event media migration is additive and enforces one cover and unique object attachment",()=>{
