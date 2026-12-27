@@ -51,6 +51,7 @@ jobs:
             actual="$(printf '%s\n' "$config_diff" | grep -E '^[+-]' | grep -v '^---' | grep -F -v '+++' | sort)"
             expected_ai="$(printf '%s\n' '-[ai]' '-binding = "AI"' | sort)"
             expected_cron="$(printf '%s\n' '-[triggers]' '-crons = ["* * * * *"]' | sort)"
+            expected_workers_dev="$(printf '%s\n' '-workers_dev = true' '+workers_dev = false' | sort)"
             added_line_count="$(printf '%s\n' "$actual" | grep -c '^+' || true)"
             deleted_line_count="$(printf '%s\n' "$actual" | grep -c '^-' || true)"
             observability_lines_present=true
@@ -74,6 +75,8 @@ jobs:
               echo 'Only the invalid every-minute auth Worker Cron trigger was removed; bindings and Worker entrypoint are unchanged.'
             elif [ "$added_line_count" -eq 16 ] && [ "$deleted_line_count" -eq 0 ] && [ "$observability_lines_present" = true ]; then
               echo 'Only query-redacted, sampled Workers Logs and Traces settings were added; bindings and Worker entrypoint are unchanged.'
+            elif [ "$actual" = "$expected_workers_dev" ]; then
+              echo 'Only the public workers.dev route was disabled; the Web API gateway owns public authentication traffic.'
             else
               echo 'Unexpected production Worker configuration change:'
               printf '%s\n' "$config_diff"

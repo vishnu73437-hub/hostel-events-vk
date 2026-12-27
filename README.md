@@ -8,7 +8,7 @@
 | Repository | [vishnu73437-hub/hostel-events-vk](https://github.com/vishnu73437-hub/hostel-events-vk) |
 | Frontend hosting | GitHub Pages |
 | Public Web API | [https://api.ksmuhostel5.cc.cd](https://api.ksmuhostel5.cc.cd) |
-| Authentication Worker | [https://eventhub-vk.ksmu.workers.dev](https://eventhub-vk.ksmu.workers.dev) |
+| Authentication Worker | `eventhub-vk` — private Worker; reachable through `eventhub-web-api` Service Binding only (workers.dev disabled) |
 | Backend platform | Cloudflare Workers + D1 |
 | Private object storage | Backblaze B2, EU Central |
 
