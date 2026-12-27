@@ -27,7 +27,7 @@ assert.ok(vkBridge.includes("replace(/^\\\\?/, \"\"") === false, "VK launch quer
 assert.ok(html.includes("vk-mini-app.js?v=20261226-3"), "VK Bridge asset cache key is stale.");
 assert.ok(vkBridge.includes("VKWebAppUpdateConfig") && css.includes("safe-area-inset-bottom"), "VK theme or viewport integration is missing.");
 assert.ok(frameGuard.includes('data-eventhub-embedded') && frameGuard.includes('window.top.location'), "VK-aware embedding and unknown-frame breakout guard are missing.");
-assert.ok(html.includes('frame-guard.js?v=20261224-2'), "VK iframe guard cache version is stale.");
+assert.ok(html.includes('frame-guard.js?v=20261227-1'), "VK iframe guard cache version is stale.");
 
 assert.ok(app.includes('state.role="guest"') && app.includes('guest:['), "Guest workspace is missing");
 const activeRouteStart = app.lastIndexOf("function renderRoute(path){");
