@@ -2580,7 +2580,7 @@ test("Homepage footer heading hierarchy, seasonal contrast and non-blocking font
   assert.ok(css.includes("body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.active{color:#284f3d}"));
   const html=readFileSync(join(root,"..","index.html"),"utf8");
   assert.ok(html.includes('id="eventhub-google-fonts" rel="stylesheet" media="print"'));
-  assert.ok(html.includes('/assets/font-loader.js?v=20261226-1'));
+  assert.ok(html.includes('/assets/font-loader.js?v=20261227-1'));
   assert.ok(html.includes('<link rel="preload" as="style"'));
   assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
 });
