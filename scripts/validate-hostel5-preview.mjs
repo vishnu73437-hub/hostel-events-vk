@@ -4,12 +4,12 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const html = readFileSync("index.html", "utf8");
-const app = readFileSync("assets/hostel5.js", "utf8");
+const app = readFileSync("assets/hostel5.js", "assets/hostel5-app-loader.js", "utf8");
 const css = readFileSync("assets/hostel5.css", "utf8");
 const manifest = JSON.parse(readFileSync("site.webmanifest", "utf8"));
 const buildingPhoto = readFileSync("assets/hostel5-building.webp");
 
-for (const asset of ["/assets/hostel5.css", "/assets/hostel5.js", "/assets/hostel5-mark.svg", "/site.webmanifest"]) assert.ok(html.includes(asset), `index.html is missing ${asset}`);
+for (const asset of ["/assets/hostel5.css", "/assets/hostel5-app-loader.js", "/assets/hostel5-mark.svg", "/site.webmanifest"]) assert.ok(html.includes(asset), `index.html is missing ${asset}`);
 for (const asset of ["assets/hostel5.css", "assets/hostel5.js", "assets/hostel5-mark.svg", "assets/hostel5-building.webp", "site.webmanifest"]) assert.ok(existsSync(asset), `Missing preview asset: ${asset}`);
 assert.ok(buildingPhoto.toString("ascii", 0, 4) === "RIFF" && buildingPhoto.toString("ascii", 8, 12) === "WEBP", "Approved Hostel 5 building photograph is not a valid WebP asset.");
 assert.ok(app.includes('src="/assets/hostel5-building.webp"'), "Homepage does not use the approved building photograph.");
