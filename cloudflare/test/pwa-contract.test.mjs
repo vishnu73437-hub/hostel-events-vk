@@ -86,7 +86,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v31"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v32"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(worker.includes('"/assets/font-loader.js"'));
@@ -295,6 +295,17 @@ test("Non-critical Playfair Display is fetched after page load, outside the init
  assert.ok(html.includes("/assets/font-loader.js?v=20261227-1"));
 });
 test("PWA cache version advances when the shell font loader changes",()=>{
- assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v31"'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v32"'));
  assert.ok(worker.includes('"/assets/font-loader.js"'));
+});
+
+test("Homepage exposes a localized first-paint shell before the main application bundle",()=>{
+ assert.ok(html.includes('class="initial-site-header"'));
+ assert.ok(html.includes('class="home-wrap initial-home-shell"'));
+ assert.ok(html.includes("Good things happen"));
+ assert.ok(html.includes("Лучшее случается"));
+ assert.ok(html.includes('frame-guard.js?v=20261227-1'));
+ assert.ok(read("assets/frame-guard.js").includes("document.documentElement.lang = preferredLang.startsWith(\"ru\") ? \"ru\" : \"en\""));
+ assert.ok(read("assets/hostel5.css").includes('html[data-initial-route="other"] .initial-home-shell{display:none}'));
+ assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v32"'));
 });
