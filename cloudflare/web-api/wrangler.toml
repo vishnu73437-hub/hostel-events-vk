@@ -44,3 +44,19 @@ B2_REGION = "eu-central-003"
 
 [triggers]
 crons = ["* * * * *"]
+
+# Sampled telemetry; query-string values are redacted. Production activation
+# requires an approved Worker deployment and a usage/cost review.
+[observability]
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 0.1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.01
+persist = true

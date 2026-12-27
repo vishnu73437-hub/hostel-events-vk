@@ -73,3 +73,12 @@ test("Owner alert email outbox is dispatched every minute by the existing Web AP
  assert.ok(retirementMigration.includes("ALTER TABLE eventhub_ai_alert_email_outbox") && retirementMigration.includes("RENAME TO eventhub_ops_alert_email_outbox"));
  assert.match(retirementMigration,/DROP INDEX IF EXISTS idx_eventhub_ai_alert_email_outbox_due/);
 });
+
+test("Independent monitor closes stale tracked operations and raises a deduplicated warning",()=>{
+ assert.match(source,/started-2\*60\*60\*1000/);
+ assert.match(source,/status='running' AND started_at<\?/);
+ assert.match(source,/UPDATE eventhub_ops_runs SET status='failed',completed_at=\?,summary=\?,details_json=\? WHERE id=\? AND status='running'/);
+ assert.match(source,/independent-monitor:stale-operations/);
+ assert.match(source,/checks\.operations=\{ok:false,staleRunningCount:staleRuns\.length\}/);
+ assert.match(source,/await resolveAlert\(env,"independent-monitor:stale-operations",stamp\)/);
+});
