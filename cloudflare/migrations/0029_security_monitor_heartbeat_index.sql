@@ -5,5 +5,5 @@
 -- The existing (automation_key, completed_at) index cannot seek by status.
 -- Additive index only; no rows are modified or deleted.
 
-CREATE INDEX IF NOT EXISTS idx_eventhub_ops_runs_key_status_completed
+CREATE INDEX IF NOT EXISTS idx_ops_runs_key_status_completed
   ON eventhub_ops_runs(automation_key, status, completed_at DESC);

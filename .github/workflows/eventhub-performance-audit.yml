@@ -1,0 +1,62 @@
+name: EventHub production mobile performance audit
+
+on:
+  workflow_run:
+    workflows: ["Build and deploy EventHub to GitHub Pages"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lighthouse-mobile:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - name: Install Lighthouse
+        run: npm install --no-save lighthouse@12.8.2
+      - name: Wait for production Pages release
+        run: |
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error https://ksmuhostel5.cc.cd/ -o /tmp/eventhub-home.html; then
+              grep -q 'hostel5.js' /tmp/eventhub-home.html && exit 0
+            fi
+            sleep 10
+          done
+          echo "Production frontend did not become ready" >&2
+          exit 1
+      - name: Run three cold mobile Lighthouse navigations
+        run: |
+          mkdir -p reports
+          for sample in 1 2 3; do
+            npx lighthouse https://ksmuhostel5.cc.cd/ \
+              --only-categories=performance,accessibility,best-practices,seo \
+              --form-factor=mobile \
+              --throttling-method=simulate \
+              --screenEmulation.mobile=true \
+              --screenEmulation.width=390 \
+              --screenEmulation.height=844 \
+              --screenEmulation.deviceScaleFactor=2 \
+              --chrome-flags="--headless --no-sandbox" \
+              --output=json \
+              --output-path="reports/lighthouse-mobile-${sample}.json"
+          done
+      - name: Summarize LCP and CLS samples
+        run: node scripts/summarize-lighthouse.mjs reports/lighthouse-mobile-1.json reports/lighthouse-mobile-2.json reports/lighthouse-mobile-3.json
+      - name: Upload Lighthouse evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: eventhub-production-mobile-lighthouse
+          path: reports/
+          retention-days: 30

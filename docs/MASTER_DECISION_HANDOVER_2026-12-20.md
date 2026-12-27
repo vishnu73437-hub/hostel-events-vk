@@ -5,12 +5,14 @@
 
 > **Authority:** This document records the owner's confirmed decisions 1–30 and supersedes conflicting legacy discovery notes. It does not mark unimplemented features complete. Preserve historical documentation and production data; reconcile conflicts through explicit updates rather than deleting history.
 
+> **Superseding owner direction — 25 December 2026:** Super Admin AI has been retired from active EventHub scope. This historical handover remains intact as a record of the 20 December decisions; AI-specific requirements in section 15 and section 9.6 are superseded by [the retirement decision](decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md). Do not implement or deploy AI features. Preserve already-applied migrations and historical data.
+
 ## 1. Canonical architecture
 
 - **Frontend source and hosting:** GitHub repository `vishnu73437-hub/hostel-events-vk`, default branch `main`, deployed through GitHub Pages.
 - **Production website:** https://ksmuhostel5.cc.cd/
 - **Backend:** Cloudflare Workers and D1.
-- **Web API Worker:** `eventhub-web-api` — https://eventhub-web-api.ksmu.workers.dev
+- **Web API Worker:** `eventhub-web-api` — https://api.ksmuhostel5.cc.cd
 - **Authentication Worker:** `eventhub-vk` — https://eventhub-vk.ksmu.workers.dev
 - **Production D1:** `eventhub-db`.
 - **AI:** Cloudflare AI only. Do not introduce paid OpenAI, Gemini or Claude API dependencies.

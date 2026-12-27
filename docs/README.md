@@ -2,6 +2,8 @@
 
 > **Current authority:** [Master Decision & Production Progress Handover — 20 December 2026](MASTER_DECISION_HANDOVER_2026-12-20.md) records all 30 owner-confirmed decisions and the current audit baseline. Older discovery notes and decision registers remain for history but are superseded wherever they conflict with the approved 30-decision scope.
 
+> **Superseding scope change:** [Super Admin AI retirement decision — 25 December 2026](decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md) removes AI assistant/inference features from active scope. The 20 December handover is retained as historical decision evidence; its AI-specific requirements are superseded.
+
 **Product name:** KSMU Hostel 5 — Events & Community  
 **Russian name:** Общежитие № 5 КГМУ — События и сообщество  
 **Documentation status:** Requirements baseline, hosting decision and architecture discovery  
@@ -30,14 +32,14 @@ This documentation records the decisions gathered for the public-facing KSMU Hos
 
 ## Product direction
 
-Build one responsive, public-facing event website—not a generic student portal—with a shared identity and role-aware areas for participants, volunteers, organizers and administrators. Keep the existing VK Mini App operational and connected to the same event data and core services.
+Build one responsive, public-facing event website—not a generic student portal—with a shared identity and role-aware areas for Guests, Volunteers, Admins and the Primary Owner (Super Admin). There is no Organizer role or workspace. Keep the existing VK Mini App operational and connected to the same event data and core services.
 
 The visual direction is **Premium Adaptive Liquid Glass**: strong atmospheric glass for hero areas and navigation, balanced translucent surfaces for cards and dashboards, and solid/high-contrast controls wherever readability or task accuracy matters.
 
 ## Critical baseline facts
 
 - The repository's default branch is `main`; the current public-site redesign is maintained on `redesign/hostel5-public-platform-preview` pending review and integration.
-- The production Worker is `eventhub-vk` at `https://eventhub-vk.ksmu.workers.dev`, with D1 database `eventhub-db`, binding `DB`, Workers AI binding `AI`, and a one-minute Cron trigger.
+- The production account-auth Worker is `eventhub-vk` at `https://eventhub-vk.ksmu.workers.dev`, with D1 database `eventhub-db` and binding `DB`. It has no Workers AI binding and no Cron trigger. The separate `eventhub-web-api` Worker owns the Web API schedule. AI assistant/inference features are retired from active scope.
 - The Worker currently embeds a legacy single-event/VK-oriented interface and API. The public website frontend is maintained in this GitHub repository and GitHub Pages is the frontend hosting target. Cloudflare Workers provide the backend/API. Vercel is not the frontend host or deployment target. The checked-in `.github/workflows/deploy-github-pages.yml` currently validates/builds `_site`; it does not yet publish a GitHub Pages deployment, so Pages publishing, custom-domain mapping and canonical root still need verification.
 - Existing Worker APIs use VK launch authentication. The account-auth scaffold is separate and is not yet a production-ready unified identity system.
 - The staging branch contains account-auth SQL migrations and auth code, but the setup documentation explicitly says migrations, provider setup, security hardening and end-to-end testing remain release blockers.

@@ -8,13 +8,13 @@ async function notifyOwner(env,alertId,details,stamp){
  const preferences=await env.DB.prepare("SELECT email_enabled,inbox_enabled FROM eventhub_web_notification_preferences WHERE account_id=?").bind(owner.account_id).first();
  const inboxEnabled=preferences?Number(preferences.inbox_enabled)!==0:true;
  const emailEnabled=preferences?Number(preferences.email_enabled)!==0:true;
- const dedupe="ai-platform-alert:"+alertId;
+ const dedupe="platform-alert:"+alertId;
  if(inboxEnabled){
   await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,notification_type,title,body,target_url,dedupe_key,created_at) SELECT ?,?,'platform_alert',?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM eventhub_web_inbox WHERE account_id=? AND dedupe_key=?)")
    .bind(id(),owner.account_id,details.title,details.message,"/admin/control-centre",dedupe,stamp,owner.account_id,dedupe).run();
  }
  if(emailEnabled){
-  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_ai_alert_email_outbox(id,alert_id,recipient_account_id,dedupe_key,payload_json,status,attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,'pending',0,?,?,?)")
+  await env.DB.prepare("INSERT OR IGNORE INTO eventhub_ops_alert_email_outbox(id,alert_id,recipient_account_id,dedupe_key,payload_json,status,attempts,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,'pending',0,?,?,?)")
    .bind(id(),alertId,owner.account_id,dedupe,JSON.stringify({title:details.title,message:details.message,severity:details.severity}),stamp,stamp,stamp).run();
  }
 }
@@ -51,7 +51,93 @@ async function resolveAlert(env,source,stamp){
  const result=await env.DB.prepare("UPDATE eventhub_ops_alerts SET status='resolved',resolved_at=?,updated_at=? WHERE source=? AND status IN ('open','acknowledged')").bind(stamp,stamp,source).run();
  return Number(result?.meta?.changes||0);
 }
-export async function runPlatformMonitor(env,scheduledTime=Date.now()){
+export const RUN_RETENTION_MS = 7*86400000;
+export const OTHER_RUN_RETENTION_MS = 90*86400000;
+// Rows created before this time are kept until the owner approves their removal.
+export const RETENTION_POLICY_START = "2026-12-26T01:35:00.000Z";
+const CLEANUP_BATCH_SIZE = 500;
+const CLEANUP_MAX_BATCHES = 20;
+// Healthy monitor runs are logged once per UTC hour, plus every failed run and
+// the first healthy run after a failure. The other checks still run every tick.
+async function shouldRecordHealthRun(env,started,status){
+ if(status!=="succeeded")return true;
+ if(new Date(started).getUTCMinutes()===0)return true;
+ const previous=await env.DB.prepare("SELECT status FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' ORDER BY started_at DESC LIMIT 1").first();
+ return !!previous&&previous.status!=="succeeded";
+}
+const DAY_MS = 86400000;
+export const TABLE_CLEANUP_RETENTION_DAYS = {
+ eventhub_web_audit:180,
+ account_auth_attempts:30,
+ account_sessions:30,
+ eventhub_web_storage_objects:90,
+ eventhub_web_backup_jobs:90,
+ eventhub_ops_alerts:90,
+ eventhub_ops_alert_email_outbox:30,
+ eventhub_web_email_notifications:90,
+ eventhub_support_email_deliveries:90,
+ eventhub_support_prealerts:90,
+ eventhub_ai_audit:180,
+ eventhub_ai_conversations:90,
+ eventhub_ai_usage:90,
+ eventhub_ai_neuron_reservations:90,
+ account_challenges:1,
+ eventhub_web_rate_limits:1
+};
+// Per-table cleanup rules. Each rule removes only rows created (or updated for
+// eventhub_web_rate_limits) at or after RETENTION_POLICY_START.
+function tableCleanupRules(started){
+ const start=RETENTION_POLICY_START,startSec=Math.floor(Date.parse(start)/1000);
+ const cutoff=days=>new Date(started-days*DAY_MS).toISOString();
+ const cutoffSec=days=>Math.floor((started-days*DAY_MS)/1000);
+ return [
+  ["eventhub_web_audit","id","created_at<? AND created_at>=?",[cutoff(180),start]],
+  ["account_auth_attempts","id","created_at<? AND created_at>=?",[cutoffSec(30),startSec]],
+  ["account_sessions","id","created_at>=? AND (expires_at<? OR (revoked_at IS NOT NULL AND revoked_at<?))",[start,cutoffSec(30),cutoff(30)]],
+  ["eventhub_web_storage_objects","id","status='deleted' AND COALESCE(deleted_at,updated_at)<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_web_backup_jobs","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ops_alerts","id","status='resolved' AND COALESCE(resolved_at,updated_at)<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ops_alert_email_outbox","id","status IN ('sent','skipped','failed') AND COALESCE(sent_at,updated_at)<? AND created_at>=?",[cutoff(30),start]],
+  ["eventhub_web_email_notifications","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_support_email_deliveries","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_support_prealerts","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ai_audit","id","created_at<? AND created_at>=?",[cutoff(180),start]],
+  ["eventhub_ai_conversations","id","COALESCE(updated_at,created_at)<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ai_usage","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["eventhub_ai_neuron_reservations","id","created_at<? AND created_at>=?",[cutoff(90),start]],
+  ["account_challenges","id","created_at>=? AND (expires_at<? OR consumed_at<?)",[start,cutoffSec(1),cutoff(1)]],
+  ["eventhub_web_rate_limits","key","updated_at<? AND updated_at>=?",[cutoff(1),start]]
+ ];
+}
+// Retention cleanup runs once per UTC hour and deletes in bounded batches.
+// It removes only rows created at or after RETENTION_POLICY_START.
+async function cleanupOldRuns(env,started){
+ if(new Date(started).getUTCMinutes()!==0)return {ran:false,removed:0,failures:[]};
+ const healthCutoff=new Date(started-RUN_RETENTION_MS).toISOString();
+ const otherCutoff=new Date(started-OTHER_RUN_RETENTION_MS).toISOString();
+ const rules=[
+  ["eventhub_ops_runs","id","automation_key='independent-core-health-monitor' AND status='succeeded' AND completed_at<? AND started_at>=?",[healthCutoff,RETENTION_POLICY_START]],
+  ["eventhub_ops_runs","id","(automation_key<>'independent-core-health-monitor' OR status<>'succeeded') AND completed_at<? AND started_at>=?",[otherCutoff,RETENTION_POLICY_START]],
+  ...tableCleanupRules(started)
+ ];
+ let removed=0;const failures=[];
+ for(const [table,key,where,binds] of rules){
+  try{
+   for(let batch=0;batch<CLEANUP_MAX_BATCHES;batch++){
+    const result=await env.DB.prepare("DELETE FROM "+table+" WHERE "+key+" IN (SELECT "+key+" FROM "+table+" WHERE "+where+" LIMIT ?)").bind(...binds,CLEANUP_BATCH_SIZE).run();
+    const changes=Number(result?.meta?.changes||0);
+    removed+=changes;
+    if(changes<CLEANUP_BATCH_SIZE)break;
+   }
+  }catch(error){
+   const message=String(error?.message||"unknown").slice(0,200);
+   failures.push({table,error:message});
+   console.error("EventHub cleanup failed for "+table+":",message);
+  }
+ }
+ return {ran:true,removed,failures};
+}
+async function runPlatformMonitor(env,scheduledTime=Date.now()){
  const started=Number(scheduledTime)||Date.now(),stamp=now(started),runId=id(),checks={};
  let status="succeeded",summary="All independent platform health checks passed.";
  try{
@@ -80,9 +166,14 @@ export async function runPlatformMonitor(env,scheduledTime=Date.now()){
   else await resolveAlert(env,"independent-monitor:backup",stamp);
   if(!deterministicMonitorFresh)alerts.push(await setAlert(env,{source:"independent-monitor:security-monitor",severity:"error",title:"EventHub security monitor heartbeat is stale",message:"The existing deterministic security monitor has not completed within its 30-minute heartbeat window.",details:checks.securityMonitor,stamp}));
   else await resolveAlert(env,"independent-monitor:security-monitor",stamp);
+  const cleanup=await cleanupOldRuns(env,started);
+  checks.cleanup=cleanup.ran?{ran:true,ok:cleanup.failures.length===0,removed:cleanup.removed,failedTables:cleanup.failures.map(f=>f.table)}:{ran:false};
+  if(cleanup.ran){
+   if(cleanup.failures.length)alerts.push(await setAlert(env,{source:"independent-monitor:cleanup",severity:"error",title:"EventHub hourly cleanup failed",message:"One or more table cleanup rules failed. Affected tables may keep growing.",details:{removed:cleanup.removed,failures:cleanup.failures},stamp}));
+   else await resolveAlert(env,"independent-monitor:cleanup",stamp);
+  }
   if(alerts.length){status="failed";summary=alerts.length+" health condition(s) require attention.";}
-  await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,completed_at,summary,details_json) VALUES(?,'independent-core-health-monitor',?,?,?, ?,?)").bind(runId,status,stamp,now(),summary,JSON.stringify({checks,alertCount:alerts.length})).run();
-  await env.DB.prepare("DELETE FROM eventhub_ops_runs WHERE automation_key='independent-core-health-monitor' AND completed_at<?").bind(new Date(started-90*86400000).toISOString()).run();
+  if(await shouldRecordHealthRun(env,started,status))await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,completed_at,summary,details_json) VALUES(?,'independent-core-health-monitor',?,?,?, ?,?)").bind(runId,status,stamp,now(),summary,JSON.stringify({checks,alertCount:alerts.length})).run();
   return {ok:status==="succeeded",runId,checkedAt:stamp,checks,alertCount:alerts.length};
  }catch(error){
   status="failed";summary="Independent platform monitor execution failed.";

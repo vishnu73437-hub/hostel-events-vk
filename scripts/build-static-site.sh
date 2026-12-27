@@ -4,6 +4,7 @@ set -euo pipefail
 # Build the static frontend artifact used by header-capable hosts such as Netlify.
 # GitHub Pages uses the same file layout in .github/workflows/deploy-github-pages.yml.
 node scripts/prepare-approved-building-photo.mjs
+npm run build:frontend
 
 rm -rf _site
 mkdir -p _site
@@ -18,6 +19,8 @@ cp robots.txt _site/
 cp sitemap.xml _site/
 cp 404.html _site/
 cp offline.html _site/
+cp privacy.html _site/
+cp terms.html _site/
 cp _headers _site/
 touch _site/.nojekyll
 
@@ -28,11 +31,15 @@ test -s _site/robots.txt
 test -s _site/sitemap.xml
 test -s _site/404.html
 test -s _site/offline.html
+test -s _site/privacy.html
+test -s _site/terms.html
 test -s _site/_headers
 test -s _site/assets/pwa-icon-180.png
 test -s _site/assets/pwa-icon-192.png
 test -s _site/assets/pwa-icon-512.png
 test -s _site/assets/jsQR.js
 test -s _site/assets/hostel5.js
+test -s _site/assets/hostel5-workspace.js
 test -s _site/assets/hostel5.css
+test -s _site/assets/hostel5-workspace.css
 test -s _site/assets/hostel5-building.webp

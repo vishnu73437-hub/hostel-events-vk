@@ -1,0 +1,13 @@
+{
+  "name": "eventhub-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:frontend": "node scripts/build-frontend.mjs",
+    "check:frontend": "node --check src/frontend/hostel5.js && node --check src/frontend/hostel5-workspace.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "terser": "5.51.4"
+  }
+}

@@ -1,10 +1,9 @@
 import { createB2PresignedUrl, safeObjectKey } from "../b2-storage.js";
 import { encryptBackup, decryptBackup } from "../backup-crypto.js";
-import { handleSuperAdminAiRequest, pruneSuperAdminAiData } from "./super-admin-ai.js";
-import { computeSessionExpiry } from "../session-expiry.js";
+import { computeSessionExpiry, shouldTouchSession } from "../session-expiry.js";
 const ORIGIN = "https://ksmuhostel5.cc.cd";
-const AUTH_UPSTREAM = "https://eventhub-vk.ksmu.workers.dev";
 const AUTH_ORIGIN = "https://ksmuhostel5.cc.cd";
+const HSTS = "max-age=31536000; includeSubDomains";
 const encoder = new TextEncoder();
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 const fail = (message,status=400) => json({ok:false,message},status);
@@ -101,6 +100,7 @@ function cors(request,headers={}) {
   h.set("Referrer-Policy","strict-origin-when-cross-origin");
   h.set("Permissions-Policy","camera=(), microphone=(), geolocation=(), payment=()");
   h.set("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'");
+  h.set("Strict-Transport-Security",HSTS);
   return h;
 }
 async function account(request,env){
@@ -108,12 +108,13 @@ async function account(request,env){
   const cookie=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith("eh_session="))?.slice(11);
   const raw=bearer||cookie;if(!raw)return null;
    const currentSeconds=Math.floor(Date.now()/1000);
- const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id,s.created_at,s.expires_at,s.mfa_step_up_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),currentSeconds).first();
+ const row=await env.DB.prepare("SELECT a.id,a.email,a.full_name,a.phone,a.preferred_language,s.id AS session_id,s.created_at,s.expires_at,s.last_seen_at,s.mfa_step_up_at FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await digest(raw),currentSeconds).first();
  if(!row)return null;
  const createdSeconds=row.created_at?Math.floor(Date.parse(row.created_at)/1000):null;
  const {shouldSlide,nextExpires}=computeSessionExpiry(createdSeconds,Number(row.expires_at),currentSeconds);
+ const touchSession=shouldSlide||shouldTouchSession(row.last_seen_at);
  const [lastSeenUpdate,roles]=await Promise.all([
-    shouldSlide?env.DB.prepare("UPDATE account_sessions SET last_seen_at=?,expires_at=? WHERE id=?").bind(now(),nextExpires,row.session_id).run():env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run(),
+    touchSession?(shouldSlide?env.DB.prepare("UPDATE account_sessions SET last_seen_at=?,expires_at=? WHERE id=?").bind(now(),nextExpires,row.session_id).run():env.DB.prepare("UPDATE account_sessions SET last_seen_at=? WHERE id=?").bind(now(),row.session_id).run()):Promise.resolve(null),
     env.DB.prepare("SELECT role,event_id FROM eventhub_web_roles WHERE account_id=? AND active=1").bind(row.id).all()
   ]);
   return {...row,roles:roles.results||[]};
@@ -248,16 +249,16 @@ async function sendTargetedAnnouncementEmail(env,row){
  const result=await response.json().catch(()=>({}));
  if(!response.ok||result.ok!==true)throw new Error(result.message||"Maileroo did not accept the announcement email.");
 }
-async function processAiAlertEmailOutbox(env,limit=20){
+async function processOwnerAlertEmailOutbox(env,limit=20){
  if(!env.AUTH?.fetch||!env.EVENTHUB_INTERNAL_SECRET)return {status:"not_configured",sent:0,failed:0};
  const stamp=now(),retryBefore=new Date(Date.now()-15*60*1000).toISOString(),staleBefore=new Date(Date.now()-10*60*1000).toISOString();
- const rows=await env.DB.prepare("SELECT q.id,q.attempts,q.payload_json,a.email,COALESCE(p.email_enabled,1) AS email_enabled FROM eventhub_ai_alert_email_outbox q JOIN accounts a ON a.id=q.recipient_account_id LEFT JOIN eventhub_web_notification_preferences p ON p.account_id=q.recipient_account_id WHERE q.attempts<5 AND q.next_attempt_at<=? AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(stamp,retryBefore,staleBefore,Math.max(1,Math.min(100,Number(limit)||20))).all();
+ const rows=await env.DB.prepare("SELECT q.id,q.attempts,q.payload_json,a.email,COALESCE(p.email_enabled,1) AS email_enabled FROM eventhub_ops_alert_email_outbox q JOIN accounts a ON a.id=q.recipient_account_id LEFT JOIN eventhub_web_notification_preferences p ON p.account_id=q.recipient_account_id WHERE q.attempts<5 AND q.next_attempt_at<=? AND (q.status='pending' OR (q.status='failed' AND q.updated_at<?) OR (q.status='sending' AND q.updated_at<?)) ORDER BY q.created_at LIMIT ?").bind(stamp,retryBefore,staleBefore,Math.max(1,Math.min(100,Number(limit)||20))).all();
  let sent=0,failed=0,skipped=0;
  for(const row of rows.results||[]){
   if(Number(row.email_enabled)===0||!String(row.email||"").trim()){
-   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the owner.":"Owner email address is unavailable.",stamp,row.id).run();skipped++;continue;
+   await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='skipped',last_error=?,updated_at=? WHERE id=? AND status IN ('pending','failed','sending')").bind(Number(row.email_enabled)===0?"Email notifications are disabled by the owner.":"Owner email address is unavailable.",stamp,row.id).run();skipped++;continue;
   }
-  const claimed=await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id,attempts").bind(stamp,row.id,retryBefore,staleBefore).first();
+  const claimed=await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND attempts<5 AND (status='pending' OR (status='failed' AND updated_at<?) OR (status='sending' AND updated_at<?)) RETURNING id,attempts").bind(stamp,row.id,retryBefore,staleBefore).first();
   if(!claimed)continue;
   try{
    const payload={...parseJson(row.payload_json,{}),type:"ai_alert",to:row.email},body=JSON.stringify(payload);
@@ -266,10 +267,10 @@ async function processAiAlertEmailOutbox(env,limit=20){
    const response=await env.AUTH.fetch(new Request("https://eventhub-vk.internal/auth/internal/notify",{method:"POST",headers:{"Content-Type":"application/json","X-EventHub-Signature":signature},body}));
    const result=await response.json().catch(()=>({}));
    if(!response.ok||result.ok!==true)throw new Error("Owner alert email was not accepted.");
-   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=?").bind(now(),now(),row.id).run();sent++;
+   await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='sent',sent_at=?,last_error=NULL,updated_at=? WHERE id=?").bind(now(),now(),row.id).run();sent++;
   }catch(error){
    const delay=Math.min(60,2**Number(claimed.attempts||1))*60*1000,next=new Date(Date.now()+delay).toISOString();
-   await env.DB.prepare("UPDATE eventhub_ai_alert_email_outbox SET status='failed',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(String(error?.message||"Email delivery failed.").slice(0,200),next,now(),row.id).run();failed++;
+   await env.DB.prepare("UPDATE eventhub_ops_alert_email_outbox SET status='failed',last_error=?,next_attempt_at=?,updated_at=? WHERE id=?").bind(String(error?.message||"Email delivery failed.").slice(0,200),next,now(),row.id).run();failed++;
   }
  }
  return {status:"completed",sent,failed,skipped};
@@ -379,21 +380,25 @@ async function loadPassTemplates(env){
 function passTemplateFor(eventId,templates){
  return passTemplateView(templates.byEvent.get(Number(eventId))||templates.global||null);
 }
-const PASS_ROW_SQL="SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,e.event_date,e.event_time,e.venue,e.status AS event_status,e.active AS event_active,e.archived_at AS event_archived_at,e.timezone,c.title_en,c.title_ru,c.category,(SELECT m.id FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.event_id=e.id AND m.is_cover=1 AND o.status='active' LIMIT 1) AS cover_media_id FROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ";
+const PASS_ROW_SQL="SELECT r.id,r.event_id,r.account_id,r.status,r.pass_code,r.qr_token_hash,\ne.event_date,e.event_time,e.venue,e.status AS event_status,e.active AS event_active,e.archived_at AS event_archived_at,e.timezone,\nc.title_en,c.title_ru,c.category,\n(SELECT s.starts_at FROM eventhub_web_registration_tickets rt JOIN eventhub_web_sessions s ON s.id=rt.session_id AND s.status='active' WHERE rt.registration_id=r.id ORDER BY julianday(s.starts_at) ASC LIMIT 1) AS session_start_at,\n(SELECT s.ends_at FROM eventhub_web_registration_tickets rt JOIN eventhub_web_sessions s ON s.id=rt.session_id AND s.status='active' WHERE rt.registration_id=r.id ORDER BY julianday(s.ends_at) DESC LIMIT 1) AS session_end_at,\n(SELECT COUNT(*) FROM eventhub_web_registration_tickets rt WHERE rt.registration_id=r.id AND rt.session_id IS NOT NULL) AS session_ticket_count,\n(SELECT COUNT(*) FROM eventhub_web_registration_tickets rt JOIN eventhub_web_sessions s ON s.id=rt.session_id AND s.status='active' WHERE rt.registration_id=r.id) AS active_session_ticket_count,\n(SELECT m.id FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id WHERE m.event_id=e.id AND m.is_cover=1 AND o.status='active' LIMIT 1) AS cover_media_id\nFROM eventhub_web_registrations r JOIN events e ON e.id=r.event_id LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id ";
 function passView(r,qrToken,template,attendance){
  const status=String(r.event_status||"");
  const archived=!!r.event_archived_at||status==="archived";
  const cancelled=!archived&&(status==="cancelled"||status!=="active"||r.event_active===0);
  const eventState=archived?"archived":cancelled?"cancelled":"active";
+ const sessionTicketCount=Number(r.session_ticket_count||0);
+ const activeSessionTicketCount=Number(r.active_session_ticket_count||0);
+ const sessionUnavailable=sessionTicketCount>0&&activeSessionTicketCount===0;
  const rows=Array.isArray(attendance)?attendance:[];
  return {
   id:r.id,eventId:r.event_id,passCode:r.pass_code,qrToken,
   title_en:r.title_en||"",title_ru:r.title_ru||"",
-  event_date:r.event_date,event_time:r.event_time,venue:r.venue,
+  event_date:r.event_date,event_time:r.event_time,timezone:r.timezone||"Europe/Moscow",venue:r.venue,
+  sessionStartAt:r.session_start_at||null,sessionEndAt:r.session_end_at||null,sessionUnavailable,
   category:r.category||"community",
   coverUrl:r.cover_media_id?"/api/public/event-media/"+r.cover_media_id:"",
   eventState,eventStatus:status,eventArchived:!!r.event_archived_at,
-  validForEntry:eventState==="active",
+  validForEntry:eventState==="active"&&!sessionUnavailable,
   attendance:rows,
   checkedInAt:(rows.find(item=>item.checkpoint==="entry")||{}).scanned_at||null,
   template
@@ -402,7 +407,7 @@ function passView(r,qrToken,template,attendance){
 async function authProxy(request,env,url){
  const path=url.pathname.slice("/auth/".length);
  const oauthRedirect=/^oauth\/(google|telegram)\/(start|callback)$/.test(path);
- const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","mfa/enroll/start","mfa/enroll/confirm","mfa/verify","mfa/step-up/start","mfa/step-up/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback"]);
+ const allowed=new Set(["register","verify-email","login","recovery/request","recovery/complete","oauth/exchange","oauth/telegram/email","oauth/telegram/verify","mfa/enroll/start","mfa/enroll/confirm","mfa/verify","mfa/step-up/start","mfa/step-up/verify","oauth/google/start","oauth/google/callback","oauth/telegram/start","oauth/telegram/callback","vk/launch","vk/register","vk/verify","vk/link"]);
  if(!allowed.has(path))return fail("Authentication route is not available through this endpoint.",404);
  const expectedMethod=oauthRedirect?"GET":"POST";
  if(request.method!==expectedMethod)return fail("Method not allowed.",405);
@@ -431,9 +436,15 @@ function publicReadDatabase(env){
 }
 async function publicEvents(env){
  const db=publicReadDatabase(env);
- const rows=await db.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time").all();
+ // Events and media are independent reads, so run both queries together
+ // to keep the public catalogue response fast.
+ const [rows,media]=await Promise.all([
+  db.prepare("SELECT e.*,c.title_en,c.title_ru,c.description_en,c.description_ru,c.category,c.capacity,c.payment_mode FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date,e.event_time").all(),
+  // Media is optional presentation data. A stale or incomplete media schema
+  // must not take down the public event catalogue itself.
+  db.prepare("SELECT m.id,m.event_id,m.sort_order,m.is_cover,m.alt_en,m.alt_ru,m.caption_en,m.caption_ru,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY m.event_id,m.sort_order,m.created_at").all().catch(error=>{console.warn("EventHub public event media unavailable:",error?.message||"unknown");return {results:[]};})
+ ]);
  const output=(rows.results||[]).map(eventView);if(!output.length)return output;
- const media=await db.prepare("SELECT m.id,m.event_id,m.sort_order,m.is_cover,m.alt_en,m.alt_ru,m.caption_en,m.caption_ru,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY m.event_id,m.sort_order,m.created_at").all();
  const byEvent=new Map();for(const item of media.results||[]){const entry={id:item.id,url:"/api/public/event-media/"+item.id,sort_order:item.sort_order,is_cover:!!item.is_cover,alt_en:item.alt_en||"",alt_ru:item.alt_ru||"",caption_en:item.caption_en||"",caption_ru:item.caption_ru||"",content_type:item.content_type,size_bytes:item.size_bytes};if(!byEvent.has(Number(item.event_id)))byEvent.set(Number(item.event_id),[]);byEvent.get(Number(item.event_id)).push(entry);}
  for(const event of output){event.media=byEvent.get(Number(event.id))||[];event.cover_image_url=event.media.find(item=>item.is_cover)?.url||"";}
  return output;
@@ -705,7 +716,7 @@ function supportBusinessMillisecondsBetween(startMs,endMs,settings){
  return total;
 }
 async function supportInbox(env,accountId,type,title,body,targetUrl,dedupeKey){
- await env.DB.prepare("INSERT INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,?,?,?,?,?,?)")
+ await env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,?,?,?,?,?,?)")
   .bind(id(),accountId,type,title,body,targetUrl,dedupeKey,now()).run();
 }
 async function supportAdminAccounts(env,superOnly=false){
@@ -861,7 +872,7 @@ async function downloadSupportAttachment(request,env,attachment,internalAccess){
 }
 
 async function processSupportSlaAlerts(env){
- const stamp=now(),hourKey=stamp.slice(0,13);
+ const stamp=now();
  const approaching=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND ((priority='urgent' AND sla_due_at>? AND sla_due_at<=?) OR (priority='important' AND sla_due_at>? AND sla_due_at<=?)) ORDER BY sla_due_at LIMIT 100").bind(stamp,new Date(Date.now()+30*60000).toISOString(),stamp,new Date(Date.now()+2*3600000).toISOString()).all();
  for(const thread of approaching.results||[]){
   const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_prealerts(id,thread_id,alert_type,due_at,created_at) VALUES(?,?,'due_soon',?,?)").bind(id(),thread.id,thread.sla_due_at,stamp).run();
@@ -870,7 +881,11 @@ async function processSupportSlaAlerts(env){
  }
  const overdue=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE status NOT IN ('resolved','closed','waiting_guest') AND sla_paused_at IS NULL AND sla_due_at<=? ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END,sla_due_at LIMIT 100").bind(stamp).all();
  for(const thread of overdue.results||[]){
-  const type=thread.priority==="urgent"?"urgent_escalation":"sla_overdue",windowKey=type+":"+hourKey;
+  const type=thread.priority==="urgent"?"urgent_escalation":"sla_overdue",since=thread.sla_due_at||thread.created_at||"";
+  // One overdue alert per thread and SLA deadline, not one every hour.
+  const seen=await env.DB.prepare("SELECT 1 AS seen FROM eventhub_support_alerts WHERE thread_id=? AND alert_type=? AND created_at>=? LIMIT 1").bind(thread.id,type,since).first();
+  if(seen)continue;
+  const windowKey=type+":since:"+since;
   const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_alerts(id,thread_id,alert_type,window_key,created_at) VALUES(?,?,?,?,?)").bind(id(),thread.id,type,windowKey,stamp).run();
   if(Number(inserted?.meta?.changes||0)!==1)continue;
   const superOnly=thread.priority==="urgent"||thread.priority==="important";
@@ -878,9 +893,13 @@ async function processSupportSlaAlerts(env){
   await supportNotifyAdmins(env,thread,"support_sla_alert",title,thread.reference_code+" · "+thread.subject+" · "+thread.priority+" priority","support-sla:"+thread.id+":"+windowKey,superOnly);
  }
  const cutoff=new Date(Date.now()-15*60*1000).toISOString();
- const unassigned=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at FROM eventhub_support_threads WHERE assigned_to IS NULL AND status NOT IN ('resolved','closed') AND created_at<=? ORDER BY created_at LIMIT 100").bind(cutoff).all();
+ const unassigned=await env.DB.prepare("SELECT id,reference_code,subject,priority,status,assigned_to,sla_due_at,updated_at,created_at FROM eventhub_support_threads WHERE assigned_to IS NULL AND status NOT IN ('resolved','closed') AND created_at<=? ORDER BY created_at LIMIT 100").bind(cutoff).all();
  for(const thread of unassigned.results||[]){
-  const windowKey="unassigned:"+hourKey;
+  const since=thread.updated_at||thread.created_at||"";
+  // One unassigned alert per thread until the thread changes (for example, a new message or assignment).
+  const seen=await env.DB.prepare("SELECT 1 AS seen FROM eventhub_support_alerts WHERE thread_id=? AND alert_type='unassigned' AND created_at>=? LIMIT 1").bind(thread.id,since).first();
+  if(seen)continue;
+  const windowKey="unassigned:since:"+since;
   const inserted=await env.DB.prepare("INSERT OR IGNORE INTO eventhub_support_alerts(id,thread_id,alert_type,window_key,created_at) VALUES(?,?,?,?,?)").bind(id(),thread.id,"unassigned",windowKey,stamp).run();
   if(Number(inserted?.meta?.changes||0)!==1)continue;
   await supportNotifyAdmins(env,thread,"support_unassigned_alert","Support request is unassigned",thread.reference_code+" · "+thread.subject,"support-unassigned:"+thread.id+":"+windowKey,true);
@@ -1004,10 +1023,15 @@ async function restoreBackupToIsolatedDatabase(env,row){
     visiting.delete(table.name);visited.add(table.name);restoreOrder.push(table);
    };
    for(const table of archive.tables)await visitTable(table);
-   let restoredRows=0;
+   // Append-only history tables are restored as empty schema only. Their row
+   // counts are verified from the backup manifest instead. Copying them (and
+   // rebuilding their indexes) was the largest D1 row-write cost of a rehearsal.
+   const historyTables=new Set(["eventhub_ops_runs","eventhub_security_events","account_auth_attempts","eventhub_web_audit"]);
+   let restoredRows=0,historyRows=0;
    restoreStage="restore rows";
    for(const table of restoreOrder){
     const records=table.rows||[];
+    if(historyTables.has(table.name)){historyRows+=records.length;continue;}
     if(!records.length)continue;
     const columns=Object.keys(records[0]);
     if(!columns.length)continue;
@@ -1035,12 +1059,15 @@ async function restoreBackupToIsolatedDatabase(env,row){
    if((foreignKeyErrors.results||[]).length)throw new Error("Restore foreign-key verification failed ("+(foreignKeyErrors.results||[]).length+" violations)");
    let verifiedRows=0;
    for(const table of archive.tables){
+    const manifestRows=(table.rows||[]).length,history=historyTables.has(table.name);
     const count=await db.prepare('SELECT COUNT(*) AS n FROM "'+table.name+'"').first();
-    if(Number(count?.n)!==(table.rows||[]).length)throw new Error("Restore row-count verification failed for "+table.name);
-    verifiedRows+=Number(count.n);
+    // History tables must exist but stay empty; their rows come from the manifest.
+    if(Number(count?.n)!==(history?0:manifestRows))throw new Error("Restore row-count verification failed for "+table.name);
+    if(!history)verifiedRows+=Number(count.n);
    }
-   if(verifiedRows!==Number(archive.rowCount)||restoredRows!==verifiedRows)throw new Error("Restored database totals do not match backup manifest");
-   return {verified:true,tableCount:archive.tables.length,rowCount:verifiedRows,isolated:true};
+   const manifestRows=verifiedRows+historyRows;
+   if(restoredRows!==verifiedRows||manifestRows!==Number(archive.rowCount))throw new Error("Restored database totals do not match backup manifest");
+   return {verified:true,tableCount:archive.tables.length,rowCount:manifestRows,restoredRowCount:verifiedRows,historyRowCount:historyRows,historyTables:[...historyTables].filter(name=>archive.tables.some(table=>table.name===name)),isolated:true};
 
  }catch(error){
   console.error("EventHub isolated restore rehearsal failed",restoreStage,error?.message||"unknown");
@@ -1063,7 +1090,6 @@ async function runScheduledRestoreRehearsal(env,scheduledTime){
 
 async function handle(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method.toUpperCase();
- const aiResponse=await handleSuperAdminAiRequest(request,env,url,path,method);if(aiResponse)return aiResponse;
  if(method!=="GET"&&method!=="HEAD"&&method!=="OPTIONS"&&!path.startsWith("/api/super-admin/")&&!path.startsWith("/auth/")&&path!=="/api/health"&&!/^\/api\/admin\/storage\/backups\/[0-9a-f-]{36}\/restore-test$/i.test(path)){
   const lockdown=await env.DB.prepare("SELECT value_json FROM eventhub_platform_settings WHERE setting_key='emergency_lockdown'").first().catch(()=>null);
   if(lockdown&&parseJson(lockdown.value_json,false)===true)return fail("EventHub is in emergency write lockdown. Owner recovery controls remain available.",423);
@@ -1073,6 +1099,27 @@ async function handle(request,env){
  if(path==="/api/public/config"&&method==="GET")return json({ok:true,turnstileSiteKey:String(env.TURNSTILE_SITE_KEY||"")});
  if(path==="/api/public/events"&&method==="GET")return cachedPublicJson(request,"/api/public/events",async()=>json({ok:true,events:await publicEvents(env)}));
  if(path==="/api/public/announcements"&&method==="GET")return cachedPublicJson(request,"/api/public/announcements",async()=>json({ok:true,announcements:await publicAnnouncements(env)}));
+ // --- Public Guest Support request: Help page form for visitors without an account ---
+ if(path==="/api/public/support-request"&&method==="POST"){
+  if(!await enforceRateLimit(env,request,"guest-support",10,60))return fail("Too many support requests. Try again shortly.",429);
+  const b=await request.json().catch(()=>null);if(!b||typeof b!=="object")return fail("Invalid support request.");
+  // Honeypot field: real visitors never see or fill this field.
+  if(String(b.website||"").trim())return fail("Invalid support request.");
+  if(!await verifyTurnstile(request,env,b))return fail("Complete the security check and try again.");
+  const fullName=String(b?.fullName||"").trim().replace(/\s+/g," "),email=String(b?.email||"").trim().toLowerCase(),subject=String(b?.subject||"").trim().replace(/\s+/g," "),message=String(b?.message||"").trim(),category=String(b?.category||"other");
+  if(fullName.length<2||fullName.length>120)return fail("Enter your name between 2 and 120 characters.");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return fail("Enter a valid email address.");
+  if(subject.length<5||subject.length>160)return fail("Enter a subject between 5 and 160 characters.");
+  if(message.length<10||message.length>5000)return fail("Enter a message between 10 and 5,000 characters.");
+  if(!["account","registration","ticket","attendance","event","privacy","technical","other"].includes(category))return fail("Choose a supported support category.");
+  // Smaller hourly cap per client to limit spam from one address.
+  if(!await enforceRateLimit(env,request,"guest-support-hourly",4,3600))return fail("You have reached the hourly support-request limit. Please try later.",429);
+  const stamp=now(),requestId=id(),reference="H5-"+token(8).replace(/[-_]/g,"").toUpperCase(),admins=await supportAdminAccounts(env);
+  const statements=[env.DB.prepare("INSERT INTO eventhub_guest_support_requests(id,reference_code,full_name,email,subject,category,message,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'open',?,?)").bind(requestId,reference,fullName,email,subject,category,message,stamp,stamp)];
+  for(const admin of admins)statements.push(env.DB.prepare("INSERT OR IGNORE INTO eventhub_web_inbox(id,account_id,event_id,notification_type,title,body,target_url,dedupe_key,created_at) VALUES(?,?,NULL,'guest_support_new','New guest support request',?,?,?,?)").bind(id(),admin.id,reference+" · "+subject,"/admin/support","guest-support-new:"+requestId+":"+admin.id,stamp));
+  await env.DB.batch(statements);
+  return json({ok:true,request:{id:requestId,reference_code:reference,status:"open"},message:"Your support request has been received."},201);
+ }
  const publicEventMediaMatch=path.match(/^\/api\/public\/event-media\/([0-9a-f-]{36})$/i);
  if(publicEventMediaMatch&&method==="GET"){
   const row=await env.DB.prepare("SELECT o.object_key,o.content_type,o.size_bytes FROM eventhub_web_event_media m JOIN eventhub_web_storage_objects o ON o.id=m.object_id JOIN events e ON e.id=m.event_id WHERE m.id=? AND o.status='active' AND e.status='active' AND e.active=1 AND e.archived_at IS NULL").bind(publicEventMediaMatch[1]).first();
@@ -1189,26 +1236,9 @@ async function handle(request,env){
   const workerCi=latestRun("EventHub Cloudflare Worker CI"),pagesBuild=latestRun("Build and deploy EventHub to GitHub Pages"),browserRun=latestRun("EventHub responsive browser smoke tests"),apiSmoke=latestRun("EventHub web API live smoke test");
   const runState=run=>!run?"not_found":run.status!=="completed"?"running":run.conclusion==="success"?"success":"failure";
   const githubDetail=githubRepository?("Public repository · default branch "+String(githubRepository.default_branch||"unknown")+" · last push "+String(githubRepository.pushed_at||"unknown")):"GitHub public repository API is unreachable or rate limited";
-  let cloudflareAi={status:"missing",latencyMs:null,detail:"Workers AI binding is not available"};
-  if(typeof env.AI?.run==="function"){
-   const started=Date.now();
-   try{
-    const inference=await env.AI.run("@cf/zai-org/glm-4.7-flash",{
-     messages:[{role:"user",content:"Reply with exactly OK."}],
-     max_completion_tokens:4,
-     temperature:0,
-     stream:false
-    });
-    const output=typeof inference?.choices?.[0]?.message?.content==="string"?inference.choices[0].message.content:typeof inference?.response==="string"?inference.response:"";
-    cloudflareAi={status:output.trim()?"verified":"unexpected_response",latencyMs:Date.now()-started,detail:output.trim()?"Cloudflare-hosted model returned a response to a fixed health prompt; no EventHub user data was sent":"Workers AI returned an unexpected response shape"};
-   }catch{
-    cloudflareAi={status:"unavailable",latencyMs:Date.now()-started,detail:"Cloudflare Workers AI inference health check failed"};
-   }
-  }
   const providers=[
    {key:"production_d1",label:"Production D1",status:productionDb.status,detail:"Primary EventHub database · read-only connectivity check",latencyMs:productionDb.latencyMs},
    {key:"restore_d1",label:"Restore rehearsal D1",status:restoreDb.status,detail:"Isolated rehearsal database · reachability does not prove a fresh restore",latencyMs:restoreDb.latencyMs},
-   {key:"cloudflare_ai",label:"Cloudflare AI · GLM-4.7-Flash",status:cloudflareAi.status,detail:cloudflareAi.detail,latencyMs:cloudflareAi.latencyMs},
    {key:"auth_worker",label:"Authentication Worker",status:configured(env.AUTH?.fetch)?"configured":"missing",detail:"Internal service binding availability"},
    {key:"b2_storage",label:"Backblaze B2 storage",status:b2Health.status,detail:b2Health.detail,latencyMs:b2Health.latencyMs},
    {key:"backup_encryption",label:"Backup encryption",status:configured(env.BACKUP_ENCRYPTION_KEY)?"configured":"missing",detail:"Dedicated backup encryption key presence; key material is never returned"},
@@ -1329,7 +1359,7 @@ async function handle(request,env){
   const u=await requireSuperAdmin(request,env);if(!u)return fail("Primary Owner MFA authentication required.",403);
   const [alerts,runs,backups]=await Promise.all([
    env.DB.prepare("SELECT * FROM eventhub_ops_alerts ORDER BY updated_at DESC LIMIT 200").all(),
-   env.DB.prepare("SELECT * FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 100").all(),
+   env.DB.prepare("SELECT automation_key,status,started_at,completed_at,summary FROM eventhub_ops_runs ORDER BY started_at DESC LIMIT 100").all(),
    env.DB.prepare("SELECT id,status,checksum_sha256,size_bytes,created_at,completed_at,error_message FROM eventhub_web_backup_jobs ORDER BY created_at DESC LIMIT 30").all()
   ]);
   return json({ok:true,alerts:alerts.results||[],runs:runs.results||[],backups:backups.results||[]});
@@ -1780,11 +1810,11 @@ async function handle(request,env){
   const u=await requireUser(request,env);if(!u)return fail("Sign in required.",401);
   if(!hasRole(u,["volunteer","admin","super_admin"]))return fail("Volunteer permission required.",403);
   if(isAdmin(u)){
-   const all=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date").all();
+   const all=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru,1 AS scanner_enabled FROM events e LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE e.status='active' AND e.active=1 AND e.archived_at IS NULL ORDER BY e.event_date").all();
    return json({ok:true,events:all.results||[]});
   }
   const stamp=now();
-  const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' AND json_array_length(s.permissions_json)>0 AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) ORDER BY e.event_date").bind(u.id,stamp,stamp).all();
+  const rows=await env.DB.prepare("SELECT e.id,e.name,e.event_date,e.event_time,e.venue,e.entry_enabled,e.proof_storage_enabled,e.exit_enabled,e.status,e.active,e.archived_at,c.title_en,c.title_ru,CASE WHEN EXISTS(SELECT 1 FROM json_each(s.permissions_json) WHERE value IN ('qr.entry','qr.proof','qr.exit')) THEN 1 ELSE 0 END AS scanner_enabled FROM eventhub_web_staff s JOIN events e ON e.id=s.event_id JOIN eventhub_web_roles r ON r.account_id=s.account_id AND r.event_id=s.event_id AND r.role='volunteer' AND r.active=1 LEFT JOIN eventhub_web_event_content c ON c.event_id=e.id WHERE s.account_id=? AND s.role='volunteer' AND json_array_length(s.permissions_json)>0 AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) ORDER BY e.event_date").bind(u.id,stamp,stamp).all();
   return json({ok:true,events:rows.results||[]});
  }
  if(path==="/api/volunteer/scan"&&method==="POST"){
@@ -2156,6 +2186,27 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
   const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
   const row=await env.DB.prepare("SELECT * FROM eventhub_support_attachments WHERE id=? AND thread_id=?").bind(adminSupportAttachmentDownload[2],adminSupportAttachmentDownload[1]).first();
   return downloadSupportAttachment(request,env,row,true);
+ }
+
+ // --- Admin view of accountless Guest Support requests from the Help page ---
+ if(path==="/api/admin/support/guest-requests"&&method==="GET"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const status=url.searchParams.get("status")||"";
+  if(status&&!["open","in_progress","resolved","closed"].includes(status))return fail("Invalid guest support status.");
+  const rows=status?await env.DB.prepare("SELECT id,reference_code,full_name,email,subject,category,message,status,created_at,updated_at FROM eventhub_guest_support_requests WHERE status=? ORDER BY created_at DESC LIMIT 500").bind(status).all():await env.DB.prepare("SELECT id,reference_code,full_name,email,subject,category,message,status,created_at,updated_at FROM eventhub_guest_support_requests ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,created_at DESC LIMIT 500").all();
+  return json({ok:true,requests:rows.results||[]});
+ }
+ const adminGuestSupportStatusMatch=path.match(/^\/api\/admin\/support\/guest-requests\/([0-9a-f-]{36})$/i);
+ if(adminGuestSupportStatusMatch&&method==="PATCH"){
+  const u=await requireAdmin(request,env);if(!u)return fail("Administrator permission required.",403);
+  const b=await request.json().catch(()=>null),status=String(b?.status||"");
+  if(!["open","in_progress","resolved","closed"].includes(status))return fail("Invalid guest support status.");
+  const row=await env.DB.prepare("SELECT id,reference_code,status FROM eventhub_guest_support_requests WHERE id=?").bind(adminGuestSupportStatusMatch[1]).first();
+  if(!row)return fail("Guest support request not found.",404);
+  const stamp=now();
+  await env.DB.prepare("UPDATE eventhub_guest_support_requests SET status=?,updated_at=? WHERE id=?").bind(status,stamp,row.id).run();
+  await audit(env,u.id,"guest_support_status_changed","guest_support_request",row.id,{reference:row.reference_code,previousStatus:row.status,status});
+  return json({ok:true,status});
  }
 
  if(path==="/api/admin/audit"&&method==="GET"){
@@ -3128,6 +3179,14 @@ const adminSupportThreadMatch=path.match(/^\/api\/admin\/support\/([0-9a-f-]{36}
 async function runTrackedOperation(env,automationKey,work,track=true){
  if(!track)return await work();
  const runId=id(),started=now();let tracked=false;
+ // A run stays 'running' when its final status update fails (for example, when
+ // the D1 daily write limit is reached). Close old rows for this automation
+ // before adding a new run so stale rows cannot pile up.
+ const staleBefore=new Date(Date.parse(started)-60*60*1000).toISOString();
+ try{
+  await env.DB.prepare("UPDATE eventhub_ops_runs SET status='failed',completed_at=?,summary=?,details_json=? WHERE automation_key=? AND status='running' AND started_at<?")
+   .bind(now(),"Previous run did not record a final status",JSON.stringify({error:"Stale running run closed by a later run"}),automationKey,staleBefore).run();
+ }catch{}
  try{
   await env.DB.prepare("INSERT INTO eventhub_ops_runs(id,automation_key,status,started_at,summary,details_json) VALUES(?,?,'running',?,'', '{}')").bind(runId,automationKey,started).run();
   tracked=true;
@@ -3151,8 +3210,13 @@ async function runTrackedOperation(env,automationKey,work,track=true){
 }
 
 export default {async fetch(request,env){
+ const requestUrl=new URL(request.url);
+ if(requestUrl.protocol==="http:"){
+  const secureUrl=new URL(request.url);secureUrl.protocol="https:";
+  return new Response(null,{status:308,headers:{"Location":secureUrl.toString(),"Strict-Transport-Security":HSTS,"Cache-Control":"no-store"}});
+ }
  const origin=request.headers.get("Origin");
- if(origin&&origin!==ORIGIN)return fail("Origin not allowed.",403);
+ if(origin&&origin!==ORIGIN){const denied=fail("Origin not allowed.",403);return new Response(denied.body,{status:denied.status,headers:cors(request,denied.headers)});}
  if(request.method==="OPTIONS"){if(origin!==ORIGIN)return fail("Origin not allowed.",403);return new Response(null,{status:204,headers:cors(request,{"Cache-Control":"no-store"})});}
  try{const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,headers});}
  catch(error){
@@ -3165,22 +3229,29 @@ export default {async fetch(request,env){
  }
 },async scheduled(controller,env){
  const scheduledAt=Number(controller?.scheduledTime)||Date.now();
- const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0;
+ const scheduledDate=new Date(scheduledAt),monitorTick=scheduledDate.getUTCMinutes()%15===0,hourlyTick=scheduledDate.getUTCMinutes()===0;
  // Run heavy database work only on the 15-minute tick so D1 row reads stay
  // well under the free-tier daily limit. Time-critical retries are delayed by
  // at most 15 minutes, which is acceptable for background email jobs.
  if(monitorTick){
-  try{await processAiAlertEmailOutbox(env,25);}catch(error){console.error("EventHub AI alert email outbox failed:",error?.message||"unknown");}
-  try{await pruneSuperAdminAiData(env,scheduledAt);}catch(error){console.error("EventHub AI retention job failed:",error?.message||"unknown");}
+  try{await processOwnerAlertEmailOutbox(env,25);}catch(error){console.error("EventHub owner alert email outbox failed:",error?.message||"unknown");}
   try{await runTrackedOperation(env,"security-anomaly-monitor",()=>monitorSecurityAndOperations(env,scheduledAt),true);}catch(error){console.error("EventHub security and operations monitor failed:",error?.message||"unknown");}
-  try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},true);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
-  try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),true);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
-  try{await runTrackedOperation(env,"support-sla-monitor",()=>processSupportSlaAlerts(env),true);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
-  try{await runTrackedOperation(env,"support-email-outbox",()=>processSupportEmailOutbox(env,100),true);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
-  try{await runTrackedOperation(env,"announcement-email-outbox",()=>processTargetedAnnouncementEmailOutbox(env,100),true);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
  }
- if(scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15){
-  try{await runTrackedOperation(env,"daily-isolated-restore-rehearsal",()=>runScheduledRestoreRehearsal(env,scheduledAt),true);}catch(error){console.error("EventHub scheduled isolated restore rehearsal failed:",error?.message||"unknown");}
+ // Non-urgent retry and outbox jobs run hourly. Their tracking rows in
+ // eventhub_ops_runs are a large share of daily D1 writes, and a delay of up
+ // to one hour is acceptable for these background emails.
+ if(hourlyTick){
+  try{await runTrackedOperation(env,"notification-retries",async()=>{await retryFailedNotifications(env);await sendEventReminders(env);return {status:"completed"};},false);}catch(error){console.error("EventHub scheduled email job failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"feedback-invitations",()=>processFeedbackInvitations(env),false);}catch(error){console.error("EventHub feedback invitation job failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"support-sla-monitor",()=>processSupportSlaAlerts(env),false);}catch(error){console.error("EventHub support SLA check failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"support-email-outbox",()=>processSupportEmailOutbox(env,100),false);}catch(error){console.error("EventHub Support email outbox failed:",error?.message||"unknown");}
+  try{await runTrackedOperation(env,"announcement-email-outbox",()=>processTargetedAnnouncementEmailOutbox(env,100),false);}catch(error){console.error("EventHub targeted announcement outbox failed:",error?.message||"unknown");}
+ }
+ // A full restore is intentionally weekly: it rewrites the isolated rehearsal
+ // database and must not consume the Free plan's daily D1 write allowance.
+ // Encrypted production backups remain on their existing daily schedule.
+ if(scheduledDate.getUTCDay()===0&&scheduledDate.getUTCHours()===3&&scheduledDate.getUTCMinutes()===15){
+  try{await runTrackedOperation(env,"weekly-isolated-restore-rehearsal",()=>runScheduledRestoreRehearsal(env,scheduledAt),true);}catch(error){console.error("EventHub scheduled weekly isolated restore rehearsal failed:",error?.message||"unknown");}
  }
  if(scheduledDate.getUTCHours()===2&&[15,30,45].includes(scheduledDate.getUTCMinutes())){
   try{await runTrackedOperation(env,"daily-encrypted-backup",()=>runScheduledBackup(env,scheduledAt),monitorTick);}catch(error){console.error("EventHub scheduled backup failed:",error?.message||"unknown");}

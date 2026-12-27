@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const cloudflareRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = dirname(cloudflareRoot);
+import { readFrontendSource, readFrontendCss } from "../../scripts/frontend-source.mjs";
 const read = path => readFileSync(join(repoRoot, path), "utf8");
 
 const html = read("index.html");
@@ -17,9 +18,9 @@ const netlifyConfig = read("netlify.toml");
 const staticBuildScript = read("scripts/build-static-site.sh");
 const browserWorkflow = read(".github/workflows/eventhub-browser-smoke.yml");
 const iconGenerator = read("scripts/generate-pwa-icons.mjs");
-const frontend = read("assets/hostel5.js");
+const frontend = readFrontendSource();
 const boot = read("assets/hostel5-boot.js");
-const css = read("assets/hostel5.css");
+const css = readFrontendCss();
 const robots = read("robots.txt");
 const sitemap = read("sitemap.xml");
 const notFoundPage = read("404.html");
@@ -76,6 +77,8 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
   assert.ok(manifest.icons.some(icon => icon.sizes === "192x192" && icon.type === "image/png" && icon.purpose === "any"));
   assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "any"));
   assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "maskable"));
+  assert.ok(iconGenerator.includes("pwa-icon-maskable-512.png"));
+  assert.ok(manifest.screenshots.some(shot => shot.form_factor === "narrow" && shot.src === "/assets/pwa-screenshot-home.png"));
   assert.ok(manifest.shortcuts.some(item => item.url === "/#/events"));
   assert.ok(manifest.shortcuts.some(item => item.url === "/#/me"));
   assert.ok(iconGenerator.includes("for (const size of [180, 192, 512])"));
@@ -83,9 +86,14 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v21"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v32"'));
+  assert.ok(worker.includes('"/assets/hostel5-workspace.js"'));
+  assert.ok(worker.includes('"/assets/hostel5-workspace.css"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
+  assert.ok(worker.includes('"/assets/font-loader.js"'));
+  assert.ok(worker.includes('"/assets/vk-mini-app.js"'));
+  assert.ok(worker.includes('"/assets/hostel5-background.webp"'));
   assert.ok(!worker.includes('"/assets/jsQR.js"'), "large QR decoder must load on demand, not at install");
   assert.ok(worker.includes('"/assets/pwa-icon-192.png"'));
   assert.ok(worker.includes('"/assets/pwa-icon-512.png"'));
@@ -102,7 +110,9 @@ test("service worker has a versioned network-first offline shell and never cache
   assert.ok(worker.includes('url.pathname.startsWith("/auth/")'));
   assert.ok(worker.includes('request.headers.has("Authorization")'));
   assert.ok(worker.includes('request.mode === "navigate" && url.search'));
-  assert.ok(worker.includes('event.respondWith(fetch(request, { cache: "no-store" }))'));
+  assert.ok(worker.includes('networkOnlyNavigation(request)'));
+  assert.ok(worker.includes('fetch(request, { cache: "no-store" })'));
+  assert.ok(worker.includes('async function networkOnlyNavigation(request)'));
 
   assert.ok(!worker.includes("caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE)"));
   assert.ok(!worker.includes("cache.match(request).then(cached=>cached||fetch(request)"));
@@ -205,7 +215,7 @@ test("Active role workspaces do not display demo-role or sample-data badges", ()
   assert.ok(start >= 0 && end > start);
   const layout = frontend.slice(start, end);
   assert.ok(layout.includes("state.account?.email"));
-  assert.ok(layout.includes('data-action="logout"'));
+  assert.ok(!layout.includes('data-action="logout"'));
   assert.ok(!layout.includes('t("demoRole")'));
   assert.ok(!layout.includes('t("sampleOnly")'));
 });
@@ -218,10 +228,15 @@ test("PWA update prompt stays above the fixed mobile navigation and respects saf
 });
 
 
-test("Report-Only CSP header ships through header-capable hosting and matches the enforced policy", () => {
+test("Enforcing CSP and security headers ship through header-capable hosting and match the policy", () => {
   assert.ok(responseHeaders.includes("/*"));
-  const reportOnly = responseHeaders.match(/Content-Security-Policy-Report-Only:\s*([^\n]+)/i)?.[1]?.trim() || "";
-  assert.ok(reportOnly, "_headers must define the Report-Only CSP header");
+  const reportOnly = responseHeaders.match(/^\s*Content-Security-Policy:\s*([^\n]+)/im)?.[1]?.trim() || "";
+  assert.ok(reportOnly, "_headers must define the enforcing CSP header");
+  assert.ok(!/Content-Security-Policy-Report-Only/i.test(responseHeaders));
+  assert.ok(/^\s*Strict-Transport-Security:/m.test(responseHeaders));
+  assert.ok(/^\s*X-Content-Type-Options:\s*nosniff/m.test(responseHeaders));
+  assert.ok(/^\s*Referrer-Policy:/m.test(responseHeaders));
+  assert.ok(/^\s*Permissions-Policy:/m.test(responseHeaders));
   assert.ok(reportOnly.includes("frame-ancestors 'none'"), "header policy must include header-only frame-ancestors");
   assert.ok(!reportOnly.includes("report-uri"), "no report collector is configured yet");
   const directives = policy => new Map(policy.split(";").map(part => part.trim()).filter(Boolean).map(part => {
@@ -231,7 +246,7 @@ test("Report-Only CSP header ships through header-capable hosting and matches th
   const metaPolicy = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || "";
   const metaDirectives = directives(metaPolicy);
   const headerDirectives = directives(reportOnly);
-  for (const [name, value] of metaDirectives) assert.equal(headerDirectives.get(name), value, `Report-Only directive ${name} must match the meta policy`);
+  for (const [name, value] of metaDirectives) assert.equal(headerDirectives.get(name), value, `Header directive ${name} must match the meta policy`);
   assert.deepEqual([...headerDirectives.keys()].filter(name => !metaDirectives.has(name)), ["frame-ancestors"]);
   assert.ok(netlifyConfig.includes("command = \"bash scripts/build-static-site.sh\""));
   assert.ok(netlifyConfig.includes('publish = "_site"'));

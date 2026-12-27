@@ -6,8 +6,8 @@
 -- unfiltered global history sort or the completed_at retention predicate.
 -- Additive indexes only; no data is modified or deleted by this migration.
 
-CREATE INDEX IF NOT EXISTS idx_eventhub_ops_runs_started
-  ON eventhub_ops_runs(started_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_eventhub_ops_runs_key_completed
+CREATE INDEX IF NOT EXISTS idx_ops_runs_key_completed
   ON eventhub_ops_runs(automation_key, completed_at);
+
+CREATE INDEX IF NOT EXISTS idx_ops_runs_started
+  ON eventhub_ops_runs(started_at DESC);

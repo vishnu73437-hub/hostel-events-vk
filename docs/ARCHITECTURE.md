@@ -1,5 +1,7 @@
 # Architecture — Current State and Target State
 
+> **Scope update — 25 December 2026:** Super Admin AI and Workers AI inference are retired from active EventHub scope. See [the retirement decision](decisions/RETIRE_SUPER_ADMIN_AI_2026-12-25.md). Keep the deterministic platform monitor and ordinary owner alerts; do not restore AI bindings or inference paths.
+
 ## Authoritative production snapshot — 18 December 2026
 
 This snapshot supersedes older baseline/status paragraphs and dated notes below wherever they conflict. The older sections are retained as implementation history, not as the current release status.
@@ -71,7 +73,7 @@ The restore test used only `DB_RESTORE_TEST`; production `DB` was not restored o
 - VK Mini App ID: `54902627`
 
 ### Public website API runtime (production)
-- Cloudflare Worker: `eventhub-web-api` at `https://eventhub-web-api.ksmu.workers.dev` (deployed version at 100% traffic).
+- Cloudflare Worker: `eventhub-web-api` at `https://api.ksmuhostel5.cc.cd` (deployed version at 100% traffic).
 - Service binding: `AUTH` → `eventhub-vk` in production.
 - D1 `DB`: production database `87928d1e-9bf6-49ee-9082-0631f9933333`.
 - D1 `DB_RESTORE_TEST`: isolated rehearsal database `5edd6b2e-158b-4758-97df-b4ea06b76a44`; backup restore tests must target only this binding.
@@ -125,7 +127,7 @@ The current event/registration API is VK-authenticated. Do not assume it is alre
 ## 3. Account-auth status and constraints
 
 The inspected staging branch adds:
-- `cloudflare/auth.js` and `cloudflare/login.js`.
+- `cloudflare/auth.js`.
 - Account, identity, challenge, session, recovery-code, TOTP and attempt-counter schema.
 - Email/password and email-code flows, verification and recovery scaffolding.
 - Google and Telegram OIDC setup documentation.
@@ -144,7 +146,7 @@ Resolve the provider matrix and account-linking policy before implementing or en
 The following is a target design, not a claim about existing implementation:
 
 ```text
-Public visitors / Participants / Volunteers / Organizers / Admins
+Public visitors / Guests / Volunteers / Admins / Primary Owner
                            |
               Public Web + PWA (EN/RU)
                            |
