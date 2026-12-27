@@ -26,3 +26,19 @@ VK_APP_ID = "54902627"
 # Required auth secrets include: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
 # TELEGRAM_CLIENT_ID, TELEGRAM_CLIENT_SECRET, MAILEROO_API_KEY,
 # AUTH_EMAIL_FROM, EVENTHUB_INTERNAL_SECRET and any existing legacy integrations.
+
+# Sampled telemetry; query-string values are redacted. Production activation
+# requires an approved Worker deployment and a usage/cost review.
+[observability]
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 0.1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.01
+persist = true
