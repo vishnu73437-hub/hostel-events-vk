@@ -3,7 +3,7 @@
 // the existing app exposes shared globals used by the PWA and scanner modules.
 function loadHostel5App(){
   const script=document.createElement("script");
-  script.src="/assets/hostel5.js?v=20261226-5";
+  script.src="/assets/hostel5.js?v=20261227-1";
   script.async=true;
   script.addEventListener("error",()=>{
     document.documentElement.setAttribute("data-app-load-failed","true");
