@@ -1384,4 +1384,7 @@ body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.acti
 /* Keep standalone text links at the minimum touch target size. */
 .text-link,.auth-tabs a,.auth-switch a,.auth-extra a{display:inline-flex;align-items:center;min-height:24px}
 .auth-check a{padding-block:4px}
-@media (pointer:coarse){.text-link,.auth-tabs a,.auth-switch a,.auth-extra a{min-height:44px}}
+.auth-check{min-height:24px;padding-block:4px}
+.auth-check input{width:20px;height:20px;flex-basis:20px}
+.glass.panel h1{font-size:clamp(25px,3vw,36px);line-height:1.12;letter-spacing:-.04em;margin:8px 0 12px}
+@media (pointer:coarse){.text-link,.auth-tabs a,.auth-switch a,.auth-extra a{min-height:44px}.auth-check{min-height:44px}}
