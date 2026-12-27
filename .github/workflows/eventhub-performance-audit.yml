@@ -43,17 +43,20 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           node scripts/prepare-approved-building-photo.mjs
-          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/eventhub-lighthouse-pages.log 2>&1 &
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
-            sleep 1
-          done
-          cat /tmp/eventhub-lighthouse-pages.log
-          exit 1
       - name: Run three cold mobile Lighthouse navigations
         env:
           EVENTHUB_LIGHTHOUSE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173/' || 'https://ksmuhostel5.cc.cd/' }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/eventhub-lighthouse-pages.log 2>&1 &
+            server_pid=$!
+            trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then break; fi
+              sleep 1
+            done
+            curl --fail --silent http://127.0.0.1:4173/ >/dev/null || { cat /tmp/eventhub-lighthouse-pages.log; exit 1; }
+          fi
           mkdir -p reports
           for sample in 1 2 3; do
             npx lighthouse "$EVENTHUB_LIGHTHOUSE_URL" \
