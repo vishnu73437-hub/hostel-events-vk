@@ -36,7 +36,7 @@ function originAllowed(request,env){
   const origin=request.headers.get("Origin");
   if(!origin)return false;
   const configured=[env.APP_ORIGIN,env.APP_ORIGINS].filter(Boolean).join(",");
-  const allowed=new Set(["https://eventhub-vk.ksmu.workers.dev",...configured.split(",").map(value=>value.trim()).filter(Boolean)]);
+  const allowed=new Set(configured.split(",").map(value=>value.trim()).filter(Boolean));
   return allowed.has(origin);
 }
 function escapeEmailHtml(value){
