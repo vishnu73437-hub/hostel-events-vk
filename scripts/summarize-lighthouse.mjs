@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const files=process.argv.slice(2);
+const target=process.env.EVENTHUB_LIGHTHOUSE_URL||"https://ksmuhostel5.cc.cd/";
+const isPreview=target.startsWith("http://127.0.0.1:");
 if(files.length<3)throw new Error("Provide three Lighthouse JSON report paths.");
 const reports=files.map(path=>JSON.parse(readFileSync(path,"utf8")));
 const median=values=>{const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.floor(sorted.length/2)];};
@@ -13,9 +15,11 @@ const rows=[
   ["Speed Index", "speed-index", "ms"]
 ];
 const lines=[
-  "# EventHub production mobile performance audit",
+  isPreview ? "# EventHub pull-request mobile performance audit" : "# EventHub production mobile performance audit",
   "",
-  "Three independent Lighthouse mobile navigations against the deployed production URL. Values below are medians; this is lab data, not field Core Web Vitals.",
+  `Target: ${target}`,
+  "",
+  `Three independent Lighthouse mobile navigations against ${isPreview ? "the local static pull-request preview" : "the deployed production URL"}. Values below are medians; this is lab data, not field Core Web Vitals.`,
   "",
   "| Metric | Median | Sample values |",
   "|---|---:|---|"
