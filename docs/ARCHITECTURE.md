@@ -65,7 +65,7 @@ The restore test used only `DB_RESTORE_TEST`; production `DB` was not restored o
 
 ### Production runtime (repository documentation)
 - Cloudflare Worker: `eventhub-vk`
-- Origin: `https://eventhub-vk.ksmu.workers.dev`
+- Origin: private Worker, reachable only through the `eventhub-web-api` Service Binding
 - D1 database: `eventhub-db`
 - D1 binding: `DB`
 - Workers AI binding: `AI`

@@ -1,4 +1,4 @@
-const WORKER_URL = (process.env.EVENTHUB_API_WORKER_URL || "https://eventhub-vk.ksmu.workers.dev").replace(/\/$/, "");
+const WORKER_URL = (process.env.EVENTHUB_API_WORKER_URL || "https://api.ksmuhostel5.cc.cd").replace(/\/$/, "");
 
 module.exports = async function publicEvents(req, res) {
   if (req.method !== "GET") {
