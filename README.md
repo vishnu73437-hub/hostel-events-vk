@@ -229,3 +229,11 @@ For the mobile My Hub workstream, see:
 ---
 
 This README documents repository structure, intended architecture and evidence boundaries. It is not a live monitoring dashboard and must not be used as proof that every listed service, feature or integration is currently healthy or fully accepted.
+
+
+## Engineering playbook and production completion
+
+- [Repository engineering instructions](AGENTS.md)
+- [EventHub engineering playbook](docs/ENGINEERING_PLAYBOOK.md)
+- [Android/iOS and real-account acceptance runbook](docs/acceptance/PHYSICAL_DEVICE_AND_ACCOUNT_ACCEPTANCE.md)
+- [Six-workstream production completion checkpoint](docs/PRODUCTION_COMPLETION_2026-12-27.md)
