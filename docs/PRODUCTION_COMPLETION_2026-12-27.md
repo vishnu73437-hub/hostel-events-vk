@@ -34,7 +34,7 @@ The three Worker Wrangler configs declare Workers Logs at 10% sampling, traces a
 
 Cloudflare's current Wrangler documentation confirms that logs and traces are separate settings and sampling rates are configurable. Source: https://developers.cloudflare.com/workers/wrangler/configuration/
 
-A read-only GitHub rulesets query returned an empty list. The legacy branch-protection endpoint returned HTTP 403 (integration cannot read it), so legacy branch protection is unknown, not confirmed absent. No branch protection was changed.
+A read-only GitHub rulesets query returned an empty list. The main branch metadata reports protected=false and protection.enabled=false; required-status-check enforcement is off and the required-check list is empty. The direct legacy protection endpoint returned HTTP 403 to this integration, but the branch metadata is sufficient to establish that main is currently unprotected. No branch protection was changed.
 
 **Not yet verified:** telemetry activation requires approved deployment and usage/cost review. GitHub owner/admin access is required to inspect and configure required status checks if legacy protection is present.
 
