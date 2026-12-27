@@ -18,7 +18,7 @@ The current Web API scheduler runs the weekly isolated rehearsal on Sunday at 03
 
 The most recent documented production Lighthouse baseline was median LCP 4.96 s, CLS 0.00, FCP 3.20 s, TBT 23 ms; accessibility 100/100/100. The LCP element was the homepage H1 and the recorded render delay was 88%.
 
-This change splits the Google Fonts request: DM Sans and Manrope remain in the initial non-blocking stylesheet; Playfair Display is requested only after load/idle. The PWA shell cache version is incremented so installed clients refresh the changed font loader.
+This change splits the Google Fonts request: DM Sans and Manrope remain in the initial non-blocking stylesheet; Playfair Display is requested only after load/idle. It also adds a localized static homepage/header shell before the large application bundle executes; the already-loaded frame guard selects EN/RU and hides that shell for non-home routes before first paint. The PWA shell cache version is incremented. The performance workflow now runs three cold Lighthouse samples against the local static PR preview as well as after production Pages releases.
 
 **Not yet verified:** a fresh three-run production Lighthouse measurement is required after the Pages release. No claim is made that the LCP target is met.
 
