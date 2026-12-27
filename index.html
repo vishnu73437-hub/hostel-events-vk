@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101015">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.ksmuhostel5.cc.cd https://s3.eu-central-003.backblazeb2.com; media-src 'self' blob:; connect-src 'self' https://api.ksmuhostel5.cc.cd https://eventhub-vk.ksmu.workers.dev https://eventhub-telegram-auth-preview.ksmu.workers.dev https://cloudflareinsights.com https://s3.eu-central-003.backblazeb2.com https://challenges.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; frame-src https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'">
-  <script src="/assets/frame-guard.js?v=20261224-2"></script>
+  <script src="/assets/frame-guard.js?v=20261227-1"></script>
   <script src="/assets/vk-mini-app.js?v=20261226-3" defer></script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="KSMU Hostel 5">
@@ -65,8 +65,48 @@
   <div class="ambient one" aria-hidden="true"></div>
   <div class="ambient two" aria-hidden="true"></div>
   <div class="winter-snow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <div id="site-header"></div>
-  <main id="app" tabindex="-1"></main>
+  <div id="site-header" class="initial-site-header">
+    <header class="topbar"><div class="topbar-inner">
+      <a class="brand" href="#/" data-route="/" aria-label="KSMU Hostel 5">
+        <span class="brand-mark"><img src="/assets/hostel5-brand.webp" alt="" aria-hidden="true" loading="eager"></span>
+        <span class="brand-copy"><span class="brand-title">KSMU HOSTEL 5</span><span class="brand-sub"><span class="initial-home-en">EVENTS &amp; COMMUNITY</span><span class="initial-home-ru">СОБЫТИЯ И СООБЩЕСТВО</span></span></span>
+      </a>
+      <nav class="topnav" aria-label="Main navigation">
+        <a href="#/" data-route="/" class="active"><span class="initial-home-en">Home</span><span class="initial-home-ru">Главная</span></a>
+        <a href="#/events" data-route="/events"><span class="initial-home-en">Events</span><span class="initial-home-ru">События</span></a>
+        <a href="#/announcements" data-route="/announcements"><span class="initial-home-en">News</span><span class="initial-home-ru">Новости</span></a>
+        <a href="#/about" data-route="/about"><span class="initial-home-en">About</span><span class="initial-home-ru">О нас</span></a>
+        <a href="#/help" data-route="/help"><span class="initial-home-en">Help</span><span class="initial-home-ru">Помощь</span></a>
+      </nav>
+      <div class="header-actions">
+        <button class="lang-btn" type="button" data-action="language">EN / RU</button>
+        <button class="theme-btn" type="button" data-action="theme" aria-label="Change theme">☾</button>
+        <a class="btn btn-primary btn-small" href="#/signup" data-route="/signup"><span class="initial-home-en">Join the Community</span><span class="initial-home-ru">Присоединиться</span></a>
+        <a class="btn btn-ghost btn-small" href="#/login" data-route="/login"><span class="initial-home-en">Sign in</span><span class="initial-home-ru">Войти</span></a>
+      </div>
+    </div></header>
+  </div>
+  <main id="app" tabindex="-1">
+    <div class="home-wrap initial-home-shell">
+      <section class="container hero hero-premium">
+        <div class="hero-copy">
+          <div class="hero-kicker"><span class="hero-kicker-dot"></span><span class="initial-home-en">KAZAN · KSMU HOSTEL 5</span><span class="initial-home-ru">КАЗАНЬ · ОБЩЕЖИТИЕ № 5 КГМУ</span></div>
+          <p class="winter-greeting"><span class="winter-greeting-mark" aria-hidden="true">✦</span><span class="initial-home-en">Happy New Year and Merry Christmas!<small>From the Hostel 5 student council</small></span><span class="initial-home-ru">С Новым годом и Рождеством!<small>От студенческого совета общежития № 5</small></span></p>
+          <h1><span class="initial-home-en">Good things happen <em>when we come together.</em></span><span class="initial-home-ru">Лучшее случается, <em>когда мы вместе.</em></span></h1>
+          <p class="lead"><span class="initial-home-en">Discover the people, gatherings and ideas that make Hostel 5 feel like home. Your next favourite moment could be just around the corner.</span><span class="initial-home-ru">Открывайте людей, встречи и идеи, благодаря которым общежитие № 5 становится домом. Возможно, ваше следующее яркое событие уже близко.</span></p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#/events" data-route="/events"><span class="initial-home-en">Explore events</span><span class="initial-home-ru">Смотреть события</span> <span aria-hidden="true">↗</span></a>
+            <a class="btn btn-quiet" href="#/about" data-route="/about"><span class="initial-home-en">Our community</span><span class="initial-home-ru">О нашем сообществе</span></a>
+          </div>
+          <div class="hero-footnote"><span class="hero-footnote-line"></span><span class="initial-home-en">A shared space for the Hostel 5 community</span><span class="initial-home-ru">Пространство для сообщества общежития № 5</span></div>
+        </div>
+        <div class="hero-art hero-art-premium hero-art-photo" aria-label="KSMU Hostel 5 building photograph">
+          <img class="hero-building-image" src="/assets/hostel5-building.webp" alt="KSMU Hostel 5 residential building at dusk" width="320" height="320" loading="lazy" fetchpriority="low" decoding="async">
+          <div class="hero-photo-caption"><span>KSMU HOSTEL 5</span><b><span class="initial-home-en">A place to belong.</span><span class="initial-home-ru">Место, где свои.</span></b></div>
+        </div>
+      </section>
+    </div>
+  </main>
   <div id="modal-root"></div>
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
   <nav class="mobile-bottom" id="mobile-bottom" aria-label="Mobile navigation"></nav>
