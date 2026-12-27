@@ -2,6 +2,18 @@
   "use strict";
 
   try {
+    // Set locale and route visibility before the first paint. The static
+    // homepage shell can then match the language selected by the user.
+    var savedLang = null;
+    try { savedLang = localStorage.getItem("hostel5-lang"); } catch (e) {}
+    var preferredLang = String(savedLang || navigator.language || "en").toLowerCase();
+    document.documentElement.lang = preferredLang.startsWith("ru") ? "ru" : "en";
+    var initialHash = window.location.hash || "";
+    var initialPath = initialHash.startsWith("#/") ? initialHash.slice(1).split("?")[0] : "/";
+    if (initialPath !== "/") document.documentElement.setAttribute("data-initial-route", "other");
+  } catch (e) {}
+
+  try {
     if (window.self === window.top) return;
 
     // VK Mini Apps render their application in a cross-origin iframe. The
