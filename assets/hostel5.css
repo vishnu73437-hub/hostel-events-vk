@@ -1394,5 +1394,5 @@ body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.acti
 .initial-home-ru{display:none}
 html:lang(ru) .initial-home-en{display:none}
 html:lang(ru) .initial-home-ru{display:inline}
-html[data-initial-route="other"] .initial-site-header,
+html[data-initial-route="other"] .initial-shell-header,
 html[data-initial-route="other"] .initial-home-shell{display:none}
