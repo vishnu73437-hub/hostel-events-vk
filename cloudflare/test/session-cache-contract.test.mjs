@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { readFrontendSource } from "../../scripts/frontend-source.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
+const frontend = readFrontendSource();
 
 test("frontend session cache has versioning and cross-tab sync", () => {
   assert.ok(frontend.includes("const SESSION_CACHE_VERSION=2;"));

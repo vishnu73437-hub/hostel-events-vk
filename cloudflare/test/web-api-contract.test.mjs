@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { readFrontendSource, readFrontendCss } from "../../scripts/frontend-source.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
@@ -12,8 +13,8 @@ const supportMigration = readFileSync(join(root, "migrations", "0008_support_inb
 const supportCalendarMigration = readFileSync(join(root, "migrations", "0009_support_business_calendar.sql"), "utf8");
 const supportAttachmentMigration = readFileSync(join(root, "migrations", "0012_support_private_attachments.sql"), "utf8");
 const auth = readFileSync(join(root, "auth.js"), "utf8");
-const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
-const css = readFileSync(join(root, "..", "assets", "hostel5.css"), "utf8");
+const frontend = readFrontendSource();
+const css = readFrontendCss();
 const smokeWorkflow = readFileSync(join(root, "..", ".github", "workflows", "web-api-live-check.yml"), "utf8");
 
 const authWrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
@@ -2563,8 +2564,8 @@ test("QR generator is lazy-loaded and does not block initial boot", () => {
 test("Mobile homepage does not preload a below-fold hero photo or run expensive ambient effects", () => {
   const html=readFileSync(join(root,"..","index.html"),"utf8");
   assert.ok(!html.includes('rel="preload" as="image" href="/assets/hostel5-building.webp"'));
-  assert.ok(html.includes('hostel5.css?v=20261226-6'));
-  assert.ok(html.includes('hostel5.js?v=20261226-5'));
+  assert.ok(html.includes('hostel5.css?v=20261227-2'));
+  assert.ok(html.includes('hostel5.js?v=20261227-2'));
   assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
   assert.ok(css.includes('.ambient,body:before{display:none!important}'));
   assert.ok(css.includes('.glass,.topbar,.mobile-bottom,.modal-backdrop{backdrop-filter:none!important'));

@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { readFrontendSource } from "../../scripts/frontend-source.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const auth = readFileSync(join(root, "auth.js"), "utf8");
 const api = readFileSync(join(root, "web-api/worker.js"), "utf8");
-const frontend = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
+const frontend = readFrontendSource();
 const migration = readFileSync(join(root, "migrations", "0032_vk_mini_app_auth.sql"), "utf8");
 const cryptoApi = globalThis.crypto || webcrypto;
 const encoder = new TextEncoder();

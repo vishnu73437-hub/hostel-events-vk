@@ -8,6 +8,9 @@ on:
     paths:
       - "index.html"
       - "assets/**"
+      - "src/frontend/**"
+      - "package.json"
+      - "package-lock.json"
       - "service-worker.js"
       - "site.webmanifest"
       - "scripts/**"
@@ -47,6 +50,11 @@ jobs:
         run: |
           npm run check
           npm test
+      - name: Verify minified frontend assets match source
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:frontend
+          git diff --exit-code -- assets/hostel5.js assets/hostel5-workspace.js assets/hostel5.css assets/hostel5-workspace.css
 
   build:
     needs: validate
@@ -74,6 +82,7 @@ jobs:
       - name: Validate frontend modules and prepare approved photography
         run: |
           node --check assets/hostel5.js
+          node --check assets/hostel5-workspace.js
           node --check assets/qrcode.mjs
           node --check scripts/prepare-approved-building-photo.mjs
           node --check scripts/generate-pwa-icons.mjs
@@ -114,7 +123,9 @@ jobs:
           test -s _site/assets/pwa-icon-512.png
           test -s _site/assets/jsQR.js
           test -s _site/assets/hostel5.js
+          test -s _site/assets/hostel5-workspace.js
           test -s _site/assets/hostel5.css
+          test -s _site/assets/hostel5-workspace.css
           test -s _site/assets/qrcode.mjs
           test -s _site/assets/hostel5-building.webp
 
@@ -178,7 +189,9 @@ jobs:
           test -s _site/assets/pwa-icon-512.png
           test -s _site/assets/jsQR.js
           test -s _site/assets/hostel5.js
+          test -s _site/assets/hostel5-workspace.js
           test -s _site/assets/hostel5.css
+          test -s _site/assets/hostel5-workspace.css
           test -s _site/assets/hostel5-building.webp
       - name: Serve the production static artifact
         run: |

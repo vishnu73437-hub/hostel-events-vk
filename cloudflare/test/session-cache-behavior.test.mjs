@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createContext, runInContext } from "node:vm";
+import { readFrontendSource } from "../../scripts/frontend-source.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const source = readFileSync(join(root, "..", "assets", "hostel5.js"), "utf8");
+const source = readFrontendSource().split("\n/* Workspace module")[0];
 
 function extractFunctions() {
   const start = source.indexOf("function sessionToken()");

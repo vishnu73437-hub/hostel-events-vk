@@ -1,10 +1,12 @@
 const CACHE_PREFIX = "eventhub-shell-";
-const CACHE = CACHE_PREFIX + "v30";
+const CACHE = CACHE_PREFIX + "v32";
 const SHELL = [
   "/",
   "/index.html",
   "/assets/hostel5.css",
   "/assets/hostel5.js",
+  "/assets/hostel5-workspace.css",
+  "/assets/hostel5-workspace.js",
   "/assets/hostel5-door.js",
   "/assets/frame-guard.js",
   "/assets/hostel5-boot.js",

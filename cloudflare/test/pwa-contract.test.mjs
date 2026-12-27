@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const cloudflareRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = dirname(cloudflareRoot);
+import { readFrontendSource, readFrontendCss } from "../../scripts/frontend-source.mjs";
 const read = path => readFileSync(join(repoRoot, path), "utf8");
 
 const html = read("index.html");
@@ -17,9 +18,9 @@ const netlifyConfig = read("netlify.toml");
 const staticBuildScript = read("scripts/build-static-site.sh");
 const browserWorkflow = read(".github/workflows/eventhub-browser-smoke.yml");
 const iconGenerator = read("scripts/generate-pwa-icons.mjs");
-const frontend = read("assets/hostel5.js");
+const frontend = readFrontendSource();
 const boot = read("assets/hostel5-boot.js");
-const css = read("assets/hostel5.css");
+const css = readFrontendCss();
 const robots = read("robots.txt");
 const sitemap = read("sitemap.xml");
 const notFoundPage = read("404.html");
@@ -85,7 +86,9 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v30"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v32"'));
+  assert.ok(worker.includes('"/assets/hostel5-workspace.js"'));
+  assert.ok(worker.includes('"/assets/hostel5-workspace.css"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
   assert.ok(worker.includes('"/assets/hostel5-building.webp"'));
   assert.ok(worker.includes('"/assets/font-loader.js"'));

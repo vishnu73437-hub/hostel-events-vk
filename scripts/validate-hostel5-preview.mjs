@@ -1,11 +1,12 @@
 import { readFileSync, existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFrontendSource, readFrontendCss } from "./frontend-source.mjs";
 
 const require = createRequire(import.meta.url);
 const html = readFileSync("index.html", "utf8");
-const app = readFileSync("assets/hostel5.js", "utf8");
-const css = readFileSync("assets/hostel5.css", "utf8");
+const app = readFrontendSource();
+const css = readFrontendCss();
 const manifest = JSON.parse(readFileSync("site.webmanifest", "utf8"));
 const buildingPhoto = readFileSync("assets/hostel5-building.webp");
 
@@ -19,12 +20,13 @@ assert.ok(app.includes("getUserMedia") && app.includes("BarcodeDetector"), "Came
 const frameGuard = readFileSync("assets/frame-guard.js", "utf8");
 assert.ok(frameGuard.includes('host === "vk.com"') && frameGuard.includes('host === "vk.ru"'), "VK Mini App iframe origins are not allow-listed.");
 const vkBridge = readFileSync("assets/vk-mini-app.js", "utf8");
-assert.ok(html.includes("@vkontakte/vk-bridge@2.15.0/dist/browser.min.js"), "Pinned official VK Bridge SDK is missing.");
-assert.ok(html.includes('vk-mini-app.js?v=20261224-2') && html.includes("https://unpkg.com"), "VK Bridge loader or CSP allow-list is missing.");
+assert.ok(vkBridge.includes("@vkontakte/vk-bridge@2.15.0/dist/browser.min.js"), "Pinned official VK Bridge SDK is missing.");
+assert.ok(vkBridge.includes("sha384-nqzuCvwiHMyMT+oYuJ1HNjtuSqgk2j62UK90nVZd/7D4i5E8RvxttLsZq81tcpyC"), "VK Bridge integrity hash is missing.");
+assert.ok(html.includes('vk-mini-app.js?v=20261226-3') && html.includes("https://unpkg.com"), "VK Bridge loader or CSP allow-list is missing.");
 assert.ok(vkBridge.includes("VKWebAppInit") && vkBridge.includes("VKWebAppHistoryBack"), "VK Bridge initialization or back navigation is missing.");
 assert.ok(vkBridge.includes("getLaunchParams") && vkBridge.includes("not trusted"), "VK launch parameters are not explicitly treated as untrusted.");
 assert.ok(vkBridge.includes("replace(/^\\\\?/, \"\"") === false, "VK launch query prefix must not be double-escaped.");
-assert.ok(html.includes("vk-mini-app.js?v=20261224-2"), "VK Bridge asset cache key is stale.");
+assert.ok(html.includes("vk-mini-app.js?v=20261226-3"), "VK Bridge asset cache key is stale.");
 assert.ok(vkBridge.includes("VKWebAppUpdateConfig") && css.includes("safe-area-inset-bottom"), "VK theme or viewport integration is missing.");
 assert.ok(frameGuard.includes('data-eventhub-embedded') && frameGuard.includes('window.top.location'), "VK-aware embedding and unknown-frame breakout guard are missing.");
 assert.ok(html.includes('frame-guard.js?v=20261224-2'), "VK iframe guard cache version is stale.");
@@ -36,9 +38,8 @@ assert.ok(activeRouteStart >= 0 && activeRenderStart > activeRouteStart, "Active
 const activeRouter = app.slice(activeRouteStart, activeRenderStart);
 assert.ok(!activeRouter.includes('path.startsWith("/organizer")'), "Organizer routes must not be active");
 const activeAdminStart = app.lastIndexOf("function workspaceAdmin(path){");
-const activeEventStart = app.indexOf("function renderEventDetail(id){", activeAdminStart);
-assert.ok(activeAdminStart >= 0 && activeEventStart > activeAdminStart, "Active Admin workspace is missing");
-const activeAdmin = app.slice(activeAdminStart, activeEventStart);
+assert.ok(activeAdminStart >= 0, "Active Admin workspace is missing");
+const activeAdmin = app.slice(activeAdminStart);
 assert.ok(!activeAdmin.includes('value="organizer"') && !activeAdmin.includes('value="organizers"'), "Organizer grants and announcement audiences must not be offered");
 const roleCheckStart = app.indexOf("function hasWebRole(role){");
 const roleCheckEnd = app.indexOf("\nfunction ", roleCheckStart + 1);
