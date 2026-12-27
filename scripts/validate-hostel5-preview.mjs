@@ -26,7 +26,7 @@ assert.ok(html.includes('vk-mini-app.js?v=20261226-3'), "VK Bridge loader is mis
 const cspMeta = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i);
 assert.ok(cspMeta, "Content Security Policy meta tag is missing.");
 const scriptSrcDirective = cspMeta[1].split(";").map((directive) => directive.trim()).find((directive) => directive.startsWith("script-src "));
-const scriptSrcOrigins = scriptSrcDirective ? scriptSrcDirective.split(/\\s+/).slice(1) : [];
+const scriptSrcOrigins = scriptSrcDirective ? scriptSrcDirective.split(/\s+/).slice(1) : [];
 assert.ok(scriptSrcOrigins.includes("https://unpkg.com"), "VK Bridge CDN origin is not an exact script-src allow-list entry.");
 assert.ok(vkBridge.includes("VKWebAppInit") && vkBridge.includes("VKWebAppHistoryBack"), "VK Bridge initialization or back navigation is missing.");
 assert.ok(vkBridge.includes("getLaunchParams") && vkBridge.includes("not trusted"), "VK launch parameters are not explicitly treated as untrusted.");
