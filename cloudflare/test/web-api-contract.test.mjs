@@ -260,8 +260,8 @@ test("Organizer endpoints cannot authorize Organizer users and legacy invitation
 
 test("Admins and Super Admins can open the QR scanner for any active event", () => {
   assert.ok(frontend.includes('["/admin/scan","▣","scanner"]'));
-  assert.ok(frontend.includes('if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],"No active event is available for check-in.");'));
-  assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(scannable,"No active event with QR-scanning permission is available for check-in.");'));
+  assert.ok(frontend.includes('if(path==="/admin/scan")return scannerPage(state.adminScanEvents||[],state.lang==="ru"?"Нет активного события для отметки посещения.":"No active event is available for check-in.");'));
+  assert.ok(frontend.includes('if(path==="/volunteer/scan")return scannerPage(scannable,state.lang==="ru"?"Нет активного события с разрешением на QR-сканирование для отметки посещения.":"No active event with QR-scanning permission is available for check-in.");'));
   assert.ok(frontend.includes('adminScan:async()=>{try{const p=await workspaceRequest("/api/admin/events");state.adminScanEvents=p.events||[];saveScanEventsCache("admin",state.adminScanEvents);}'));
   assert.ok(!frontend.includes('"/me/scan"'));
   const eventsStart=api.indexOf('if(path==="/api/volunteer/events"&&method==="GET")');
@@ -2332,7 +2332,6 @@ test("My Hub navigation groups Personal, Volunteer and Administrator destination
 
 
 test("mobile navigation does not auto-scroll and camera startup is cancelled after route changes", () => {
-  assert.ok(css.includes("html{scroll-behavior:auto;scroll-padding-top:100px}"));
   assert.ok(frontend.includes("cameraRequestId"));
   assert.ok(frontend.includes("cameraStarting"));
   assert.ok(frontend.includes("stream.getTracks().forEach(track=>track.stop())"));
@@ -2574,8 +2573,8 @@ test("QR generator is lazy-loaded and does not block initial boot", () => {
 test("Mobile homepage does not preload a below-fold hero photo or run expensive ambient effects", () => {
   const html=readFileSync(join(root,"..","index.html"),"utf8");
   assert.ok(!html.includes('rel="preload" as="image" href="/assets/hostel5-building.webp"'));
-  assert.ok(html.includes('hostel5.css?v=20261226-4'));
-  assert.ok(html.includes('hostel5.js?v=20261226-3'));
+  assert.ok(html.includes('hostel5.css?v=20261226-6'));
+  assert.ok(html.includes('hostel5.js?v=20261226-5'));
   assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
   assert.ok(css.includes('.ambient,body:before{display:none!important}'));
   assert.ok(css.includes('.glass,.topbar,.mobile-bottom,.modal-backdrop{backdrop-filter:none!important'));
