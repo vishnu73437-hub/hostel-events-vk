@@ -9,7 +9,7 @@
     var preferredLang = String(savedLang || navigator.language || "en").toLowerCase();
     document.documentElement.lang = preferredLang.startsWith("ru") ? "ru" : "en";
     var initialHash = window.location.hash || "";
-    var initialPath = initialHash.startsWith("#/") ? initialHash.slice(1).split("?")[0] : "/";
+    var initialPath = window.location.pathname && window.location.pathname !== "/" && window.location.pathname !== "/index.html" ? window.location.pathname : (initialHash.startsWith("#/") ? initialHash.slice(1).split("?")[0] : "/");
     if (initialPath !== "/") document.documentElement.setAttribute("data-initial-route", "other");
   } catch (e) {}
 
