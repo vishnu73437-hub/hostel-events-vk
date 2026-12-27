@@ -6,6 +6,8 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -27,6 +29,7 @@ jobs:
       - name: Install Lighthouse
         run: npm install --no-save lighthouse@12.8.2
       - name: Wait for production Pages release
+        if: github.event_name != 'pull_request'
         run: |
           for attempt in $(seq 1 12); do
             if curl --fail --silent --show-error https://ksmuhostel5.cc.cd/ -o /tmp/eventhub-home.html; then
@@ -36,7 +39,20 @@ jobs:
           done
           echo "Production frontend did not become ready" >&2
           exit 1
+      - name: Prepare local static site for pull-request Lighthouse
+        if: github.event_name == 'pull_request'
+        run: |
+          node scripts/prepare-approved-building-photo.mjs
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/eventhub-lighthouse-pages.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/eventhub-lighthouse-pages.log
+          exit 1
       - name: Run three cold mobile Lighthouse navigations
+        env:
+          EVENTHUB_LIGHTHOUSE_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4173/' || 'https://ksmuhostel5.cc.cd/' }}
         run: |
           mkdir -p reports
           for sample in 1 2 3; do
