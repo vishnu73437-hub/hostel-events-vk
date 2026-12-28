@@ -22,6 +22,7 @@ const state = {
   telegramEmailRequested: false,
   telegramPendingToken: "",
   oauthHandoffChannel: null,
+  oauthFlowId: "",
   vkRegistrationToken: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-token")||"";}catch{return "";}})(),
   vkRegistrationName: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-name")||"";}catch{return "";}})(),
   vkLinkAfterLogin: (()=>{try{return sessionStorage.getItem("eventhub-vk-link-after-login")==="1";}catch{return false;}})(),
@@ -919,28 +920,20 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-const OAUTH_PENDING_KEY="eventhub-oauth-pending";
-const OAUTH_PENDING_TTL=900000;
-function oauthPendingRecord(){try{const raw=sessionStorage.getItem(OAUTH_PENDING_KEY);if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||typeof parsed.id!=="string"||typeof parsed.at!=="number")return null;if(Date.now()-parsed.at>OAUTH_PENDING_TTL){clearOAuthPending();return null;}return parsed;}catch{return null;}}
-function clearOAuthPending(){try{sessionStorage.removeItem(OAUTH_PENDING_KEY);}catch{}}
-function markOAuthPending(mode,id){const pending={id:id||(String(Date.now())+"-"+Math.random().toString(36).slice(2,10)),at:Date.now(),mode};try{sessionStorage.setItem(OAUTH_PENDING_KEY,JSON.stringify(pending));}catch{}return pending;}
-function oauthPopupFlowState(){const pending=oauthPendingRecord();return {id:pending?.id||"",redirect:pending?.mode==="redirect",popup:window.name==="eventhub-oauth"||pending?.mode==="popup"||!!window.opener};}
 function sendOAuthPopupHandoff(kind,value,id){
- if(!id||typeof BroadcastChannel!=="function")return false;
+ if(!id||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||typeof BroadcastChannel!=="function")return false;
  try{
   const channel=new BroadcastChannel("eventhub-oauth-handoff:"+id);
   channel.postMessage({type:"eventhub-oauth-handoff",id,kind,value});
-  clearOAuthPending();
   setTimeout(()=>{channel.close();try{history.replaceState(null,"",location.pathname+"#/login");}catch{}try{window.close();}catch{}},150);
   return true;
  }catch{return false;}
 }
 async function handleOAuthPopupHandoff(message){
- const pending=oauthPendingRecord();
- if(!message||message.type!=="eventhub-oauth-handoff"||!pending||pending.mode!=="popup"||message.id!==pending.id)return;
+ if(!message||message.type!=="eventhub-oauth-handoff"||!state.oauthFlowId||message.id!==state.oauthFlowId)return;
  if(typeof message.value!=="string"||!message.value||message.value.length>4096)return;
  if(state.oauthHandoffChannel){try{state.oauthHandoffChannel.close();}catch{}state.oauthHandoffChannel=null;}
- clearOAuthPending();
+ state.oauthFlowId="";
  if(message.kind==="code"){
   const restored=await exchangeOAuthCode(message.value);
   if(!restored){render();if(state.oauthError){authNotice(state.oauthError,"error");state.oauthError="";}return;}
@@ -961,20 +954,23 @@ async function handleOAuthPopupHandoff(message){
  }
 }
 function beginOAuthLogin(url){
- const pending=markOAuthPending("popup");
- if(typeof BroadcastChannel!=="function"){markOAuthPending("redirect",pending.id);window.location.assign(url);return;}
+ const flowId=crypto.randomUUID().replace(/-/g,"");
+ const startUrl=new URL(url);
+ startUrl.searchParams.set("flow_id",flowId);
+ state.oauthFlowId=flowId;
+ if(typeof BroadcastChannel!=="function"){state.oauthFlowId="";window.location.assign(startUrl.toString());return;}
  let channel=null,popup=null;
  try{
-  channel=new BroadcastChannel("eventhub-oauth-handoff:"+pending.id);
+  channel=new BroadcastChannel("eventhub-oauth-handoff:"+flowId);
   channel.onmessage=event=>{handleOAuthPopupHandoff(event.data).catch(()=>{});};
   state.oauthHandoffChannel=channel;
-  popup=window.open(url,"eventhub-oauth","width=520,height=720,menubar=no,toolbar=no,location=yes,status=no");
+  popup=window.open(startUrl.toString(),"eventhub-oauth-"+flowId,"width=520,height=720,menubar=no,toolbar=no,location=yes,status=no");
  }catch{popup=null;}
  if(!popup){
   if(channel)channel.close();
   state.oauthHandoffChannel=null;
-  markOAuthPending("redirect",pending.id);
-  window.location.assign(url);
+  state.oauthFlowId="";
+  window.location.assign(startUrl.toString());
  }
 }
 function beginGoogleLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start");}
@@ -1501,7 +1497,6 @@ if(form.id==="manual-scan"){
    const authResult=await accountRequest("oauth/telegram/verify",{pendingToken,email,code:String(fd.get("code")||"")});
    state.telegramEmailRequested=false;
    state.telegramPendingToken="";
-   clearOAuthPending();
    if(await handleOwnerMfaGate(authResult))return;
    const ok=await refreshSession();if(!ok)throw new Error("The Telegram session could not be verified.");
    history.replaceState(null,"",location.pathname);
@@ -2174,14 +2169,12 @@ async function exchangeOAuthCode(code){
  try{
   const authResult=await accountRequest("oauth/exchange",{code});
   
-  clearOAuthPending();
   
   state.oauthError="";
   if(await handleOwnerMfaGate(authResult))return false;
   return true;
  }catch(error){
   
-  clearOAuthPending();
   
   state.oauthError=error.message||"Sign-in could not be completed. Please try again.";
   return false;
@@ -2189,26 +2182,25 @@ async function exchangeOAuthCode(code){
 }
 async function restoreOAuthSession(){
  const params=new URLSearchParams(location.search);
- const flow=oauthPopupFlowState();
- const popupHandoff=!flow.redirect&&flow.popup&&!!flow.id&&typeof BroadcastChannel==="function";
+ const flowId=params.get("oauth_flow")||"";
+ const popupHandoff=!!flowId&&/^[A-Za-z0-9_-]{16,80}$/.test(flowId)&&typeof BroadcastChannel==="function"&&(window.name==="eventhub-oauth-"+flowId||!!window.opener);
  const oauthError=params.get("oauth_error");
  if(oauthError){
-  if(popupHandoff&&sendOAuthPopupHandoff("error",oauthError,flow.id))return false;
-  clearOAuthPending();
+  if(popupHandoff&&sendOAuthPopupHandoff("error",oauthError,flowId))return false;
   history.replaceState(null,"",location.pathname+"#/login");
   state.oauthError=oauthErrorMessage(oauthError);
   return false;
  }
  const telegramPending=params.get("telegram_pending");
  if(telegramPending){
-  if(popupHandoff&&sendOAuthPopupHandoff("telegram",telegramPending,flow.id))return false;
+  if(popupHandoff&&sendOAuthPopupHandoff("telegram",telegramPending,flowId))return false;
   state.telegramPendingToken=telegramPending;
   history.replaceState(null,"",location.pathname+"#/login");
   return false;
  }
  const code=params.get("oauth_code");
  if(!code)return false;
- if(popupHandoff&&sendOAuthPopupHandoff("code",code,flow.id))return false;
+ if(popupHandoff&&sendOAuthPopupHandoff("code",code,flowId))return false;
  history.replaceState(null,"",location.pathname+"#/login");
  return await exchangeOAuthCode(code);
 }
