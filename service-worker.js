@@ -4,6 +4,8 @@ const SHELL = [
   "/",
   "/index.html",
   "/assets/hostel5.css",
+  "/assets/hostel5-startup.css",
+  "/assets/hostel5-startup.js",
   "/assets/hostel5.js",
   "/assets/hostel5-workspace.css",
   "/assets/hostel5-workspace.js",
