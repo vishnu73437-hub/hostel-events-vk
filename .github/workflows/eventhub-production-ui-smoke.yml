@@ -1,0 +1,60 @@
+name: EventHub live production UI smoke
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/eventhub-production-ui-smoke.yml"
+      - "cloudflare/loadtest/browser-layout-smoke.mjs"
+      - "cloudflare/loadtest/admin-route-smoke.mjs"
+      - "cloudflare/loadtest/myhub-mobile-acceptance.mjs"
+      - "src/frontend/**"
+      - "assets/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eventhub-live-ui-smoke
+  cancel-in-progress: true
+
+jobs:
+  live-ui:
+    name: Live production UI on Chromium and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+      - name: Install browser test dependencies
+        working-directory: cloudflare
+        run: npm install --no-save playwright @axe-core/playwright
+      - name: Install Chromium and WebKit
+        working-directory: cloudflare
+        run: npx playwright install --with-deps chromium webkit
+      - name: Confirm production frontend is reachable
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 https://ksmuhostel5.cc.cd/ -o /tmp/eventhub-live.html
+          grep -q 'assets/hostel5.js' /tmp/eventhub-live.html
+          grep -q 'assets/hostel5.css' /tmp/eventhub-live.html
+          curl --fail --silent --show-error https://api.ksmuhostel5.cc.cd/health -o /tmp/eventhub-health.json
+          node -e "const x=require('/tmp/eventhub-health.json'); if(x.ok!==true) process.exit(1); console.log('Production API health verified')"
+      - name: Test live responsive layouts, public routes, login UI and PWA lifecycle
+        env:
+          EVENTHUB_TARGET_URL: https://ksmuhostel5.cc.cd
+        run: node cloudflare/loadtest/browser-layout-smoke.mjs
+      - name: Test live Admin, Participant and Volunteer workspace rendering
+        env:
+          EVENTHUB_TARGET_URL: https://ksmuhostel5.cc.cd
+        run: node cloudflare/loadtest/admin-route-smoke.mjs
+      - name: Test live My Hub mobile navigation and accessibility
+        env:
+          EVENTHUB_TARGET_URL: https://ksmuhostel5.cc.cd
+        run: node cloudflare/loadtest/myhub-mobile-acceptance.mjs
