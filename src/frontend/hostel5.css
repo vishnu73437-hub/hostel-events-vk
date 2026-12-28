@@ -1086,11 +1086,12 @@ body.season-winter:not(.season-no-snow) .hero-shimmer{display:block}
 .account-menu-links a:hover,.account-menu-links a:focus-visible{background:rgba(109,227,236,.12);outline-offset:2px}
 .account-menu-logout{width:100%;min-height:44px}
 @media(max-width:700px){
+ #site-header:has(.account-menu[open]){z-index:300}
  .topbar-inner{flex-wrap:nowrap}
  .brand{flex:1 1 auto;min-width:0}
  .account-menu-label{display:none}
  .account-menu-trigger{min-width:42px;justify-content:center;padding:4px}
- .account-menu[open] .account-menu-panel{position:fixed;inset:0;width:auto;max-height:none;overflow-y:auto;border:0;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:var(--panel, #171c27);z-index:200}
+ .account-menu[open] .account-menu-panel{position:fixed;inset:0;width:auto;max-height:none;overflow-y:auto;border:0;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:var(--panel-strong, #171c27);z-index:200}
  .account-menu[open] .account-menu-panel .account-menu-head{position:sticky;top:0;padding:8px 0 14px;background:inherit}
 }
 
