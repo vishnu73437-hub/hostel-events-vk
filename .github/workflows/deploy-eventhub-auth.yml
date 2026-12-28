@@ -1,0 +1,59 @@
+name: Deploy EventHub authentication Worker
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "cloudflare/auth.js"
+      - "cloudflare/mfa-crypto.js"
+      - "cloudflare/session-expiry.js"
+      - "cloudflare/wrangler.toml"
+      - ".github/workflows/deploy-eventhub-auth.yml"
+permissions:
+  contents: read
+concurrency:
+  group: eventhub-vk-production
+  cancel-in-progress: false
+jobs:
+  validate-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approved main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - name: Validate Worker source and deployment guard
+        working-directory: cloudflare
+        run: |
+          npm run check
+          npm test
+      - name: Install pinned Wrangler
+        working-directory: cloudflare
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund wrangler@4.177.0
+      - name: Verify Wrangler identity and target
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN secret is missing"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing"; exit 1; }
+          npx wrangler --version
+          npx wrangler whoami
+          node scripts/check-deploy-safety.mjs
+      - name: Package dry run for eventhub-vk
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/deploy-worker.mjs wrangler.toml --dry-run
+      - name: Deploy eventhub-vk authentication Worker
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/deploy-worker.mjs wrangler.toml
