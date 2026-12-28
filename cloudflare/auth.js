@@ -716,7 +716,7 @@ export async function handleAccountAuth(request,env){
   if(!path.startsWith("/auth/"))return null;
   if(path==="/auth/internal/notify"){if(request.method!=="POST")return fail("Method not allowed.",405);return handleInternalNotification(request,env);}
   const oauthMatch=path.match(/^\/auth\/oauth\/(google|telegram)\/(start|callback)$/);
-  if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env,url):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");return oauthError("temporary",oauthFlowId(url.searchParams.get("state")||""));}}
+  if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env,url):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");const flowId=oauthMatch[2]==="start"?String(url.searchParams.get("flow_id")||""):oauthFlowId(url.searchParams.get("state")||"");return oauthError("temporary",flowId);}}
   if(!originAllowed(request,env))return fail("Request origin not allowed.",403);
   if(path==="/auth/vk/launch"||path==="/auth/vk/register"||path==="/auth/vk/verify"||path==="/auth/vk/link"){
     if(request.method!=="POST")return fail("Method not allowed.",405);
