@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,13 +41,23 @@ test("guard blocks worker.js as the eventhub-vk entry point", () => {
   }
 });
 
-test("guard blocks deploying the legacy cloudflare/worker.js entry point", () => {
-  const legacyPath = join(root, "worker.js").replaceAll("\\", "/");
+test("legacy VK Mini App source is outside the deployable cloudflare directory", () => {
+  assert.equal(existsSync(join(root, "worker.js")), false, "cloudflare/worker.js must not exist");
+  assert.equal(existsSync(join(root, "qrcode.mjs")), false, "cloudflare/qrcode.mjs must not exist");
+  assert.equal(existsSync(join(root, "..", "legacy", "vk-mini-app", "worker.js")), true);
+  assert.equal(existsSync(join(root, "..", "legacy", "vk-mini-app", "qrcode.mjs")), true);
+  const auth = validateWranglerConfig(join(root, "wrangler.toml"));
+  assert.equal(auth.ok, true);
+  assert.equal(auth.main, "auth.js");
+});
+
+test("guard blocks deploying legacy VK Mini App source", () => {
+  const legacyPath = join(root, "..", "legacy", "vk-mini-app", "worker.js").replaceAll("\\", "/");
   const { dir, configFile } = tempConfig('name = "eventhub-test"\nmain = "' + legacyPath + '"\n');
   try {
     const result = validateWranglerConfig(configFile);
     assert.equal(result.ok, false);
-    assert.ok(result.errors.some(message => message.includes("legacy cloudflare/worker.js")));
+    assert.ok(result.errors.some(message => message.includes("legacy VK Mini App")));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -68,7 +78,7 @@ test("guard reads only top-level name and main", () => {
 });
 
 test("guard blocks unknown config paths and the alternate Web API config", () => {
-  for (const config of ["wrangler-web-api.toml", "../outside.toml", "/tmp/other.toml", "worker.js"]) {
+  for (const config of ["wrangler-web-api.toml", "../outside.toml", "/tmp/other.toml", "worker.js", "../legacy/vk-mini-app/worker.js"]) {
     const result = resolveDeployConfig(config);
     assert.equal(result.ok, false, config + " must be rejected");
     assert.ok(result.errors.some(message => message.includes("unknown config")));

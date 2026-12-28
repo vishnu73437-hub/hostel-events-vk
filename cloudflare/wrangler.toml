@@ -1,5 +1,5 @@
 # Production account-auth service used through eventhub-web-api's AUTH binding.
-# Do not deploy cloudflare/worker.js to this script: it is the legacy VK Mini App worker.
+# Do not deploy legacy VK Mini App source (legacy/vk-mini-app/worker.js) to this script.
 name = "eventhub-vk"
 main = "auth.js"
 compatibility_date = "2026-11-17"

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check worker.js && node --check auth.js && node --check mfa-crypto.js && node --check session-expiry.js && node --check web-api/worker.js && node --check monitor/worker.js && node --check backup-crypto.js && node --check qrcode.mjs && npm run check:deploy",
+    "check": "node --check auth.js && node --check mfa-crypto.js && node --check session-expiry.js && node --check web-api/worker.js && node --check monitor/worker.js && node --check backup-crypto.js && node --check ../legacy/vk-mini-app/worker.js && node --check ../legacy/vk-mini-app/qrcode.mjs && npm run check:deploy",
     "check:deploy": "node scripts/check-deploy-safety.mjs",
     "deploy:auth": "node scripts/deploy-worker.mjs wrangler.toml",
     "deploy:web-api": "node scripts/deploy-worker.mjs web-api/wrangler.toml",

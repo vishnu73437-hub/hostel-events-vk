@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const source = readFileSync(join(root, "worker.js"), "utf8");
-const qrModule = readFileSync(join(root, "qrcode.mjs"), "utf8");
+const source = readFileSync(join(root, "..", "legacy", "vk-mini-app", "worker.js"), "utf8");
+const qrModule = readFileSync(join(root, "..", "legacy", "vk-mini-app", "qrcode.mjs"), "utf8");
 
 test("worker imports the bundled QR implementation", () => {
   assert.match(source, /import qrcode from ["']\.\/qrcode\.mjs["']/);

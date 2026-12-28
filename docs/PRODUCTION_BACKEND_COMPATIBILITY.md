@@ -26,7 +26,7 @@ The frontend is built and deployed from GitHub `main`. Cloudflare Workers and D1
 
 - The production `eventhub-vk` service is currently deployed as an auth-only Worker using the `auth.js` entrypoint.
 - `cloudflare/wrangler.toml` is now aligned to `main = "auth.js"`.
-- `cloudflare/worker.js` is the legacy VK Mini App Worker source. Do **not** deploy it over `eventhub-vk`.
+- The legacy VK Mini App Worker source is at `legacy/vk-mini-app/worker.js`, outside `cloudflare/`. Do **not** deploy it over `eventhub-vk`.
 - The production `eventhub-vk` uploaded `auth.js` module was fetched and SHA-256 compared with GitHub `cloudflare/auth.js`; the complete files match byte-for-byte. The repository Wrangler entrypoint has also been corrected to `auth.js`.
 - Both Web API Wrangler references now include the separate `DB_RESTORE_TEST` binding. The production API config keeps `DB` and `DB_RESTORE_TEST` pointing to different D1 database IDs.
 - Preserve all current Cloudflare bindings and secrets during every Worker release. Secret values must remain in Cloudflare and must never be copied into GitHub, CI logs or frontend assets.
@@ -117,7 +117,7 @@ The real registration API is implemented with server-side event-open checks, reg
 
 - Do not reset, reseed or destructively migrate production D1.
 - Do not restore a backup to production as part of a rehearsal.
-- Do not deploy `cloudflare/worker.js` over the auth-only `eventhub-vk` Worker.
+- Do not deploy `legacy/vk-mini-app/worker.js` over the auth-only `eventhub-vk` Worker.
 - Keep secrets in Cloudflare secret bindings; do not retrieve or expose secret values in GitHub or browser assets.
 - Keep the GitHub Pages production workflow restricted to reviewed commits on `main`.
 - Preserve the production B2 bucket and the verified backup. Do not enable R2 as a substitute.

@@ -123,7 +123,7 @@ EventHub has exactly four active roles: Super Admin (Primary Owner), Admin, Volu
 | `cloudflare/web-api/wrangler.toml` | Path-scoped Web API Worker configuration |
 | `cloudflare/auth.js` | Account authentication Worker source |
 | `cloudflare/wrangler.toml` | Account-auth Worker configuration; its entry point is `auth.js` |
-| `cloudflare/worker.js` | Legacy VK Mini App Worker source; not the production account-auth entry point |
+| `legacy/vk-mini-app/worker.js` | Legacy VK Mini App Worker source; kept outside `cloudflare/` so it cannot be deployed by accident |
 | `cloudflare/migrations/` | Ordered D1 SQL migrations |
 | `cloudflare/test/` | Node.js Worker/API/security contract tests |
 | `cloudflare/loadtest/` | Browser and service smoke-test scripts |
@@ -141,7 +141,7 @@ The primary configuration files describe these service bindings:
 
 The Web API also has a root-level alternate config at `cloudflare/wrangler-web-api.toml`. **These two Web API config files are not identical**: they specify different relative `main` paths and different cron expressions. Do not switch between them or deploy from the alternate file until the intended entry point, schedule, bindings and live Worker configuration have been reconciled. Treat `cloudflare/web-api/wrangler.toml` as the path-scoped configuration associated with the Web API source directory; verify it against the deployed Worker before any release.
 
-The legacy `cloudflare/worker.js` must not be deployed over `eventhub-vk`. The production account-auth Worker is configured with `main = "auth.js"`.
+The legacy VK Mini App source is stored at `legacy/vk-mini-app/worker.js`, outside the deployable `cloudflare/` directory. Do not deploy it over `eventhub-vk`. The production account-auth Worker is configured with `main = "auth.js"`. Use the guarded deploy scripts from `cloudflare/` (`npm run deploy:auth`, `deploy:web-api`, `deploy:monitor`); they reject unknown configs, extra flags and legacy entry points.
 
 ## CI, validation and release
 
@@ -211,7 +211,7 @@ The production checkpoint records successful deployments and automated checks, a
 4. Before a production D1 migration: review the SQL, verify a current backup, rehearse on the isolated database, record the result and obtain the required release approval.
 5. Preserve accounts, registrations, tickets, attendance, support threads, audit history and historical compatibility data.
 6. Do not weaken MFA, session validation, role checks, QR validation, replay protection or server-side authorization to solve a UI problem.
-7. Do not deploy the legacy `cloudflare/worker.js` over the `eventhub-vk` auth Worker.
+7. Do not deploy the legacy `legacy/vk-mini-app/worker.js` over the `eventhub-vk` auth Worker.
 8. Do not treat a PR, a proposed decision, a passing unit test or a documentation update as production approval.
 9. Keep logs free of secrets, raw tokens and unnecessary personal data.
 10. Describe deployments, email delivery, backups and recovery as successful only when their evidence is available.
