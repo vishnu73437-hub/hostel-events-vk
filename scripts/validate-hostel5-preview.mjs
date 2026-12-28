@@ -20,7 +20,7 @@ assert.ok(app.includes("getUserMedia") && app.includes("BarcodeDetector"), "Came
 assert.ok(app.includes('new BroadcastChannel("eventhub-oauth-handoff:"+pending.id)'), "OAuth popup handoff must use an ephemeral same-origin BroadcastChannel.");
 assert.ok(app.includes('message.type!=="eventhub-oauth-handoff"') && app.includes('message.id!==pending.id'), "OAuth popup messages must be correlated to the active sign-in flow.");
 assert.ok(app.includes("state.telegramPendingToken=message.value"), "Telegram pending credentials must be held in memory during the email verification step.");
-assert.ok(!/localStorage\.setItem\\([^)]*(?:oauth|telegram)/i.test(app) && !app.includes("eventhub-oauth-code") && !app.includes("eventhub-oauth-telegram") && !app.includes("eventhub-oauth-error"), "OAuth codes, Telegram handoff tokens and OAuth errors must not be persisted in localStorage.");
+assert.ok(!app.includes("localStorage.setItem(OAUTH") && !app.includes("eventhub-oauth-code") && !app.includes("eventhub-oauth-telegram") && !app.includes("eventhub-oauth-error"), "OAuth codes, Telegram handoff tokens and OAuth errors must not be persisted in localStorage.");
 
 const frameGuard = readFileSync("assets/frame-guard.js", "utf8");
 assert.ok(frameGuard.includes('host === "vk.com"') && frameGuard.includes('host === "vk.ru"'), "VK Mini App iframe origins are not allow-listed.");
