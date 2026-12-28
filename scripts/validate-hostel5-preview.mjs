@@ -17,10 +17,10 @@ assert.ok(app.includes('src="/assets/hostel5-building.webp"'), "Homepage does no
 assert.ok(app.includes("KSMU HOSTEL 5") && app.includes("ОБЩЕЖИТИЕ № 5 КГМУ"), "Bilingual brand copy is missing");
 for (const route of ['"/events"','"/calendar"','"/announcements"','"/about"','"/login"','"/signup"','"/verify-email"','"/forgot-password"','"/me"','"/me/registrations"','"/me/pass"','"/me/payments"','"/me/notifications"','"/me/profile"','"/me/feedback"','"/volunteer"','"/volunteer/scan"','"/volunteer/attendance"','"/admin"','"/admin/events"','"/admin/registrations"','"/admin/team"','"/admin/stations"','"/admin/payments"','"/admin/communications"','"/admin/media"','"/admin/certificates"','"/admin/feedback"','"/admin/analytics"','"/admin/settings"']) assert.ok(app.includes(route), `Missing page route marker: ${route}`);
 assert.ok(app.includes("getUserMedia") && app.includes("BarcodeDetector"), "Camera scanner preview is missing");
-assert.ok(app.includes('new BroadcastChannel("eventhub-oauth-handoff:"+pending.id)'), "OAuth popup handoff must use an ephemeral same-origin BroadcastChannel.");
-assert.ok(app.includes('message.type!=="eventhub-oauth-handoff"') && app.includes('message.id!==pending.id'), "OAuth popup messages must be correlated to the active sign-in flow.");
+assert.ok(app.includes('new BroadcastChannel("eventhub-oauth-handoff:"+flowId)'), "OAuth popup handoff must use an ephemeral same-origin BroadcastChannel.");
+assert.ok(app.includes('message.type!=="eventhub-oauth-handoff"') && app.includes('message.id!==state.oauthFlowId'), "OAuth popup messages must be correlated to the active sign-in flow.");
 assert.ok(app.includes("state.telegramPendingToken=message.value"), "Telegram pending credentials must be held in memory during the email verification step.");
-assert.ok(!app.includes("localStorage.setItem(OAUTH") && !app.includes("eventhub-oauth-code") && !app.includes("eventhub-oauth-telegram") && !app.includes("eventhub-oauth-error"), "OAuth codes, Telegram handoff tokens and OAuth errors must not be persisted in localStorage.");
+assert.ok(!app.includes("localStorage.setItem(OAUTH") && !app.includes("sessionStorage.setItem(OAUTH_PENDING") && !app.includes("eventhub-oauth-code") && !app.includes("eventhub-oauth-telegram") && !app.includes("eventhub-oauth-error"), "OAuth codes, Telegram handoff tokens, flow state and OAuth errors must not be persisted in browser storage.");
 
 const frameGuard = readFileSync("assets/frame-guard.js", "utf8");
 assert.ok(frameGuard.includes('host === "vk.com"') && frameGuard.includes('host === "vk.ru"'), "VK Mini App iframe origins are not allow-listed.");
