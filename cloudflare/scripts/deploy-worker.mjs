@@ -23,8 +23,13 @@ if (!target.ok) {
 }
 
 console.log("Deploy target verified: " + target.name + " uses " + relative(cloudflareRoot, target.mainFile));
-const command = process.env.WRANGLER_BIN || (process.platform === "win32" ? "npx.cmd" : "npx");
-const args = process.env.WRANGLER_BIN
+const wranglerBin = process.env.WRANGLER_BIN;
+if (wranglerBin && process.env.NODE_ENV !== "test") {
+  console.error("Deployment blocked: WRANGLER_BIN is only allowed when NODE_ENV=test.");
+  process.exit(1);
+}
+const command = wranglerBin || (process.platform === "win32" ? "npx.cmd" : "npx");
+const args = wranglerBin
   ? ["deploy", "--config", target.configFile, ...extraArgs]
   : ["wrangler", "deploy", "--config", target.configFile, ...extraArgs];
 const result = spawnSync(command, args, { cwd: cloudflareRoot, stdio: "inherit" });
