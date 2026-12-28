@@ -174,6 +174,13 @@ test("Google and Telegram OAuth starts and callbacks are proxied through the Clo
   assert.ok(auth.includes("account_oauth_handoffs"));
   assert.ok(auth.includes("consumed_at IS NULL AND expires_at>? RETURNING account_id"));
   assert.ok(auth.includes('APP_URL+"/?oauth_code="'));
+  assert.ok(auth.includes("function oauthFlowId(state)"));
+  assert.ok(auth.includes('url?.searchParams.get("flow_id")'));
+  assert.ok(auth.includes('+"&oauth_flow="+encodeURIComponent(flowId)'));
+  assert.ok(frontend.includes('startUrl.searchParams.set("flow_id",flowId)'));
+  assert.ok(frontend.includes('new BroadcastChannel("eventhub-oauth-handoff:"+flowId)'));
+  assert.ok(!frontend.includes("OAUTH_PENDING_KEY") && !frontend.includes("eventhub-oauth-code"));
+
   assert.ok(api.includes('"oauth/exchange"'));
 });
 
