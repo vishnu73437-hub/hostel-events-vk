@@ -147,6 +147,36 @@ try{
   await page.waitForFunction(()=>document.querySelector(".account-menu-panel")?.textContent?.includes("Super Admin"),null,{timeout:5000});
   assert.ok((await page.locator(".account-menu-panel").textContent()).includes("Super Admin"),"server-provided owner role missing from account identity");
 
+  // Mobile account surface must be above the app and fixed navigation, fully
+  // cover the viewport, and use an opaque surface rather than ghosting content.
+  const accountSurface=await page.locator(".account-menu-panel").evaluate(panel=>{
+    const rect=panel.getBoundingClientRect();
+    const header=document.querySelector("#site-header");
+    const bottomNav=document.querySelector("#mobile-bottom");
+    const colorChannels=(getComputedStyle(panel).backgroundColor.match(/[\\d.]+/g)||[]).map(Number);
+    const bottomHit=document.elementFromPoint(innerWidth/2,innerHeight-30);
+    return {
+      position:getComputedStyle(panel).position,
+      top:Math.round(rect.top),left:Math.round(rect.left),
+      width:Math.round(rect.width),height:Math.round(rect.height),
+      viewportWidth:innerWidth,viewportHeight:innerHeight,
+      backgroundAlpha:colorChannels.length>=4?colorChannels[3]:1,
+      headerZIndex:Number.parseInt(getComputedStyle(header).zIndex,10)||0,
+      bottomNavZIndex:Number.parseInt(getComputedStyle(bottomNav).zIndex,10)||0,
+      capturesBottomHit:panel.contains(bottomHit)
+    };
+  });
+  assert.equal(accountSurface.position,"fixed","mobile account panel is not viewport-fixed");
+  assert.equal(accountSurface.top,0,"mobile account panel is displaced vertically");
+  assert.equal(accountSurface.left,0,"mobile account panel is displaced horizontally");
+  assert.ok(Math.abs(accountSurface.width-accountSurface.viewportWidth)<=2,"mobile account panel does not span viewport width");
+  assert.ok(Math.abs(accountSurface.height-accountSurface.viewportHeight)<=2,"mobile account panel does not span viewport height");
+  assert.ok(accountSurface.backgroundAlpha>=0.95,"mobile account panel is too translucent and allows page content to ghost through");
+  assert.ok(accountSurface.headerZIndex>accountSurface.bottomNavZIndex,"mobile account panel is trapped below the bottom navigation stacking context");
+  assert.equal(accountSurface.capturesBottomHit,true,"bottom navigation intercepts taps while the account surface is open");
+  await page.locator('[data-action="close-account-menu"]').click();
+  await page.waitForFunction(()=>!document.querySelector(".account-menu")?.open,null,{timeout:5000});
+
   const viewportResults=[];
   for(const viewport of viewports){
     await page.setViewportSize({width:viewport.width,height:viewport.height});
@@ -310,7 +340,7 @@ try{
   assert.equal(violations.length,0,"axe WCAG violations: "+JSON.stringify(violations));
   assert.equal(errors.length,0,"unhandled browser errors: "+errors.join("; "));
   console.log(JSON.stringify({status:"passed",engine:"Chromium",viewports:viewportResults,accessibility,checks:[
-    "single account-menu sign-out","retired Organizer route absent","server-role-based workspace visibility",
+    "single account-menu sign-out","mobile account overlay coverage, opacity and stacking","retired Organizer route absent","server-role-based workspace visibility",
     "mobile registration cards and desktop table","dynamic bottom navigation clearance","active workspace auto-expansion/scroll",
     "EN/RU accessible navigation names","support error vs empty + retry","participant feedback error vs empty + retry","Admin Feedback error vs empty + retry + moderation action","200% text-scale viewport, visible skip link and keyboard focus","public homepage WCAG axe audit"
   ],productionDataMutated:false,browserErrors:errors},null,2));
