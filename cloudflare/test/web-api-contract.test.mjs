@@ -2575,7 +2575,7 @@ test("Mobile homepage does not preload a below-fold hero photo or run expensive 
   const html=readFileSync(join(root,"..","index.html"),"utf8");
   assert.ok(!html.includes('rel="preload" as="image" href="/assets/hostel5-building.webp"'));
   assert.ok(html.includes('hostel5.css?v=20261227-2'));
-  assert.ok(html.includes('hostel5.js?v=20261227-2'));
+  assert.ok(html.includes('hostel5.js?v=20261228-1'));
   assert.ok(frontend.includes('loading="lazy" fetchpriority="low" decoding="async"'));
   assert.ok(css.includes('.ambient,body:before{display:none!important}'));
   assert.ok(css.includes('.glass,.topbar,.mobile-bottom,.modal-backdrop{backdrop-filter:none!important'));
@@ -2620,7 +2620,7 @@ test("Account sign-out has one canonical control across public header and Owner 
 test("Public routes render before asynchronous session and catalogue requests", () => {
   const bootStart = frontend.lastIndexOf("async function bootEventHub(){");
   const boot = frontend.slice(bootStart);
-  const initialRender = boot.indexOf("if([\"/\",\"/events\",\"/about\",\"/announcements\",\"/help\",\"/terms\",\"/privacy\",\"/contacts\",\"/calendar\"].includes(initialRoute))render();");
+  const initialRender = boot.indexOf("if([\"/\",\"/events\",\"/about\",\"/announcements\",\"/help\",\"/terms\",\"/privacy\",\"/contacts\",\"/calendar\",\"/volunteer\"].includes(initialRoute))render();");
   const firstAwait = boot.indexOf("await ");
   assert.ok(initialRender >= 0, "public-route early render is missing");
   assert.ok(firstAwait > initialRender, "public route waits for a network/session promise before first paint");

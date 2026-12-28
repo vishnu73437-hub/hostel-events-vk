@@ -86,7 +86,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v32"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v33"'));
   assert.ok(worker.includes('"/assets/hostel5-workspace.js"'));
   assert.ok(worker.includes('"/assets/hostel5-workspace.css"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
