@@ -55,7 +55,7 @@ jobs:
       - name: Summarize LCP and CLS samples
         run: node scripts/summarize-lighthouse.mjs reports/lighthouse-mobile-1.json reports/lighthouse-mobile-2.json reports/lighthouse-mobile-3.json
       - name: Upload Lighthouse evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eventhub-production-mobile-lighthouse
           path: reports/
