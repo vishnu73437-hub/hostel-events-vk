@@ -235,8 +235,9 @@ function renderCalendar(){
 }
 function detailRow(icon,label,value){return '<div class="list-item"><div class="avatar">'+icon+'</div><div class="list-main"><span>'+label+'</span><b>'+safeText(value)+'</b></div></div>';}
 function roleTitle(role,path){
- const publicTitles={"/":"Home","/events":"events","/calendar":"calendar","/announcements":"news","/about":"about","/help":"help","/terms":"terms","/privacy":"privacy","/contacts":"contact","/volunteer":"volunteer","/login":"signIn","/signup":"createAccount","/forgot-password":"forgotTitle"};
+ const publicTitles={"/":"Home","/events":"events","/calendar":"calendar","/announcements":"news","/about":"about","/help":"help","/terms":"terms","/privacy":"privacy","/contacts":"contact","/login":"signIn","/signup":"createAccount","/forgot-password":"forgotTitle"};
  if(path in publicTitles)return t(publicTitles[path]);
+ if(path==="/volunteer"&&role==="guest")return t("volunteer");
  if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");
  const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/pass-templates":"Pass templates","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
@@ -314,7 +315,7 @@ async function refreshOfflineBanner(){
  if(!reachable)offlineProbeTimer=window.setTimeout(()=>{offlineProbeTimer=0;refreshOfflineBanner();},15000);
 }
 function scheduleOfflineProbe(){
- const run=()=>{refreshOfflineBanner();};
+ const run=()=>refreshOfflineBanner();
  if(typeof window.requestIdleCallback==="function")window.requestIdleCallback(run,{timeout:2000});
  else window.setTimeout(run,500);
 }
@@ -326,7 +327,7 @@ function updatePwaBanners(){
  const installBanner=document.getElementById("pwa-install-banner");
  if(installBanner){
   const standalone=isStandalonePwa(),mobile=isMobileViewport();
-  const showNative=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!standalone&&navigator.onLine;
+  const showNative=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!standalone&&navigator.onLine&&mobile;
   // iOS Safari has no install prompt. Show the Share > Add to Home Screen hint instead.
   const showIos=!showNative&&isIOSDevice()&&!standalone&&!state.pwaIosHintDismissed&&navigator.onLine&&mobile;
   installBanner.style.display=(showNative||showIos)?"flex":"none";
@@ -899,7 +900,7 @@ async function loadPublicEvents(){
  try{
   let rows;
   try{rows=await loadRows();}
-  catch(firstError){await new Promise(resolve=>window.setTimeout(resolve,350));rows=await loadRows();}
+  catch{await new Promise(resolve=>window.setTimeout(resolve,350));rows=await loadRows();}
   applyRows(rows);
  }catch(error){
   let restored=false;
@@ -916,14 +917,15 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-function markOAuthPending(){try{sessionStorage.setItem("eventhub-oauth-pending",String(Date.now()));}catch{}}
-function hasOAuthPending(){try{const at=Number(sessionStorage.getItem("eventhub-oauth-pending")||0);return at>0&&Date.now()-at<900000;}catch{return false;}}
+function oauthPendingRecord(){try{const raw=sessionStorage.getItem("eventhub-oauth-pending");if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||typeof parsed.id!=="string"||typeof parsed.at!=="number")return null;if(Date.now()-parsed.at>900000){clearOAuthPending();return null;}return parsed;}catch{return null;}}
+function hasOAuthPending(id){const pending=oauthPendingRecord();return !!pending&&(!id||pending.id===id);}
 function clearOAuthPending(){try{sessionStorage.removeItem("eventhub-oauth-pending");}catch{}}
+function markOAuthPending(mode,id){const pending={id:id||(String(Date.now())+"-"+Math.random().toString(36).slice(2,10)),at:Date.now(),mode};try{sessionStorage.setItem("eventhub-oauth-pending",JSON.stringify(pending));}catch{}return pending;}
 function beginOAuthLogin(url){
- markOAuthPending();
+ const pending=markOAuthPending("popup");
  let popup=null;
  try{popup=window.open(url,"eventhub-oauth","width=520,height=720,menubar=no,toolbar=no,location=yes,status=no");}catch{popup=null;}
- if(!popup){window.location.assign(url);return;}
+ if(!popup){markOAuthPending("redirect",pending.id);window.location.assign(url);return;}
 }
 function beginGoogleLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start");}
 function beginTelegramLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start");}
@@ -2108,7 +2110,7 @@ document.addEventListener("input",ev=>{
  $("#help-articles [data-help-search-term]").forEach(card=>{const match=!query||String(card.dataset.helpSearchTerm||"").includes(query);card.hidden=!match;if(match)visible++;});
  const empty=$("#help-empty");if(empty)empty.hidden=visible>0;
 });
-function readPendingOAuthCode(){if(!hasOAuthPending())return "";try{const raw=localStorage.getItem("eventhub-oauth-code");if(!raw)return "";const parsed=JSON.parse(raw);if(!parsed||typeof parsed.code!=="string"||typeof parsed.at!=="number")return "";if(Date.now()-parsed.at>300000){localStorage.removeItem("eventhub-oauth-code");clearOAuthPending();return "";}return parsed.code;}catch{return "";}}
+function readPendingOAuthCode(){try{const raw=localStorage.getItem("eventhub-oauth-code");if(!raw)return "";const parsed=JSON.parse(raw);if(!parsed||typeof parsed.code!=="string"||typeof parsed.at!=="number")return "";if(Date.now()-parsed.at>300000){localStorage.removeItem("eventhub-oauth-code");clearOAuthPending();return "";}if(!hasOAuthPending(typeof parsed.id==="string"?parsed.id:""))return "";return parsed.code;}catch{return "";}}
 function clearPendingOAuthCode(){try{localStorage.removeItem("eventhub-oauth-code");}catch{}}
 async function exchangeOAuthCode(code){
  if(!code)return false;
@@ -2130,15 +2132,19 @@ async function restoreOAuthSession(){
  const params=new URLSearchParams(location.search);
  const oauthError=params.get("oauth_error");
  if(oauthError){
-  clearPendingOAuthCode();
   clearOAuthPending();
   history.replaceState(null,"",location.pathname+"#/login");
   state.oauthError=oauthError==="cancelled"?"Sign-in was cancelled.":oauthError==="not_configured"?"This sign-in provider is not configured.":oauthError==="link_required"?"This email already has an EventHub account that is not verified yet. Sign in with email and password, verify your email, then try Google again.":oauthError==="inactive"?"This EventHub account is not active. Please contact the event team.":"Sign-in could not be completed. Please try again.";
   return false;
  }
  let code=params.get("oauth_code");
- if(window.opener&&code){
-  try{localStorage.setItem("eventhub-oauth-code",JSON.stringify({code,at:Date.now()}));}catch{}
+ const pending=oauthPendingRecord();
+ const redirectCallback=pending?.mode==="redirect";
+ const popupCallback=window.name==="eventhub-oauth"||pending?.mode==="popup"||!!window.opener;
+ if(code&&!redirectCallback&&popupCallback){
+  try{localStorage.setItem("eventhub-oauth-code",JSON.stringify({code,at:Date.now(),...(pending?.id?{id:pending.id}:{})}));}catch{}
+  clearOAuthPending();
+  try{history.replaceState(null,"",location.pathname+"#/login");}catch{}
   try{window.close();}catch{}
   return false;
  }
@@ -2215,7 +2221,7 @@ window.addEventListener("resize",()=>updatePwaBanners());
 window.addEventListener("storage",(event)=>{
  if(event.key!=="eventhub-oauth-code"||!event.newValue)return;
  if(!hasOAuthPending())return;
- restoreOAuthSession().then((restored)=>{if(restored&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}}).catch(()=>{});
+ restoreOAuthSession().then(async(restored)=>{if(!restored)return;const ok=await refreshSession();if(ok&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}}).catch(()=>{});
 });
 async function bootEventHub(){
  // Paint public routes from the local shell before waiting for session/config/catalogue APIs.
