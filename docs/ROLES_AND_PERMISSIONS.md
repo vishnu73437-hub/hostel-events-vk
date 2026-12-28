@@ -65,4 +65,4 @@ EventHub has exactly four application roles. Anonymous visitors may browse publi
 3. Do not bulk-convert Organizer accounts to Admin. Obtain an explicit authorized decision for each affected account.
 4. Preserve historical audit and staff records; revoke access only through an audited, reversible operation.
 5. Add contract tests for direct API access, privilege escalation, event-scope boundaries and last-Super-Admin protection.
-6. Deploy only the reviewed Web API Worker entry point `cloudflare/web-api/worker.js`. Never deploy legacy `cloudflare/worker.js` over `eventhub-vk`.
+6. Deploy only the reviewed Web API Worker entry point `cloudflare/web-api/worker.js`. Never deploy legacy `legacy/vk-mini-app/worker.js` over `eventhub-vk`. Use the guarded npm `deploy:*` scripts.

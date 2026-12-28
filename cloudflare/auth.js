@@ -436,13 +436,13 @@ function normalizePhone(value){const raw=String(value||"").trim();if(!/^\+[0-9\s
 
 const OAUTH_REDIRECT_BASE="https://api.ksmuhostel5.cc.cd/auth/oauth";
 const APP_URL="https://ksmuhostel5.cc.cd";
-const LOGIN_URL=APP_URL+"/#/login";
 const OAUTH_PROVIDERS={
  google:{client:"GOOGLE_CLIENT_ID",secret:"GOOGLE_CLIENT_SECRET",authorize:"https://accounts.google.com/o/oauth2/v2/auth",token:"https://oauth2.googleapis.com/token",jwks:"https://www.googleapis.com/oauth2/v3/certs",issuer:["https://accounts.google.com","accounts.google.com"]},
  telegram:{client:"TELEGRAM_CLIENT_ID",secret:"TELEGRAM_CLIENT_SECRET",authorize:"https://oauth.telegram.org/auth",token:"https://oauth.telegram.org/token",jwks:"https://oauth.telegram.org/.well-known/jwks.json",issuer:["https://oauth.telegram.org"]}
 };
 function oauthRedirect(provider){return OAUTH_REDIRECT_BASE+"/"+provider+"/callback";}
-function oauthError(code){return Response.redirect(APP_URL+"/?oauth_error="+encodeURIComponent(code)+"#/login",303);}
+function oauthFlowId(state){const parts=String(state||"").split(".");const id=parts.length===2?parts[1]:"";return /^[A-Za-z0-9_-]{16,80}$/.test(id)?id:"";}
+function oauthError(code,flowId=""){const query=new URLSearchParams({oauth_error:code});if(/^[A-Za-z0-9_-]{16,80}$/.test(flowId))query.set("oauth_flow",flowId);return Response.redirect(APP_URL+"/?"+query.toString()+"#/login",303);}
 async function oauthJson(url,init){const r=await fetch(url,init);let d={};try{d=await r.json();}catch{}return r.ok&&!d.error?d:null;}
 function decodeJwtPart(v){const p=v.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-v.length%4)%4);return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(p),c=>c.charCodeAt(0))));}
 async function verifyOidc(token,cfg,clientId,nonce){
@@ -456,20 +456,21 @@ async function verifyOidc(token,cfg,clientId,nonce){
  if(!valid||!cfg.issuer.includes(c.iss)||!okAud||(Array.isArray(aud)&&c.azp!==clientId)||!Number.isFinite(c.exp)||c.exp<=t||!Number.isFinite(c.iat)||c.iat>t+300||c.iat<t-86400||c.nonce!==nonce||typeof c.sub!=="string"||!c.sub)throw new Error("OIDC ID token validation failed.");
  return c;
 }
-async function oauthStart(provider,env){
+async function oauthStart(provider,env,url){
  const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return new Response("Provider not configured.",{status:503});
- const state=b64url(random(32)),verifier=b64url(random(48)),challenge=b64url(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))),nonce=b64url(random(24)),created=Math.floor(Date.now()/1000);
+ const flowId=String(url?.searchParams.get("flow_id")||"");if(flowId&&!/^[A-Za-z0-9_-]{16,80}$/.test(flowId))return new Response("Invalid OAuth flow.",{status:400});
+ const state=b64url(random(32))+(flowId?"."+flowId:""),verifier=b64url(random(48)),challenge=b64url(await crypto.subtle.digest("SHA-256",encoder.encode(verifier))),nonce=b64url(random(24)),created=Math.floor(Date.now()/1000);
  await env.DB.prepare("DELETE FROM account_oauth_states WHERE expires_at<?").bind(created).run();
  await env.DB.prepare("INSERT INTO account_oauth_states(state_hash,provider,verifier,nonce,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(await digest(state),provider,verifier,nonce,created,created+600).run();
  const u=new URL(cfg.authorize);u.searchParams.set("client_id",String(env[cfg.client]));u.searchParams.set("redirect_uri",oauthRedirect(provider));u.searchParams.set("response_type","code");u.searchParams.set("response_mode","query");u.searchParams.set("scope",provider==="google"?"openid email profile":"openid profile phone");u.searchParams.set("state",state);u.searchParams.set("nonce",nonce);u.searchParams.set("code_challenge",challenge);u.searchParams.set("code_challenge_method","S256");if(provider==="google")u.searchParams.set("prompt","select_account");
  return Response.redirect(u.toString(),302);
 }
-async function createProviderSession(accountId,request,env){
+async function createProviderSession(accountId,request,env,flowId=""){
  const handoff=b64url(random(32)),created=Math.floor(Date.now()/1000);
  await env.DB.prepare("DELETE FROM account_oauth_handoffs WHERE expires_at<? OR consumed_at IS NOT NULL").bind(created).run();
  await env.DB.prepare("INSERT INTO account_oauth_handoffs(token_hash,account_id,created_at,expires_at) VALUES(?,?,?,?)").bind(await digest(handoff),accountId,created,created+120).run();
  await env.DB.prepare("UPDATE accounts SET last_login_at=?,updated_at=? WHERE id=?").bind(now(),now(),accountId).run();
- return Response.redirect(APP_URL+"/?oauth_code="+encodeURIComponent(handoff)+"#/login",303);
+ return Response.redirect(APP_URL+"/?oauth_code="+encodeURIComponent(handoff)+(flowId?"&oauth_flow="+encodeURIComponent(flowId):"")+"#/login",303);
 }
 async function createProviderSessionJson(accountId,email,request,env){
  const mfa=await ownerMfaGate(accountId,email,env);if(mfa)return mfa;
@@ -477,49 +478,50 @@ async function createProviderSessionJson(accountId,email,request,env){
  return json({ok:true,account:{email}},200,{"set-cookie":cookie(s.token,s.ttl)});
 }
 async function oauthCallback(provider,url,request,env){
- const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return oauthError("not_configured");
- const state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";if(url.searchParams.has("error")||!state||!code)return oauthError("cancelled");
+ const state=url.searchParams.get("state")||"",flowId=oauthFlowId(state),code=url.searchParams.get("code")||"";
+ const cfg=OAUTH_PROVIDERS[provider];if(!cfg||!env[cfg.client]||!env[cfg.secret])return oauthError("not_configured",flowId);
+ if(url.searchParams.has("error")||!state||!code)return oauthError("cancelled",flowId);
  const stamp=Math.floor(Date.now()/1000),saved=await env.DB.prepare("UPDATE account_oauth_states SET consumed_at=? WHERE state_hash=? AND provider=? AND consumed_at IS NULL AND expires_at>? RETURNING verifier,nonce").bind(stamp,await digest(state),provider,stamp).first();
- if(!saved)return oauthError("state");
+ if(!saved)return oauthError("state",flowId);
  const form=new URLSearchParams({grant_type:"authorization_code",code,client_id:String(env[cfg.client]),redirect_uri:oauthRedirect(provider),code_verifier:saved.verifier});
  const headers={"content-type":"application/x-www-form-urlencoded"};
  if(provider==="telegram")headers.authorization="Basic "+btoa(String(env[cfg.client])+":"+String(env[cfg.secret]));
  else form.set("client_secret",String(env[cfg.secret]));
  const tokens=await oauthJson(cfg.token,{method:"POST",headers,body:form});
- if(!tokens?.id_token)return oauthError("provider");
+ if(!tokens?.id_token)return oauthError("provider",flowId);
  const claims=await verifyOidc(tokens.id_token,cfg,String(env[cfg.client]),saved.nonce);
  if(provider==="google"){
-  const email=String(claims.email||"").trim().toLowerCase();if(claims.email_verified!==true||!validEmail(email))return oauthError("email");
+  const email=String(claims.email||"").trim().toLowerCase();if(claims.email_verified!==true||!validEmail(email))return oauthError("email",flowId);
   const existing=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='google' AND i.provider_subject=?").bind(claims.sub).first();
-  if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env):oauthError("inactive");
+  if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env,flowId):oauthError("inactive",flowId);
   const emailAccount=await env.DB.prepare("SELECT id,status,email_verified_at FROM accounts WHERE email=?").bind(email).first();
   if(emailAccount){
-   if(emailAccount.status!=="active")return oauthError("inactive");
-   if(!emailAccount.email_verified_at)return oauthError("link_required");
+   if(emailAccount.status!=="active")return oauthError("inactive",flowId);
+   if(!emailAccount.email_verified_at)return oauthError("link_required",flowId);
    try{
     await env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'google',?,?,?)").bind(crypto.randomUUID(),emailAccount.id,claims.sub,email,now()).run();
    }catch(error){
     const raced=await env.DB.prepare("SELECT account_id FROM account_identities WHERE provider='google' AND provider_subject=?").bind(claims.sub).first();
-    if(raced?.account_id===emailAccount.id)return createProviderSession(emailAccount.id,request,env);
-    return oauthError("link_required");
+    if(raced?.account_id===emailAccount.id)return createProviderSession(emailAccount.id,request,env,flowId);
+    return oauthError("link_required",flowId);
    }
-   return createProviderSession(emailAccount.id,request,env);
+   return createProviderSession(emailAccount.id,request,env,flowId);
   }
   const id=crypto.randomUUID(),created=now(),name=String(claims.name||"").trim().slice(0,100)||null;
   try{await env.DB.batch([
    env.DB.prepare("INSERT INTO accounts(id,email,password_hash,email_verified_at,status,preferred_language,created_at,updated_at,full_name) VALUES(?,?,NULL,?,'active','ru',?,?,?)").bind(id,email,created,created,created,name),
    env.DB.prepare("INSERT INTO account_identities(id,account_id,provider,provider_subject,provider_email,created_at) VALUES(?,?,'google',?,?,?)").bind(crypto.randomUUID(),id,claims.sub,email,created)
-  ]);}catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='google' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return oauthError("link_required");throw e;}
-  return createProviderSession(id,request,env);
+  ]);}catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='google' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env,flowId);if(await env.DB.prepare("SELECT id FROM accounts WHERE email=?").bind(email).first())return oauthError("link_required",flowId);throw e;}
+  return createProviderSession(id,request,env,flowId);
  }
  const existing=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(claims.sub).first();
- if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env):oauthError("inactive");
+ if(existing)return existing.status==="active"?createProviderSession(existing.id,request,env,flowId):oauthError("inactive",flowId);
  const pendingToken=b64url(random(32)),pendingHash=await digest(pendingToken),created=Math.floor(Date.now()/1000);
  const phone=claims.phone_number_verified===true&&claims.phone_number?normalizePhone("+"+String(claims.phone_number).replace(/^\+/,"")):null;
  await env.DB.prepare("DELETE FROM account_oauth_pending WHERE expires_at<? OR consumed_at IS NOT NULL OR provider_subject=?").bind(created,claims.sub).run();
  try{await env.DB.prepare("INSERT INTO account_oauth_pending(token_hash,provider_subject,full_name,phone,phone_verified,created_at,expires_at) VALUES(?,?,?,?,?,?,?)").bind(pendingHash,claims.sub,String(claims.name||[claims.given_name,claims.family_name].filter(Boolean).join(" ")||"").trim().slice(0,100)||null,phone,phone?1:0,created,created+900).run();}
- catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);throw e;}
- return Response.redirect(LOGIN_URL+"?telegram_pending="+encodeURIComponent(pendingToken),303);
+ catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env,flowId);throw e;}
+ return Response.redirect(APP_URL+"/?telegram_pending="+encodeURIComponent(pendingToken)+(flowId?"&oauth_flow="+encodeURIComponent(flowId):"")+"#/login",303);
 }
 async function telegramEmailRequest(data,request,env){
  const token=String(data.pendingToken||""),email=String(data.email||"").trim().toLowerCase();if(!/^[A-Za-z0-9_-]{40,60}$/.test(token)||!validEmail(email))return fail("Enter a valid email address.");
@@ -714,7 +716,7 @@ export async function handleAccountAuth(request,env){
   if(!path.startsWith("/auth/"))return null;
   if(path==="/auth/internal/notify"){if(request.method!=="POST")return fail("Method not allowed.",405);return handleInternalNotification(request,env);}
   const oauthMatch=path.match(/^\/auth\/oauth\/(google|telegram)\/(start|callback)$/);
-  if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");return oauthError("temporary");}}
+  if(oauthMatch){if(request.method!=="GET")return fail("Method not allowed.",405);try{return oauthMatch[2]==="start"?await oauthStart(oauthMatch[1],env,url):await oauthCallback(oauthMatch[1],url,request,env);}catch(error){console.error("OAuth callback failed:",error?.message||"unknown");const flowId=oauthMatch[2]==="start"?String(url.searchParams.get("flow_id")||""):oauthFlowId(url.searchParams.get("state")||"");return oauthError("temporary",flowId);}}
   if(!originAllowed(request,env))return fail("Request origin not allowed.",403);
   if(path==="/auth/vk/launch"||path==="/auth/vk/register"||path==="/auth/vk/verify"||path==="/auth/vk/link"){
     if(request.method!=="POST")return fail("Method not allowed.",405);

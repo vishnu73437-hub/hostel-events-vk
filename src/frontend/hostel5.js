@@ -20,6 +20,9 @@ const state = {
   cameraStarting: false,
   authEmail: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-email")||"";}catch{return "";}})(),
   telegramEmailRequested: false,
+  telegramPendingToken: "",
+  oauthHandoffChannel: null,
+  oauthFlowId: "",
   vkRegistrationToken: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-token")||"";}catch{return "";}})(),
   vkRegistrationName: (()=>{try{return sessionStorage.getItem("eventhub-vk-registration-name")||"";}catch{return "";}})(),
   vkLinkAfterLogin: (()=>{try{return sessionStorage.getItem("eventhub-vk-link-after-login")==="1";}catch{return false;}})(),
@@ -99,6 +102,7 @@ const roleHome = {guest:"/me",volunteer:"/volunteer",admin:"/admin"};
 function t(key){ return (copy[state.lang] && copy[state.lang][key]) || copy.en[key] || key; }
 function local(value){ return typeof value === "object" ? (value[state.lang] || value.en || "") : value; }
 function currentRoute(){ return (location.hash.replace(/^#/, "") || (location.pathname==="/login"?"/login":"/")).split("?")[0]; }
+function isPublicRoute(path){const value=String(path||currentRoute()).split("?")[0]||"/";return ["/","/events","/calendar","/announcements","/about","/help","/terms","/privacy","/contacts","/volunteer","/login","/signup","/forgot-password","/reset-password","/verify-email","/invite"].includes(value)||value.startsWith("/events/")||value.startsWith("/verify/")||value.startsWith("/system/");}
 function go(path){ location.hash = path; }
 function savePref(key,value){ try{localStorage.setItem(key,value);}catch{} }
 function mobileNav(){
@@ -236,6 +240,7 @@ function detailRow(icon,label,value){return '<div class="list-item"><div class="
 function roleTitle(role,path){
  const publicTitles={"/":"Home","/events":"events","/calendar":"calendar","/announcements":"news","/about":"about","/help":"help","/terms":"terms","/privacy":"privacy","/contacts":"contact","/login":"signIn","/signup":"createAccount","/forgot-password":"forgotTitle"};
  if(path in publicTitles)return t(publicTitles[path]);
+ if(path==="/volunteer"&&role==="guest")return t("volunteer");
  if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");
  const all={guest:{"/me":"dashboard","/me/registrations":"registrations","/me/pass":"myPass","/me/certificates":"certificates","/me/payments":"payments","/me/notifications":"notifications","/me/profile":"profile","/me/feedback":"feedback"},volunteer:{"/volunteer":"volunteerHome","/volunteer/scan":"scanner","/volunteer/attendance":"attendance"},admin:{"/admin":"adminHome","/admin/control-centre":"Super Admin Control Centre","/admin/events":"manageEvents","/admin/events/new":"eventEditor","/admin/registrations":"adminRegistrations","/admin/tickets":"tickets","/admin/team":"team","/admin/community":"community","/admin/scan":"scanner","/admin/stations":"stations","/admin/payments":"adminPayments","/admin/communications":"communications","/admin/media":"media","/admin/pass-templates":"Pass templates","/admin/email-templates":"Email templates","/admin/certificates":"certificates","/admin/feedback":"adminFeedback","/admin/analytics":"analytics","/admin/settings":"settings","/admin/storage":"Storage & backups"}};
  return t(((all[role]||{})[path])||"workspace");
@@ -297,7 +302,7 @@ function setOfflineBannerVisible(visible){
 function probeSiteReachable(){
  const controller=typeof AbortController!=="undefined"?new AbortController():null;
  const timer=controller?window.setTimeout(()=>{try{controller.abort();}catch{}},5000):0;
- const options={method:"GET",cache:"no-store"};if(controller)options.signal=controller.signal;
+ const options={method:"GET",cache:"no-store",priority:"low"};if(controller)options.signal=controller.signal;
  return fetch(EVENTHUB_WEB_API+"/health?probe="+Date.now(),options)
   .then(response=>!!response.ok)
   .catch(()=>false)
@@ -311,6 +316,11 @@ async function refreshOfflineBanner(){
  if(seq!==offlineProbeSeq)return;
  setOfflineBannerVisible(!reachable);
  if(!reachable)offlineProbeTimer=window.setTimeout(()=>{offlineProbeTimer=0;refreshOfflineBanner();},15000);
+}
+function scheduleOfflineProbe(){
+ const run=()=>refreshOfflineBanner();
+ if(typeof window.requestIdleCallback==="function")window.requestIdleCallback(run,{timeout:2000});
+ else window.setTimeout(run,500);
 }
 function updatePwaBanners(){
  ensurePwaBanners();
@@ -565,7 +575,7 @@ function saveSessionToken(value){try{if(value)sessionStorage.setItem("eventhub-a
 function readSessionCache(){try{const raw=sessionStorage.getItem("eventhub-session-cache");if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||parsed.version!==SESSION_CACHE_VERSION||parsed.token!==sessionToken())return null;if(typeof parsed.at!=="number"||Date.now()-parsed.at>604800000){clearSessionCache();return null;}return parsed;}catch{return null;}}
 function writeSessionCache(account,roles){try{const minimal=account?{id:account.id||null,email:account.email||"",fullName:account.fullName||"",phone:account.phone||"",language:account.language||""}:null;sessionStorage.setItem("eventhub-session-cache",JSON.stringify({version:SESSION_CACHE_VERSION,token:sessionToken(),account:minimal,roles:Array.isArray(roles)?roles:[],at:Date.now()}));broadcastSessionChange("refresh");}catch{}}
 function clearSessionCache(){try{sessionStorage.removeItem("eventhub-session-cache");}catch{}}
-function handleSessionSync(payload){const reason=String(payload?.reason||"refresh");if(reason==="logout"){state.account=null;state.roles=[];clearSessionCache();try{sessionStorage.removeItem("eventhub-access-token");}catch{}stopSessionKeepAlive();render();return;}const token=sessionToken();if(token){sessionSyncApplying=true;refreshSession(true).finally(()=>{sessionSyncApplying=false;}).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}else{state.account=null;state.roles=[];clearSessionCache();render();}}
+function handleSessionSync(payload){if(isPublicRoute(currentRoute()))return;const reason=String(payload?.reason||"refresh");if(reason==="logout"){state.account=null;state.roles=[];clearSessionCache();try{sessionStorage.removeItem("eventhub-access-token");}catch{}stopSessionKeepAlive();render();return;}const token=sessionToken();if(token){sessionSyncApplying=true;refreshSession(true).finally(()=>{sessionSyncApplying=false;}).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}else{state.account=null;state.roles=[];clearSessionCache();render();}}
 function setupSessionSync(){try{if(typeof BroadcastChannel!=="undefined"&&!sessionSyncChannel){sessionSyncChannel=new BroadcastChannel("eventhub-session");sessionSyncChannel.onmessage=event=>handleSessionSync(event.data||{});}}catch{}try{window.addEventListener("storage",event=>{if(event.key==="eventhub-session-sync"&&event.newValue){try{handleSessionSync(JSON.parse(event.newValue));}catch{}}});}catch{}
 try{document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sessionToken()){refreshSession(true).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}});}catch{}}
 async function accountRequest(path,data){
@@ -598,7 +608,8 @@ async function handleOwnerMfaGate(payload){
 }
 async function apiRequest(path,options={},stepUpRetry=false){
  const isFormData=typeof FormData!=="undefined"&&options.body instanceof FormData;
- const headers={"Accept":"application/json",...(options.body&&!isFormData?{"Content-Type":"application/json"}:{}),...(sessionToken()?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
+ const publicRequest=String(path||"").startsWith("/api/public/")||String(path||"").startsWith("/health");
+ const headers={"Accept":"application/json",...(options.body&&!isFormData?{"Content-Type":"application/json"}:{}),...(sessionToken()&&!publicRequest?{"Authorization":"Bearer "+sessionToken()}:{}),...(options.headers||{})};
  const response=await fetch(EVENTHUB_WEB_API+path,{method:options.method||"GET",headers,...(options.body?{body:isFormData?options.body:JSON.stringify(options.body)}:{}),cache:"no-store",...(options.signal?{signal:options.signal}:{})});
  const payload=await response.json().catch(()=>({ok:false,message:"The server returned an invalid response."}));
  if(response.status===428&&payload.code==="MFA_STEP_UP_REQUIRED"&&!stepUpRetry){
@@ -798,6 +809,17 @@ function passTemplatePreviewValues(...args){return lazyCall("passTemplatePreview
 function updatePassTemplatePreview(...args){return lazyCall("updatePassTemplatePreview",args);}
 function renderPassTemplateAdmin(...args){return lazyCall("renderPassTemplateAdmin",args);}
 function workspaceAdmin(...args){return lazyCall("workspaceAdmin",args);}
+function renderVolunteerInfo(){
+ const en=state.lang!=="ru";
+ if(!(state.account&&hasWebRole("volunteer")))state.role="guest";
+ const steps=[
+  [en?"How volunteering works":"Как работают волонтёры",en?"The event team assigns volunteers to an event and a checkpoint. Only signed-in accounts with an active volunteer role can open the scanner and attendance workspace.":"Команда мероприятия назначает волонтёров на событие и точку входа. Открыть сканер и журнал посещений могут только авторизованные аккаунты с активной ролью волонтёра."],
+  [en?"What volunteers do":"Что делают волонтёры",en?"Volunteers scan approved QR passes at the entrance, help guests with their H5 pass code and record attendance. Offline scans stay on the device until the server confirms them.":"Волонтёры сканируют одобренные QR-пропуска на входе, помогают гостям с кодом H5 и отмечают посещение. Офлайн-сканы хранятся на устройстве, пока сервер их не подтвердит."],
+  [en?"How to get access":"Как получить доступ",en?"Ask the Hostel 5 event team to invite your EventHub email address. After you sign in and accept the invitation, your volunteer workspace opens here.":"Попросите команду мероприятий общежития № 5 отправить приглашение на вашу почту EventHub. После входа и принятия приглашения здесь откроется кабинет волонтёра."]
+ ];
+ const action=state.account?'<a class="btn btn-primary" href="#/me" data-route="/me">'+t("myHub")+'</a>':'<a class="btn btn-primary" href="#/login" data-route="/login">'+(en?"Sign in as a volunteer":"Войти как волонтёр")+'</a>';
+ return pageShell(pageHead(t("volunteer").toUpperCase(),en?"Volunteer at Hostel 5 events":"Волонтёр на событиях общежития № 5",en?"Help guests, check passes and support the event team.":"Помогайте гостям, проверяйте пропуска и поддерживайте команду мероприятия.")+'<div class="stack">'+steps.map(([title,text])=>'<section class="glass panel"><h3>'+safeText(title)+'</h3><p class="muted">'+safeText(text)+'</p></section>').join("")+'<div class="glass panel"><div class="toolbar">'+action+'<a class="btn btn-ghost" href="#/help" data-route="/help">'+t("help")+'</a></div></div></div>');
+}
 function renderRoute(path){
  if(!(path==="/me/pass"||path.startsWith("/me/pass/"))){if(state.passQrId){state.passQrId="";releasePassWakeLock();}}
  if(path==="/volunteer/shifts")path="/volunteer";
@@ -820,6 +842,7 @@ function renderRoute(path){
  if(path.startsWith("/events/"))return renderEventDetail(path.split("/")[2]);
  if(path.startsWith("/system/"))return renderSystem(path);
  if(path.startsWith("/me")){if(!state.account)return authGate();state.role="guest";return renderWorkspace(path,"guest");}
+ if(path==="/volunteer"){if(state.account&&hasWebRole("volunteer")){state.role="volunteer";return renderWorkspace(path,"volunteer");}return renderVolunteerInfo();}
  if(path.startsWith("/volunteer")){if(!state.account)return authGate();if(!hasWebRole("volunteer"))return noPermission();state.role="volunteer";return renderWorkspace(path,"volunteer");}
  if(path.startsWith("/admin")){if(!state.account)return authGate();if(!hasWebRole("admin"))return noPermission();state.role="admin";return renderWorkspace(path,"admin");}
  return pageShell('<div class="glass panel" style="max-width:580px;margin:50px auto;text-align:center"><div style="font-size:38px">⌕</div><h2>'+t("notFound")+'</h2><a class="btn btn-primary" href="#/" data-route="/">'+t("goHome")+'</a></div>');
@@ -871,15 +894,21 @@ function mapEventMedia(list){
  })).sort((a,b)=>a.sort_order-b.sort_order);
 }
 async function loadPublicEvents(){
- try{
-  const p=await apiRequest("/api/public/events");
-  const rows=Array.isArray(p.events)?p.events:[];
+ const loadRows=async()=>{const p=await apiRequest("/api/public/events");return Array.isArray(p.events)?p.events:[];};
+ const applyRows=rows=>{
   events=rows.map(row=>{const media=mapEventMedia(row.media);return {id:String(row.id),name:{en:String(row.title_en||row.name||""),ru:String(row.title_ru||row.name||"")},desc:{en:String(row.description_en||row.description||""),ru:String(row.description_ru||row.description||"")},event_date:row.event_date||"",date:row.event_date||"",time:row.event_time||"",venue:row.venue||"",category:row.category||"community",status:row.status||"",registration_open:row.registration_open===true,registration_schema:row.registration_schema||[],price:row.payment_mode==="free"?"Free":"Manual payment",capacity:row.capacity||null,sessions:["Main session"],media,cover_image_url:absoluteEventMediaUrl(row.cover_image_url)||((media.find(item=>item.is_cover)||{}).url||"")};});
   eventsLoadState="ready";eventsLoadError="";
   try{sessionStorage.setItem("eventhub-events-cache",JSON.stringify(events));}catch{}
+ };
+ try{
+  let rows;
+  try{rows=await loadRows();}
+  catch{await new Promise(resolve=>window.setTimeout(resolve,350));rows=await loadRows();}
+  applyRows(rows);
  }catch(error){
   let restored=false;
-  try{const cached=sessionStorage.getItem("eventhub-events-cache");if(cached){events=JSON.parse(cached);eventsLoadState="ready";eventsLoadError="";restored=true;}}catch{}
+  if(Array.isArray(events)&&events.length){eventsLoadState="ready";eventsLoadError="";restored=true;}
+  if(!restored){try{const cached=sessionStorage.getItem("eventhub-events-cache");if(cached){events=JSON.parse(cached);eventsLoadState="ready";eventsLoadError="";restored=true;}}catch{}}
   if(!restored){events=[];eventsLoadState="error";eventsLoadError=error.message||"Catalogue unavailable";}
  }
  if(["/","/events","/calendar"].includes(currentRoute()))render();
@@ -891,11 +920,58 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
+function sendOAuthPopupHandoff(kind,value,id){
+ if(!id||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||typeof BroadcastChannel!=="function")return false;
+ try{
+  const channel=new BroadcastChannel("eventhub-oauth-handoff:"+id);
+  channel.postMessage({type:"eventhub-oauth-handoff",id,kind,value});
+  setTimeout(()=>{channel.close();try{history.replaceState(null,"",location.pathname+"#/login");}catch{}try{window.close();}catch{}},150);
+  return true;
+ }catch{return false;}
+}
+async function handleOAuthPopupHandoff(message){
+ if(!message||message.type!=="eventhub-oauth-handoff"||!state.oauthFlowId||message.id!==state.oauthFlowId)return;
+ if(typeof message.value!=="string"||!message.value||message.value.length>4096)return;
+ if(state.oauthHandoffChannel){try{state.oauthHandoffChannel.close();}catch{}state.oauthHandoffChannel=null;}
+ state.oauthFlowId="";
+ if(message.kind==="code"){
+  const restored=await exchangeOAuthCode(message.value);
+  if(!restored){render();if(state.oauthError){authNotice(state.oauthError,"error");state.oauthError="";}return;}
+  const ok=await refreshSession();
+  if(ok&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}
+  return;
+ }
+ if(message.kind==="telegram"){
+  state.telegramPendingToken=message.value;
+  state.telegramEmailRequested=false;
+  render();
+  return;
+ }
+ if(message.kind==="error"){
+  state.oauthError=oauthErrorMessage(message.value);
+  render();
+  if(state.oauthError){authNotice(state.oauthError,"error");state.oauthError="";}
+ }
+}
 function beginOAuthLogin(url){
- let popup=null;
- try{popup=window.open(url,"eventhub-oauth","width=520,height=720,menubar=no,toolbar=no,location=yes,status=no");}catch{popup=null;}
- if(!popup){window.location.assign(url);return;}
- try{popup.focus();}catch{}
+ const flowId=crypto.randomUUID().replace(/-/g,"");
+ const startUrl=new URL(url);
+ startUrl.searchParams.set("flow_id",flowId);
+ state.oauthFlowId=flowId;
+ if(typeof BroadcastChannel!=="function"){state.oauthFlowId="";window.location.assign(startUrl.toString());return;}
+ let channel=null,popup=null;
+ try{
+  channel=new BroadcastChannel("eventhub-oauth-handoff:"+flowId);
+  channel.onmessage=event=>{handleOAuthPopupHandoff(event.data).catch(()=>{});};
+  state.oauthHandoffChannel=channel;
+  popup=window.open(startUrl.toString(),"eventhub-oauth-"+flowId,"width=520,height=720,menubar=no,toolbar=no,location=yes,status=no");
+ }catch{popup=null;}
+ if(!popup){
+  if(channel)channel.close();
+  state.oauthHandoffChannel=null;
+  state.oauthFlowId="";
+  window.location.assign(startUrl.toString());
+ }
 }
 function beginGoogleLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/google/start");}
 function beginTelegramLogin(){beginOAuthLogin("https://api.ksmuhostel5.cc.cd/auth/oauth/telegram/start");}
@@ -1409,17 +1485,18 @@ if(form.id==="manual-scan"){
    await accountRequest("verify-email",{email,code:String(fd.get("code")||"")});state.authEmail=email;go("/login");render();authNotice(state.lang==="en"?"Email verified. You can now sign in.":"Почта подтверждена. Теперь вы можете войти.");return;
   }
   if(kind==="telegram-email"){
-   const pendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
+   const pendingToken=state.telegramPendingToken||"";
    if(!pendingToken)throw new Error("Telegram sign-in expired. Start again.");
    await accountRequest("oauth/telegram/email",{pendingToken,email});
    state.authEmail=email;state.telegramEmailRequested=true;render();
    authNotice(state.lang==="en"?"A verification code has been sent to your email.":"Код подтверждения отправлен на вашу почту.");return;
   }
   if(kind==="telegram-verify"){
-   const pendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
+   const pendingToken=state.telegramPendingToken||"";
    if(!pendingToken)throw new Error("Telegram sign-in expired. Start again.");
    const authResult=await accountRequest("oauth/telegram/verify",{pendingToken,email,code:String(fd.get("code")||"")});
    state.telegramEmailRequested=false;
+   state.telegramPendingToken="";
    if(await handleOwnerMfaGate(authResult))return;
    const ok=await refreshSession();if(!ok)throw new Error("The Telegram session could not be verified.");
    history.replaceState(null,"",location.pathname);
@@ -1714,9 +1791,11 @@ function publicFeedbackSection(eventId){
  let item=state.publicFeedback[key];
  if(!item){
   item={loading:true,error:"",summary:null,feedback:[]};state.publicFeedback[key]=item;
-  apiRequest("/api/public/events/"+encodeURIComponent(key)+"/feedback").then(result=>{item.summary=result.summary||{responses:0,average_rating:null};item.feedback=result.feedback||[];})
+  const loadFeedback=()=>{apiRequest("/api/public/events/"+encodeURIComponent(key)+"/feedback").then(result=>{item.summary=result.summary||{responses:0,average_rating:null};item.feedback=result.feedback||[];})
    .catch(error=>{item.error=error.message||"Public reviews could not be loaded.";})
-   .finally(()=>{item.loading=false;if(currentRoute()==="/events/"+key)render();});
+   .finally(()=>{item.loading=false;if(currentRoute()==="/events/"+key)render();});};
+  if(typeof window.requestIdleCallback==="function")window.requestIdleCallback(loadFeedback,{timeout:1500});
+  else window.setTimeout(loadFeedback,0);
  }
  if(item.loading)return '<section class="glass panel"><h3>Attendee reviews</h3><p class="muted">Loading published reviews…</p></section>';
  if(item.error)return '<section class="glass panel"><h3>Attendee reviews</h3><p class="tiny">Reviews are temporarily unavailable.</p></section>';
@@ -1791,18 +1870,24 @@ function renderAuth(kind){
  if(state.mfaChallenge)return mfaShell('<form data-form="mfa-challenge"><div class="field"><label>'+L("Authenticator or recovery code","Код из приложения или резервный код")+'</label><input class="input" name="code" minlength="6" maxlength="40" autocomplete="one-time-code" autocapitalize="characters" required></div><button class="btn btn-primary" style="width:100%" type="submit">'+L("Verify and sign in","Подтвердить и войти")+'</button></form>');
 
  const isSignup=kind==="signup",isForgot=kind==="forgot",isVerify=kind==="verify";
- const heading=isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
+ const telegramPendingToken=state.telegramPendingToken||new URLSearchParams(location.search).get("telegram_pending")||"";
+ const isTelegramPending=!!telegramPendingToken;
+ const heading=isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):isTelegramPending?L("Finish Telegram sign-in","Завершите вход через Telegram"):t("loginTitle");
  const desc=isSignup?L("One account for event registrations, QR passes and community updates.","Один аккаунт для заявок на события, QR-пропусков и новостей сообщества.")
   :isForgot?L("Enter your email to get a recovery code, then set a new password.","Укажите почту, чтобы получить код восстановления, затем задайте новый пароль.")
   :isVerify?L("Enter the six-digit code we sent to your email.","Введите шестизначный код, который мы отправили на вашу почту.")
+  :isTelegramPending?L("Verify your email address to finish creating your EventHub account.","Подтвердите почту, чтобы завершить создание аккаунта EventHub.")
   :L("Sign in to see your registrations, passes and updates.","Войдите, чтобы открыть свои заявки, пропуска и обновления.");
- const tabs=isSignup||kind==="login"?'<nav class="auth-tabs" aria-label="'+(en?"Account access":"Вход в аккаунт")+'"><a href="#/login" data-route="/login" class="'+(isSignup?"":"active")+'"'+(isSignup?"":' aria-current="page"')+'>'+t("signIn")+'</a><a href="#/signup" data-route="/signup" class="'+(isSignup?"active":"")+'"'+(isSignup?' aria-current="page"':'')+'>'+t("createAccount")+'</a></nav>':"";
+ const tabs=(isSignup||kind==="login")&&!isTelegramPending?'<nav class="auth-tabs" aria-label="'+(en?"Account access":"Вход в аккаунт")+'"><a href="#/login" data-route="/login" class="'+(isSignup?"":"active")+'"'+(isSignup?"":' aria-current="page"')+'>'+t("signIn")+'</a><a href="#/signup" data-route="/signup" class="'+(isSignup?"active":"")+'"'+(isSignup?' aria-current="page"':'')+'>'+t("createAccount")+'</a></nav>':"";
  const pwToggle='<button class="auth-pw-toggle" type="button" data-action="toggle-password" aria-label="'+(en?"Show password":"Показать пароль")+'" aria-pressed="false">'+(en?"Show":"Показать")+'</button>';
  const googleLogo='<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
  const telegramLogo='<svg viewBox="0 0 256 256" aria-hidden="true" focusable="false"><defs><linearGradient id="tg-auth-grad" x1="50%" y1="0%" x2="50%" y2="100%"><stop offset="0%" stop-color="#2AABEE"/><stop offset="100%" stop-color="#229ED9"/></linearGradient></defs><path fill="url(#tg-auth-grad)" d="M128 0C94.06 0 61.48 13.494 37.5 37.49A128.04 128.04 0 0 0 0 128c0 33.934 13.5 66.514 37.5 90.51C61.48 242.506 94.06 256 128 256s66.52-13.494 90.5-37.49c24-23.996 37.5-56.576 37.5-90.51s-13.5-66.514-37.5-90.51C194.52 13.494 161.94 0 128 0Z"/><path fill="#fff" d="M57.94 126.648c37.32-16.256 62.2-26.974 74.64-32.152 35.56-14.786 42.94-17.354 47.76-17.441 1.06-.017 3.42.245 4.96 1.49 1.28 1.05 1.64 2.47 1.82 3.467.16.996.38 3.266.2 5.038-1.92 20.24-10.26 69.356-14.5 92.026-1.78 9.592-5.32 12.808-8.74 13.122-7.44.684-13.08-4.912-20.28-9.63-11.26-7.386-17.62-11.982-28.56-19.188-12.64-8.328-4.44-12.906 2.76-20.386 1.88-1.958 34.64-31.748 35.26-34.45.08-.338.16-1.598-.6-2.262-.74-.666-1.84-.438-2.64-.258-1.14.256-19.12 12.152-54 35.686-5.1 3.508-9.72 5.218-13.88 5.128-4.56-.098-13.36-2.584-19.9-4.708-8-2.606-14.38-3.984-13.82-8.41.28-2.304 3.46-4.662 9.52-7.072Z"/></svg>';
  const social='<div class="auth-social"><button class="provider-btn" data-action="google-login" type="button" aria-label="'+t("continueGoogle")+'" title="'+t("continueGoogle")+'"><span class="provider-ico google" aria-hidden="true">'+googleLogo+'</span></button><button class="provider-btn telegram-provider" data-action="telegram-login" type="button" aria-label="'+t("continueTelegram")+'" title="'+t("continueTelegram")+'"><span class="provider-ico" aria-hidden="true">'+telegramLogo+'</span></button></div>';
  let form="";
- if(isVerify)form='<form data-form="verify" class="auth-form"><div class="field"><label for="verify-email">'+t("email")+'</label><input id="verify-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><div class="field"><label for="verify-code">'+L("Six-digit verification code","Шестизначный код подтверждения")+'</label><input id="verify-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Verify email","Подтвердить почту")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
+ if(isTelegramPending)form=state.telegramEmailRequested
+  ?'<form data-form="telegram-verify" class="auth-form"><div class="field"><label for="telegram-email">'+t("email")+'</label><input id="telegram-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><div class="field"><label for="telegram-code">'+L("Six-digit email code","Шестизначный код из письма")+'</label><input id="telegram-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Verify email and finish Telegram sign-in","Подтвердить почту и завершить вход через Telegram")+'</button></form>'
+  :'<form data-form="telegram-email" class="auth-form"><div class="field"><label for="telegram-email">'+t("email")+'</label><input id="telegram-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Continue with verified email","Продолжить с подтверждённой почтой")+'</button></form>';
+ else if(isVerify)form='<form data-form="verify" class="auth-form"><div class="field"><label for="verify-email">'+t("email")+'</label><input id="verify-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><div class="field"><label for="verify-code">'+L("Six-digit verification code","Шестизначный код подтверждения")+'</label><input id="verify-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Verify email","Подтвердить почту")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
  else if(isSignup)form='<form data-form="signup" class="auth-form"><div class="field"><label for="signup-name">'+t("name")+'</label><input id="signup-name" class="input" name="name" required autocomplete="name" maxlength="100" value="'+safeText(state.vkRegistrationName||"")+'" placeholder="'+(en?"Anna Ivanova":"Анна Иванова")+'"></div><div class="field"><label for="signup-email">'+t("email")+'</label><input id="signup-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><div class="field"><label for="signup-phone">'+L("Phone (+country code)","Телефон (с кодом страны)")+'</label><input id="signup-phone" class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="auth-grid-2"><div class="field"><label for="signup-password">'+t("password")+'</label><div class="auth-pw"><input id="signup-password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="'+L("At least 8 characters","Не менее 8 символов")+'">'+pwToggle+'</div></div><div class="field"><label for="signup-confirm">'+t("confirmPassword")+'</label><input id="signup-confirm" class="input" type="password" name="confirm" minlength="8" required autocomplete="new-password"></div></div><label class="auth-check"><input type="checkbox" name="acceptTerms" required><span>'+L('I accept the <a href="#/terms" data-route="/terms">Terms</a> and the <a href="#/privacy" data-route="/privacy">Privacy notice</a>.','Я принимаю <a href="#/terms" data-route="/terms">Условия</a> и <a href="#/privacy" data-route="/privacy">Политику конфиденциальности</a>.')+'</span></label><button class="btn btn-primary auth-submit" type="submit">'+t("createAccount")+'</button></form><div class="auth-divider">'+L("or continue with","или войдите через")+'</div>'+(state.vkRegistrationToken?"":social)+'<p class="auth-switch">'+t("alreadyAccount")+' <a class="text-link" href="#/login" data-route="/login">'+t("signInLink")+'</a></p>';
  else if(isForgot)form='<form data-form="forgot" class="auth-form"><div class="field"><label for="forgot-email">'+t("email")+'</label><input id="forgot-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><button class="btn btn-ghost auth-submit" type="button" data-action="request-recovery">'+L("Send recovery code","Отправить код восстановления")+'</button><div class="field" style="margin-top:14px"><label for="forgot-code">'+L("Six-digit recovery code","Шестизначный код восстановления")+'</label><input id="forgot-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><div class="field"><label for="forgot-password">'+L("New password","Новый пароль")+'</label><div class="auth-pw"><input id="forgot-password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="'+L("At least 8 characters","Не менее 8 символов")+'">'+pwToggle+'</div></div><button class="btn btn-primary auth-submit" type="submit">'+L("Reset password","Сбросить пароль")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
  else form='<form data-form="login" class="auth-form"><div class="field"><label for="login-email">'+t("email")+'</label><input id="login-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><div class="field"><div class="auth-label-row"><label for="login-password">'+t("password")+'</label><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><div class="auth-pw"><input id="login-password" class="input" type="password" name="password" required autocomplete="current-password" placeholder="••••••••">'+pwToggle+'</div></div><button class="btn btn-primary auth-submit" type="submit">'+t("signIn")+'</button></form><div class="auth-divider">'+L("or continue with","или войдите через")+'</div>'+social+'<p class="auth-switch">'+t("noAccount")+' <a class="text-link" href="#/signup" data-route="/signup">'+t("createAccount")+'</a></p>';
@@ -2078,41 +2163,46 @@ document.addEventListener("input",ev=>{
  $("#help-articles [data-help-search-term]").forEach(card=>{const match=!query||String(card.dataset.helpSearchTerm||"").includes(query);card.hidden=!match;if(match)visible++;});
  const empty=$("#help-empty");if(empty)empty.hidden=visible>0;
 });
-function readPendingOAuthCode(){try{const raw=localStorage.getItem("eventhub-oauth-code");if(!raw)return "";const parsed=JSON.parse(raw);if(!parsed||typeof parsed.code!=="string"||typeof parsed.at!=="number")return "";if(Date.now()-parsed.at>300000){localStorage.removeItem("eventhub-oauth-code");return "";}return parsed.code;}catch{return "";}}
-function clearPendingOAuthCode(){try{localStorage.removeItem("eventhub-oauth-code");}catch{}}
+function oauthErrorMessage(code){return code==="cancelled"?"Sign-in was cancelled.":code==="not_configured"?"This sign-in provider is not configured.":code==="link_required"?"This email already has an EventHub account that is not verified yet. Sign in with email and password, verify your email, then try Google again.":code==="inactive"?"This EventHub account is not active. Please contact the event team.":"Sign-in could not be completed. Please try again.";}
 async function exchangeOAuthCode(code){
  if(!code)return false;
  try{
   const authResult=await accountRequest("oauth/exchange",{code});
-  clearPendingOAuthCode();
+  
+  
   state.oauthError="";
   if(await handleOwnerMfaGate(authResult))return false;
   return true;
  }catch(error){
-  clearPendingOAuthCode();
+  
+  
   state.oauthError=error.message||"Sign-in could not be completed. Please try again.";
   return false;
  }
 }
 async function restoreOAuthSession(){
  const params=new URLSearchParams(location.search);
+ const flowId=params.get("oauth_flow")||"";
+ const popupHandoff=!!flowId&&/^[A-Za-z0-9_-]{16,80}$/.test(flowId)&&typeof BroadcastChannel==="function"&&(window.name==="eventhub-oauth-"+flowId||!!window.opener);
  const oauthError=params.get("oauth_error");
  if(oauthError){
+  if(popupHandoff&&sendOAuthPopupHandoff("error",oauthError,flowId))return false;
   history.replaceState(null,"",location.pathname+"#/login");
-  state.oauthError=oauthError==="cancelled"?"Sign-in was cancelled.":oauthError==="not_configured"?"This sign-in provider is not configured.":oauthError==="link_required"?"This email already has an EventHub account that is not verified yet. Sign in with email and password, verify your email, then try Google again.":oauthError==="inactive"?"This EventHub account is not active. Please contact the event team.":"Sign-in could not be completed. Please try again.";
+  state.oauthError=oauthErrorMessage(oauthError);
   return false;
  }
- let code=params.get("oauth_code");
- if(window.opener&&code){
-  try{localStorage.setItem("eventhub-oauth-code",JSON.stringify({code,at:Date.now()}));}catch{}
-  try{window.close();}catch{}
+ const telegramPending=params.get("telegram_pending");
+ if(telegramPending){
+  if(popupHandoff&&sendOAuthPopupHandoff("telegram",telegramPending,flowId))return false;
+  state.telegramPendingToken=telegramPending;
+  history.replaceState(null,"",location.pathname+"#/login");
   return false;
  }
- if(!code)code=readPendingOAuthCode();
+ const code=params.get("oauth_code");
  if(!code)return false;
- const restored=await exchangeOAuthCode(code);
+ if(popupHandoff&&sendOAuthPopupHandoff("code",code,flowId))return false;
  history.replaceState(null,"",location.pathname+"#/login");
- return restored;
+ return await exchangeOAuthCode(code);
 }
 
 function clearVkRegistrationState(){
@@ -2178,17 +2268,13 @@ window.addEventListener("appinstalled",()=>{state.pwaInstallPrompt=null;updatePw
 window.addEventListener("online",()=>{updatePwaBanners();refreshOfflineBanner();});
 window.addEventListener("offline",()=>{updatePwaBanners();refreshOfflineBanner();});
 window.addEventListener("resize",()=>updatePwaBanners());
-window.addEventListener("storage",(event)=>{
- if(event.key!=="eventhub-oauth-code"||!event.newValue)return;
- restoreOAuthSession().then((restored)=>{if(restored&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}}).catch(()=>{});
-});
 async function bootEventHub(){
  // Paint public routes from the local shell before waiting for session/config/catalogue APIs.
  // A cached account may populate the header immediately; refreshSession below remains authoritative.
  const initialCachedSession=readSessionCache();
  if(initialCachedSession){state.account=initialCachedSession.account;state.roles=initialCachedSession.roles||[];}
  const initialRoute=currentRoute();
- if(["/","/events","/about","/announcements","/help","/terms","/privacy","/contacts","/calendar"].includes(initialRoute))render();
+ if(["/","/events","/about","/announcements","/help","/terms","/privacy","/contacts","/calendar","/volunteer"].includes(initialRoute))render();
  setupSessionSync();
  const oauthRestored=await restoreOAuthSession();
  const cachedSession=readSessionCache();
@@ -2206,7 +2292,7 @@ async function bootEventHub(){
  const path=currentRoute();
  if(path.startsWith("/me")||path.startsWith("/admin")||path.startsWith("/volunteer")||path.startsWith("/organizer"))refreshWorkspaceCache();
  render();
- ensurePwaBanners();updatePwaBanners();refreshOfflineBanner();
+ ensurePwaBanners();updatePwaBanners();scheduleOfflineProbe();
  if(state.oauthError){
   if(document.querySelector(".auth-card"))authNotice(state.oauthError,"error");
   else toast(state.oauthError);

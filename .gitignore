@@ -5,3 +5,9 @@ __pycache__/
 .env
 node_modules/
 _site/
+
+# Local build, tooling and preview leftovers
+demo/
+topbar.png
+.wrangler/
+.hostel5-preview-*/

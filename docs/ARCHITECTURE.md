@@ -18,7 +18,7 @@ This snapshot supersedes older baseline/status paragraphs and dated notes below 
 
 ### Deployment safeguards
 
-- `cloudflare/wrangler.toml` now declares `main = "auth.js"` for the live auth-only `eventhub-vk` service. `cloudflare/worker.js` is legacy VK Mini App source and must not be deployed over that auth service.
+- `cloudflare/wrangler.toml` now declares `main = "auth.js"` for the live auth-only `eventhub-vk` service. The legacy VK Mini App source lives at `legacy/vk-mini-app/worker.js`, outside `cloudflare/`, and must not be deployed over that auth service. Deployments use the guarded wrapper (`cloudflare/scripts/deploy-worker.mjs` or npm `deploy:*` scripts).
 - `cloudflare/wrangler-web-api.toml` and `cloudflare/web-api/wrangler.toml` both include the dedicated `DB_RESTORE_TEST` binding.
 - The production `eventhub-vk` uploaded `auth.js` module was fetched and SHA-256 compared with GitHub `cloudflare/auth.js`; the complete files match byte-for-byte. The Wrangler entrypoint in `cloudflare/wrangler.toml` is aligned to `auth.js`.
 - Preserve all current secret values and production D1 bindings on every Worker release. Never copy secrets into GitHub, logs or frontend code.
@@ -80,8 +80,8 @@ The restore test used only `DB_RESTORE_TEST`; production `DB` was not restored o
 - Private object storage: Backblaze B2 bucket `eventhub-private`, EU endpoint/region `eu-central-003`. B2 and backup-encryption keys remain Cloudflare secrets; R2 is disabled.
 - API Worker source, B2 signer, AES-GCM backup helper and migration 0006 are checked into `cloudflare/web-api/`, `cloudflare/b2-storage.js`, `cloudflare/backup-crypto.js` and `cloudflare/migrations/` respectively.
 - Admin-only storage operations include provider round-trip diagnostics, encrypted backup, verification and isolated restore rehearsal. Their existence is not the same as end-to-end acceptance; the authenticated B2 round-trip and backup/restore rehearsal still need to pass.
-- Existing Worker source mirror: `cloudflare/worker.js`
-- QR module: `cloudflare/qrcode.mjs`
+- Legacy Worker source: `legacy/vk-mini-app/worker.js`
+- Legacy QR module: `legacy/vk-mini-app/qrcode.mjs`
 
 ### Current Worker responsibilities
 - VK launch parameter validation and request identity.

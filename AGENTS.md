@@ -34,7 +34,7 @@ These instructions adapt the Coding Skill Library to this repository. They apply
 - Do not run destructive migrations, production D1 writes, restore operations, secret rotations, DNS/route/access-policy changes or production deployments without explicit approval for the exact action and target.
 
 ## Cloudflare and release safety
-- Inspect the exact Wrangler config and entrypoint before any Worker operation. The auth-only `eventhub-vk` entrypoint is `cloudflare/auth.js`; do not deploy legacy `cloudflare/worker.js` over it.
+- Inspect the exact Wrangler config and entrypoint before any Worker operation. The auth-only `eventhub-vk` entrypoint is `cloudflare/auth.js`; do not deploy legacy `legacy/vk-mini-app/worker.js` over it. Use the guarded `cloudflare/scripts/deploy-worker.mjs` wrapper (or npm `deploy:*` scripts) instead of direct Wrangler commands.
 - Preserve production bindings and secrets. Keep preview/test and production environments separate.
 - Rehearse migrations and restore operations only against isolated test resources.
 - Never claim production health from source inspection alone. Verify live deployment/workflow evidence and user journeys separately.
