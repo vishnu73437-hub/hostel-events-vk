@@ -153,7 +153,7 @@ try{
     const rect=panel.getBoundingClientRect();
     const header=document.querySelector("#site-header");
     const bottomNav=document.querySelector("#mobile-bottom");
-    const colorChannels=(getComputedStyle(panel).backgroundColor.match(/[\\d.]+/g)||[]).map(Number);
+    const colorChannels=(getComputedStyle(panel).backgroundColor.match(/[\d.]+/g)||[]).map(Number);
     const bottomHit=document.elementFromPoint(innerWidth/2,innerHeight-30);
     return {
       position:getComputedStyle(panel).position,
