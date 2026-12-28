@@ -2355,6 +2355,9 @@ test("Global header consolidates account, role links and sign-out into one respo
   assert.ok(!header.includes('roleLinks.join'));
   assert.ok(css.includes(".account-menu-panel{position:absolute"));
   assert.ok(css.includes(".account-menu[open] .account-menu-panel{position:fixed;inset:0"));
+  const mobileAccountPanel = css.slice(css.indexOf(".account-menu[open] .account-menu-panel{"));
+  assert.match(mobileAccountPanel, /background:var\(--bg2, #0e1b30\)/);
+  assert.match(mobileAccountPanel, /backdrop-filter:none;-webkit-backdrop-filter:none/);
   assert.ok(frontend.includes('if(action==="close-account-menu")'));
 });
 
