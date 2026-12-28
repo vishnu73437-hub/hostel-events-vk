@@ -917,10 +917,20 @@ async function loadPublicAnnouncements(){
  }catch{announcements=[];}
 }
 function announcementCard(a){return '<article class="glass panel"><div class="event-meta-line"><span>◷ '+safeText(a.date||"")+'</span><span class="badge">'+t("noticeTag")+'</span></div><h3 style="margin:12px 0 8px">'+safeText(local(a.title))+'</h3><p class="muted" style="font-size:11px;line-height:1.75;margin:0">'+safeText(local(a.body))+'</p></article>';}
-function oauthPendingRecord(){try{const raw=sessionStorage.getItem("eventhub-oauth-pending");if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||typeof parsed.id!=="string"||typeof parsed.at!=="number")return null;if(Date.now()-parsed.at>900000){clearOAuthPending();return null;}return parsed;}catch{return null;}}
+const OAUTH_PENDING_KEY="eventhub-oauth-pending";
+const OAUTH_SHARED_PENDING_KEY="eventhub-oauth-pending-shared";
+const OAUTH_CODE_KEY="eventhub-oauth-code";
+const OAUTH_TELEGRAM_KEY="eventhub-oauth-telegram";
+const OAUTH_ERROR_KEY="eventhub-oauth-error";
+const OAUTH_PENDING_TTL=900000;
+const OAUTH_HANDOFF_TTL=300000;
+function oauthPendingRecord(){try{const raw=sessionStorage.getItem(OAUTH_PENDING_KEY);if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||typeof parsed.id!=="string"||typeof parsed.at!=="number")return null;if(Date.now()-parsed.at>OAUTH_PENDING_TTL){clearOAuthPending();return null;}return parsed;}catch{return null;}}
+function sharedOAuthPendingRecord(){try{const raw=localStorage.getItem(OAUTH_SHARED_PENDING_KEY);if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||typeof parsed.id!=="string"||typeof parsed.at!=="number")return null;if(Date.now()-parsed.at>OAUTH_PENDING_TTL){localStorage.removeItem(OAUTH_SHARED_PENDING_KEY);return null;}return parsed;}catch{return null;}}
 function hasOAuthPending(id){const pending=oauthPendingRecord();return !!pending&&(!id||pending.id===id);}
-function clearOAuthPending(){try{sessionStorage.removeItem("eventhub-oauth-pending");}catch{}}
-function markOAuthPending(mode,id){const pending={id:id||(String(Date.now())+"-"+Math.random().toString(36).slice(2,10)),at:Date.now(),mode};try{sessionStorage.setItem("eventhub-oauth-pending",JSON.stringify(pending));}catch{}return pending;}
+function clearOAuthPending(){try{sessionStorage.removeItem(OAUTH_PENDING_KEY);}catch{}}
+function clearSharedOAuthPending(id){try{const shared=sharedOAuthPendingRecord();if(!shared||!id||shared.id===id)localStorage.removeItem(OAUTH_SHARED_PENDING_KEY);}catch{}}
+function markOAuthPending(mode,id){const pending={id:id||(String(Date.now())+"-"+Math.random().toString(36).slice(2,10)),at:Date.now(),mode};try{sessionStorage.setItem(OAUTH_PENDING_KEY,JSON.stringify(pending));}catch{}try{localStorage.setItem(OAUTH_SHARED_PENDING_KEY,JSON.stringify(pending));}catch{}return pending;}
+function oauthPopupFlowState(){const pending=oauthPendingRecord(),shared=sharedOAuthPendingRecord();return {id:pending?.id||shared?.id||"",redirect:pending?.mode==="redirect",popup:window.name==="eventhub-oauth"||pending?.mode==="popup"||shared?.mode==="popup"||!!window.opener};}
 function beginOAuthLogin(url){
  const pending=markOAuthPending("popup");
  let popup=null;
@@ -1450,6 +1460,7 @@ if(form.id==="manual-scan"){
    if(!pendingToken)throw new Error("Telegram sign-in expired. Start again.");
    const authResult=await accountRequest("oauth/telegram/verify",{pendingToken,email,code:String(fd.get("code")||"")});
    state.telegramEmailRequested=false;
+   clearOAuthPending();clearSharedOAuthPending();try{localStorage.removeItem(OAUTH_TELEGRAM_KEY);}catch{}
    if(await handleOwnerMfaGate(authResult))return;
    const ok=await refreshSession();if(!ok)throw new Error("The Telegram session could not be verified.");
    history.replaceState(null,"",location.pathname);
@@ -1823,18 +1834,24 @@ function renderAuth(kind){
  if(state.mfaChallenge)return mfaShell('<form data-form="mfa-challenge"><div class="field"><label>'+L("Authenticator or recovery code","Код из приложения или резервный код")+'</label><input class="input" name="code" minlength="6" maxlength="40" autocomplete="one-time-code" autocapitalize="characters" required></div><button class="btn btn-primary" style="width:100%" type="submit">'+L("Verify and sign in","Подтвердить и войти")+'</button></form>');
 
  const isSignup=kind==="signup",isForgot=kind==="forgot",isVerify=kind==="verify";
- const heading=isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):t("loginTitle");
+ const telegramPendingToken=new URLSearchParams(location.search).get("telegram_pending")||"";
+ const isTelegramPending=!!telegramPendingToken;
+ const heading=isSignup?t("signUpTitle"):isForgot?t("forgotTitle"):isVerify?t("verifyTitle"):isTelegramPending?L("Finish Telegram sign-in","Завершите вход через Telegram"):t("loginTitle");
  const desc=isSignup?L("One account for event registrations, QR passes and community updates.","Один аккаунт для заявок на события, QR-пропусков и новостей сообщества.")
   :isForgot?L("Enter your email to get a recovery code, then set a new password.","Укажите почту, чтобы получить код восстановления, затем задайте новый пароль.")
   :isVerify?L("Enter the six-digit code we sent to your email.","Введите шестизначный код, который мы отправили на вашу почту.")
+  :isTelegramPending?L("Verify your email address to finish creating your EventHub account.","Подтвердите почту, чтобы завершить создание аккаунта EventHub.")
   :L("Sign in to see your registrations, passes and updates.","Войдите, чтобы открыть свои заявки, пропуска и обновления.");
- const tabs=isSignup||kind==="login"?'<nav class="auth-tabs" aria-label="'+(en?"Account access":"Вход в аккаунт")+'"><a href="#/login" data-route="/login" class="'+(isSignup?"":"active")+'"'+(isSignup?"":' aria-current="page"')+'>'+t("signIn")+'</a><a href="#/signup" data-route="/signup" class="'+(isSignup?"active":"")+'"'+(isSignup?' aria-current="page"':'')+'>'+t("createAccount")+'</a></nav>':"";
+ const tabs=(isSignup||kind==="login")&&!isTelegramPending?'<nav class="auth-tabs" aria-label="'+(en?"Account access":"Вход в аккаунт")+'"><a href="#/login" data-route="/login" class="'+(isSignup?"":"active")+'"'+(isSignup?"":' aria-current="page"')+'>'+t("signIn")+'</a><a href="#/signup" data-route="/signup" class="'+(isSignup?"active":"")+'"'+(isSignup?' aria-current="page"':'')+'>'+t("createAccount")+'</a></nav>':"";
  const pwToggle='<button class="auth-pw-toggle" type="button" data-action="toggle-password" aria-label="'+(en?"Show password":"Показать пароль")+'" aria-pressed="false">'+(en?"Show":"Показать")+'</button>';
  const googleLogo='<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
  const telegramLogo='<svg viewBox="0 0 256 256" aria-hidden="true" focusable="false"><defs><linearGradient id="tg-auth-grad" x1="50%" y1="0%" x2="50%" y2="100%"><stop offset="0%" stop-color="#2AABEE"/><stop offset="100%" stop-color="#229ED9"/></linearGradient></defs><path fill="url(#tg-auth-grad)" d="M128 0C94.06 0 61.48 13.494 37.5 37.49A128.04 128.04 0 0 0 0 128c0 33.934 13.5 66.514 37.5 90.51C61.48 242.506 94.06 256 128 256s66.52-13.494 90.5-37.49c24-23.996 37.5-56.576 37.5-90.51s-13.5-66.514-37.5-90.51C194.52 13.494 161.94 0 128 0Z"/><path fill="#fff" d="M57.94 126.648c37.32-16.256 62.2-26.974 74.64-32.152 35.56-14.786 42.94-17.354 47.76-17.441 1.06-.017 3.42.245 4.96 1.49 1.28 1.05 1.64 2.47 1.82 3.467.16.996.38 3.266.2 5.038-1.92 20.24-10.26 69.356-14.5 92.026-1.78 9.592-5.32 12.808-8.74 13.122-7.44.684-13.08-4.912-20.28-9.63-11.26-7.386-17.62-11.982-28.56-19.188-12.64-8.328-4.44-12.906 2.76-20.386 1.88-1.958 34.64-31.748 35.26-34.45.08-.338.16-1.598-.6-2.262-.74-.666-1.84-.438-2.64-.258-1.14.256-19.12 12.152-54 35.686-5.1 3.508-9.72 5.218-13.88 5.128-4.56-.098-13.36-2.584-19.9-4.708-8-2.606-14.38-3.984-13.82-8.41.28-2.304 3.46-4.662 9.52-7.072Z"/></svg>';
  const social='<div class="auth-social"><button class="provider-btn" data-action="google-login" type="button" aria-label="'+t("continueGoogle")+'" title="'+t("continueGoogle")+'"><span class="provider-ico google" aria-hidden="true">'+googleLogo+'</span></button><button class="provider-btn telegram-provider" data-action="telegram-login" type="button" aria-label="'+t("continueTelegram")+'" title="'+t("continueTelegram")+'"><span class="provider-ico" aria-hidden="true">'+telegramLogo+'</span></button></div>';
  let form="";
- if(isVerify)form='<form data-form="verify" class="auth-form"><div class="field"><label for="verify-email">'+t("email")+'</label><input id="verify-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><div class="field"><label for="verify-code">'+L("Six-digit verification code","Шестизначный код подтверждения")+'</label><input id="verify-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Verify email","Подтвердить почту")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
+ if(isTelegramPending)form=state.telegramEmailRequested
+  ?'<form data-form="telegram-verify" class="auth-form"><div class="field"><label for="telegram-email">'+t("email")+'</label><input id="telegram-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><div class="field"><label for="telegram-code">'+L("Six-digit email code","Шестизначный код из письма")+'</label><input id="telegram-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Verify email and finish Telegram sign-in","Подтвердить почту и завершить вход через Telegram")+'</button></form>'
+  :'<form data-form="telegram-email" class="auth-form"><div class="field"><label for="telegram-email">'+t("email")+'</label><input id="telegram-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Continue with verified email","Продолжить с подтверждённой почтой")+'</button></form>';
+ else if(isVerify)form='<form data-form="verify" class="auth-form"><div class="field"><label for="verify-email">'+t("email")+'</label><input id="verify-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><div class="field"><label for="verify-code">'+L("Six-digit verification code","Шестизначный код подтверждения")+'</label><input id="verify-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><button class="btn btn-primary auth-submit" type="submit">'+L("Verify email","Подтвердить почту")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
  else if(isSignup)form='<form data-form="signup" class="auth-form"><div class="field"><label for="signup-name">'+t("name")+'</label><input id="signup-name" class="input" name="name" required autocomplete="name" maxlength="100" value="'+safeText(state.vkRegistrationName||"")+'" placeholder="'+(en?"Anna Ivanova":"Анна Иванова")+'"></div><div class="field"><label for="signup-email">'+t("email")+'</label><input id="signup-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><div class="field"><label for="signup-phone">'+L("Phone (+country code)","Телефон (с кодом страны)")+'</label><input id="signup-phone" class="input" type="tel" name="phone" required autocomplete="tel" placeholder="+7 900 000 00 00"></div><div class="auth-grid-2"><div class="field"><label for="signup-password">'+t("password")+'</label><div class="auth-pw"><input id="signup-password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="'+L("At least 8 characters","Не менее 8 символов")+'">'+pwToggle+'</div></div><div class="field"><label for="signup-confirm">'+t("confirmPassword")+'</label><input id="signup-confirm" class="input" type="password" name="confirm" minlength="8" required autocomplete="new-password"></div></div><label class="auth-check"><input type="checkbox" name="acceptTerms" required><span>'+L('I accept the <a href="#/terms" data-route="/terms">Terms</a> and the <a href="#/privacy" data-route="/privacy">Privacy notice</a>.','Я принимаю <a href="#/terms" data-route="/terms">Условия</a> и <a href="#/privacy" data-route="/privacy">Политику конфиденциальности</a>.')+'</span></label><button class="btn btn-primary auth-submit" type="submit">'+t("createAccount")+'</button></form><div class="auth-divider">'+L("or continue with","или войдите через")+'</div>'+(state.vkRegistrationToken?"":social)+'<p class="auth-switch">'+t("alreadyAccount")+' <a class="text-link" href="#/login" data-route="/login">'+t("signInLink")+'</a></p>';
  else if(isForgot)form='<form data-form="forgot" class="auth-form"><div class="field"><label for="forgot-email">'+t("email")+'</label><input id="forgot-email" class="input" type="email" name="email" required autocomplete="email" value="'+safeText(state.authEmail||"")+'"></div><button class="btn btn-ghost auth-submit" type="button" data-action="request-recovery">'+L("Send recovery code","Отправить код восстановления")+'</button><div class="field" style="margin-top:14px"><label for="forgot-code">'+L("Six-digit recovery code","Шестизначный код восстановления")+'</label><input id="forgot-code" class="input auth-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div><div class="field"><label for="forgot-password">'+L("New password","Новый пароль")+'</label><div class="auth-pw"><input id="forgot-password" class="input" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="'+L("At least 8 characters","Не менее 8 символов")+'">'+pwToggle+'</div></div><button class="btn btn-primary auth-submit" type="submit">'+L("Reset password","Сбросить пароль")+'</button></form><p class="auth-switch"><a class="text-link" href="#/login" data-route="/login">← '+L("Back to sign in","Вернуться ко входу")+'</a></p>';
  else form='<form data-form="login" class="auth-form"><div class="field"><label for="login-email">'+t("email")+'</label><input id="login-email" class="input" type="email" name="email" required autocomplete="email" placeholder="name@example.com"></div><div class="field"><div class="auth-label-row"><label for="login-password">'+t("password")+'</label><a class="text-link" href="#/forgot-password" data-route="/forgot-password">'+t("forgot")+'</a></div><div class="auth-pw"><input id="login-password" class="input" type="password" name="password" required autocomplete="current-password" placeholder="••••••••">'+pwToggle+'</div></div><button class="btn btn-primary auth-submit" type="submit">'+t("signIn")+'</button></form><div class="auth-divider">'+L("or continue with","или войдите через")+'</div>'+social+'<p class="auth-switch">'+t("noAccount")+' <a class="text-link" href="#/signup" data-route="/signup">'+t("createAccount")+'</a></p>';
@@ -2110,43 +2127,56 @@ document.addEventListener("input",ev=>{
  $("#help-articles [data-help-search-term]").forEach(card=>{const match=!query||String(card.dataset.helpSearchTerm||"").includes(query);card.hidden=!match;if(match)visible++;});
  const empty=$("#help-empty");if(empty)empty.hidden=visible>0;
 });
-function readPendingOAuthCode(){try{const raw=localStorage.getItem("eventhub-oauth-code");if(!raw)return "";const parsed=JSON.parse(raw);if(!parsed||typeof parsed.code!=="string"||typeof parsed.at!=="number")return "";if(Date.now()-parsed.at>300000){localStorage.removeItem("eventhub-oauth-code");clearOAuthPending();return "";}if(!hasOAuthPending(typeof parsed.id==="string"?parsed.id:""))return "";return parsed.code;}catch{return "";}}
-function clearPendingOAuthCode(){try{localStorage.removeItem("eventhub-oauth-code");}catch{}}
+function oauthErrorMessage(code){return code==="cancelled"?"Sign-in was cancelled.":code==="not_configured"?"This sign-in provider is not configured.":code==="link_required"?"This email already has an EventHub account that is not verified yet. Sign in with email and password, verify your email, then try Google again.":code==="inactive"?"This EventHub account is not active. Please contact the event team.":"Sign-in could not be completed. Please try again.";}
+function readPendingOAuthCode(){try{const raw=localStorage.getItem(OAUTH_CODE_KEY);if(!raw)return "";const parsed=JSON.parse(raw);if(!parsed||typeof parsed.code!=="string"||typeof parsed.at!=="number")return "";if(Date.now()-parsed.at>OAUTH_HANDOFF_TTL){localStorage.removeItem(OAUTH_CODE_KEY);clearOAuthPending();clearSharedOAuthPending();return "";}if(!hasOAuthPending(typeof parsed.id==="string"?parsed.id:""))return "";return parsed.code;}catch{return "";}}
+function clearPendingOAuthCode(){try{localStorage.removeItem(OAUTH_CODE_KEY);}catch{}}
 async function exchangeOAuthCode(code){
  if(!code)return false;
  try{
   const authResult=await accountRequest("oauth/exchange",{code});
   clearPendingOAuthCode();
   clearOAuthPending();
+  clearSharedOAuthPending();
   state.oauthError="";
   if(await handleOwnerMfaGate(authResult))return false;
   return true;
  }catch(error){
   clearPendingOAuthCode();
   clearOAuthPending();
+  clearSharedOAuthPending();
   state.oauthError=error.message||"Sign-in could not be completed. Please try again.";
   return false;
  }
 }
 async function restoreOAuthSession(){
  const params=new URLSearchParams(location.search);
- const oauthError=params.get("oauth_error");
- if(oauthError){
+ const flow=oauthPopupFlowState();
+ const popupHandoff=!flow.redirect&&flow.popup;
+ const completePopupHandoff=()=>{
   clearOAuthPending();
-  history.replaceState(null,"",location.pathname+"#/login");
-  state.oauthError=oauthError==="cancelled"?"Sign-in was cancelled.":oauthError==="not_configured"?"This sign-in provider is not configured.":oauthError==="link_required"?"This email already has an EventHub account that is not verified yet. Sign in with email and password, verify your email, then try Google again.":oauthError==="inactive"?"This EventHub account is not active. Please contact the event team.":"Sign-in could not be completed. Please try again.";
-  return false;
- }
- let code=params.get("oauth_code");
- const pending=oauthPendingRecord();
- const redirectCallback=pending?.mode==="redirect";
- const popupCallback=window.name==="eventhub-oauth"||pending?.mode==="popup"||!!window.opener;
- if(code&&!redirectCallback&&popupCallback){
-  try{localStorage.setItem("eventhub-oauth-code",JSON.stringify({code,at:Date.now(),...(pending?.id?{id:pending.id}:{})}));}catch{}
-  clearOAuthPending();
+  clearSharedOAuthPending(flow.id);
   try{history.replaceState(null,"",location.pathname+"#/login");}catch{}
   try{window.close();}catch{}
   return false;
+ };
+ const oauthError=params.get("oauth_error");
+ if(oauthError){
+  if(popupHandoff){try{localStorage.setItem(OAUTH_ERROR_KEY,JSON.stringify({error:oauthError,at:Date.now(),...(flow.id?{id:flow.id}:{})}));}catch{}return completePopupHandoff();}
+  clearOAuthPending();
+  clearSharedOAuthPending(flow.id);
+  history.replaceState(null,"",location.pathname+"#/login");
+  state.oauthError=oauthErrorMessage(oauthError);
+  return false;
+ }
+ const telegramPending=params.get("telegram_pending");
+ if(telegramPending&&popupHandoff){
+  try{localStorage.setItem(OAUTH_TELEGRAM_KEY,JSON.stringify({token:telegramPending,at:Date.now(),...(flow.id?{id:flow.id}:{})}));}catch{}
+  return completePopupHandoff();
+ }
+ let code=params.get("oauth_code");
+ if(code&&popupHandoff){
+  try{localStorage.setItem(OAUTH_CODE_KEY,JSON.stringify({code,at:Date.now(),...(flow.id?{id:flow.id}:{})}));}catch{}
+  return completePopupHandoff();
  }
  if(!code)code=readPendingOAuthCode();
  if(!code)return false;
@@ -2219,9 +2249,31 @@ window.addEventListener("online",()=>{updatePwaBanners();refreshOfflineBanner();
 window.addEventListener("offline",()=>{updatePwaBanners();refreshOfflineBanner();});
 window.addEventListener("resize",()=>updatePwaBanners());
 window.addEventListener("storage",(event)=>{
- if(event.key!=="eventhub-oauth-code"||!event.newValue)return;
- if(!hasOAuthPending())return;
- restoreOAuthSession().then(async(restored)=>{if(!restored)return;const ok=await refreshSession();if(ok&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}}).catch(()=>{});
+ if(!event.newValue)return;
+ if(event.key===OAUTH_CODE_KEY){
+  if(!hasOAuthPending())return;
+  restoreOAuthSession().then(async(restored)=>{if(!restored)return;const ok=await refreshSession();if(ok&&state.account){startSessionKeepAlive();go(consumeReturnTo());render();}}).catch(()=>{});
+  return;
+ }
+ if(event.key===OAUTH_TELEGRAM_KEY||event.key===OAUTH_ERROR_KEY){
+  const pending=oauthPendingRecord();if(!pending)return;
+  let record=null;
+  try{record=JSON.parse(event.newValue);}catch{}
+  if(!record||typeof record.at!=="number"||Date.now()-record.at>OAUTH_HANDOFF_TTL)return;
+  if(record.id&&record.id!==pending.id)return;
+  try{localStorage.removeItem(event.key);}catch{}
+  clearOAuthPending();clearSharedOAuthPending();
+  if(event.key===OAUTH_TELEGRAM_KEY){
+   if(typeof record.token!=="string"||!record.token)return;
+   history.replaceState(null,"",location.pathname+"?telegram_pending="+encodeURIComponent(record.token)+"#/login");
+   render();
+   return;
+  }
+  if(typeof record.error!=="string"||!record.error)return;
+  state.oauthError=oauthErrorMessage(record.error);
+  render();
+  if(state.oauthError){authNotice(state.oauthError,"error");state.oauthError="";}
+ }
 });
 async function bootEventHub(){
  // Paint public routes from the local shell before waiting for session/config/catalogue APIs.

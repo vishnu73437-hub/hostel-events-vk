@@ -436,7 +436,6 @@ function normalizePhone(value){const raw=String(value||"").trim();if(!/^\+[0-9\s
 
 const OAUTH_REDIRECT_BASE="https://api.ksmuhostel5.cc.cd/auth/oauth";
 const APP_URL="https://ksmuhostel5.cc.cd";
-const LOGIN_URL=APP_URL+"/#/login";
 const OAUTH_PROVIDERS={
  google:{client:"GOOGLE_CLIENT_ID",secret:"GOOGLE_CLIENT_SECRET",authorize:"https://accounts.google.com/o/oauth2/v2/auth",token:"https://oauth2.googleapis.com/token",jwks:"https://www.googleapis.com/oauth2/v3/certs",issuer:["https://accounts.google.com","accounts.google.com"]},
  telegram:{client:"TELEGRAM_CLIENT_ID",secret:"TELEGRAM_CLIENT_SECRET",authorize:"https://oauth.telegram.org/auth",token:"https://oauth.telegram.org/token",jwks:"https://oauth.telegram.org/.well-known/jwks.json",issuer:["https://oauth.telegram.org"]}
@@ -519,7 +518,7 @@ async function oauthCallback(provider,url,request,env){
  await env.DB.prepare("DELETE FROM account_oauth_pending WHERE expires_at<? OR consumed_at IS NOT NULL OR provider_subject=?").bind(created,claims.sub).run();
  try{await env.DB.prepare("INSERT INTO account_oauth_pending(token_hash,provider_subject,full_name,phone,phone_verified,created_at,expires_at) VALUES(?,?,?,?,?,?,?)").bind(pendingHash,claims.sub,String(claims.name||[claims.given_name,claims.family_name].filter(Boolean).join(" ")||"").trim().slice(0,100)||null,phone,phone?1:0,created,created+900).run();}
  catch(e){const raced=await env.DB.prepare("SELECT a.id,a.status FROM account_identities i JOIN accounts a ON a.id=i.account_id WHERE i.provider='telegram' AND i.provider_subject=?").bind(claims.sub).first();if(raced?.status==="active")return createProviderSession(raced.id,request,env);throw e;}
- return Response.redirect(LOGIN_URL+"?telegram_pending="+encodeURIComponent(pendingToken),303);
+ return Response.redirect(APP_URL+"/?telegram_pending="+encodeURIComponent(pendingToken)+"#/login",303);
 }
 async function telegramEmailRequest(data,request,env){
  const token=String(data.pendingToken||""),email=String(data.email||"").trim().toLowerCase();if(!/^[A-Za-z0-9_-]{40,60}$/.test(token)||!validEmail(email))return fail("Enter a valid email address.");
