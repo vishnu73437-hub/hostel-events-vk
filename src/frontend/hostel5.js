@@ -272,21 +272,27 @@ function toast(message){
  const item=document.createElement("div");item.className="toast";item.textContent=message;stack.appendChild(item);
  window.setTimeout(()=>item.remove(),4300);
 }
+function pwaBannerIcon(){
+ const icon=document.createElement("img");icon.className="pwa-banner-icon";icon.src="/assets/pwa-icon-192.png";icon.alt="";icon.width=40;icon.height=40;icon.decoding="async";
+ // Local preview builds may not have the generated PNG icons yet.
+ icon.addEventListener("error",()=>{icon.src="/assets/hostel5-mark.svg";},{once:true});
+ return icon;
+}
 function ensurePwaBanners(){
  if(!document.getElementById("pwa-offline-banner")){
-  const banner=document.createElement("div");banner.id="pwa-offline-banner";banner.setAttribute("role","status");banner.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9998;display:none;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#3a1f1f;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:14px/1.4 Arial,sans-serif";
-  const text=document.createElement("span");text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";
-  banner.appendChild(text);document.body.appendChild(banner);
+  const banner=document.createElement("div");banner.id="pwa-offline-banner";banner.className="pwa-banner pwa-banner-offline";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");
+  const text=document.createElement("span");text.className="pwa-banner-text";text.dataset.pwaText="offline";text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";
+  banner.append(pwaBannerIcon(),text);document.body.appendChild(banner);
  }
  if(!document.getElementById("pwa-install-banner")){
-  const banner=document.createElement("div");banner.id="pwa-install-banner";banner.setAttribute("role","status");banner.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9997;display:none;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#10243e;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:14px/1.4 Arial,sans-serif;flex-wrap:wrap";
-  const text=document.createElement("span");text.textContent=state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.";
-  const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px";
-  const installBtn=document.createElement("button");installBtn.type="button";installBtn.textContent=state.lang==="ru"?"Установить":"Install";installBtn.style.cssText="border:0;border-radius:8px;padding:7px 12px;background:#8ee8ee;color:#10243e;font-weight:700;cursor:pointer";
+  const banner=document.createElement("div");banner.id="pwa-install-banner";banner.className="pwa-banner pwa-banner-install";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");
+  const text=document.createElement("span");text.className="pwa-banner-text";text.dataset.pwaText="install";text.textContent=state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.";
+  const actions=document.createElement("div");actions.className="pwa-banner-actions";
+  const installBtn=document.createElement("button");installBtn.type="button";installBtn.className="pwa-banner-primary";installBtn.dataset.pwaInstall="";installBtn.textContent=state.lang==="ru"?"Установить":"Install";
   installBtn.addEventListener("click",async()=>{const prompt=state.pwaInstallPrompt;if(!prompt)return;try{prompt.prompt();await prompt.userChoice;}catch{}state.pwaInstallPrompt=null;updatePwaBanners();});
-  const dismissBtn=document.createElement("button");dismissBtn.type="button";dismissBtn.textContent="×";dismissBtn.setAttribute("aria-label","Dismiss");dismissBtn.style.cssText="border:0;background:transparent;color:#fff;font-size:18px;cursor:pointer";
+  const dismissBtn=document.createElement("button");dismissBtn.type="button";dismissBtn.className="pwa-banner-close";dismissBtn.dataset.pwaDismiss="";dismissBtn.textContent="×";dismissBtn.setAttribute("aria-label",state.lang==="ru"?"Скрыть предложение установки":"Dismiss install suggestion");
   dismissBtn.addEventListener("click",()=>{state.pwaInstallDismissed=true;if(!state.pwaInstallPrompt){state.pwaIosHintDismissed=true;try{localStorage.setItem("hostel5-ios-install-dismissed","1");}catch{}}updatePwaBanners();});
-  actions.append(installBtn,dismissBtn);banner.append(text,actions);document.body.appendChild(banner);
+  actions.append(installBtn,dismissBtn);banner.append(pwaBannerIcon(),text,actions);document.body.appendChild(banner);
  }
 }
 function isMobileViewport(){try{return window.matchMedia("(max-width: 820px)").matches;}catch{return window.innerWidth<=820;}}
@@ -295,9 +301,7 @@ function isStandalonePwa(){try{return window.matchMedia("(display-mode: standalo
 let offlineProbeSeq=0,offlineProbeTimer=0;
 function setOfflineBannerVisible(visible){
  const banner=document.getElementById("pwa-offline-banner");if(!banner)return;
- const bottom=isMobileViewport()?"calc(72px + env(safe-area-inset-bottom))":"calc(12px + env(safe-area-inset-bottom))";
- banner.style.bottom=bottom;
- banner.style.display=visible?"flex":"none";
+ banner.classList.toggle("is-visible",!!visible);
 }
 function probeSiteReachable(){
  const controller=typeof AbortController!=="undefined"?new AbortController():null;
@@ -324,21 +328,22 @@ function scheduleOfflineProbe(){
 }
 function updatePwaBanners(){
  ensurePwaBanners();
- const bottom=isMobileViewport()?"calc(72px + env(safe-area-inset-bottom))":"calc(12px + env(safe-area-inset-bottom))";
+ const ru=state.lang==="ru";
  const offlineBanner=document.getElementById("pwa-offline-banner");
- if(offlineBanner){offlineBanner.style.bottom=bottom;const text=offlineBanner.querySelector("span");if(text)text.textContent=state.lang==="ru"?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
+ if(offlineBanner){const text=offlineBanner.querySelector('[data-pwa-text="offline"]');if(text)text.textContent=ru?"Нет подключения к интернету. Некоторые функции недоступны.":"You're offline. Some features may be unavailable.";}
  const installBanner=document.getElementById("pwa-install-banner");
  if(installBanner){
   const standalone=isStandalonePwa(),mobile=isMobileViewport();
   const showNative=!!state.pwaInstallPrompt&&!state.pwaInstallDismissed&&!standalone&&navigator.onLine&&mobile;
   // iOS Safari has no install prompt. Show the Share > Add to Home Screen hint instead.
   const showIos=!showNative&&isIOSDevice()&&!standalone&&!state.pwaIosHintDismissed&&navigator.onLine&&mobile;
-  installBanner.style.display=(showNative||showIos)?"flex":"none";
-  installBanner.style.bottom=bottom;
-  const text=installBanner.querySelector("span");
-  if(text)text.textContent=showIos?(state.lang==="ru"?"Установите EventHub: нажмите «Поделиться», затем «На экран «Домой»».":"Install EventHub: tap Share, then Add to Home Screen."):(state.lang==="ru"?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.");
-  const installBtn=installBanner.querySelector("button");
-  if(installBtn){installBtn.style.display=showIos?"none":"";installBtn.textContent=state.lang==="ru"?"Установить":"Install";}
+  installBanner.classList.toggle("is-visible",showNative||showIos);
+  const text=installBanner.querySelector('[data-pwa-text="install"]');
+  if(text)text.textContent=showIos?(ru?"Установите EventHub: нажмите «Поделиться», затем «На экран «Домой»».":"Install EventHub: tap Share, then Add to Home Screen."):(ru?"Установите EventHub на устройство для быстрого доступа.":"Install EventHub for quick access.");
+  const installBtn=installBanner.querySelector("[data-pwa-install]");
+  if(installBtn){installBtn.hidden=showIos;installBtn.textContent=ru?"Установить":"Install";}
+  const dismissBtn=installBanner.querySelector("[data-pwa-dismiss]");
+  if(dismissBtn)dismissBtn.setAttribute("aria-label",ru?"Скрыть предложение установки":"Dismiss install suggestion");
  }
 }
 let modalPreviousFocus=null;
@@ -1949,7 +1954,7 @@ function renderLegal(path){
 }function header(){
  const path=currentRoute(),items=[["/","home"],["/events","events"],["/announcements","news"],["/about","about"],["/help","help"]];
  const en=state.lang==="en";
- const accountMenu=state.account?'<details class="account-menu"><summary class="account-menu-trigger" aria-label="'+(en?"Account ":"Аккаунт ")+safeText(String(state.account.full_name||state.account.email||"A").trim().charAt(0).toUpperCase())+'"><span class="account-menu-avatar" aria-hidden="true">'+safeText(String(state.account.full_name||state.account.email||"A").trim().charAt(0).toUpperCase())+'</span><span class="account-menu-label">'+(en?"Account":"Аккаунт")+'</span><span aria-hidden="true">⌄</span></summary><div class="account-menu-panel"><div class="account-menu-head"><b>'+(en?"Your account":"Ваш аккаунт")+'</b><button type="button" class="btn btn-ghost btn-small" data-action="close-account-menu">'+(en?"Close":"Закрыть")+'</button></div>'+accountRoleIdentity(state.account.email||"")+'<nav class="account-menu-links" aria-label="'+(en?"Account destinations":"Разделы аккаунта")+'"><a href="#/me" data-route="/me">'+(en?"Personal workspace":"Личный кабинет")+'</a><a href="#/me/profile" data-route="/me/profile">'+(en?"Profile and settings":"Профиль и настройки")+'</a><a href="#/me/sessions" data-route="/me/sessions">'+(en?"Security and sessions":"Безопасность и сеансы")+'</a>'+(hasWebRole("volunteer")||hasWebRole("admin")?'<a href="#/volunteer" data-route="/volunteer">'+t("volunteer")+'</a>':"")+(hasWebRole("admin")?'<a href="#/admin" data-route="/admin">'+t("admin")+'</a>':"")+'</nav><button class="btn btn-quiet account-menu-logout" type="button" data-action="logout">'+(en?"Sign out":"Выйти")+'</button></div></details>':'<a class="btn btn-primary btn-small" href="#/signup" data-route="/signup">'+(en?"Join the Community":"Присоединиться")+'</a><a class="btn btn-ghost btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a>';
+ const accountMenu=state.account?'<details class="account-menu"><summary class="account-menu-trigger" aria-label="'+(en?"Account ":"Аккаунт ")+safeText(String(state.account.full_name||state.account.email||"A").trim().charAt(0).toUpperCase())+'"><span class="account-menu-avatar" aria-hidden="true">'+safeText(String(state.account.full_name||state.account.email||"A").trim().charAt(0).toUpperCase())+'</span><span class="account-menu-label">'+(en?"Account":"Аккаунт")+'</span><span aria-hidden="true">⌄</span></summary><div class="account-menu-panel"><div class="account-menu-head"><b>'+(en?"Your account":"Ваш аккаунт")+'</b><button type="button" class="btn btn-ghost btn-small" data-action="close-account-menu">'+(en?"Close":"Закрыть")+'</button></div>'+accountRoleIdentity(state.account.email||"")+'<nav class="account-menu-links" aria-label="'+(en?"Account destinations":"Разделы аккаунта")+'"><a href="#/me" data-route="/me">'+(en?"Personal workspace":"Личный кабинет")+'</a><a href="#/me/profile" data-route="/me/profile">'+(en?"Profile and settings":"Профиль и настройки")+'</a><a href="#/me/sessions" data-route="/me/sessions">'+(en?"Security and sessions":"Безопасность и сеансы")+'</a>'+(hasWebRole("volunteer")||hasWebRole("admin")?'<a href="#/volunteer" data-route="/volunteer">'+t("volunteer")+'</a>':"")+(hasWebRole("admin")?'<a href="#/admin" data-route="/admin">'+t("admin")+'</a>':"")+'</nav><button class="btn btn-quiet account-menu-logout" type="button" data-action="logout">'+(en?"Sign out":"Выйти")+'</button></div></details>':'<a class="btn btn-primary btn-small header-join" href="#/signup" data-route="/signup" aria-label="'+(en?"Join the Community":"Присоединиться")+'"><span class="btn-label-full" aria-hidden="true">'+(en?"Join the Community":"Присоединиться")+'</span><span class="btn-label-short" aria-hidden="true">'+(en?"Join":"Вступить")+'</span></a><a class="btn btn-ghost btn-small" href="#/login" data-route="/login">'+t("signIn")+'</a>';
  return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#/" data-route="/"><span class="brand-mark"><img src="/assets/hostel5-brand.webp" alt="" aria-hidden="true" loading="eager"></span><span class="brand-copy"><span class="brand-title">KSMU HOSTEL 5</span><span class="brand-sub">'+(en?"EVENTS & COMMUNITY":"СОБЫТИЯ И СООБЩЕСТВО")+'</span></span></a><nav class="topnav" aria-label="Main navigation">'+items.map(x=>'<a href="#'+x[0]+'" data-route="'+x[0]+'" class="'+(path===x[0]?"active":"")+'"'+(x[0]==="/announcements"?' title="'+t("news")+'"':'')+'>'+(x[0]==="/announcements"&&en?"News":t(x[1]))+'</a>').join("")+'</nav><div class="header-actions"><button class="lang-btn" data-action="language" aria-label="'+(en?"EN — Change language":"RU — Сменить язык")+'">'+(en?"EN":"RU")+'</button><button class="theme-btn" data-action="theme" aria-label="'+(en?"Change theme":"Сменить тему")+'">'+(state.theme==="light"?"☼":state.theme==="dark"?"☾":"◐")+'</button>'+accountMenu+'</div></div></header>';
 }
 document.addEventListener("click",async ev=>{
