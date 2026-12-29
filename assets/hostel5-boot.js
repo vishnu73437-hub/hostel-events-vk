@@ -151,30 +151,42 @@ function syncUpdateBanner() {
   if (!document.body) return;
   const banner = document.createElement("div");
   banner.id = BANNER_ID;
+  banner.className = "pwa-banner pwa-banner-update is-visible";
   banner.setAttribute("role", "status");
   banner.setAttribute("aria-live", "polite");
-  banner.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;background:#10243e;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:14px/1.4 Arial,sans-serif;max-width:calc(100% - 28px)";
+  const icon = document.createElement("img");
+  icon.className = "pwa-banner-icon";
+  icon.src = "/assets/pwa-icon-192.png";
+  icon.alt = "";
+  icon.width = 40;
+  icon.height = 40;
+  icon.decoding = "async";
+  icon.addEventListener("error", () => { icon.src = "/assets/hostel5-mark.svg"; }, { once: true });
   const text = document.createElement("span");
+  text.className = "pwa-banner-text";
   text.setAttribute("data-update-text", "");
+  const actions = document.createElement("div");
+  actions.className = "pwa-banner-actions";
   const button = document.createElement("button");
   button.type = "button";
+  button.className = "pwa-banner-primary";
   button.setAttribute("data-update-action", "");
-  button.style.cssText = "border:0;border-radius:8px;padding:7px 12px;background:#8ee8ee;color:#10243e;font-weight:700;cursor:pointer";
   button.addEventListener("click", () => {
     reloadWhenWorkerActive(pendingRegistration);
   });
   const close = document.createElement("button");
   close.type = "button";
+  close.className = "pwa-banner-close";
   close.setAttribute("data-update-close", "");
   close.textContent = "×";
-  close.style.cssText = "border:0;background:transparent;color:#fff;font-size:18px;cursor:pointer";
   close.addEventListener("click", () => {
     updateDismissed = true;
     removeUpdateBanner();
     stopWatch();
   });
   applyBannerLanguage(banner);
-  banner.append(text, button, close);
+  actions.append(button, close);
+  banner.append(icon, text, actions);
   document.body.appendChild(banner);
 }
 
