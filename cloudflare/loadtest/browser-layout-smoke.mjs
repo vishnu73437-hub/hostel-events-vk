@@ -98,6 +98,7 @@ for (const engine of [
     // for the slower external provider inventory (B2, GitHub and Workers AI).
     const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ownerContext.addInitScript(() => {
+      sessionStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token");
       localStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token");
       window.__providerProbeCompleted = false;
       window.__ownerApiRequests = [];

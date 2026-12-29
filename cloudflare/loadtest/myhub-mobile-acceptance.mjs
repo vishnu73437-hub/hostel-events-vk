@@ -16,6 +16,7 @@ const browser=await chromium.launch({headless:true});
 try{
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await context.addInitScript(()=>{
+    sessionStorage.setItem("eventhub-access-token","eventhub-myhub-acceptance-token");
     localStorage.setItem("eventhub-access-token","eventhub-myhub-acceptance-token");
     const roleFixture=sessionStorage.getItem("eventhub-myhub-role-fixture");
     window.__eventhubRoles=roleFixture?JSON.parse(roleFixture):[
