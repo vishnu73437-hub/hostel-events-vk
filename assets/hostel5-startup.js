@@ -23,8 +23,11 @@
     const wait = Math.max(0, minimum - (performance.now() - started));
     window.setTimeout(finish, wait);
   };
-  image.decode?.().then(reveal).catch(reveal);
-  image.onload = reveal;
-  image.onerror = reveal;
+  if (typeof image.decode === "function") {
+    image.decode().then(reveal).catch(reveal);
+  } else {
+    image.onload = reveal;
+    image.onerror = reveal;
+  }
   window.setTimeout(finish, maxDuration);
 })();
