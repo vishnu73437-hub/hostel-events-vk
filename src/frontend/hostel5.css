@@ -767,7 +767,6 @@ body{-webkit-tap-highlight-color:transparent}
   .modal-backdrop{padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
   .pass-qr-overlay{padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
   .scanner-layout.door-mode{padding:calc(18px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
-  #pwa-install-banner,#pwa-offline-banner{left:max(12px,env(safe-area-inset-left))!important;right:max(12px,env(safe-area-inset-right))!important}
 }
 @media(hover:none) and (pointer:coarse){
   a,button,[role="button"],summary,.btn,.chip,.side-link,.mobile-bottom a{touch-action:manipulation}
@@ -1079,11 +1078,12 @@ body.season-winter:not(.season-no-snow) .hero-shimmer{display:block}
 .account-menu-links a:hover,.account-menu-links a:focus-visible{background:rgba(109,227,236,.12);outline-offset:2px}
 .account-menu-logout{width:100%;min-height:44px}
 @media(max-width:700px){
+ #site-header:has(.account-menu[open]){z-index:300}
  .topbar-inner{flex-wrap:nowrap}
  .brand{flex:1 1 auto;min-width:0}
  .account-menu-label{display:none}
  .account-menu-trigger{min-width:42px;justify-content:center;padding:4px}
- .account-menu[open] .account-menu-panel{position:fixed;inset:0;width:auto;max-height:none;overflow-y:auto;border:0;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:var(--panel, #171c27);z-index:200}
+ .account-menu[open] .account-menu-panel{position:fixed;inset:0;width:auto;max-height:none;overflow-y:auto;border:0;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:var(--panel-strong, #171c27);z-index:200}
  .account-menu[open] .account-menu-panel .account-menu-head{position:sticky;top:0;padding:8px 0 14px;background:inherit}
 }
 
@@ -1194,6 +1194,12 @@ body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.acti
 .auth-check input{width:20px;height:20px;flex-basis:20px}
 .glass.panel h1{font-size:clamp(25px,3vw,36px);line-height:1.12;letter-spacing:-.04em;margin:8px 0 12px}
 @media (pointer:coarse){.text-link,.auth-tabs a,.auth-switch a,.auth-extra a{min-height:44px}.auth-check{min-height:44px}}
+
+/* Keep the mobile account overlay above the fixed bottom navigation. */
+@media(max-width:700px){
+ #site-header:has(.account-menu[open]){z-index:10000!important;isolation:isolate}
+ .account-menu[open] .account-menu-panel{z-index:10001!important;pointer-events:auto}
+}
 
 /* Single-row header: brand on the left, controls on the right, vertically centred on every screen. */
 .topbar-inner{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;height:100%;min-height:0;padding:0;gap:clamp(10px,2vw,28px)}
