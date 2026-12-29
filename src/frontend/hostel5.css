@@ -755,9 +755,6 @@ body:before{background-image:radial-gradient(rgba(228,226,233,.12) .6px,transpar
 .brand-mark{overflow:hidden;padding:0;background:#25252D;border:1px solid rgba(184,184,194,.35)}
 .brand-mark img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 55%;border-radius:inherit}
 
-/* Keep the PWA update prompt clear of the fixed mobile navigation and its safe-area inset. */
-@media(max-width:820px){#eventhub-update-banner{bottom:calc(78px + env(safe-area-inset-bottom)) !important;z-index:59 !important}}
-
 /* iOS and Android mobile polish: safe areas, input zoom, tablet header and touch behaviour. */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{-webkit-tap-highlight-color:transparent}
@@ -823,10 +820,6 @@ th,td{white-space:normal}
 @media(max-width:360px){.container,.topbar-inner{width:calc(100% - 18px)}.mobile-bottom a{font-size:11px}}
 @media(max-width:560px){.header-actions .btn,.lang-btn,.theme-btn{font-size:12px}}
 @media(max-width:360px){.header-actions .btn{font-size:12px;padding-inline:9px}}
-/* PWA banners use the same Titanium palette and font as the app. */
-#pwa-install-banner,#pwa-offline-banner{background:rgba(37,37,45,.97)!important;border:1px solid rgba(184,184,194,.24);color:#f7f6fa!important;font-family:'DM Sans',system-ui,sans-serif!important;border-radius:16px!important;box-shadow:0 18px 50px rgba(0,0,0,.32)!important}
-#pwa-install-banner button{background:#e4e2e9!important;color:#101015!important;border:1px solid #e4e2e9!important;border-radius:999px!important;min-height:40px!important;padding:0 16px!important;font-weight:700!important}
-#pwa-install-banner button+button{background:transparent!important;color:#e4e2e9!important;border-color:transparent!important}
 /* Legal pages: placeholder marks and third-party list. */
 
 /* EventHub Liquid Glass — translucent surfaces, rim light and soft reflection.
@@ -1201,3 +1194,88 @@ body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.acti
 .auth-check input{width:20px;height:20px;flex-basis:20px}
 .glass.panel h1{font-size:clamp(25px,3vw,36px);line-height:1.12;letter-spacing:-.04em;margin:8px 0 12px}
 @media (pointer:coarse){.text-link,.auth-tabs a,.auth-switch a,.auth-extra a{min-height:44px}.auth-check{min-height:44px}}
+
+/* Single-row header: brand on the left, controls on the right, vertically centred on every screen. */
+.topbar-inner{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;height:100%;min-height:0;padding:0;gap:clamp(10px,2vw,28px)}
+.topbar{height:78px;min-height:0}
+.brand{display:flex;align-items:center;gap:12px;flex:0 1 auto;min-width:0}
+.brand-copy{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.brand-title,.brand-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topnav{flex:1 1 auto;min-width:0;flex-wrap:nowrap}
+.header-actions{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;flex:0 0 auto;width:auto;margin-left:auto;gap:8px}
+.header-actions .btn,.header-actions button{flex:0 0 auto;white-space:nowrap}
+.header-actions .btn-label-short{display:none}
+@media(max-width:820px){
+ .topbar{height:auto;min-height:0;padding-top:env(safe-area-inset-top)}
+ .topbar-inner{height:60px;width:calc(100% - 28px);gap:8px}
+ .brand{gap:10px;flex:0 1 auto}
+ .brand-mark{width:40px;height:40px;flex:0 0 40px}
+ .header-actions{gap:6px}
+ .header-actions button,.header-actions .btn{min-width:40px;min-height:40px}
+ .header-actions .btn{padding-inline:14px;font-size:11px}
+}
+@media(max-width:560px){
+ .topbar-inner{height:56px;width:calc(100% - 22px);gap:6px}
+ .brand{gap:8px}
+ .brand-mark{width:36px;height:36px;flex:0 0 36px}
+ .brand-title{font-size:12px}
+ .brand-copy .brand-sub{display:none}
+ .header-actions{gap:4px}
+ .header-actions button,.header-actions .btn{min-width:36px;min-height:36px;height:36px;padding:0 7px;font-size:11px}
+ .header-actions .btn{padding-inline:11px}
+ .header-actions .btn-label-full{display:none}
+ .header-actions .btn-label-short{display:inline}
+ .account-menu-trigger{min-width:36px;min-height:36px;height:36px;padding:3px}
+ .account-menu-avatar{width:26px;height:26px}
+}
+@media(max-width:360px){
+ .topbar-inner{height:52px;width:calc(100% - 16px);gap:2px}
+ .brand{gap:5px}
+ .brand-mark{width:32px;height:32px;flex:0 0 32px}
+ .brand-title{font-size:10px;letter-spacing:0}
+ .header-actions{gap:3px}
+ .header-actions button,.header-actions .btn{min-width:32px;min-height:34px;height:34px;padding:0 5px;font-size:10px}
+ .header-actions .btn{padding-inline:4px}
+ .account-menu-trigger{min-width:32px;min-height:34px;height:34px}
+ .account-menu-avatar{width:24px;height:24px}
+}
+
+/* PWA banners: install, offline and update-ready share the app palette, app icon
+   and safe-area spacing. They sit above the fixed mobile navigation. */
+.pwa-banner{
+ position:fixed;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));
+ z-index:9998;display:none;align-items:center;flex-wrap:wrap;gap:12px;max-width:620px;margin-inline:auto;
+ padding:12px 14px;border-radius:18px;background:rgba(37,37,45,.97);border:1px solid rgba(184,184,194,.24);color:#f7f6fa;
+ box-shadow:0 18px 50px rgba(0,0,0,.32);font:500 13px/1.4 'DM Sans',system-ui,sans-serif;
+ backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)
+}
+.pwa-banner.is-visible{display:flex}
+.pwa-banner-offline{border-color:var(--accent-line)}
+#eventhub-update-banner{z-index:9999}
+.pwa-banner-icon{display:block;width:40px;height:40px;flex:0 0 40px;border-radius:11px;object-fit:cover;background:#25252d;border:1px solid rgba(184,184,194,.28)}
+.pwa-banner-offline .pwa-banner-icon{border-color:var(--accent-line)}
+.pwa-banner-text{flex:1 1 160px;min-width:0;color:inherit;font-size:13px;line-height:1.45}
+.pwa-banner-actions{display:flex;flex:0 0 auto;align-items:center;gap:6px;margin-left:auto}
+.pwa-banner-primary{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid #e4e2e9;background:#e4e2e9;color:#101015;font:700 12px/1 'DM Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.pwa-banner-primary:hover{background:#f7f6fa}
+.pwa-banner-primary[hidden]{display:none}
+.pwa-banner-close{display:grid;place-items:center;width:34px;height:34px;min-height:34px;flex:0 0 34px;border:0;border-radius:999px;background:transparent;color:#e4e2e9;font-size:20px;line-height:1;cursor:pointer}
+.pwa-banner-close:hover{background:rgba(184,184,194,.14)}
+.pwa-banner :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:820px){
+ .pwa-banner{bottom:calc(78px + env(safe-area-inset-bottom));padding:11px 12px;gap:10px;border-radius:16px}
+ .pwa-banner-icon{width:36px;height:36px;flex-basis:36px}
+}
+@media(max-width:400px){
+ .pwa-banner-text{flex-basis:120px;font-size:12px}
+ .pwa-banner-primary{padding:0 14px}
+}
+body.light-mode .pwa-banner{background:rgba(255,255,255,.97);border-color:rgba(35,51,43,.14);color:#202a24;box-shadow:0 18px 44px rgba(35,48,39,.16)}
+body.light-mode .pwa-banner-offline{border-color:rgba(138,106,47,.4)}
+body.light-mode .pwa-banner-icon{background:#284f3d;border-color:rgba(40,79,61,.2)}
+body.light-mode .pwa-banner-primary{background:#284f3d;border-color:#284f3d;color:#fff}
+body.light-mode .pwa-banner-primary:hover{background:#1e4030}
+body.light-mode .pwa-banner-close{color:#35483b}
+body.light-mode .pwa-banner-close:hover{background:#e9ede6}
+body.light-mode .pwa-banner :focus-visible{outline-color:#426c58}
+@media(prefers-reduced-transparency:reduce){.pwa-banner{backdrop-filter:none;-webkit-backdrop-filter:none}}

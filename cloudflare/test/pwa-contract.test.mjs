@@ -86,7 +86,7 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v33"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v35"'));
   assert.ok(worker.includes('"/assets/hostel5-workspace.js"'));
   assert.ok(worker.includes('"/assets/hostel5-workspace.css"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
@@ -221,10 +221,21 @@ test("Active role workspaces do not display demo-role or sample-data badges", ()
 });
 
 
-test("PWA update prompt stays above the fixed mobile navigation and respects safe-area insets", () => {
-  assert.ok(css.includes("@media(max-width:820px){#eventhub-update-banner{bottom:calc(78px + env(safe-area-inset-bottom)) !important;z-index:59 !important}}"));
+test("PWA banners share the theme, app icon and safe-area spacing, and the update prompt waits for the user", () => {
+  assert.ok(css.includes(".pwa-banner{"));
+  assert.ok(css.includes("bottom:calc(78px + env(safe-area-inset-bottom))"));
+  assert.ok(css.includes("left:max(12px,env(safe-area-inset-left))"));
+  assert.ok(css.includes("body.light-mode .pwa-banner"));
   assert.ok(css.includes(".mobile-bottom{display:flex;position:fixed;z-index:60;"));
   assert.ok(boot.includes("eventhub-update-banner"));
+  assert.ok(boot.includes("pwa-banner-icon"));
+  assert.ok(boot.includes("/assets/pwa-icon-192.png"));
+  assert.ok(frontend.includes("pwa-banner-icon"));
+  assert.ok(frontend.includes('"pwa-install-banner"'));
+  assert.ok(frontend.includes("data-pwa-install"));
+  assert.ok(!frontend.includes("background:#10243e"));
+  assert.ok(!boot.includes("background:#10243e"));
+  assert.ok(!worker.includes("precacheShell().then(() => self.skipWaiting())"));
 });
 
 
@@ -270,7 +281,7 @@ test("iOS and Android mobile PWA support covers splash screens, safe areas, inpu
   assert.ok(frontend.includes("function isStandalonePwa()"));
   assert.ok(frontend.includes("Add to Home Screen"));
   assert.ok(frontend.includes('themeMeta.setAttribute("content"'));
-  assert.ok(frontend.includes("env(safe-area-inset-bottom)"));
+  assert.ok(css.includes("env(safe-area-inset-bottom)"));
   assert.equal(manifest.launch_handler?.client_mode, "navigate-existing");
 });
 

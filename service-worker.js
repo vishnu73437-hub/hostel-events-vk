@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "eventhub-shell-";
-const CACHE = CACHE_PREFIX + "v33";
+const CACHE = CACHE_PREFIX + "v35";
 const SHELL = [
   "/",
   "/index.html",
@@ -36,8 +36,11 @@ async function precacheShell() {
   }));
 }
 
+// Do not call skipWaiting() here. A new worker waits until the page posts
+// SKIP_WAITING from the update-ready prompt, so a deploy never swaps the
+// running app silently under the user.
 self.addEventListener("install", event => {
-  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
+  event.waitUntil(precacheShell());
 });
 
 self.addEventListener("activate", event => {
