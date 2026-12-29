@@ -91,14 +91,14 @@ try{
  for(const [route,expected] of routes){
   await page.evaluate(path=>{location.hash=path;},route);
   await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});
-  await page.waitForTimeout(100);
+  await page.waitForFunction(expected=>document.querySelector("#app")?.innerText.toLowerCase().includes(expected.toLowerCase()),expected,{timeout:15000});
   const text=await page.locator("#app").innerText();
   assert.ok(!text.includes("This workspace feature is not enabled for production data."),route+" fell through to the disabled workspace");
   assert.ok(!text.includes("This feature is not connected to a production API."),route+" rendered an unconnected placeholder");
   assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" did not render expected content: "+text.slice(0,500));
   assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));
  }
- const runRoutes=async(items,role)=>{for(const [route,expected] of items){await page.evaluate(path=>{location.hash=path;},route);await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});await page.waitForTimeout(100);const text=await page.locator("#app").innerText();assert.ok(!text.includes("This workspace feature is not enabled for production data."),route+" fell through to disabled workspace");assert.ok(!text.includes("This feature is not connected to a production API."),route+" rendered unconnected placeholder");assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" missing expected content: "+text.slice(0,500));assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));}};
+ const runRoutes=async(items,role)=>{for(const [route,expected] of items){await page.evaluate(path=>{location.hash=path;},route);await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});await page.waitForFunction(expected=>document.querySelector("#app")?.innerText.toLowerCase().includes(expected.toLowerCase()),expected,{timeout:15000});const text=await page.locator("#app").innerText();assert.ok(!text.includes("This workspace feature is not enabled for production data."),route+" fell through to disabled workspace");assert.ok(!text.includes("This feature is not connected to a production API."),route+" rendered unconnected placeholder");assert.ok(text.toLowerCase().includes(expected.toLowerCase()),route+" missing expected content: "+text.slice(0,500));assert.equal(errors.length,0,route+" caused browser errors: "+errors.join("; "));}};
  await page.evaluate(()=>{location.hash="/admin/control-centre";});
  await page.waitForFunction(()=>document.querySelector("#app")?.innerText.trim().length>0,null,{timeout:10000});
  await page.waitForTimeout(1500);
