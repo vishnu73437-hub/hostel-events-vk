@@ -1202,3 +1202,12 @@ body.light-mode .mobile-bottom a.active,body.season-winter .mobile-bottom a.acti
 .auth-check input{width:20px;height:20px;flex-basis:20px}
 .glass.panel h1{font-size:clamp(25px,3vw,36px);line-height:1.12;letter-spacing:-.04em;margin:8px 0 12px}
 @media (pointer:coarse){.text-link,.auth-tabs a,.auth-switch a,.auth-extra a{min-height:44px}.auth-check{min-height:44px}}
+
+
+/* Keep Hostel 5 branding and header controls on the same mobile row. */
+@media(max-width:820px){
+ .topbar-inner{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand actions" "nav nav";align-content:center;column-gap:8px;row-gap:2px}
+ .brand{grid-area:brand;min-width:0}
+ .header-actions{grid-area:actions;justify-self:end;flex-wrap:nowrap}
+ .topnav{grid-area:nav;flex:initial;min-width:0;width:100%}
+}
