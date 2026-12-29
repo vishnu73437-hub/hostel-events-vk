@@ -564,7 +564,7 @@ function playScanTone(ok){try{const AudioCtx=window.AudioContext||window.webkitA
 function scanFeedback(ok){try{if(navigator.vibrate)navigator.vibrate(ok?80:[120,60,120]);}catch{}playScanTone(ok);}
 function stopAttendanceAutoRefresh(){if(state.attendanceRefreshTimer){window.clearInterval(state.attendanceRefreshTimer);state.attendanceRefreshTimer=null;}}
 function startAttendanceAutoRefresh(){stopAttendanceAutoRefresh();if(currentRoute()!=="/admin/attendance"||!state.account||!hasWebRole("admin"))return;state.attendanceRefreshTimer=window.setInterval(async()=>{if(currentRoute()!=="/admin/attendance"||document.hidden)return;try{state.workspaceLoaded.adminAttendance=false;await loadWorkspaceData("/admin/attendance");if(currentRoute()==="/admin/attendance"&&!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName||""))render();}catch{}},20000);}
-function sessionToken(){ try{return sessionStorage.getItem("eventhub-access-token")||"";}catch{return "";} }
+function sessionToken(){ try{let token=localStorage.getItem("eventhub-access-token")||"";if(!token){try{token=sessionStorage.getItem("eventhub-access-token")||"";if(token)localStorage.setItem("eventhub-access-token",token);}catch{}}return token;}catch{return "";} }
 function consumeReturnTo(){
  try{const path=sessionStorage.getItem("eventhub-return-to")||"";sessionStorage.removeItem("eventhub-return-to");return /^\/events\/[^/]+\/register$/.test(path)||/^\/invite\?token=[A-Za-z0-9_-]{40,60}$/.test(path)?path:"/me";}catch{return "/me";}
 }
@@ -576,11 +576,11 @@ function broadcastSessionChange(reason){
  try{if(typeof BroadcastChannel!=="undefined"){if(sessionSyncChannel&&typeof sessionSyncChannel.postMessage==="function"){sessionSyncChannel.postMessage(payload);}else{const channel=new BroadcastChannel("eventhub-session");channel.postMessage(payload);channel.close();}}}catch{}
  try{localStorage.setItem("eventhub-session-sync",JSON.stringify(payload));localStorage.removeItem("eventhub-session-sync");}catch{}
 }
-function saveSessionToken(value){try{if(value)sessionStorage.setItem("eventhub-access-token",value);else sessionStorage.removeItem("eventhub-access-token");sessionStorage.removeItem("eventhub-session-cache");broadcastSessionChange(value?"login":"logout");}catch{}}
-function readSessionCache(){try{const raw=sessionStorage.getItem("eventhub-session-cache");if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||parsed.version!==SESSION_CACHE_VERSION||parsed.token!==sessionToken())return null;if(typeof parsed.at!=="number"||Date.now()-parsed.at>604800000){clearSessionCache();return null;}return parsed;}catch{return null;}}
-function writeSessionCache(account,roles){try{const minimal=account?{id:account.id||null,email:account.email||"",fullName:account.fullName||"",phone:account.phone||"",language:account.language||""}:null;sessionStorage.setItem("eventhub-session-cache",JSON.stringify({version:SESSION_CACHE_VERSION,token:sessionToken(),account:minimal,roles:Array.isArray(roles)?roles:[],at:Date.now()}));broadcastSessionChange("refresh");}catch{}}
-function clearSessionCache(){try{sessionStorage.removeItem("eventhub-session-cache");}catch{}}
-function handleSessionSync(payload){if(isPublicRoute(currentRoute()))return;const reason=String(payload?.reason||"refresh");if(reason==="logout"){state.account=null;state.roles=[];clearSessionCache();try{sessionStorage.removeItem("eventhub-access-token");}catch{}stopSessionKeepAlive();render();return;}const token=sessionToken();if(token){sessionSyncApplying=true;refreshSession(true).finally(()=>{sessionSyncApplying=false;}).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}else{state.account=null;state.roles=[];clearSessionCache();render();}}
+function saveSessionToken(value){try{if(value)localStorage.setItem("eventhub-access-token",value);else localStorage.removeItem("eventhub-access-token");localStorage.removeItem("eventhub-session-cache");try{sessionStorage.removeItem("eventhub-access-token");sessionStorage.removeItem("eventhub-session-cache");}catch{}broadcastSessionChange(value?"login":"logout");}catch{}}
+function readSessionCache(){try{const raw=localStorage.getItem("eventhub-session-cache");if(!raw)return null;const parsed=JSON.parse(raw);if(!parsed||parsed.version!==SESSION_CACHE_VERSION||parsed.token!==sessionToken())return null;if(typeof parsed.at!=="number"||Date.now()-parsed.at>604800000){clearSessionCache();return null;}return parsed;}catch{return null;}}
+function writeSessionCache(account,roles){try{const minimal=account?{id:account.id||null,email:account.email||"",fullName:account.fullName||"",phone:account.phone||"",language:account.language||""}:null;localStorage.setItem("eventhub-session-cache",JSON.stringify({version:SESSION_CACHE_VERSION,token:sessionToken(),account:minimal,roles:Array.isArray(roles)?roles:[],at:Date.now()}));broadcastSessionChange("refresh");}catch{}}
+function clearSessionCache(){try{localStorage.removeItem("eventhub-session-cache");try{sessionStorage.removeItem("eventhub-session-cache");}catch{}}catch{}}
+function handleSessionSync(payload){if(isPublicRoute(currentRoute()))return;const reason=String(payload?.reason||"refresh");if(reason==="logout"){state.account=null;state.roles=[];clearSessionCache();try{localStorage.removeItem("eventhub-access-token");}catch{}try{sessionStorage.removeItem("eventhub-access-token");}catch{}stopSessionKeepAlive();render();return;}const token=sessionToken();if(token){sessionSyncApplying=true;refreshSession(true).finally(()=>{sessionSyncApplying=false;}).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}else{state.account=null;state.roles=[];clearSessionCache();render();}}
 function setupSessionSync(){try{if(typeof BroadcastChannel!=="undefined"&&!sessionSyncChannel){sessionSyncChannel=new BroadcastChannel("eventhub-session");sessionSyncChannel.onmessage=event=>handleSessionSync(event.data||{});}}catch{}try{window.addEventListener("storage",event=>{if(event.key==="eventhub-session-sync"&&event.newValue){try{handleSessionSync(JSON.parse(event.newValue));}catch{}}});}catch{}
 try{document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sessionToken()){refreshSession(true).then(()=>{startSessionKeepAlive();render();}).catch(()=>{});}});}catch{}}
 async function accountRequest(path,data){
@@ -625,7 +625,7 @@ async function apiRequest(path,options={},stepUpRetry=false){
   return apiRequest(path,options,true);
  }
  if(response.status===401&&!["/auth/vk/launch","/auth/vk/link"].includes(path)){saveSessionToken("");state.account=null;state.roles=[];clearSessionCache();stopSessionKeepAlive();}
- if(!response.ok||payload.ok===false)throw new Error(payload.message||"The request could not be completed.");
+ if(!response.ok||payload.ok===false){const error=new Error(payload.message||"The request could not be completed.");error.status=response.status;error.code=payload.code||"";throw error;}
  return payload;
 }
 function hasWebRole(role){
@@ -659,9 +659,15 @@ async function refreshSession(force=false){
   for(let attempt=0;attempt<3;attempt++){
    if(!sessionToken()){state.account=null;state.roles=[];clearSessionCache();return false;}
    try{const p=await apiRequest("/api/me");state.account=p.account;state.roles=p.roles||[];writeSessionCache(state.account,state.roles);startSessionKeepAlive();return true;}
-   catch{
-    if(attempt<2&&sessionToken()){await new Promise(resolve=>window.setTimeout(resolve,250*Math.pow(3,attempt)));continue;}
-    state.account=null;state.roles=[];saveSessionToken("");clearSessionCache();stopSessionKeepAlive();return false;
+   catch(error){
+    if(error&&error.status===401){state.account=null;state.roles=[];saveSessionToken("");clearSessionCache();stopSessionKeepAlive();return false;}
+    if(attempt<2&&sessionToken()){await new Promise(resolve=>window.setTimeout(resolve,500*Math.pow(3,attempt)));continue;}
+    // Network and server errors are not a sign-out. Keep the saved login and
+    // the cached account so the next check can recover.
+    const cached=readSessionCache();
+    if(cached){state.account=cached.account;state.roles=cached.roles||[];}
+    if(state.account)startSessionKeepAlive();
+    return !!(state.account||cached);
    }
   }
   return false;

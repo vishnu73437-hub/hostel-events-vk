@@ -99,6 +99,7 @@ for (const engine of [
     const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ownerContext.addInitScript(() => {
       sessionStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token");
+      localStorage.setItem("eventhub-access-token", "eventhub-browser-smoke-owner-token");
       window.__providerProbeCompleted = false;
       window.__ownerApiRequests = [];
       const originalFetch = window.fetch.bind(window);
@@ -145,7 +146,7 @@ for (const engine of [
     await ownerPage.waitForTimeout(1000);
     const ownerDebug = await ownerPage.evaluate(() => ({
       url: location.href,
-      tokenPresent: !!sessionStorage.getItem("eventhub-access-token"),
+      tokenPresent: !!localStorage.getItem("eventhub-access-token"),
       requests: window.__ownerApiRequests || null,
       providerCompleted: window.__providerProbeCompleted,
       app: document.querySelector("#app")?.innerText?.slice(0, 1200) || ""

@@ -44,6 +44,7 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  await context.addInitScript(()=>{
   sessionStorage.setItem("eventhub-access-token","eventhub-route-smoke-owner-token");
+  localStorage.setItem("eventhub-access-token","eventhub-route-smoke-owner-token");
   const originalFetch=window.fetch.bind(window);
   window.fetch=async(input,init)=>{
    const url=new URL(typeof input==="string"?input:input.url,location.href);
