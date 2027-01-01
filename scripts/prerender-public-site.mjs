@@ -328,7 +328,7 @@ function staticMain(language, page, events, announcements) {
         (ru ? "Мероприятия общежития № 5 КГМУ" : "Events at KSMU Hostel 5")) +
       '</h1><p class="lead">' + (ru ? "Публичные мероприятия и встречи студенческого сообщества в Казани." :
         "Public events and gatherings from the KSMU Hostel 5 student community in Kazan.") + "</p></section>" +
-      '<section class="container section">' + list(events, ru ? "Опубликованные мероприятия появятся здесь." : "Published events will appear here.") + "</section>";
+      '<section class="container section">' + list(page === "calendar" ? upcoming : events, ru ? "Опубликованные мероприятия появятся здесь." : "Published events will appear here.") + "</section>";
   } else if (page === "announcements") {
     const items = announcements.map(item => {
       const title = ru ? (item.title_ru || item.title_en || "") : (item.title_en || item.title_ru || "");
