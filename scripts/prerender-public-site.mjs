@@ -525,7 +525,8 @@ async function main() {
   }
   const buildDate = new Date().toISOString().slice(0, 10);
   await writeFile(path.join(OUTPUT, "sitemap.xml"), sitemapXml(entries, buildDate), "utf8");
-  console.log("EventHub SEO prerender: " + pages.length + " bilingual public routes, " + events.length + " bilingual event pages; sitemap entries: " + entries.length + ".");
+  const eventLabel = events.length === 1 ? "bilingual event page" : "bilingual event pages";
+  console.log("EventHub SEO prerender: " + pages.length + " bilingual public routes, " + events.length + " " + eventLabel + "; sitemap URLs: " + (entries.length * 2) + ".");
 }
 main().catch(error => {
   console.error("EventHub SEO prerender failed:", error?.stack || error);
