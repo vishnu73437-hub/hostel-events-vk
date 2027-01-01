@@ -193,7 +193,7 @@ function updateSeoMetadata(path){
  const description=event?(local(event.desc)||title):(ru?"Открывайте мероприятия и знакомьтесь с сообществом общежития № 5 Казанского государственного медицинского университета.":"Discover public events and student community at KSMU Hostel 5 in Kazan, Russia.");
  const indexable=!!event&&!eventAction||["/","/events","/calendar","/announcements","/about","/contacts","/volunteer"].includes(path);
  const canonicalRoute=event?eventPath(event):(eventAction?path.replace(/\/(?:register|community)$/,""):path);
- if(event&&!eventAction&&path!==eventPath(event))history.replaceState(null,"",localizedPath(eventPath(event),state.lang));
+ if(event&&!eventAction&&path!==eventPath(event)){const query=routeSearch();history.replaceState(null,"",localizedPath(eventPath(event),state.lang)+(query?"?"+query:""));}
  const canonicalPath=localizedPath(canonicalRoute,state.lang);
  const canonicalUrl=location.origin+(canonicalPath==="/ru/"?"/ru/":canonicalPath==="/"?"/":canonicalPath.replace(/\/+$/,"")+"/");
  document.title=title;
@@ -210,6 +210,18 @@ function updateSeoMetadata(path){
  let canonical=document.querySelector('link[rel="canonical"]');
  if(!canonical){canonical=document.createElement("link");canonical.rel="canonical";document.head.appendChild(canonical);}
  canonical.href=canonicalUrl;
+ if(indexable){
+  const setAlternate=(language,url)=>{
+   let node=document.querySelector('link[rel="alternate"][hreflang="'+language+'"]');
+   if(!node){node=document.createElement("link");node.rel="alternate";node.hreflang=language;document.head.appendChild(node);}
+   node.href=url;
+  };
+  setAlternate("en",location.origin+localizedPath(canonicalRoute,"en")+(canonicalRoute==="/"?"/":""));
+  setAlternate("ru",location.origin+localizedPath(canonicalRoute,"ru")+(canonicalRoute==="/"?"/":""));
+  setAlternate("x-default",location.origin+localizedPath(canonicalRoute,"en")+(canonicalRoute==="/"?"/":""));
+ }else document.querySelectorAll('link[rel="alternate"][hreflang]').forEach(node=>node.remove());
+ setMeta("property","og:image:alt",title);
+ setMeta("property","og:site_name","EventHub — KSMU Hostel 5");
 }
 
 function winterSeasonActive(now){const d=now||new Date();const m=d.getMonth()+1,day=d.getDate();return (m===12&&day>=15)||(m===1&&day<=15);}
