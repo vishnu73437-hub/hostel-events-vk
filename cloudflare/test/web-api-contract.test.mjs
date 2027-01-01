@@ -1761,6 +1761,17 @@ test("Targeted bilingual announcements create private campaigns and a retryable 
   assert.ok(frontend.includes("targetedAnnouncements"));
 });
 
+test("Past events are never presented as upcoming or open for registration", () => {
+  assert.ok(frontend.includes("function eventTimestamp(event)"));
+  assert.ok(frontend.includes("timeZone:zone"));
+  assert.ok(frontend.includes("function eventIsPast(event)"));
+  assert.ok(frontend.includes("const upcoming=events.filter(event=>!!event.event_date&&!eventIsPast(event));"));
+  assert.ok(frontend.includes("const past=eventIsPast(e),status=past?"));
+  assert.ok(frontend.includes('availability==="open"&&!past&&event.registration_open===true'));
+  assert.ok(frontend.includes("if(eventIsPast(e)||e.registration_open!==true)"));
+  assert.ok(frontend.includes("const eventCompleted=eventIsPast(e),canRegister=e.registration_open===true&&!eventCompleted;"));
+});
+
 test("Event Community route is connected to published discussions, comments and polls", () => {
   const routeStart = frontend.lastIndexOf("function renderRoute(path){");
   const routeEnd = frontend.indexOf("function render(){", routeStart);
