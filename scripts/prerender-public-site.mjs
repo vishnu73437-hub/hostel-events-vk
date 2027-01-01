@@ -54,7 +54,7 @@ function filePathForUrl(urlPath) {
 function absoluteUrl(value) {
   if (!value) return "";
   try {
-    const url = new URL(String(value), ORIGIN);
+    const url = new URL(String(value), API_BASE);
     return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
   } catch {
     return "";
@@ -273,7 +273,7 @@ function siteSchema(language, url) {
   return {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "Organization", "@id": ORIGIN + "/#organization", "name": "KSMU Hostel 5 EventHub Community", "url": ORIGIN + "/", "logo": ORIGIN + "/assets/pwa-icon-512.png" },
+      { "@type": "Organization", "@id": ORIGIN + "/#organization", "name": "EventHub", "url": ORIGIN + "/", "logo": ORIGIN + "/assets/pwa-icon-512.png" },
       { "@type": "WebSite", "@id": ORIGIN + "/#website", "name": "EventHub — KSMU Hostel 5", "url": ORIGIN + "/", "inLanguage": language, "publisher": { "@id": ORIGIN + "/#organization" } },
       { "@type": "WebPage", "@id": url + "#webpage", "url": url, "name": language === "ru" ? "События и сообщество общежития № 5 КГМУ" : "KSMU Hostel 5 events and student community", "inLanguage": language, "isPartOf": { "@id": ORIGIN + "/#website" } }
     ]
@@ -366,6 +366,7 @@ function staticMain(language, page, events, announcements) {
 function eventMain(event, language) {
   const ru = language === "ru";
   const title = eventTitle(event, language);
+  const image = absoluteUrl(event.cover_image_url || (Array.isArray(event.media) ? event.media.find(item => item.is_cover)?.url : ""));
   const description = eventDescription(event, language);
   const past = eventIsPast(event);
   const date = dateLabel(event, language);
@@ -379,7 +380,8 @@ function eventMain(event, language) {
     (ru ? "Место" : "Venue") + "</dt><dd>" + escapeHtml(venue) + "</dd><dt>" + (ru ? "Статус" : "Status") +
     "</dt><dd>" + (past ? (ru ? "Мероприятие завершено" : "Event completed") :
       (event.registration_open ? (ru ? "Регистрация открыта" : "Registration open") : (ru ? "Опубликовано" : "Published"))) +
-    "</dd></dl>" + (!past && event.registration_open ? "<p>" + linkFor(registerRoute, ru ? "Перейти к регистрации" : "Continue to registration", "btn btn-primary") + "</p>" : "") +
+    "</dd></dl>" + (image ? '<img src="' + escapeHtml(image) + '" alt="' + escapeHtml(title) + '" loading="lazy" decoding="async" style="max-width:100%;height:auto;border-radius:18px">' : "") +
+    (!past && event.registration_open ? "<p>" + linkFor(registerRoute, ru ? "Перейти к регистрации" : "Continue to registration", "btn btn-primary") + "</p>" : "") +
     "<p>" + linkFor("/events", ru ? "Другие мероприятия" : "More events", "text-link") + "</p></article>";
 }
 function replaceMain(template, content) {
@@ -497,8 +499,7 @@ async function main() {
       "url": new URL(englishUrl, ORIGIN).href, "image": cover ? [eventImage, cover] : [eventImage],
       "inLanguage": "en",
       "eventStatus": eventIsPast(event) ? "https://schema.org/EventCompleted" : "https://schema.org/EventScheduled",
-      "location": { "@type": "Place", "name": event.venue || "KSMU Hostel 5", "address": { "@type": "PostalAddress", "addressLocality": "Kazan", "addressCountry": "RU" } },
-      "organizer": { "@type": "Organization", "name": "KSMU Hostel 5 EventHub Community", "url": ORIGIN + "/" }
+      "location": { "@type": "Place", "name": event.venue || "KSMU Hostel 5", "address": { "@type": "PostalAddress", "addressLocality": "Kazan", "addressCountry": "RU" } }
     };
     if (startDate) eventSchema.startDate = startDate;
     for (const language of ["en", "ru"]) {

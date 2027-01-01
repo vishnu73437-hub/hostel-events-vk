@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const output = await mkdtemp(path.join(os.tmpdir(), "eventhub-seo-"));
 const fixture = { ok: true, events: [
-  { id:42,status:"active",active:1,title_en:"Winter Social",title_ru:"Зимний вечер",description_en:"A public student gathering.",description_ru:"Публичная встреча студентов.",event_date:"2027-01-20",event_time:"18:30",timezone:"Europe/Moscow",venue:"KSMU Hostel 5",registration_open:true,cover_image_url:"",registration_schema:[{name:"must-not-be-rendered"}] },
+  { id:42,status:"active",active:1,title_en:"Winter Social",title_ru:"Зимний вечер",description_en:"A public student gathering.",description_ru:"Публичная встреча студентов.",event_date:"2027-01-20",event_time:"18:30",timezone:"Europe/Moscow",venue:"KSMU Hostel 5",registration_open:true,cover_image_url:"/api/public/event-media/99",media:[{url:"/api/public/event-media/99",is_cover:true}],registration_schema:[{name:"must-not-be-rendered"}] },
   { id:43,status:"archived",active:0,title_en:"Private Draft",description_en:"This must not appear in the public output." }
 ]};
 const server = createServer((request,response)=>{
@@ -48,6 +48,7 @@ try {
   assert.match(event,/"startDate":"2027-01-20T18:30:00\+03:00"/);
   assert.match(event,/<link rel="canonical" href="https:\/\/example.test\/events\/42-winter-social\/">/);
   assert.match(ruEvent,/Зимний вечер/);
+  assert.match(event,/api\/public\/event-media\/99/);
   assert.doesNotMatch(event,/must-not-be-rendered|Private Draft|This must not appear/);
   assert.match(sitemap,/https:\/\/example.test\/events\/42-winter-social\//);
   assert.match(sitemap,/hreflang="ru"/);
