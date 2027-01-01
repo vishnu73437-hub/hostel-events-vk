@@ -115,7 +115,7 @@ function loadWorkspaceData(path){
    await refreshRejectedScans();
    if(navigator.onLine)await flushOfflineScans();
    if(path==="/volunteer/attendance"&&state.volunteerEvents.length){
-    const params=new URLSearchParams(location.hash.split("?")[1]||"");
+    const params=new URLSearchParams(window.eventHubRouteSearch?window.eventHubRouteSearch():(location.hash.split("?")[1]||location.search.slice(1)));
     const eventId=params.get("eventId")||state.volunteerEvents[0].id;
     const a=await workspaceRequest("/api/volunteer/attendance?eventId="+encodeURIComponent(eventId));
     state.volunteerAttendance=a.attendance||[];state.volunteerAttendanceEventId=String(eventId);
@@ -181,7 +181,7 @@ function loadWorkspaceData(path){
    adminAnalytics:async()=>{const p=await workspaceRequest("/api/admin/analytics");state.adminAnalytics=p.analytics||{};},
    announcements:async()=>{const [p,t]=await Promise.all([workspaceRequest("/api/admin/announcements"),workspaceRequest("/api/admin/announcements/targeted")]);state.adminAnnouncements=p.announcements||[];state.targetedAnnouncements=t.announcements||[];},
    adminAttendance:async()=>{
-    const q=new URLSearchParams(location.hash.split("?")[1]||"");
+    const q=new URLSearchParams(window.eventHubRouteSearch?window.eventHubRouteSearch():(location.hash.split("?")[1]||location.search.slice(1)));
     if(q.get("eventId")&&!state.adminAttendanceEventId)state.adminAttendanceEventId=q.get("eventId");
     const params=new URLSearchParams();
     if(state.adminAttendanceEventId)params.set("eventId",state.adminAttendanceEventId);
@@ -541,7 +541,7 @@ function workspaceParticipant(path){
 
 function scannerPage(events,emptyText){
  const scannable=(events||[]).filter(e=>e.status==="active"&&e.active!==0&&!e.archived_at);
- const selectedId=new URLSearchParams(location.hash.split("?")[1]||"").get("eventId")||String(scannable[0]?.id||"");
+ const selectedId=new URLSearchParams(window.eventHubRouteSearch?window.eventHubRouteSearch():(location.hash.split("?")[1]||location.search.slice(1))).get("eventId")||String(scannable[0]?.id||"");
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(!scannable.length||!selected)return pageHead(t("scanner"),t("scanner"),"QR check-in for active events.")+emptyPanel(emptyText||"No active event is available for check-in.");
  const opts=scannable.map(e=>'<option value="'+safeText(e.id)+'" '+(String(e.id)===String(selectedId)?"selected":"")+'>'+safeText(e.title_en||e.name||("Event #"+e.id))+'</option>').join("");
@@ -553,7 +553,7 @@ function scannerPage(events,emptyText){
 function workspaceVolunteer(path){
  const assigned=state.volunteerEvents||[];
  const scannable=assigned.filter(e=>Number(e.scanner_enabled)===1&&e.status==="active"&&e.active!==0&&!e.archived_at);
- const selectedId=new URLSearchParams(location.hash.split("?")[1]||"").get("eventId")||String(scannable[0]?.id||"");
+ const selectedId=new URLSearchParams(window.eventHubRouteSearch?window.eventHubRouteSearch():(location.hash.split("?")[1]||location.search.slice(1))).get("eventId")||String(scannable[0]?.id||"");
  const selected=scannable.find(e=>String(e.id)===String(selectedId))||scannable[0];
  if(path==="/volunteer"){
   const rows=assigned.map(e=>[safeText(state.lang==="ru"?(e.title_ru||e.title_en||e.name):(e.title_en||e.name)),displayDate(e.event_date),safeText(e.event_time||""),safeText(e.venue||"")]);

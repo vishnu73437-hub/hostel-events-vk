@@ -59,7 +59,7 @@ for (const engine of [
       const eventsNavigationLink = page.locator(navigationSelector);
       assert.equal(await eventsNavigationLink.isVisible(), true, engine.name + " " + device.name + ": expected navigation link is not visible");
       await eventsNavigationLink.click();
-      await page.waitForFunction(() => location.hash === "#/events", null, { timeout: 8000 });
+      await page.waitForFunction(() => location.pathname.replace(/\/+$/, "") === "/events" || location.hash === "#/events", null, { timeout: 8000 });
       await page.waitForSelector("#event-results", { timeout: 12000 });
       assert.match(await eventsNavigationLink.getAttribute("class") || "", /\bactive\b/, engine.name + " " + device.name + ": clicked navigation item did not become active");
       const navigationState = await page.evaluate(() => ({

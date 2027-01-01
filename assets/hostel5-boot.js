@@ -26,7 +26,8 @@ window.createHostel5QR = (value) => {
   if (!qrcodeFactory) {
     loadQrCodeLibrary().then(() => {
       // A pass screen may have rendered its placeholder while the library loaded.
-      if (location.hash.includes("/passes") || location.hash.includes("/tickets")) {
+      const activeRoute = location.pathname + location.hash;
+      if (activeRoute.includes("/passes") || activeRoute.includes("/tickets")) {
         window.render?.();
       }
     }).catch(() => {});

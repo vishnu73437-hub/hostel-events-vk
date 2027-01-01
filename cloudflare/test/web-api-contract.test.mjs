@@ -1991,7 +1991,7 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(auth.includes('"admin_invitation"'));
   assert.ok(frontend.includes('data-form="super-admin-invitation"'));
   assert.ok(frontend.includes('data-form="super-admin-invitation-revoke"'));
-  assert.ok(frontend.includes('sessionStorage.setItem("eventhub-return-to",location.hash.slice(1)||"/invite")'), "invitation token must survive the sign-in redirect");
+  assert.ok(frontend.includes('sessionStorage.setItem("eventhub-return-to",currentRouteWithSearch()||"/invite")'), "invitation token must survive the sign-in redirect");
   const returnStart = frontend.indexOf("function consumeReturnTo(){");
   const returnEnd = frontend.indexOf("function saveSessionToken", returnStart);
   assert.ok(returnStart >= 0 && returnEnd > returnStart);
