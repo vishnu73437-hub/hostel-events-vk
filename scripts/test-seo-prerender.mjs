@@ -9,6 +9,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const output = await mkdtemp(path.join(os.tmpdir(), "eventhub-seo-"));
 const fixture = { ok: true, events: [
   { id:42,status:"active",active:1,title_en:"Winter Social",title_ru:"Зимний вечер",description_en:"A public student gathering.",description_ru:"Публичная встреча студентов.",event_date:"2027-01-20",event_time:"18:30",timezone:"Europe/Moscow",venue:"KSMU Hostel 5",registration_open:true,cover_image_url:"/api/public/event-media/99",media:[{url:"/api/public/event-media/99",is_cover:true}],registration_schema:[{name:"must-not-be-rendered"}] },
+  { id:44,status:"active",active:1,title_en:"Winter Mixer",title_ru:"Зимняя встреча",description_en:"A completed student gathering.",description_ru:"Завершённая встреча студентов.",event_date:"2026-12-29",event_time:"18:00",timezone:"Europe/Moscow",venue:"KSMU Hostel 5",registration_open:true },
   { id:43,status:"archived",active:0,title_en:"Private Draft",description_en:"This must not appear in the public output." }
 ]};
 const server = createServer((request,response)=>{
@@ -36,9 +37,18 @@ try {
   const event=await readFile(path.join(output,"events/42-winter-social/index.html"),"utf8");
   const ruEvent=await readFile(path.join(output,"ru/events/42-winter-social/index.html"),"utf8");
   const sitemap=await readFile(path.join(output,"sitemap.xml"),"utf8");
+  const calendar=await readFile(path.join(output,"calendar/index.html"),"utf8");
+  const eventsPage=await readFile(path.join(output,"events/index.html"),"utf8");
+  const pastEvent=await readFile(path.join(output,"events/44-winter-mixer/index.html"),"utf8");
   const social=await readFile(path.join(output,"assets/seo/events/event-42.png"));
   assert.match(home,/KSMU Hostel 5 Events &amp; Student Community/);
   assert.match(home,/Good things happen when we come together\./);
+  assert.doesNotMatch(home,/Winter Mixer/);
+  assert.doesNotMatch(calendar,/Winter Mixer/);
+  assert.match(eventsPage,/Winter Mixer/);
+  assert.match(eventsPage,/Completed/);
+  assert.match(pastEvent,/"eventStatus":"https:\/\/schema.org\/EventCompleted"/);
+  assert.doesNotMatch(pastEvent,/Continue to registration/);
   assert.match(home,/href="\/events\//);
   assert.match(home,/<noscript>[\s\S]*Winter Social[\s\S]*<\/noscript>/);
   assert.match(home,/hreflang="ru"/);
@@ -56,7 +66,8 @@ try {
   assert.match(sitemap,/https:\/\/example.test\/events\/42-winter-social\//);
   assert.match(sitemap,/hreflang="ru"/);
   assert.match(sitemap,/<loc>https:\/\/example\.test\/ru\/events\/42-winter-social\/<\/loc>/);
-  assert.equal((sitemap.match(/<url>/g)||[]).length,16);
+  assert.match(sitemap,/<loc>https:\/\/example\.test\/ru\/events\/44-winter-mixer\/<\/loc>/);
+  assert.equal((sitemap.match(/<url>/g)||[]).length,18);
   assert.equal(social.readUInt32BE(16),1200);
   assert.equal(social.readUInt32BE(20),630);
   console.log("SEO prerender tests passed.");
