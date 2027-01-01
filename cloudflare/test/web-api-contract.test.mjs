@@ -2355,8 +2355,8 @@ test("Global header consolidates account, role links and sign-out into one respo
   assert.ok(header.includes('class="account-menu"'));
   assert.ok(header.includes('data-action="logout"'));
   assert.ok(header.includes('data-action="close-account-menu"'));
-  assert.ok(header.includes('href="#/me/profile"'));
-  assert.ok(header.includes('href="#/me/sessions"'));
+  assert.ok(header.includes('href="/me/profile"'));
+  assert.ok(header.includes('href="/me/sessions"'));
   assert.ok(header.includes('hasWebRole("volunteer")'));
   assert.ok(header.includes('hasWebRole("admin")'));
   assert.ok(!header.includes('roleLinks.join'));
