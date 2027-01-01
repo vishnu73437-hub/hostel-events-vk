@@ -53,6 +53,8 @@ try {
   assert.doesNotMatch(event,/must-not-be-rendered|Private Draft|This must not appear/);
   assert.match(sitemap,/https:\/\/example.test\/events\/42-winter-social\//);
   assert.match(sitemap,/hreflang="ru"/);
+  assert.match(sitemap,/<loc>https:\/\/example\.test\/ru\/events\/42-winter-social\/<\/loc>/);
+  assert.equal((sitemap.match(/<url>/g)||[]).length,16);
   assert.equal(social.readUInt32BE(16),1200);
   assert.equal(social.readUInt32BE(20),630);
   console.log("SEO prerender tests passed.");

@@ -406,12 +406,16 @@ async function writePage(template, route, language, title, description, body, im
   await writeFile(destination, html, "utf8");
 }
 function sitemapXml(entries, buildDate) {
-  const urls = entries.map(entry => {
-    const alternates = '<xhtml:link rel="alternate" hreflang="en" href="' + escapeHtml(new URL(entry.routeUrl, ORIGIN).href) + '"/>' +
-      '<xhtml:link rel="alternate" hreflang="ru" href="' + escapeHtml(new URL(entry.ruUrl, ORIGIN).href) + '"/>' +
-      '<xhtml:link rel="alternate" hreflang="x-default" href="' + escapeHtml(new URL(entry.routeUrl, ORIGIN).href) + '"/>';
-    return "<url><loc>" + escapeHtml(new URL(entry.routeUrl, ORIGIN).href) + "</loc><lastmod>" + buildDate +
-      "</lastmod><changefreq>" + entry.changefreq + "</changefreq><priority>" + entry.priority + "</priority>" + alternates + "</url>";
+  const urls = entries.flatMap(entry => {
+    const englishUrl = new URL(entry.routeUrl, ORIGIN).href;
+    const russianUrl = new URL(entry.ruUrl, ORIGIN).href;
+    const alternates = '<xhtml:link rel="alternate" hreflang="en" href="' + escapeHtml(englishUrl) + '"/>' +
+      '<xhtml:link rel="alternate" hreflang="ru" href="' + escapeHtml(russianUrl) + '"/>' +
+      '<xhtml:link rel="alternate" hreflang="x-default" href="' + escapeHtml(englishUrl) + '"/>';
+    return [englishUrl, russianUrl].map(pageUrl =>
+      "<url><loc>" + escapeHtml(pageUrl) + "</loc><lastmod>" + buildDate +
+      "</lastmod><changefreq>" + entry.changefreq + "</changefreq><priority>" + entry.priority + "</priority>" + alternates + "</url>"
+    );
   }).join("\n");
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' +
