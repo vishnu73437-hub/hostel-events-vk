@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const output = await mkdtemp(path.join(os.tmpdir(), "eventhub-seo-"));
@@ -21,8 +21,14 @@ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 try {
   const address=server.address(); await mkdir(output,{recursive:true});
   await writeFile(path.join(output,"index.html"),await readFile(path.join(root,"index.html"),"utf8"),"utf8");
-  const run=spawnSync(process.execPath,[path.join(root,"scripts/prerender-public-site.mjs"),"--output",output],{
-    encoding:"utf8",env:{...process.env,EVENTHUB_API_BASE_URL:"http://127.0.0.1:"+address.port,EVENTHUB_SITE_ORIGIN:"https://example.test",EVENTHUB_SEO_OUTPUT_DIR:output}
+  const run=await new Promise((resolve,reject)=>{
+    const child=spawn(process.execPath,[path.join(root,"scripts/prerender-public-site.mjs"),"--output",output],{
+      env:{...process.env,EVENTHUB_API_BASE_URL:"http://127.0.0.1:"+address.port,EVENTHUB_SITE_ORIGIN:"https://example.test",EVENTHUB_SEO_OUTPUT_DIR:output}
+    });
+    let stdout="",stderr="";
+    child.stdout.setEncoding("utf8");child.stderr.setEncoding("utf8");
+    child.stdout.on("data",chunk=>stdout+=chunk);child.stderr.on("data",chunk=>stderr+=chunk);
+    child.on("error",reject);child.on("close",status=>resolve({status,stdout,stderr}));
   });
   assert.equal(run.status,0,run.stderr||run.stdout);
   const home=await readFile(path.join(output,"index.html"),"utf8");
@@ -49,6 +55,6 @@ try {
   assert.equal(social.readUInt32BE(20),630);
   console.log("SEO prerender tests passed.");
 } finally {
-  await new Promise(resolve=>server.close(resolve));
+  await new Promise(resolve=>{server.close(resolve);server.closeAllConnections?.();});
   await rm(output,{recursive:true,force:true});
 }
