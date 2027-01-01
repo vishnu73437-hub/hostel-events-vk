@@ -753,7 +753,7 @@ test("My passes upgrades cover direct links, full-screen QR, validity, actions, 
   assert.ok(api.includes('Only a Super Admin can upload global pass style images.'));
   assert.ok(api.includes('notificationType==="registration_pass_reissued"?"/me/pass/"+encodeURIComponent(registrationId)'));
   const passBlock=frontend.slice(frontend.indexOf('if(path==="/me/pass"||path.startsWith("/me/pass/")){'),frontend.indexOf('if(path==="/me/profile")',frontend.indexOf('if(path==="/me/pass"||path.startsWith("/me/pass/")){')));
-  assert.ok(passBlock.includes('href="#/me/pass"'));
+  assert.ok(passBlock.includes('href="/me/pass"'));
   assert.ok(frontend.includes('if(path==="/me/pass"||path.startsWith("/me/pass/")){'));
   assert.ok(frontend.includes('if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");'));
   assert.ok(frontend.includes('data-route="/me/pass/\'+safeText(next.id)+\'"'));
