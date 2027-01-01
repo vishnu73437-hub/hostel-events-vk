@@ -209,7 +209,7 @@ function makeSocialPng(title, subtitle) {
   rect(86, 100, 8, 390, [94, 224, 232, 255]);
   rect(125, 102, 110, 8, [94, 224, 232, 255]);
   drawText("EVENTHUB", 125, 145, 12, [245, 249, 252, 255], 18);
-  drawText(title || "KSMU HOSTEL 5", 125, 275, 6, [116, 229, 235, 255], 34);
+  drawText(title || "KSMU HOSTEL 5", 125, 275, 5, [116, 229, 235, 255], 34);
   drawText(subtitle || "EVENTS AND COMMUNITY", 125, 355, 4, [240, 244, 248, 255], 48);
   rect(125, 440, 390, 2, [94, 224, 232, 180]);
   drawText("KAZAN - RUSSIA", 125, 475, 3, [180, 202, 216, 255], 34);

@@ -11,7 +11,8 @@
       var path = location.pathname.replace(/\/+$/, "") || "/";
       var appRoutes = /^\/(?:ru\/)?(?:me(?:\/|$)|admin(?:\/|$)|volunteer\/(?:scan|attendance)(?:\/|$)|login(?:\/|$)|signup(?:\/|$)|forgot-password(?:\/|$)|reset-password(?:\/|$)|verify-email(?:\/|$)|invite(?:\/|$)|system(?:\/|$)|verify(?:\/|$))/;
       var eventAction = /^\/(?:ru\/)?events\/[^/]+\/(?:register|community)$/;
-      if (appRoutes.test(path) || eventAction.test(path)) {
+      var legacyEvent = /^\/(?:ru\/)?events\/\d+$/;
+      if (appRoutes.test(path) || eventAction.test(path) || legacyEvent.test(path)) {
         location.replace("/#" + location.pathname + location.search);
       }
     })();

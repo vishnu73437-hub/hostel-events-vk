@@ -176,8 +176,8 @@ function eventIdFromRoute(path){
  return (segment.match(/^\d+/)||[])[0]||segment;
 }
 function updateSeoMetadata(path){
- const eventRoute=path.startsWith("/events/")&&!/\/(?:register|community)$/.test(path);
- const event=eventRoute?eventById(eventIdFromRoute(path)):null,ru=state.lang==="ru";
+ const eventAction=/\/(?:register|community)$/.test(path);
+ const event=path.startsWith("/events/")?eventById(eventIdFromRoute(path)):null,ru=state.lang==="ru";
  const titleMap=ru?{
   "/":"События и сообщество общежития № 5 КГМУ","/events":"Мероприятия общежития № 5 КГМУ — EventHub",
   "/calendar":"Календарь мероприятий общежития № 5 КГМУ","/about":"Об EventHub — общежитие № 5 КГМУ",
@@ -193,7 +193,8 @@ function updateSeoMetadata(path){
  const description=event?(local(event.desc)||title):(ru?"Открывайте мероприятия и знакомьтесь с сообществом общежития № 5 Казанского государственного медицинского университета.":"Discover public events and student community at KSMU Hostel 5 in Kazan, Russia.");
  const eventAction=/\/(?:register|community)$/.test(path);
  const indexable=!!event&&!eventAction||["/","/events","/calendar","/announcements","/about","/contacts","/volunteer"].includes(path);
- const canonicalRoute=eventAction?path.replace(/\/(?:register|community)$/,""):path;
+ const canonicalRoute=event?eventPath(event):(eventAction?path.replace(/\/(?:register|community)$/,""):path);
+ if(event&&!eventAction&&path!==eventPath(event))history.replaceState(null,"",localizedPath(eventPath(event),state.lang));
  const canonicalPath=localizedPath(canonicalRoute,state.lang);
  const canonicalUrl=location.origin+(canonicalPath==="/ru/"?"/ru/":canonicalPath==="/"?"/":canonicalPath.replace(/\/+$/,"")+"/");
  document.title=title;
@@ -566,7 +567,7 @@ document.addEventListener("click",async ev=>{
  if(action==="email-template-publish"){if(!confirm("Publish this bilingual email template version?"))return;await apiRequest("/api/admin/email-templates/"+encodeURIComponent(actionEl.dataset.id)+"/publish",{method:"POST",body:{}});state.workspaceLoaded.emailTemplates=false;loadWorkspaceData("/admin/email-templates");render();toast("Email template published.");return;}
  if(action==="event-media-delete"){const item=state.adminEventMedia.find(x=>x.id===actionEl.dataset.id);if(!item||!confirm("Remove this event photo?"))return;await apiRequest("/api/admin/event-media/"+encodeURIComponent(item.id),{method:"DELETE"});state.workspaceLoaded.adminMedia=false;loadWorkspaceData("/admin/media");render();toast("Event photo removed.");return;}
 
- if(action==="register-event"){const eventId=actionEl.dataset.id;if(!sessionToken()){try{sessionStorage.setItem("eventhub-return-to","/events/"+eventId+"/register");}catch{}go("/login");render();}else go("/events/"+eventId+"/register");return;}
+ if(action==="register-event"){const eventId=actionEl.dataset.id,event=eventById(eventId),route=event?eventPath(event):"/events/"+eventId;if(!sessionToken()){try{sessionStorage.setItem("eventhub-return-to",route+"/register");}catch{}go("/login");render();}else go(route+"/register");return;}
  if(action==="category-go"){state.category=actionEl.dataset.category;state.query="";go("/events");return;}
  if(action==="filter-category"){state.category=actionEl.dataset.category;render();return;}
  if(action==="clear-filters"){state.category="All";state.query="";state.eventDateFilter="all";state.eventAvailabilityFilter="all";render();return;}
@@ -779,7 +780,7 @@ function renderCommunity(eventId){
    model.polls=polls.polls||[];
    model.pollResults=results.polls||[];
   }).catch(error=>{model.error=error.message||"Community content could not be loaded.";})
-   .finally(()=>{model.loading=false;if(currentRoute()==="/events/"+key+"/community")render();});
+   .finally(()=>{model.loading=false;if(currentRoute()===eventPath(event)+"/community")render();});
  }
  const title=local(event.name),en=state.lang!=="ru";
  if(model.loading)return pageShell(pageHead(t("community").toUpperCase(),title,en?"Event discussions, comments and polls.":"Обсуждения, комментарии и опросы мероприятия.")+emptyPanel(en?"Loading the event community…":"Загрузка сообщества мероприятия…"));
@@ -805,7 +806,7 @@ function renderCommunity(eventId){
   return '<article class="glass panel"><div class="panel-head"><div><h3>'+safeText(poll.question)+'</h3><span class="tiny">'+(poll.closes_at?(en?"Closes ":"Закрывается ")+displayDateTime(poll.closes_at):(en?"Open poll":"Открытый опрос"))+'</span></div><span class="badge">'+total+' '+(en?"votes":"голосов")+'</span></div><div class="stack">'+optionRows+'</div>'+voteForm+'</article>';
  }).join("");
  const createDiscussion=state.account?'<section class="glass panel"><h3>'+(en?"Start a discussion":"Начать обсуждение")+'</h3><form class="stack" data-form="community-discussion"><input type="hidden" name="eventId" value="'+safeText(key)+'"><div class="field"><label>'+(en?"Discussion title":"Тема обсуждения")+'</label><input class="input" name="title" minlength="3" maxlength="160" required></div><div class="field"><label>'+(en?"Message":"Сообщение")+'</label><textarea class="textarea" name="body" rows="4" minlength="2" maxlength="5000" required></textarea></div><button class="btn btn-primary" type="submit">'+(en?"Publish discussion":"Опубликовать обсуждение")+'</button></form></section>':'<section class="notice">'+(en?"Sign in to start a discussion or comment.":"Войдите, чтобы начать обсуждение или комментировать.")+' <a class="text-link" href="/login" data-route="/login">'+(en?"Sign in":"Войти")+'</a></section>';
- return pageShell('<div class="panel-head"><a class="text-link" href="/events/'+safeText(key)+'" data-route="/events/'+safeText(key)+'">← '+safeText(en?"Back to event":"К мероприятию")+'</a><a class="text-link" href="/events" data-route="/events">'+safeText(t("backEvents"))+'</a></div>'+pageHead(t("community").toUpperCase(),title,en?"Meet attendees, discuss the event and take part in polls.":"Общайтесь с участниками, обсуждайте мероприятие и участвуйте в опросах.")+'<div class="stack">'+createDiscussion+'<section class="stack"><h3>'+(en?"Event polls":"Опросы мероприятия")+'</h3>'+(polls||emptyPanel(en?"There are no active polls for this event.":"Для этого мероприятия пока нет активных опросов."))+'</section><section class="stack"><h3>'+(en?"Discussions":"Обсуждения")+'</h3>'+(discussions||emptyPanel(en?"No discussions have been started yet.":"Обсуждений пока нет."))+'</section></div>');
+ return pageShell('<div class="panel-head"><a class="text-link" href="'+localizedPath(eventPath(event))+'" data-route="'+eventPath(event)+'">← '+safeText(en?"Back to event":"К мероприятию")+'</a><a class="text-link" href="/events" data-route="/events">'+safeText(t("backEvents"))+'</a></div>'+pageHead(t("community").toUpperCase(),title,en?"Meet attendees, discuss the event and take part in polls.":"Общайтесь с участниками, обсуждайте мероприятие и участвуйте в опросах.")+'<div class="stack">'+createDiscussion+'<section class="stack"><h3>'+(en?"Event polls":"Опросы мероприятия")+'</h3>'+(polls||emptyPanel(en?"There are no active polls for this event.":"Для этого мероприятия пока нет активных опросов."))+'</section><section class="stack"><h3>'+(en?"Discussions":"Обсуждения")+'</h3>'+(discussions||emptyPanel(en?"No discussions have been started yet.":"Обсуждений пока нет."))+'</section></div>');
 }
 
 /* Workspace module loader. Workspace, admin and pass screens live in a separate
@@ -1885,7 +1886,7 @@ function publicFeedbackSection(eventId){
   item={loading:true,error:"",summary:null,feedback:[]};state.publicFeedback[key]=item;
   const loadFeedback=()=>{apiRequest("/api/public/events/"+encodeURIComponent(key)+"/feedback").then(result=>{item.summary=result.summary||{responses:0,average_rating:null};item.feedback=result.feedback||[];})
    .catch(error=>{item.error=error.message||"Public reviews could not be loaded.";})
-   .finally(()=>{item.loading=false;if(currentRoute()==="/events/"+key)render();});};
+   .finally(()=>{item.loading=false;if(currentRoute()===eventPath(eventById(key)))render();});};
   if(typeof window.requestIdleCallback==="function")window.requestIdleCallback(loadFeedback,{timeout:1500});
   else window.setTimeout(loadFeedback,0);
  }
@@ -1914,7 +1915,7 @@ function loadRegistrationCatalog(eventId){
  Promise.all([apiRequest("/api/public/events/"+encodeURIComponent(key)+"/sessions"),apiRequest("/api/public/events/"+encodeURIComponent(key)+"/tickets")])
  .then(([sessions,tickets])=>{item.sessions=sessions.sessions||[];item.tickets=tickets.tickets||[];})
  .catch(error=>{item.error=error.message||"Ticket options could not be loaded.";})
- .finally(()=>{item.loading=false;if(currentRoute()==="/events/"+key+"/register")render();});
+ .finally(()=>{item.loading=false;if(currentRoute()===eventPath(eventById(key))+"/register")render();});
  return item;
 }
 function registrationTicketPrice(ticket){
@@ -1925,10 +1926,10 @@ function renderRegistration(id){
  const e=eventById(id||state.selectedEvent);
  if(!e)return pageShell(emptyPanel("This event is not currently published."));
  if(!state.account){
-  try{sessionStorage.setItem("eventhub-return-to","/events/"+e.id+"/register");}catch{}
+  try{sessionStorage.setItem("eventhub-return-to",eventPath(e)+"/register");}catch{}
   return pageShell('<div class="glass panel" style="max-width:620px;margin:35px auto"><h2>Sign in to register</h2><p class="muted">Create or sign in to an EventHub account, then return to this registration form.</p><a class="btn btn-primary" href="/login" data-route="/login">Sign in</a></div>');
  }
- if(e.registration_open!==true)return pageShell(pageHead(t("register"),"Registration closed","Registration for this event is currently closed.")+'<a class="btn btn-ghost" href="/events/'+safeText(e.id)+'" data-route="/events/'+safeText(e.id)+'">Back to event</a>');
+ if(e.registration_open!==true)return pageShell(pageHead(t("register"),"Registration closed","Registration for this event is currently closed.")+'<a class="btn btn-ghost" href="'+localizedPath(eventPath(e))+'" data-route="'+eventPath(e)+'">Back to event</a>');
  const catalog=loadRegistrationCatalog(e.id);
  const schema=Array.isArray(e.registration_schema)?e.registration_schema:[];
  const fields=schema.length?schema.map(field=>{
