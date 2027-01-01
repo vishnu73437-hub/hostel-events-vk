@@ -1,4 +1,17 @@
 User-agent: *
 Allow: /
 
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /invite
+Disallow: /me
+Disallow: /admin
+Disallow: /volunteer/scan
+Disallow: /volunteer/attendance
+Disallow: /system
+Disallow: /verify
+
 Sitemap: https://ksmuhostel5.cc.cd/sitemap.xml

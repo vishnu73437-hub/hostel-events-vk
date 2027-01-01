@@ -7,6 +7,10 @@ on:
       - main
     paths:
       - "index.html"
+      - "404.html"
+      - "robots.txt"
+      - "sitemap.xml"
+      - "_headers"
       - "assets/**"
       - "src/frontend/**"
       - "package.json"
@@ -45,17 +49,19 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
+      - name: Build frontend assets and run SEO prerender tests
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check:frontend
+          npm run build:frontend
+          npm run test:seo
+
       - name: Validate Worker syntax and run all contract/security tests
         working-directory: cloudflare
         run: |
+          npm ci --no-audit --no-fund
           npm run check
           npm test
-      - name: Verify minified frontend assets match source
-        run: |
-          npm ci --no-audit --no-fund
-          npm run build:frontend
-          git diff --exit-code -- assets/hostel5.js assets/hostel5-workspace.js assets/hostel5.css assets/hostel5-workspace.css
-
   build:
     needs: validate
     runs-on: ubuntu-latest
@@ -79,55 +85,10 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
 
-      - name: Validate frontend modules and prepare approved photography
+      - name: Build static site with bilingual SEO pages
         run: |
-          node --check assets/hostel5.js
-          node --check assets/hostel5-workspace.js
-          node --check assets/qrcode.mjs
-          node --check scripts/prepare-approved-building-photo.mjs
-          node --check scripts/generate-pwa-icons.mjs
-          node scripts/prepare-approved-building-photo.mjs
-
-      - name: Build static site
-        run: |
-          rm -rf _site
-          mkdir -p _site
-          cp index.html _site/
-          cp service-worker.js _site/
-          cp -R assets _site/assets
-          node scripts/generate-pwa-icons.mjs _site/assets
-          rm -f _site/assets/approved-building-photo.part-*.b64
-          if [ -d images ]; then cp -R images _site/images; fi
-          if [ -f site.webmanifest ]; then cp site.webmanifest _site/; fi
-          if [ -f CNAME ]; then cp CNAME _site/; fi
-          cp robots.txt _site/
-          cp sitemap.xml _site/
-          cp 404.html _site/
-          cp offline.html _site/
-          cp privacy.html _site/
-          cp terms.html _site/
-          cp _headers _site/
-          touch _site/.nojekyll
-          test -s _site/index.html
-          test -s _site/service-worker.js
-          test -s _site/site.webmanifest
-          test -s _site/robots.txt
-          test -s _site/sitemap.xml
-          test -s _site/404.html
-          test -s _site/offline.html
-          test -s _site/privacy.html
-          test -s _site/terms.html
-          test -s _site/_headers
-          test -s _site/assets/pwa-icon-180.png
-          test -s _site/assets/pwa-icon-192.png
-          test -s _site/assets/pwa-icon-512.png
-          test -s _site/assets/jsQR.js
-          test -s _site/assets/hostel5.js
-          test -s _site/assets/hostel5-workspace.js
-          test -s _site/assets/hostel5.css
-          test -s _site/assets/hostel5-workspace.css
-          test -s _site/assets/qrcode.mjs
-          test -s _site/assets/hostel5-building.webp
+          npm ci --no-audit --no-fund
+          bash scripts/build-static-site.sh
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
@@ -152,47 +113,10 @@ jobs:
       - name: Install Chromium and WebKit
         working-directory: cloudflare
         run: npx playwright install --with-deps chromium webkit
-      - name: Prepare the approved Hostel 5 building photograph
-        run: node scripts/prepare-approved-building-photo.mjs
-      - name: Assemble the production static artifact for browser testing
+      - name: Build static artifact for browser testing
         run: |
-          rm -rf _site
-          mkdir -p _site
-          cp index.html _site/
-          cp service-worker.js _site/
-          cp -R assets _site/assets
-          node scripts/generate-pwa-icons.mjs _site/assets
-          rm -f _site/assets/approved-building-photo.part-*.b64
-          if [ -d images ]; then cp -R images _site/images; fi
-          if [ -f site.webmanifest ]; then cp site.webmanifest _site/; fi
-          if [ -f CNAME ]; then cp CNAME _site/; fi
-          cp robots.txt _site/
-          cp sitemap.xml _site/
-          cp 404.html _site/
-          cp offline.html _site/
-          cp privacy.html _site/
-          cp terms.html _site/
-          cp _headers _site/
-          touch _site/.nojekyll
-          test -s _site/index.html
-          test -s _site/service-worker.js
-          test -s _site/site.webmanifest
-          test -s _site/robots.txt
-          test -s _site/sitemap.xml
-          test -s _site/404.html
-          test -s _site/offline.html
-          test -s _site/privacy.html
-          test -s _site/terms.html
-          test -s _site/_headers
-          test -s _site/assets/pwa-icon-180.png
-          test -s _site/assets/pwa-icon-192.png
-          test -s _site/assets/pwa-icon-512.png
-          test -s _site/assets/jsQR.js
-          test -s _site/assets/hostel5.js
-          test -s _site/assets/hostel5-workspace.js
-          test -s _site/assets/hostel5.css
-          test -s _site/assets/hostel5-workspace.css
-          test -s _site/assets/hostel5-building.webp
+          npm ci --no-audit --no-fund
+          bash scripts/build-static-site.sh
       - name: Serve the production static artifact
         run: |
           python3 -m http.server 4173 --bind 127.0.0.1 --directory _site >/tmp/eventhub-pages.log 2>&1 &
@@ -240,6 +164,13 @@ jobs:
           grep -q 'name="referrer" content="strict-origin-when-cross-origin"' /tmp/eventhub.html
           grep -q 'assets/hostel5-boot.js' /tmp/eventhub.html
           grep -q 'rel="canonical" href="https://ksmuhostel5.cc.cd/"' /tmp/eventhub.html
+          grep -q 'KSMU Hostel 5 Events &amp; Student Community' /tmp/eventhub.html
+          curl --fail --silent --show-error https://ksmuhostel5.cc.cd/events/ -o /tmp/eventhub-events.html
+          grep -q 'Events at KSMU Hostel 5' /tmp/eventhub-events.html
+          curl --fail --silent --show-error https://ksmuhostel5.cc.cd/ru/ -o /tmp/eventhub-ru.html
+          grep -q 'lang="ru"' /tmp/eventhub-ru.html
+          curl --fail --silent --show-error https://ksmuhostel5.cc.cd/assets/seo/eventhub-social-card.png -o /tmp/eventhub-social.png
+          file /tmp/eventhub-social.png | grep -q '1200 x 630'
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/assets/hostel5-boot.js -o /tmp/eventhub-boot.js
           for seo_file in robots.txt sitemap.xml 404.html privacy.html terms.html; do curl --fail --silent --show-error "https://ksmuhostel5.cc.cd/$seo_file" -o "/tmp/$seo_file"; done
           curl --fail --silent --show-error https://ksmuhostel5.cc.cd/service-worker.js -o /tmp/eventhub-sw.js

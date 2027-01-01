@@ -229,18 +229,18 @@ function makeSocialPng(title, subtitle) {
   ]);
 }
 function setMeta(html, attr, name, content) {
-  const expression = new RegExp('<meta\\\\s+' + attr + '=["\\\\x27]' + name + '["\\\\x27][^>]*>', "i");
+  const expression = new RegExp('<meta\\s+' + attr + '=["\\x27]' + name + '["\\x27][^>]*>', "i");
   const tag = '<meta ' + attr + '="' + name + '" content="' + escapeHtml(content) + '">';
   return expression.test(html) ? html.replace(expression, tag) : html.replace("</head>", "  " + tag + "\\n</head>");
 }
 function setLink(html, rel, href) {
-  const expression = new RegExp('<link\\\\s+[^>]*rel=["\\\\x27]' + rel + '["\\\\x27][^>]*>', "i");
+  const expression = new RegExp('<link\\s+[^>]*rel=["\\x27]' + rel + '["\\x27][^>]*>', "i");
   const tag = '<link rel="' + rel + '" href="' + escapeHtml(href) + '">';
   return expression.test(html) ? html.replace(expression, tag) : html.replace("</head>", "  " + tag + "\\n</head>");
 }
 function setHead(template, options) {
-  let html = template.replace(/<html\\b([^>]*)>/i, '<html$1 lang="' + options.language + '">');
-  html = html.replace(/<title>[\\s\\S]*?<\\/title>/i, "<title>" + escapeHtml(options.title) + "</title>");
+  let html = template.replace(/<html\b[^>]*>/i, '<html lang="' + options.language + '">');
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, "<title>" + escapeHtml(options.title) + "</title>");
   html = setMeta(html, "name", "description", options.description);
   html = setMeta(html, "name", "robots", "index,follow,max-image-preview:large");
   html = setMeta(html, "property", "og:title", options.title);
@@ -258,14 +258,14 @@ function setHead(template, options) {
   html = setMeta(html, "name", "twitter:description", options.description);
   html = setMeta(html, "name", "twitter:image", options.image);
   html = setLink(html, "canonical", options.canonical);
-  html = html.replace(/\\s*<link\\b[^>]*rel=["\\x27]alternate["\\x27][^>]*hreflang=["\\x27][^"\\x27]+["\\x27][^>]*>/gi, "");
+  html = html.replace(/\s*<link\b[^>]*rel=["\x27]alternate["\x27][^>]*hreflang=["\x27][^"\x27]+["\x27][^>]*>/gi, "");
   const alternates = [
     '<link rel="alternate" hreflang="en" href="' + escapeHtml(options.englishUrl) + '">',
     '<link rel="alternate" hreflang="ru" href="' + escapeHtml(options.russianUrl) + '">',
     '<link rel="alternate" hreflang="x-default" href="' + escapeHtml(options.englishUrl) + '">'
   ].join("\\n  ");
   html = html.replace("</head>", "  " + alternates + "\\n</head>");
-  html = html.replace(/<script type="application\\/ld\\+json">[\\s\\S]*?<\\/script>/i,
+  html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/i,
     '<script type="application/ld+json">' + safeJson(options.schema) + "</script>");
   return html;
 }
@@ -313,7 +313,7 @@ function staticMain(language, page, events, announcements) {
   let content = "";
   if (page === "home") {
     content = '<section class="container section seo-intro"><p class="eyebrow">' + (ru ? "ОБЩЕЖИТИЕ № 5 КГМУ · КАЗАНЬ" : "KSMU HOSTEL 5 · KAZAN") +
-      '</p><h1>' + (ru ? "События и студенческое сообщество общежития № 5 КГМУ" : "KSMU Hostel 5 Events & Student Community") +
+      '</p><h1>' + (ru ? "События и студенческое сообщество общежития № 5 КГМУ" : "KSMU Hostel 5 Events &amp; Student Community") +
       '</h1><p class="lead">' + (ru
         ? "Открывайте мероприятия, знакомьтесь с соседями и находите новые интересы в сообществе общежития № 5 Казанского государственного медицинского университета."
         : "Discover events, meet your neighbours and find shared interests in the Hostel 5 community at Kazan State Medical University.") +
