@@ -9,6 +9,7 @@ Disallow: /verify-email
 Disallow: /invite
 Disallow: /me
 Disallow: /admin
+Disallow: /organizer
 Disallow: /volunteer/scan
 Disallow: /volunteer/attendance
 Disallow: /system

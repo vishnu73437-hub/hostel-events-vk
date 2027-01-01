@@ -9,7 +9,7 @@
   <script>
     (function () {
       var path = location.pathname.replace(/\/+$/, "") || "/";
-      var appRoutes = /^\/(?:ru\/)?(?:me(?:\/|$)|admin(?:\/|$)|volunteer\/(?:scan|attendance)(?:\/|$)|login(?:\/|$)|signup(?:\/|$)|forgot-password(?:\/|$)|reset-password(?:\/|$)|verify-email(?:\/|$)|invite(?:\/|$)|system(?:\/|$)|verify(?:\/|$))/;
+      var appRoutes = /^\/(?:ru\/)?(?:me(?:\/|$)|admin(?:\/|$)|organizer(?:\/|$)|volunteer\/.+|help(?:\/|$)|terms(?:\/|$)|privacy(?:\/|$)|login(?:\/|$)|signup(?:\/|$)|forgot-password(?:\/|$)|reset-password(?:\/|$)|verify-email(?:\/|$)|invite(?:\/|$)|system(?:\/|$)|verify(?:\/|$))/;
       var eventAction = /^\/(?:ru\/)?events\/[^/]+\/(?:register|community)$/;
       var legacyEvent = /^\/(?:ru\/)?events\/\d+$/;
       if (appRoutes.test(path) || eventAction.test(path) || legacyEvent.test(path)) {
