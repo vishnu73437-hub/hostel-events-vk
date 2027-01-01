@@ -1766,7 +1766,7 @@ test("Event Community route is connected to published discussions, comments and 
   const routeEnd = frontend.indexOf("function render(){", routeStart);
   const route = frontend.slice(routeStart, routeEnd);
   assert.ok(route.includes('path.endsWith("/community")'));
-  assert.ok(route.includes("renderCommunity(path.split(\"/\")[2])"));
+  assert.ok(route.includes("renderCommunity(eventIdFromRoute(path))"));
   const communityStart = frontend.lastIndexOf("function renderCommunity(eventId){");
   const communityEnd = frontend.indexOf("function renderRoute(path){", communityStart);
   const community = frontend.slice(communityStart, communityEnd);

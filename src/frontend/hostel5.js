@@ -126,6 +126,7 @@ function localizedPath(path,language=state.lang){
  return pathname+query;
 }
 window.eventHubRouteSearch=routeSearch;
+window.eventHubLocalizedPath=localizedPath;
 function isPublicRoute(path){const value=String(path||currentRoute()).split("?")[0]||"/";return ["/","/events","/calendar","/announcements","/about","/help","/terms","/privacy","/contacts","/volunteer","/login","/signup","/forgot-password","/reset-password","/verify-email","/invite"].includes(value)||value.startsWith("/events/")||value.startsWith("/verify/")||value.startsWith("/system/");}
 function go(path){ history.pushState(null,"",localizedPath(path));render(); }
 function savePref(key,value){ try{localStorage.setItem(key,value);}catch{} }
