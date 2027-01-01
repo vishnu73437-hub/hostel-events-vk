@@ -395,7 +395,7 @@ async function writePage(template, route, language, title, description, body, im
   const mainHtml = replaceMain(template, body);
   const noScriptHtml = '<noscript><div style="position:fixed;inset:0;z-index:100000;overflow:auto;background:#101827;color:#f5f8fb;padding:28px;font:16px/1.6 system-ui,sans-serif"><div style="max-width:1080px;margin:0 auto">' +
     body + '<p>EventHub needs JavaScript for interactive registration and sign-in. Public event information and navigation remain available above.</p></div></div></noscript>';
-  const withNoScript = mainHtml.replace(/<noscript>[\\s\\S]*?<\\/noscript>/i, noScriptHtml);
+  const withNoScript = mainHtml.replace(/<noscript>[\s\S]*?<\/noscript>/i, noScriptHtml);
   const html = setHead(withNoScript, {
     language, title, description, canonical: pageUrl, image,
     imageAlt: language === "ru" ? "EventHub — мероприятия общежития № 5 КГМУ" : "EventHub — KSMU Hostel 5 events",

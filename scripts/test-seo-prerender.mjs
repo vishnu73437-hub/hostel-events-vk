@@ -39,7 +39,7 @@ try {
   const social=await readFile(path.join(output,"assets/seo/events/event-42.png"));
   assert.match(home,/KSMU Hostel 5 Events &amp; Student Community/);
   assert.match(home,/href="\/events\//);
-  assert.match(home,/<noscript>[\\s\\S]*Winter Social[\\s\\S]*<\\/noscript>/);
+  assert.match(home,/<noscript>[\s\S]*Winter Social[\s\S]*<\/noscript>/);
   assert.match(home,/hreflang="ru"/);
   assert.match(ruHome,/<html lang="ru">/);
   assert.match(ruHome,/События и студенческое сообщество/);
