@@ -38,11 +38,13 @@ try {
   const sitemap=await readFile(path.join(output,"sitemap.xml"),"utf8");
   const social=await readFile(path.join(output,"assets/seo/events/event-42.png"));
   assert.match(home,/KSMU Hostel 5 Events &amp; Student Community/);
+  assert.match(home,/Good things happen when we come together\./);
   assert.match(home,/href="\/events\//);
   assert.match(home,/<noscript>[\s\S]*Winter Social[\s\S]*<\/noscript>/);
   assert.match(home,/hreflang="ru"/);
   assert.match(ruHome,/<html lang="ru">/);
   assert.match(ruHome,/События и студенческое сообщество/);
+  assert.match(ruHome,/Лучшее случается, когда мы вместе/);
   assert.match(event,/<title>Winter Social — KSMU Hostel 5 \| EventHub<\/title>/);
   assert.match(event,/"@type":"Event"/);
   assert.match(event,/"eventStatus":"https:\/\/schema.org\/EventScheduled"/);

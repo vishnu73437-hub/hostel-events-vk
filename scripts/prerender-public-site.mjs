@@ -314,7 +314,7 @@ function staticMain(language, page, events, announcements) {
   if (page === "home") {
     content = '<section class="container section seo-intro"><p class="eyebrow">' + (ru ? "ОБЩЕЖИТИЕ № 5 КГМУ · КАЗАНЬ" : "KSMU HOSTEL 5 · KAZAN") +
       '</p><h1>' + (ru ? "События и студенческое сообщество общежития № 5 КГМУ" : "KSMU Hostel 5 Events &amp; Student Community") +
-      '</h1><p class="lead">' + (ru
+      '</h1><p class="seo-tagline">' + (ru ? "Лучшее случается, когда мы вместе." : "Good things happen when we come together.") + '</p><p class="lead">' + (ru
         ? "Открывайте мероприятия, знакомьтесь с соседями и находите новые интересы в сообществе общежития № 5 Казанского государственного медицинского университета."
         : "Discover events, meet your neighbours and find shared interests in the Hostel 5 community at Kazan State Medical University.") +
       '</p><p>' + linkFor("/events", ru ? "Все события" : "Explore all events", "btn btn-primary") + " " +
