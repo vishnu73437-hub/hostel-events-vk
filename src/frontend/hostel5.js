@@ -216,9 +216,9 @@ function updateSeoMetadata(path){
    if(!node){node=document.createElement("link");node.rel="alternate";node.hreflang=language;document.head.appendChild(node);}
    node.href=url;
   };
-  setAlternate("en",location.origin+localizedPath(canonicalRoute,"en")+(canonicalRoute==="/"?"/":""));
-  setAlternate("ru",location.origin+localizedPath(canonicalRoute,"ru")+(canonicalRoute==="/"?"/":""));
-  setAlternate("x-default",location.origin+localizedPath(canonicalRoute,"en")+(canonicalRoute==="/"?"/":""));
+  const enUrl=location.origin+localizedPath(canonicalRoute,"en").replace(/\/?$/,"/");
+  const ruUrl=location.origin+localizedPath(canonicalRoute,"ru").replace(/\/?$/,"/");
+  setAlternate("en",enUrl);setAlternate("ru",ruUrl);setAlternate("x-default",enUrl);
  }else document.querySelectorAll('link[rel="alternate"][hreflang]').forEach(node=>node.remove());
  setMeta("property","og:image:alt",title);
  setMeta("property","og:site_name","EventHub — KSMU Hostel 5");
