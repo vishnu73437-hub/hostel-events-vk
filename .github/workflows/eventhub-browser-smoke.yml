@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - redesign/hostel5-public-platform-preview
+      - feat/seo-prerender-clean-urls
     paths:
       - "index.html"
       - "404.html"
@@ -29,6 +30,13 @@ on:
     branches:
       - main
     paths:
+      - "404.html"
+      - "robots.txt"
+      - "sitemap.xml"
+      - "_headers"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/**"
       - "index.html"
       - "assets/**"
       - "src/frontend/**"
