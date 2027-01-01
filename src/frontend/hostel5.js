@@ -191,7 +191,6 @@ function updateSeoMetadata(path){
  };
  const title=event?(local(event.name)+" — KSMU Hostel 5 | EventHub"):(titleMap[path]||"EventHub — KSMU Hostel 5");
  const description=event?(local(event.desc)||title):(ru?"Открывайте мероприятия и знакомьтесь с сообществом общежития № 5 Казанского государственного медицинского университета.":"Discover public events and student community at KSMU Hostel 5 in Kazan, Russia.");
- const eventAction=/\/(?:register|community)$/.test(path);
  const indexable=!!event&&!eventAction||["/","/events","/calendar","/announcements","/about","/contacts","/volunteer"].includes(path);
  const canonicalRoute=event?eventPath(event):(eventAction?path.replace(/\/(?:register|community)$/,""):path);
  if(event&&!eventAction&&path!==eventPath(event))history.replaceState(null,"",localizedPath(eventPath(event),state.lang));
