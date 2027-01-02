@@ -41,5 +41,5 @@ for(const e of events){
   const p=join(site,ru?"ru":"","events",String(e.id),"index.html");await mkdir(dirname(p),{recursive:true});await writeFile(p,html);
  }
 }
-await writeFile(join(site,"sitemap.xml"),'<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n'+[...urls].map(u=>"  <url><loc>"+u+"</loc></url>").join("\\n")+"\\n</urlset>\\n");
+await writeFile(join(site,"sitemap.xml"),'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+[...urls].map(u=>"  <url><loc>"+u+"</loc></url>").join("\n")+"\n</urlset>\n");
 console.log("SEO prerendered "+events.length+" public events and "+urls.size+" sitemap URLs.");
