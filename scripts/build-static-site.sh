@@ -23,7 +23,6 @@ cp offline.html _site/
 cp privacy.html _site/
 cp terms.html _site/
 cp _headers _site/
-node scripts/prerender-seo.mjs _site
 touch _site/.nojekyll
 
 # Build crawlable public pages from the anonymous catalogue API.
