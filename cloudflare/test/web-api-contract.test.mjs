@@ -753,7 +753,7 @@ test("My passes upgrades cover direct links, full-screen QR, validity, actions, 
   assert.ok(api.includes('Only a Super Admin can upload global pass style images.'));
   assert.ok(api.includes('notificationType==="registration_pass_reissued"?"/me/pass/"+encodeURIComponent(registrationId)'));
   const passBlock=frontend.slice(frontend.indexOf('if(path==="/me/pass"||path.startsWith("/me/pass/")){'),frontend.indexOf('if(path==="/me/profile")',frontend.indexOf('if(path==="/me/pass"||path.startsWith("/me/pass/")){')));
-  assert.ok(passBlock.includes('href="#/me/pass"'));
+  assert.ok(passBlock.includes('href="/me/pass"'));
   assert.ok(frontend.includes('if(path==="/me/pass"||path.startsWith("/me/pass/")){'));
   assert.ok(frontend.includes('if(role==="guest"&&path.startsWith("/me/pass/"))return t("myPass");'));
   assert.ok(frontend.includes('data-route="/me/pass/\'+safeText(next.id)+\'"'));
@@ -1761,12 +1761,23 @@ test("Targeted bilingual announcements create private campaigns and a retryable 
   assert.ok(frontend.includes("targetedAnnouncements"));
 });
 
+test("Past events are never presented as upcoming or open for registration", () => {
+  assert.ok(frontend.includes("function eventTimestamp(event)"));
+  assert.ok(frontend.includes("timeZone:zone"));
+  assert.ok(frontend.includes("function eventIsPast(event)"));
+  assert.ok(frontend.includes("const upcoming=events.filter(event=>!!event.event_date&&!eventIsPast(event));"));
+  assert.ok(frontend.includes("const past=eventIsPast(e),status=past?"));
+  assert.ok(frontend.includes('availability==="open"&&!past&&event.registration_open===true'));
+  assert.ok(frontend.includes("if(eventIsPast(e)||e.registration_open!==true)"));
+  assert.ok(frontend.includes("const eventCompleted=eventIsPast(e),canRegister=e.registration_open===true&&!eventCompleted;"));
+});
+
 test("Event Community route is connected to published discussions, comments and polls", () => {
   const routeStart = frontend.lastIndexOf("function renderRoute(path){");
   const routeEnd = frontend.indexOf("function render(){", routeStart);
   const route = frontend.slice(routeStart, routeEnd);
   assert.ok(route.includes('path.endsWith("/community")'));
-  assert.ok(route.includes("renderCommunity(path.split(\"/\")[2])"));
+  assert.ok(route.includes("renderCommunity(eventIdFromRoute(path))"));
   const communityStart = frontend.lastIndexOf("function renderCommunity(eventId){");
   const communityEnd = frontend.indexOf("function renderRoute(path){", communityStart);
   const community = frontend.slice(communityStart, communityEnd);
@@ -1991,7 +2002,7 @@ test("Primary Owner invitations are emailed, scoped, single-use and verified-ema
   assert.ok(auth.includes('"admin_invitation"'));
   assert.ok(frontend.includes('data-form="super-admin-invitation"'));
   assert.ok(frontend.includes('data-form="super-admin-invitation-revoke"'));
-  assert.ok(frontend.includes('sessionStorage.setItem("eventhub-return-to",location.hash.slice(1)||"/invite")'), "invitation token must survive the sign-in redirect");
+  assert.ok(frontend.includes('sessionStorage.setItem("eventhub-return-to",currentRouteWithSearch()||"/invite")'), "invitation token must survive the sign-in redirect");
   const returnStart = frontend.indexOf("function consumeReturnTo(){");
   const returnEnd = frontend.indexOf("function saveSessionToken", returnStart);
   assert.ok(returnStart >= 0 && returnEnd > returnStart);
@@ -2355,8 +2366,8 @@ test("Global header consolidates account, role links and sign-out into one respo
   assert.ok(header.includes('class="account-menu"'));
   assert.ok(header.includes('data-action="logout"'));
   assert.ok(header.includes('data-action="close-account-menu"'));
-  assert.ok(header.includes('href="#/me/profile"'));
-  assert.ok(header.includes('href="#/me/sessions"'));
+  assert.ok(header.includes('href="/me/profile"'));
+  assert.ok(header.includes('href="/me/sessions"'));
   assert.ok(header.includes('hasWebRole("volunteer")'));
   assert.ok(header.includes('hasWebRole("admin")'));
   assert.ok(!header.includes('roleLinks.join'));

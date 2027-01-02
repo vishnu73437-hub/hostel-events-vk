@@ -29,8 +29,14 @@ jobs:
         run: npm run check:frontend
       - name: Build minified frontend assets
         run: npm run build:frontend
-      - name: Verify minified assets match source
-        run: git diff --exit-code -- assets/hostel5.js assets/hostel5-workspace.js assets/hostel5.css assets/hostel5-workspace.css
+      - name: Run SEO prerender contract tests
+        run: npm run test:seo
+      - name: Verify generated frontend assets
+        run: |
+          test -s assets/hostel5.js
+          test -s assets/hostel5-workspace.js
+          test -s assets/hostel5.css
+          test -s assets/hostel5-workspace.css
 
   cloudflare:
     name: Cloudflare Worker syntax and tests

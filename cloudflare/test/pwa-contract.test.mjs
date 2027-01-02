@@ -35,17 +35,17 @@ test("GitHub Pages publishes the service worker, web manifest and generated inst
   assert.ok(!html.includes('<script>'), "index.html must not contain inline scripts");
   assert.ok(!/\son[a-z]+="/.test(html), "index.html must not contain inline event handlers");
   assert.ok(html.includes('rel="apple-touch-icon"'));
-  assert.ok(pagesWorkflow.includes("cp service-worker.js _site/"));
-  assert.ok(pagesWorkflow.includes("cp site.webmanifest _site/"));
-  assert.ok(pagesWorkflow.includes("node scripts/generate-pwa-icons.mjs _site/assets"));
-  assert.ok(pagesWorkflow.includes("test -s _site/service-worker.js"));
-  assert.ok(pagesWorkflow.includes("test -s _site/assets/pwa-icon-180.png"));
-  assert.ok(pagesWorkflow.includes("test -s _site/assets/pwa-icon-192.png"));
-  assert.ok(pagesWorkflow.includes("test -s _site/assets/pwa-icon-512.png"));
+  assert.ok(staticBuildScript.includes("cp service-worker.js _site/"));
+  assert.ok(staticBuildScript.includes("cp site.webmanifest _site/"));
+  assert.ok(staticBuildScript.includes("node scripts/generate-pwa-icons.mjs _site/assets"));
+  assert.ok(staticBuildScript.includes("test -s _site/service-worker.js"));
+  assert.ok(staticBuildScript.includes("test -s _site/assets/pwa-icon-180.png"));
+  assert.ok(staticBuildScript.includes("test -s _site/assets/pwa-icon-192.png"));
+  assert.ok(staticBuildScript.includes("test -s _site/assets/pwa-icon-512.png"));
   assert.ok(pagesWorkflow.includes("https://ksmuhostel5.cc.cd/service-worker.js"));
-  assert.ok(browserWorkflow.includes("cp service-worker.js _site/"));
-  assert.ok(browserWorkflow.includes("cp site.webmanifest _site/"));
-  assert.ok(browserWorkflow.includes("node scripts/generate-pwa-icons.mjs _site/assets"));
+  assert.ok(browserWorkflow.includes("bash scripts/build-static-site.sh"));
+  assert.ok(browserWorkflow.includes("bash scripts/build-static-site.sh"));
+  assert.ok(browserWorkflow.includes("bash scripts/build-static-site.sh"));
 });
 
 test("SEO files and document metadata are present and published", () => {
@@ -58,15 +58,15 @@ test("SEO files and document metadata are present and published", () => {
   assert.ok(sitemap.includes("<loc>https://ksmuhostel5.cc.cd/</loc>"));
   assert.ok(notFoundPage.includes('location.replace("/#"'));
   assert.ok(notFoundPage.includes('http-equiv="Content-Security-Policy"'));
-  assert.ok(pagesWorkflow.includes("cp robots.txt _site/"));
-  assert.ok(pagesWorkflow.includes("cp sitemap.xml _site/"));
-  assert.ok(pagesWorkflow.includes("cp 404.html _site/"));
-  assert.ok(pagesWorkflow.includes("test -s _site/robots.txt"));
-  assert.ok(pagesWorkflow.includes("test -s _site/sitemap.xml"));
-  assert.ok(pagesWorkflow.includes("test -s _site/404.html"));
-  assert.ok(browserWorkflow.includes("cp robots.txt _site/"));
-  assert.ok(browserWorkflow.includes("cp sitemap.xml _site/"));
-  assert.ok(browserWorkflow.includes("cp 404.html _site/"));
+  assert.ok(staticBuildScript.includes("cp robots.txt _site/"));
+  assert.ok(staticBuildScript.includes("cp sitemap.xml _site/"));
+  assert.ok(staticBuildScript.includes("cp 404.html _site/"));
+  assert.ok(staticBuildScript.includes("test -s _site/robots.txt"));
+  assert.ok(staticBuildScript.includes("test -s _site/sitemap.xml"));
+  assert.ok(staticBuildScript.includes("test -s _site/404.html"));
+  assert.ok(browserWorkflow.includes("bash scripts/build-static-site.sh"));
+  assert.ok(browserWorkflow.includes("bash scripts/build-static-site.sh"));
+  assert.ok(browserWorkflow.includes("bash scripts/build-static-site.sh"));
 });
 
 test("PWA manifest is scoped, standalone-installable and has standard any/maskable PNG icons", () => {
@@ -79,14 +79,14 @@ test("PWA manifest is scoped, standalone-installable and has standard any/maskab
   assert.ok(manifest.icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png" && icon.purpose === "maskable"));
   assert.ok(iconGenerator.includes("pwa-icon-maskable-512.png"));
   assert.ok(manifest.screenshots.some(shot => shot.form_factor === "narrow" && shot.src === "/assets/pwa-screenshot-home.png"));
-  assert.ok(manifest.shortcuts.some(item => item.url === "/#/events"));
-  assert.ok(manifest.shortcuts.some(item => item.url === "/#/me"));
+  assert.ok(manifest.shortcuts.some(item => item.url === "/events/"));
+  assert.ok(manifest.shortcuts.some(item => item.url === "/me"));
   assert.ok(iconGenerator.includes("for (const size of [180, 192, 512])"));
   assert.ok(iconGenerator.includes("pngChunk("));
 });
 
 test("service worker has a versioned network-first offline shell and never caches private API/auth traffic", () => {
-  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v34"'));
+  assert.ok(worker.includes('const CACHE = CACHE_PREFIX + "v36"'));
   assert.ok(worker.includes('"/assets/hostel5-workspace.js"'));
   assert.ok(worker.includes('"/assets/hostel5-workspace.css"'));
   assert.ok(worker.includes('"/assets/hostel5-boot.js"'));
@@ -262,8 +262,8 @@ test("Enforcing CSP and security headers ship through header-capable hosting and
   assert.ok(netlifyConfig.includes("command = \"bash scripts/build-static-site.sh\""));
   assert.ok(netlifyConfig.includes('publish = "_site"'));
   assert.ok(staticBuildScript.includes("cp _headers _site/"));
-  assert.ok(pagesWorkflow.includes("cp _headers _site/"));
-  assert.ok(browserWorkflow.includes("cp _headers _site/"));
+  assert.ok(staticBuildScript.includes("cp _headers _site/"));
+  assert.ok(browserWorkflow.includes("bash scripts/build-static-site.sh"));
 });
 
 test("iOS and Android mobile PWA support covers splash screens, safe areas, input zoom and install guidance", () => {

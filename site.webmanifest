@@ -7,24 +7,82 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
-  "launch_handler": { "client_mode": "navigate-existing" },
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
   "orientation": "any",
   "background_color": "#101015",
   "theme_color": "#101015",
-  "categories": ["education", "social"],
+  "categories": [
+    "education",
+    "social"
+  ],
   "prefer_related_applications": false,
   "icons": [
-    { "src": "/assets/pwa-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/pwa-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/pwa-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "/assets/hostel5-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "/assets/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pwa-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/assets/hostel5-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ],
   "screenshots": [
-    { "src": "/assets/pwa-screenshot-home.png", "sizes": "430x932", "type": "image/png", "form_factor": "narrow", "label": "Hostel 5 home page on a phone" }
+    {
+      "src": "/assets/pwa-screenshot-home.png",
+      "sizes": "430x932",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Hostel 5 home page on a phone"
+    }
   ],
   "shortcuts": [
-    { "name": "Events", "short_name": "Events", "description": "Browse upcoming Hostel 5 events.", "url": "/#/events", "icons": [{ "src": "/assets/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "My Hub", "short_name": "My Hub", "description": "Open your EventHub account.", "url": "/#/me", "icons": [{ "src": "/assets/pwa-icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+    {
+      "name": "Events",
+      "short_name": "Events",
+      "description": "Browse upcoming Hostel 5 events.",
+      "url": "/events/",
+      "icons": [
+        {
+          "src": "/assets/pwa-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "My Hub",
+      "short_name": "My Hub",
+      "description": "Open your EventHub account.",
+      "url": "/me",
+      "icons": [
+        {
+          "src": "/assets/pwa-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

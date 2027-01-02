@@ -3,17 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-  <meta name="robots" content="noindex">
-  <title>KSMU Hostel 5 — Events &amp; Community</title>
+  <title>Page not found — EventHub</title>
   <script>
     (function () {
-      var path = location.pathname + location.search;
-      location.replace("/#" + (path === "/" ? "/" : path));
+      var path = location.pathname.replace(/\/+$/, "") || "/";
+      var appRoutes = /^\/(?:ru\/)?(?:me(?:\/|$)|admin(?:\/|$)|organizer(?:\/|$)|volunteer\/.+|help(?:\/|$)|terms(?:\/|$)|privacy(?:\/|$)|login(?:\/|$)|signup(?:\/|$)|forgot-password(?:\/|$)|reset-password(?:\/|$)|verify-email(?:\/|$)|invite(?:\/|$)|system(?:\/|$)|verify(?:\/|$))/;
+      var eventAction = /^\/(?:ru\/)?events\/[^/]+\/(?:register|community)$/;
+      var legacyEvent = /^\/(?:ru\/)?events\/\d+(?:-[^/]+)?$/;
+      if (appRoutes.test(path) || eventAction.test(path) || legacyEvent.test(path)) {
+        location.replace("/#" + location.pathname + location.search);
+      }
     })();
   </script>
 </head>
 <body>
-  <p>This page has moved. <a href="/">Open the EventHub home page</a>.</p>
+  <main><h1>Page not found</h1><p>The page may have moved, or the address may be incorrect.</p><p><a href="/">Open EventHub home</a> · <a href="/events/">Browse events</a></p></main>
 </body>
 </html>
